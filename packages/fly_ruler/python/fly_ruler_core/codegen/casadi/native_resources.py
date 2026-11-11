@@ -19,7 +19,7 @@ import casadi as ca
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ...payloads import PAYLOADS
+from fly_ruler_core.model.payloads import PAYLOADS
 
 RESOURCE_ABI_VERSION = 1
 RESOURCE_LAYOUT_VERSION = 1

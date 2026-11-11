@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 
 
 @fr.system
@@ -24,9 +26,22 @@ def test_pruned_empty_system_preserves_direct_input_output_route(
     backend: Literal["numpy", "casadi", "jax"],
 ) -> None:
     builder = IdentitySystem.build("Root")
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
     if backend == "numpy":
-        numpy_model = compiler.compile(builder, target=fr.targets.numpy)
+        numpy_model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.numpy,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         result = numpy_model.continuous_fn(
             0.0,
             numpy_model.x.build(),
@@ -42,7 +57,16 @@ def test_pruned_empty_system_preserves_direct_input_output_route(
         assert numpy_model.p.keys == []
         assert numpy_model.u.keys == ["Root::value"]
     elif backend == "casadi":
-        casadi_model = compiler.compile(builder, target=fr.targets.casadi)
+        casadi_model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         casadi_result = casadi_model.continuous_fn(
             0.0,
             casadi_model.x.build(),
@@ -62,7 +86,16 @@ def test_pruned_empty_system_preserves_direct_input_output_route(
         assert casadi_model.p.keys == []
         assert casadi_model.u.keys == ["Root::value"]
     else:
-        jax_model = compiler.compile(builder, target=fr.targets.jax)
+        jax_model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.jax,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         jax_result = jax_model.continuous_fn(
             0.0,
             jax_model.x.build(),

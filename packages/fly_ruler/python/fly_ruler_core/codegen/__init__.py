@@ -1,4 +1,4 @@
-from .errors import BackendCapabilityError
-from .program import BackendProgram, ResourceMap
+from fly_ruler_core.codegen.errors import BackendCapabilityError
+from fly_ruler_core.codegen.resources import ResourceMap
 
-__all__ = ["BackendCapabilityError", "BackendProgram", "ResourceMap"]
+__all__ = ["BackendCapabilityError", "ResourceMap"]

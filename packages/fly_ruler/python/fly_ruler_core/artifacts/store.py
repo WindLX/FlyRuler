@@ -1,10 +1,10 @@
 """FlyRuler 各编译阶段的内部内容寻址存储。
 
 编译器与 CasADi 第二阶段代码生成执行不同的计算，但持久化归属不能在两者
-之间重复。本模块是键、锁、原子文件发布、清单、校验和验证与依赖加载的
-唯一边界，阶段顺序为 system -> plan -> backend -> native/project。
+之间重复。本模块提供内容键、锁、文件与清单完整性和依赖加载；publication 统一控制缓存与
+原子目录提交，阶段闭包分别是 plan、target-program 与 source-project。
 
-每份 artifact 清单声明 schema v6 与 layout_version 2，另含 `kind`、`key`、
+每份 artifact 清单声明 current-schema 与 layout_version 2，另含 `kind`、`key`、
 `metadata`、`dependencies` 与 `files`；按 kind 区分的配置放在
 `metadata` 下。清单最后写入，因此它的存在意味着所有引用文件都已完整，
 缓存读者不会看到只生成了一半的目录。
@@ -16,62 +16,31 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.metadata
 import json
 import os
 import re
-import shutil
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from tempfile import mkdtemp
 from typing import TypeVar, cast
 
 from filelock import FileLock
 
-from .. import _core
-from .._core import PyCompiledPlan, PyIrBuilder
-from .._paths import filesystem_path, normalized_path, path_failure
-from ..artifacts import Artifact, ArtifactFile, ArtifactKind
-from ..basic import SO3Integrator
-from ..casadi_options import CasadiOptions
-from ..codegen.assets import AssetManifest
-from ..codegen.casadi.blocks import BlockDecision
-from ..ops import _CallRequirement, _fingerprint
-from ..payloads import PAYLOADS
-from .manifest import LAYOUT_VERSION, SCHEMA_VERSION, read_manifest
+from fly_ruler_core import _core
+from fly_ruler_core._core import PyIrBuilder
+from fly_ruler_core._filesystem import filesystem_path, normalized_path, path_failure
+from fly_ruler_core.artifacts import Artifact, ArtifactFile, ArtifactKind
+from fly_ruler_core.artifacts.manifest import (
+    LAYOUT_VERSION,
+    SCHEMA_VERSION,
+    read_manifest,
+)
 
 PLAN_SCHEMA_VERSION = 9
 """编译计划 artifact 的 schema 版本。"""
 ArrayT = TypeVar("ArrayT")
 """后端数组类型变量。"""
-
-
-@dataclass(frozen=True)
-class ProgramArtifactSpec:
-    """后端 artifact 的内容键输入。
-
-    Args:
-        backend: 后端名称，如 "numpy"、"jax"、"casadi"。
-        dt: 离散化步长（秒）。
-        integrator: 连续系统积分方法。
-        so3_integrator: SO(3) 流形积分方式。
-    """
-
-    backend: str
-    """后端名称。"""
-    dt: float
-    """离散化步长（秒）。"""
-    integrator: str
-    """连续系统积分方法。"""
-    so3_integrator: SO3Integrator
-    """SO(3) 流形积分方式。"""
-    prune_unused: bool = True
-    """FlyRuler 依赖裁切策略。"""
-    backend_options: dict[str, str] = field(default_factory=dict)
-    """模型级设备与精度等后端配置。"""
-    casadi: CasadiOptions = field(default_factory=CasadiOptions)
 
 
 @dataclass(frozen=True)
@@ -90,22 +59,10 @@ class PlanArtifactLocation:
         return self.plan_dir.parent / f".{self.plan_key}.lock"
 
 
-@dataclass(frozen=True)
-class ProgramArtifactLocation(PlanArtifactLocation):
-    """在已有 plan 身份上加入实际后端依赖。"""
-
-    program_key: str
-    program_dir: Path
-
-    @property
-    def manifest_path(self) -> Path:
-        return self.program_dir / "manifest.json"
-
-
 class _ArtifactStore:
     """在某个缓存根目录下校验并发布不可变 artifact。
 
-    该实现刻意保持具体：Compiler 与代码生成调用同一小组操作，而不是继承
+    该实现刻意保持具体：编译编排与代码生成调用同一小组操作，而不是继承
     存储协议，也不在各目标模块里重复实现清单逻辑。
     """
 
@@ -127,8 +84,6 @@ class _ArtifactStore:
         upstream: Artifact | None = None,
     ) -> Path:
         """统一定位阶段目录；program 派生目标沿用来源模型分组。"""
-        if upstream is not None and upstream.kind == "program":
-            return upstream.path.parent.parent / kind / key
         group = re.sub(r"[^a-zA-Z0-9_.-]+", "_", model_name).strip("_") or "model"
         if group in (".", ".."):
             group = "model"
@@ -136,34 +91,13 @@ class _ArtifactStore:
 
     @contextmanager
     def building(self, destination: Path) -> Generator[Path, None, None]:
-        """锁内构建到同级目录；成功后替换，失败保留旧缓存及构建日志。
+        """Use the artifact publication transaction, retaining failed build logs."""
+        from .publication import staged_output
 
-        同级目录保持依赖相对深度不变。调用方在退出前写入完整 manifest，
-        退出后再打开正式位置，绝不加载 staging 中的 DLL。
-        """
-        target = filesystem_path(destination)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        stage = Path(mkdtemp(prefix=".stage-", dir=target.parent))
-        previous = stage.with_name(stage.name + ".previous")
-        try:
-            yield normalized_path(stage)
-            if not (stage / "manifest.json").is_file():
-                raise FileNotFoundError(f"Incomplete artifact publication: {stage}")
-            if target.exists():
-                target.rename(previous)
-            try:
-                stage.rename(target)
-            except OSError:
-                if previous.exists():
-                    previous.rename(target)
-                raise
-        except (OSError, ValueError, RuntimeError) as error:
-            error.add_note(
-                f"FlyRuler build files/logs retained at {normalized_path(stage)}"
-            )
-            raise
-        if previous.exists():
-            shutil.rmtree(previous)
+        with staged_output(
+            destination, overwrite=True, require_manifest=True, retain_failed=True
+        ) as stage:
+            yield stage
 
     def content_key(
         self, value: object, fingerprint_paths: tuple[Path, ...] = ()
@@ -185,10 +119,41 @@ class _ArtifactStore:
             allow_nan=False,
         ).encode()
         digest = hashlib.sha256(encoded)
-        for path in sorted(fingerprint_paths):
-            digest.update(path.as_posix().encode())
-            digest.update(path.read_bytes())
+        if fingerprint_paths:
+            base = Path(
+                os.path.commonpath(
+                    tuple(str(path.parent) for path in fingerprint_paths)
+                )
+            )
+            for path in sorted(
+                fingerprint_paths, key=lambda path: path.relative_to(base).as_posix()
+            ):
+                digest.update(path.relative_to(base).as_posix().encode())
+                digest.update(path.read_bytes())
         return digest.hexdigest()
+
+    def closure_key(
+        self, metadata: Mapping[str, object], files: Mapping[ArtifactFile, Path]
+    ) -> str:
+        """Hash declared content and the compiler's canonical semantic plan identity.
+
+        The Rust CBOR encoder does not order maps. Its raw bytes remain checked by
+        the file manifest, while the canonical declaration and compiler fingerprint
+        identify that one role. All other roles include their actual content.
+        """
+        roles: dict[str, object] = {}
+        for role, path in sorted(files.items()):
+            if role is ArtifactFile.COMPILED_PLAN:
+                key = metadata.get("plan_key")
+                if not isinstance(key, str) or not key:
+                    raise ValueError("A closed program requires a semantic plan_key")
+                roles[role.value] = {"plan_key": key}
+            else:
+                roles[role.value] = {
+                    "size": path.stat().st_size,
+                    "checksum": hashlib.sha256(path.read_bytes()).hexdigest(),
+                }
+        return self.content_key({"metadata": dict(metadata), "files": roles})
 
     def lock(self, path: Path) -> FileLock:
         """返回保护某个内容键的跨进程锁。
@@ -231,7 +196,10 @@ class _ArtifactStore:
             path: 目标文件路径。
             value: 可 JSON 序列化的值。
         """
-        self.write_bytes(path, json.dumps(value, indent=2, ensure_ascii=False).encode())
+        self.write_bytes(
+            path,
+            json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True).encode(),
+        )
 
     def system_schema(
         self, source: PyIrBuilder, *, include_exprs: bool
@@ -267,7 +235,7 @@ class _ArtifactStore:
         dependencies: Mapping[str, Artifact],
         files: Mapping[ArtifactFile, Path],
     ) -> Artifact:
-        """校验每个声明的文件都存在后发布 schema v6 artifact 清单。
+        """校验每个声明的文件都存在后发布 current-schema artifact 清单。
 
         Args:
             path: 本次发布的 artifact 目录。
@@ -328,7 +296,7 @@ class _ArtifactStore:
         expected_kind: str | None = None,
         cache_hit: bool = True,
     ) -> Artifact:
-        """递归加载并校验完整的 schema v6 artifact 依赖图。
+        """递归加载并校验完整的 current-schema artifact 依赖图。
 
         Args:
             path: artifact 目录或清单路径。
@@ -428,6 +396,36 @@ class _ArtifactStore:
                     )
                 files[role] = target
 
+            if kind == "source-project":
+                inventory_path = files.get(ArtifactFile.PROJECT_INVENTORY)
+                if inventory_path is None:
+                    raise ValueError(f"Source project has no file inventory: {current}")
+                inventory: object = json.loads(
+                    inventory_path.read_text(encoding="utf-8")
+                )
+                if not isinstance(inventory, dict) or not isinstance(
+                    inventory.get("files"), list
+                ):
+                    raise ValueError(
+                        f"Invalid source project inventory: {inventory_path}"
+                    )
+                for record in inventory["files"]:
+                    if not isinstance(record, dict) or not isinstance(
+                        record.get("path"), str
+                    ):
+                        raise ValueError(
+                            f"Invalid project file record: {inventory_path}"
+                        )
+                    project_file = normalized_path(current.parent / record["path"])
+                    project_file.relative_to(current.parent)
+                    data = project_file.read_bytes()
+                    if len(data) != record.get("size") or hashlib.sha256(
+                        data
+                    ).hexdigest() != record.get("checksum"):
+                        raise ValueError(
+                            f"Project file checksum mismatch: {project_file}"
+                        )
+
             artifact = Artifact(
                 kind=kind,
                 key=key,
@@ -455,17 +453,7 @@ class _ArtifactStore:
             {"schema": SCHEMA_VERSION, "system_ir": canonical_ir}
         )
 
-        extension = Path(_core.__file__)
-        compiler_digest = hashlib.sha256(extension.read_bytes())
-        compiler_digest.update(f"plan-schema:{PLAN_SCHEMA_VERSION}".encode())
-        compiler_fingerprint = compiler_digest.hexdigest()
-        plan_key = self.content_key(
-            {
-                "schema": PLAN_SCHEMA_VERSION,
-                "system": system_key,
-                "compiler": compiler_fingerprint,
-            }
-        )
+        plan_key = self.plan_key(system_key)
 
         system_dir = self.locate(source.name, "system", system_key)
         return PlanArtifactLocation(
@@ -477,269 +465,19 @@ class _ArtifactStore:
             canonical_ir,
         )
 
-    def locate_program(
-        self,
-        location: PlanArtifactLocation,
-        spec: ProgramArtifactSpec,
-        requirements: tuple[_CallRequirement, ...],
-    ) -> ProgramArtifactLocation:
-        """只用已检查计划的活调用绑定计算后端身份。"""
-        codegen_dir = Path(__file__).resolve().parent.parent / "codegen"
-        backend_paths = (
-            tuple(sorted((codegen_dir / "python").rglob("*.py")))
-            + tuple(sorted((codegen_dir / "python" / "templates").rglob("*.jinja2")))
-            + (
-                codegen_dir / "resources.py",
-                codegen_dir / "assets.py",
-                codegen_dir.parent / "payloads.py",
-                codegen_dir / "sparse.py",
-                codegen_dir / "matrices.py",
-                codegen_dir / "expressions.py",
-            )
-        )
-        if spec.backend == "torch":
-            backend_paths += (codegen_dir.parent / "runtime" / "torch.py",)
-        if spec.backend == "jax":
-            backend_paths += (codegen_dir / "jax" / "resources.py",)
-        if spec.backend == "casadi":
-            backend_paths += (
-                codegen_dir / "casadi" / "functions.py",
-                codegen_dir / "casadi" / "persistence.py",
-                codegen_dir / "casadi" / "linalg.py",
-                codegen_dir / "casadi" / "blocks.py",
-                codegen_dir.parent / "casadi_options.py",
-                codegen_dir / "casadi" / "resources.py",
-            )
-        distribution = {
-            "numpy": "numpy",
-            "casadi": "casadi",
-            "jax": "jax",
-            "torch": "torch",
-        }.get(spec.backend)
-        operator_identity = _fingerprint(requirements)
-        if operator_identity:
-            backend_paths += (codegen_dir.parent / "ops.py",)
-        program_key = self.content_key(
+    def plan_key(self, system_key: str) -> str:
+        """Semantic plan identity, independent of unordered CBOR map serialization."""
+        extension = Path(_core.__file__)
+        compiler_digest = hashlib.sha256(extension.read_bytes())
+        compiler_digest.update(f"plan-schema:{PLAN_SCHEMA_VERSION}".encode())
+        compiler_fingerprint = compiler_digest.hexdigest()
+        return self.content_key(
             {
-                "schema": SCHEMA_VERSION,
-                "plan": location.plan_key,
-                "backend": spec.backend,
-                **({"operators": operator_identity} if operator_identity else {}),
-                "backend_options": spec.backend_options,
-                **(
-                    {"casadi_options": spec.casadi._metadata()}
-                    if spec.backend == "casadi"
-                    else {}
-                ),
-                "backend_library": (
-                    importlib.metadata.version(distribution)
-                    if distribution is not None
-                    else "custom"
-                ),
-                "dt": spec.dt,
-                "integrator": spec.integrator,
-                "so3_integrator": spec.so3_integrator,
-                "prune_unused": spec.prune_unused,
-            },
-            backend_paths,
-        )
-        return ProgramArtifactLocation(
-            root=location.root,
-            system_key=location.system_key,
-            plan_key=location.plan_key,
-            system_dir=location.system_dir,
-            plan_dir=location.plan_dir,
-            system_ir=location.system_ir,
-            program_key=program_key,
-            program_dir=self.locate(
-                str(location.system_ir["name"]), "program", program_key
-            ),
+                "schema": PLAN_SCHEMA_VERSION,
+                "system": system_key,
+                "compiler": compiler_fingerprint,
+            }
         )
 
-    def load_plan(self, location: PlanArtifactLocation) -> PyCompiledPlan | None:
-        """加载缓存的编译计划。
 
-        Args:
-            location: 各阶段目录与内容键。
-
-        Returns:
-            缓存的编译计划；计划清单不存在时返回 None。
-
-        Raises:
-            ValueError: 计划 artifact 的 schema 版本不受支持。
-        """
-        manifest = location.plan_dir / "manifest.json"
-        if not filesystem_path(manifest).is_file():
-            return None
-        artifact = self.open(manifest, expected_kind="plan")
-        if artifact.metadata.get("plan_schema_version") != PLAN_SCHEMA_VERSION:
-            raise ValueError(f"Unsupported FlyRuler plan artifact: {manifest}")
-        return PyCompiledPlan.from_artifact_bytes(
-            filesystem_path(artifact.file(ArtifactFile.COMPILED_PLAN)).read_bytes()
-        )
-
-    def publish_plan(
-        self, source: PyIrBuilder, plan: PyCompiledPlan, location: PlanArtifactLocation
-    ) -> Artifact:
-        """在计划锁内发布系统与计划，使不同后端共享一次 Rust 编译。"""
-        system_path = location.system_dir
-        system_manifest = system_path / "manifest.json"
-        if filesystem_path(system_manifest).is_file():
-            system_artifact = self.open(system_manifest, expected_kind="system")
-        else:
-            system_ir = system_path / "system_ir.json"
-            self.write_json(
-                system_ir,
-                self.system_schema(source, include_exprs=False),
-            )
-            arrays = AssetManifest.from_plan(plan).arrays()
-            system_files = {ArtifactFile.SYSTEM_IR: system_ir}
-            if arrays:
-                assets = system_path / "assets.npz"
-                staging = assets.with_name(f".{assets.name}.{os.getpid()}.tmp.npz")
-                PAYLOADS.save(staging, arrays)
-                filesystem_path(staging).replace(filesystem_path(assets))
-                system_files[ArtifactFile.ASSETS] = assets
-            system_artifact = self.publish(
-                system_path,
-                kind="system",
-                key=location.system_key,
-                metadata={"name": source.name},
-                dependencies={},
-                files=system_files,
-            )
-
-        plan_file = location.plan_dir / "compiled_plan.bin.zst"
-        self.write_bytes(plan_file, bytes(plan.to_artifact_bytes()))
-        layout = plan.layout
-        plan_summary = location.plan_dir / "plan_summary.json"
-        self.write_json(
-            plan_summary,
-            {
-                "schema_version": PLAN_SCHEMA_VERSION,
-                "execution_order": plan.execution_order,
-                "blocks": sorted(plan.block_programs),
-                "resources": sorted(plan.resources),
-                "parameter_defaults": sorted(plan.param_defaults),
-                "state_defaults": sorted(plan.state_defaults),
-                "discrete_state_defaults": sorted(plan.discrete_state_defaults),
-                "dimensions": None
-                if layout is None
-                else {
-                    "x": layout.dimensions.n_continuous_states,
-                    "xd": layout.dimensions.n_discrete_states,
-                    "u": layout.dimensions.n_inputs,
-                    "p": layout.dimensions.n_parameters,
-                    "y": layout.dimensions.n_outputs,
-                    "e": plan.effect_plan.total_size,
-                },
-            },
-        )
-        plan_artifact = self.publish(
-            location.plan_dir,
-            kind="plan",
-            key=location.plan_key,
-            metadata={"plan_schema_version": PLAN_SCHEMA_VERSION},
-            dependencies={"system": system_artifact},
-            files={
-                ArtifactFile.COMPILED_PLAN: plan_file,
-                ArtifactFile.PLAN_SUMMARY: plan_summary,
-            },
-        )
-
-        return plan_artifact
-
-    def publish_program(
-        self,
-        *,
-        plan: PyCompiledPlan,
-        plan_artifact: Artifact,
-        source_code: str,
-        location: ProgramArtifactLocation,
-        spec: ProgramArtifactSpec,
-        extra_files: Mapping[ArtifactFile, Path] | None = None,
-        operator_requirements: tuple[_CallRequirement, ...] = (),
-        casadi_block_plan: tuple[BlockDecision, ...] = (),
-    ) -> Artifact:
-        """在后端锁内发布源码与运行文件，引用已完整发布的 plan。"""
-        source_path = location.program_dir / f"generated_{spec.backend}_flyruler.py"
-        self.write_bytes(source_path, source_code.encode())
-        layout_path = location.program_dir / "layout.json"
-        spaces = {
-            "x": plan.x_plan,
-            "xdot": plan.xdot_plan,
-            "xd": plan.xd_plan,
-            "u": plan.u_plan,
-            "p": plan.p_plan,
-            "y": plan.y_plan,
-            "effects": plan.effect_plan,
-        }
-        self.write_json(
-            layout_path,
-            {
-                key: {
-                    "kind": space.kind,
-                    "total_size": space.total_size,
-                    "variables": [
-                        {
-                            "path": ref.path,
-                            "name": ref.name,
-                            "shape": ref.dim,
-                            "start": ref.start,
-                            "size": ref.size,
-                            "unit": ref.unit,
-                            "description": ref.description,
-                            "has_default": ref.default_value is not None,
-                            "manifold": ref.manifold,
-                            "representation": ref.representation,
-                        }
-                        for ref in space.refs
-                    ],
-                }
-                for key, space in spaces.items()
-                if space is not None
-            },
-        )
-        backend_files = {
-            ArtifactFile.BACKEND_SOURCE: source_path,
-            ArtifactFile.LAYOUT: layout_path,
-        }
-        if extra_files is not None:
-            backend_files.update(extra_files)
-        distribution = {
-            "numpy": "numpy",
-            "casadi": "casadi",
-            "jax": "jax",
-            "torch": "torch",
-        }.get(spec.backend)
-        return self.publish(
-            location.program_dir,
-            kind="program",
-            key=location.program_key,
-            metadata={
-                **(
-                    {"operators": [item.metadata() for item in operator_requirements]}
-                    if operator_requirements
-                    else {}
-                ),
-                "casadi_blocks": [decision.details() for decision in casadi_block_plan],
-                "backend": spec.backend,
-                "backend_options": spec.backend_options,
-                **(
-                    {"casadi_options": spec.casadi._metadata()}
-                    if spec.backend == "casadi"
-                    else {}
-                ),
-                "backend_library": (
-                    importlib.metadata.version(distribution)
-                    if distribution is not None
-                    else "custom"
-                ),
-                "dt": spec.dt,
-                "integrator": spec.integrator,
-                "so3_integrator": spec.so3_integrator,
-                "prune_unused": spec.prune_unused,
-            },
-            dependencies={"plan": plan_artifact},
-            files=backend_files,
-        )
+__all__: list[str] = []

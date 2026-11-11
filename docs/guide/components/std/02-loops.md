@@ -1,8 +1,6 @@
 # 循环与调度
 
-对应主题：`std.loops`。对应示例：`packages/fly_ruler/examples/std/loops.py`。
-
-仿真循环负责按固定步长推进模型，并让采集、输入、记录这些任务按确定的顺序执行。std 提供两种循环：`SyncLoop` 按仿真时间定步推进，`AsyncRealtimeLoop` 按真实时间等待，适合软实时场景。
+`fly_ruler_std.runtime.loop` 按确定顺序调度输入、推进和记录任务，并统计执行耗时。`SyncLoop` 按仿真时间定步推进，`AsyncRealtimeLoop` 按真实时间等待，适合软实时场景；可执行示例为 `packages/fly_ruler/examples/std/loops.py`。
 
 ## 最小可运行
 

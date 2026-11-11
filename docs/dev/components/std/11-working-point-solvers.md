@@ -12,7 +12,7 @@
 | 4 | `python/fly_ruler_std/runtime/linearize/spec.py` | 操作点、所选变量、参数覆盖与状态映射 |
 | 5 | `python/fly_ruler_std/runtime/linearize/solver.py` | Jacobian、输出/导数求值、有限数检查和状态变换 |
 | 6 | `python/fly_ruler_std/runtime/linearize/result.py` | A/B/C/D、T 和键的结果语义 |
-| 7 | `python/fly_ruler_core/runtime/model.py`、`runtime/variable.py`、`runtime/backend.py` | CasADi 模型视图、变量构建与数组转换 |
+| 7 | `python/fly_ruler_core/runtime/instance.py`、`runtime/variable.py`、`runtime/backend.py` | CasADi 模型视图、变量构建与数组转换 |
 
 ## 键、尺寸与配平未知量
 

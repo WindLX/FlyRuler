@@ -218,7 +218,7 @@ fn convert_to_expr_node(
     let value = if managed {
         // The Python intake owns numeric storage; FFI retains only typed metadata.
         // It never borrows CURRENT_BUILDER, including inside equation registration.
-        let payloads = py.import("fly_ruler_core.payloads")?;
+        let payloads = py.import("fly_ruler_core.model.payloads")?;
         let normalized = payloads.getattr("_literal_payload")?.call1((obj,))?;
         py_to_json_value(py, &normalized)?
     } else {

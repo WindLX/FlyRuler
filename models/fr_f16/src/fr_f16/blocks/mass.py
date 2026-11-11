@@ -1,6 +1,6 @@
 """FRD 机体系下可运行时调整的 F-16 质量特性。"""
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 
 from fr_f16.config import F16Config
 

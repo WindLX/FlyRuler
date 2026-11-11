@@ -8,6 +8,9 @@ from urllib.request import Request, urlopen
 import numpy as np
 import polars as pl
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core import runtime, targets
 from fly_ruler_std.runtime import plot
 from fly_ruler_std.runtime.plot.data import display, nearest
 from fly_ruler_std.runtime.plot.model import CurveData
@@ -192,7 +195,6 @@ def test_real_http_export_errors_and_lifecycle():
 
 
 def test_recorder_memory_matches_saved_layout(tmp_path):
-    import fly_ruler_core as fr
     from fly_ruler_std.runtime.record import Recorder
 
     @fr.block
@@ -206,9 +208,9 @@ def test_recorder_memory_matches_saved_layout(tmp_path):
         instance = State("body")
         fr.export(value=instance.value)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.numpy
-    )
+    model_program = compilation.prepare(System.build("Root"))
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    model = runtime.bind(model_target)
     recorder = Recorder(model, tmp_path)
     recorder.record(0, 0.0, x=[1.0])
     recorder.record(1, 1.0, x=[2.0])

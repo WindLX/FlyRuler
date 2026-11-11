@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-import fly_ruler_core as fr
-from fly_ruler_core import Signal
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import Signal
 from fly_ruler_std.libs.coordinates import body_vel_to_aero_regularized
 from fly_ruler_std.libs.units import Speed
 

@@ -3,8 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import cast
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.runtime.record import Loader, Recorder
 
 
@@ -24,9 +28,11 @@ def test_recorder_loader_roundtrip_resolves_canonical_and_duplicate_paths(
         right = Plant("right")
         fr.export(left=left.state_out, right=right.state_out)
 
-    model: fr.CompiledModel = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        cast(fr.PyIrBuilder, System.build("Root"))
+    model_program = compilation.prepare(
+        cast(PyIrBuilder, System.build("Root")),
     )
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    model: RuntimeInstance = runtime.bind(model_target)
     x = model.x.build({"Root.left::x": [1.0, 1.5], "Root.right::x": [2.0, 2.5]})
     u = model.u.build({"Root::command": [3.0]})
     recorder = Recorder(model, tmp_path)

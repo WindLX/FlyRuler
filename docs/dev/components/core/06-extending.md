@@ -7,10 +7,10 @@
 | 目标 | 需要改 | 首先验证 |
 | --- | --- | --- |
 | 新增一个块（组合已有算子） | 只要 Python：写在 `fly_ruler_std` 或你自己的包里，用 `@fr.block` | `just test-python-one tests/std/blocks` 或对应包的测试 |
-| 定义用户纯函数算子 | 应用中的 `OperatorDefinition`、`BackendImplementation` 与显式 `fr.ops.register` | 跨后端值、导数、保存/新进程加载与修订失效 |
+| 定义用户纯函数算子 | 应用中的 `OperatorDefinition`、`BackendImplementation` 与显式 `ops.register` | 跨后端值、导数、保存/新进程加载与修订失效 |
 | 新增一个内建符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just _test-rust`、`just test-python-one tests/core/codegen` |
-| 新增一个后端 | `BackendGenerator` 与 `RuntimeOps` 实现，注册成 `Backend` | `just test` |
-| 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler.py` 的分派与产物落盘 | `just test`、`just test-python-one tests/core/codegen` |
+| 新增一个后端 | `BackendGenerator.emit` 与 `BackendRuntime.bind`/`RuntimeOps` 实现，注册成 `Backend` | `just test` |
+| 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler/generation.py` 的分派与产物草稿 | `just test`、`just test-python-one tests/core/codegen` |
 | 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test` |
 | 新增资源类型 | 既有 payload 编码 + `ResourceCatalog` 的类型化布局 + 资源 adapter/模板 | `just test`、`just test-python-one tests/core/codegen` |
 
@@ -18,7 +18,7 @@
 
 应用用 `OperatorDefinition` 定义数学契约，显式注册后端工厂，再通过 `fr.math.call` 连接输入；不需要为每个用户算子修改 Rust 内建操作表。原始求值和导数数学属于提供者，core 保持结构化 IR、类型检查、绑定快照与产物身份。
 
-完整数据流、IR/SSA 不变量、四方向中间量复用和缓存恢复见[用户算子实现机制](14-operators.md)。使用步骤和教学源见[用户章节](../../../guide/components/core/08-operators.md)，精确签名见[API](/api/core/ops)。
+完整数据流、IR/SSA 不变量、四方向中间量复用和缓存恢复见[用户算子实现机制](14-operators.md)。使用步骤和教学源见[用户章节](../../../guide/components/core/08-operators.md)，精确签名见[API](/api/core/model/operators)。
 
 ## 新增一个内建符号操作
 
@@ -26,7 +26,7 @@
 
 1. **定契约**：参数、维度与 dtype、支持的 target/backend、数学依据、错误行为与错误文案。
 2. **Rust IR 与编译器**：新节点要能进入 `ir/expr.rs`、参与 `compiler/plan.rs` 的规划、并在 `compiler/check.rs` 里有诊断（维度不合法、后端不支持等）。
-3. **每个后端各实现一遍**：`codegen/python/numpy_lowering.py`（NumPy、JAX 与 Torch 共用其名字映射）、`casadi_lowering.py` 与 `codegen/casadi/`；语义必须一致，不允许「只支持 NumPy」的隐含前提。
+3. **每个后端各实现一遍**：`codegen/python/numpy_lowering.py`（NumPy、JAX 共用其名字映射）、`casadi_lowering.py` 与 `codegen/casadi/`；语义必须一致，不允许「只支持 NumPy」的隐含前提。
 4. **登记能力**：在 `codegen/capabilities.py` 里写清各后端支持与否，让 `BackendCapabilityError` 指到具体路径而不是等生成失败。
 5. **跨 FFI 的同步**：`rust/src/ffi/` 的包装、`python/fly_ruler_core/_core.pyi`、Python 门面（`api/math_namespace.py` 等）。
 6. **独立验证**：用解析解或手推递推给出预期值，不要用实现自身的输出当基准。
@@ -36,20 +36,27 @@
 自定义后端只依赖三个协议，不需要改 core：
 
 ```python
-backend = fr.Backend(
+from fly_ruler_core import runtime
+
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+from fly_ruler_core.backend_spec import Backend, BackendRuntime
+
+backend = Backend(
     name="my-backend",
     codegen_factory=lambda: MyGenerator(),
-    runtime_factory=lambda: MyRuntimeOps,
+    runtime_factory=lambda: BackendRuntime(
+        "my-backend", lambda: MyRuntimeOps, bind_saved_files
+    ),
 )
-model = fr.Compiler(spec).compile(
-    System.build("Root"), target=fr.targets.PythonTarget(backend)
-)
+program = compiler.prepare(System.build("Root"), settings=ModelSettings())
+target_program = compiler.compile(program, target=targets.PythonTarget(backend))
+model = runtime.bind(target_program, backend=backend.runtime_factory())
 ```
 
 要点：
 
 - `RuntimeOps` 的八个原语（`array`、`zeros`、`flatten`、`reshape`、`slice`、`size`、`concatenate`、`to_numpy`）必须自洽，`VariableView` 完全依赖它们。
-- `BackendGenerator.compile` 与 `restore` 要接受 `prune_unused: bool = True` 并遵守它：关闭时按完整计划生成，开启时只生成活执行根；`restore` 在缓存命中路径上也会收到调用方的同一个值，不能忽略。无法支持某一策略时抛能力错误，不要静默按自己的默认值处理。
+- `BackendGenerator.emit(program, stage, *, options)` 只写 `ArtifactDraft`；`BackendRuntime.bind(target)` 只返回绑定侧 `BoundProgram`。生成器遵守 `options.prune_unused`，执行 provider 不运行 lowering、补生成或发布文件。缓存、锁与事务由 `artifacts/publication.py` 拥有。
 - `name` 进产物键：改实现就要改名字或清产物目录，否则会命中旧产物。
 - 后端只能在计划允许的范围内工作；遇到不支持的算子应抛 `BackendCapabilityError`，不要静默降级。
 - `examples/core/extensions.py` 是一份可运行的完整样例（NumPy 适配器包装内置后端）。

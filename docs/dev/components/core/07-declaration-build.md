@@ -8,7 +8,7 @@ Python DSL 在用户写声明时就执行校验和表达式元数据推断，再
 | --- | --- |
 | `python/fly_ruler_core/api/definitions.py` | `@block`、`@system`、`ConfiguredBlockDefinition`、`SystemDefinition.build` 的调用与退出路径 |
 | `python/fly_ruler_core/api/declarations.py`、`shape.py` | 各类变量和方程声明、shape/dtype 推断、输入边界校验 |
-| `python/fly_ruler_core/api/resource_namespace.py`、`payloads.py` | 资源值如何外置并留下引用 |
+| `python/fly_ruler_core/api/resource_namespace.py`、`model/payloads.py` | 资源值如何外置并留下引用 |
 | `rust/src/ffi/builder.rs` | Rust thread-local 当前 builder、scope stack、重复名检查、IR 写入 |
 | `rust/src/ffi/authoring.rs` | `PySignal` 表达式节点、块/子系统句柄及 Signal 真值判断 |
 | `rust/src/ir/system.rs`、`interface.rs`、`port.rs`、`expr.rs` | 持久化声明结构与路径化表达式 |
@@ -24,7 +24,8 @@ flowchart LR
   D --> E[PySignal ExprNode + Rust SystemIr]
   E --> F[PyBlockHandle / PySubsystemHandle]
   F --> G[SystemDefinition.build 返回 builder]
-  G --> H[Compiler.compile]
+  G --> H[compiler.prepare / ModelProgram]
+  H --> I[compiler.compile / TargetProgram]
 ```
 
 `@fr.block` 和 `@fr.system` 先包装声明回调，不在装饰时执行模型函数。顶层 `SystemDefinition.build("Root", ...)` 创建 builder、进入 system 作用域、调用回调，正常返回时封口并返回 `PyIrBuilder`；嵌套系统调用则进入子系统作用域并返回 `PySubsystemHandle`。在 system/subsystem 回调中调用 `BlockDefinition("plant", ...)` 会开始块作用域、执行块回调并返回 `PyBlockHandle`。实例名是调用的第一个位置参数，所以 `Plant("plant")` 的完整状态路径形如 `Root.plant::x`。
@@ -51,7 +52,8 @@ Rust 的 `CURRENT_BUILDER` 是线程局部槽位。`begin_system` 设置它，`e
 ## 贯穿例子：一阶 plant 与父级接口
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
+
 
 @fr.block
 def Plant() -> None:
@@ -61,6 +63,7 @@ def Plant() -> None:
     fr.dynamics({x: -gain * x + u})
     fr.output("position", x)
 
+
 @fr.system
 def System() -> None:
     command = fr.input("command", (1,))
@@ -68,10 +71,11 @@ def System() -> None:
     command >> plant.u
     fr.export(position=plant.position)
 
+
 builder = System.build("Root")
 ```
 
-`fr.input("command", ...)` 在根 system scope 写成根输入；`Plant("plant")` 进入 `Root.plant` 块 scope，状态、参数、输出得到诸如 `Root.plant::x` 的路径；`>>` 写一条从根输入到块输入的 `ConnectionIr`；`fr.export` 写 system output 及其源连接。调用 `Compiler.compile(builder)` 后，运行期 `model.p` 按完整路径暴露 gain。类似的真实模型见源码 `packages/fly_ruler/examples/mainline/hybrid_system.py`。
+`fr.input("command", ...)` 在根 system scope 写成根输入；`Plant("plant")` 进入 `Root.plant` 块 scope，状态、参数、输出得到诸如 `Root.plant::x` 的路径；`>>` 写一条从根输入到块输入的 `ConnectionIr`；`fr.export` 写 system output 及其源连接。调用 `compiler.prepare(builder)` 后，运行期 `model.p` 按完整路径暴露 gain。类似的真实模型见源码 `packages/fly_ruler/examples/mainline/hybrid_system.py`。
 
 ## 修改影响与窄回归
 

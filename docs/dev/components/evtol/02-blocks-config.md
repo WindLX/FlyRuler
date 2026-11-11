@@ -7,7 +7,10 @@
 `models/fr_evtol/src/fr_evtol/blocks/actuator.py` 只有 40 行，做一件事：把 `eVTOLControlLimits` 转成 std 的 `SimpleActuatorConfig`。
 
 ```python
-def eVTOLActuator(limits: eVTOLControlLimits, name: str = "actuator") -> fr.BlockHandle:
+from fly_ruler_core.api.types import BlockHandle
+
+
+def eVTOLActuator(limits: eVTOLControlLimits, name: str = "actuator") -> BlockHandle:
     return SimpleActuator(
         name,
         SimpleActuatorConfig(

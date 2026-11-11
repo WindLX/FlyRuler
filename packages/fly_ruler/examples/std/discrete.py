@@ -16,8 +16,12 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.discrete import Delay, DelayConfig, Memory, MemoryConfig
 
@@ -67,7 +71,7 @@ def DiscreteBlocks() -> None:
 
 def run_backend[ArrayT](
     backend: str,
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     output: Path,
 ) -> None:
     """检查配置默认初值、显式覆盖与步末连续输出/步前离散输出。
@@ -210,41 +214,47 @@ def run(backend: str, output: Path) -> None:
     # NumPy 与 CasADi 分支共享这份 IR；普通运行默认使用 CasADi。
     if backend in ("numpy", "all"):
         numpy_output = output / "numpy"
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                integrator="euler",
-                dt=DT,
-                artifact_dir=numpy_output / "artifacts",
-                cache_policy="rebuild",
-            )
+        compiler_settings = ModelSettings(integrator="euler", dt=DT)
+        compiler_context = OperationContext(
+            store=numpy_output / "artifacts", cache="refresh"
         )
-        numpy_model = compiler.compile(source, target=fr.targets.numpy)
+        numpy_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        numpy_model_target = compilation.compile(
+            numpy_model_program, target=targets.numpy, context=compiler_context
+        )
+        numpy_model = runtime.bind(numpy_model_target)
         run_backend("numpy", numpy_model, numpy_output)
     # CasADi 后端需要安装 CasADi；配平与线性化也依赖它。
     if backend in ("casadi", "all"):
         casadi_output = output / "casadi"
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                integrator="euler",
-                dt=DT,
-                artifact_dir=casadi_output / "artifacts",
-                cache_policy="rebuild",
-            )
+        compiler_settings = ModelSettings(integrator="euler", dt=DT)
+        compiler_context = OperationContext(
+            store=casadi_output / "artifacts", cache="refresh"
         )
-        casadi_model = compiler.compile(source, target=fr.targets.casadi)
+        casadi_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        casadi_model_target = compilation.compile(
+            casadi_model_program, target=targets.casadi, context=compiler_context
+        )
+        casadi_model = runtime.bind(casadi_model_target)
         run_backend("casadi", casadi_model, casadi_output)
     # JAX 后端需要 CPU JAX，并在 main 中先配置运行时。
     if backend in ("jax", "all"):
         jax_output = output / "jax"
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                integrator="euler",
-                dt=DT,
-                artifact_dir=jax_output / "artifacts",
-                cache_policy="rebuild",
-            )
+        compiler_settings = ModelSettings(integrator="euler", dt=DT)
+        compiler_context = OperationContext(
+            store=jax_output / "artifacts", cache="refresh"
         )
-        jax_model = compiler.compile(source, target=fr.targets.jax)
+        jax_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        jax_model_target = compilation.compile(
+            jax_model_program, target=targets.jax, context=compiler_context
+        )
+        jax_model = runtime.bind(jax_model_target)
         run_backend("jax", jax_model, jax_output)
 
 
@@ -263,8 +273,8 @@ def main() -> None:
     args = parser.parse_args()
     # JAX 只在选中时配置：仅用 CPU、开启 64 位、关闭显存预分配。
     if args.backend == "jax" or args.backend == "all":
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
+        configure_jax_runtime(
+            JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
         )
     # 显式 --output 时保留编译产物；否则用临时目录，退出即清理。
     if args.output is not None:

@@ -12,16 +12,18 @@ import importlib.util
 from functools import partial
 from typing import Literal, cast
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import CompiledModel
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
-from fly_ruler_core.runtime.model import ModelDescription
+from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.targets import _BuiltinTarget
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
@@ -77,25 +79,28 @@ type BuiltinTarget = (
 
 def _compile_with(
     target: BuiltinTarget,
-    builder: fr.PyIrBuilder,
+    builder: _core.PyIrBuilder,
     *,
     dt: float = 0.01,
     integrator: str = "euler",
     so3_integrator: str = "rkmk",
-) -> CompiledModel[object]:
+) -> RuntimeInstance[object]:
     """Compile a model with a specific codegen backend."""
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            dt=dt,
-            integrator=integrator,
-            so3_integrator=so3_integrator,
-            cache_policy="off",
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                builder,
+                settings=core.ModelSettings(
+                    dt=dt, integrator=integrator, so3_integrator=so3_integrator
+                ),
+            ),
+            target=target,
         )
-    ).compile(builder, target=target)
-    return cast(CompiledModel[object], model)
+    )
+    return cast(RuntimeInstance[object], model)
 
 
-def _rollout_xs(model: CompiledModel, x0, u0, *, steps: int) -> list[object]:
+def _rollout_xs(model: RuntimeInstance, x0, u0, *, steps: int) -> list[object]:
     """Roll a single-step discrete_fn forward in Python for test comparisons."""
     x = x0
     xd = model.xd.build()
@@ -224,7 +229,7 @@ class TestBackendExecution:
 
     def test_numpy_backend_runs(self):
         """Sanity: NumPy backend runs."""
-        model = _compile_with(fr.targets.numpy, _make_identity_system())
+        model = _compile_with(targets.numpy, _make_identity_system())
         _, _, y, _ = _call_continuous_with(model, u=np.array([3.0]))
         np.testing.assert_allclose(y, np.array([3.0]))
 
@@ -232,7 +237,7 @@ class TestBackendExecution:
         """JAX backend runs if jax is installed."""
         pytest.importorskip("jax")
 
-        model = _compile_with(fr.targets.jax, _make_constant_system())
+        model = _compile_with(targets.jax, _make_constant_system())
         _, _, y, _ = _call_continuous(model)
         np.testing.assert_allclose(y, np.array([5.0]))
 
@@ -241,8 +246,8 @@ class TestBackendExecution:
         pytest.importorskip("jax")
 
         builder = _make_identity_system()
-        model_np = _compile_with(fr.targets.numpy, builder)
-        model_jax = _compile_with(fr.targets.jax, builder)
+        model_np = _compile_with(targets.numpy, builder)
+        model_jax = _compile_with(targets.jax, builder)
 
         _, _, y_np, _ = _call_continuous_with(model_np, u=np.array([7.0]))
         _, _, y_jax, _ = _call_continuous_with(model_jax, u=np.array([7.0]))
@@ -253,8 +258,8 @@ class TestBackendExecution:
         pytest.importorskip("jax")
 
         builder = _make_spring_mass()
-        model_np = _compile_with(fr.targets.numpy, builder)
-        model_jax = _compile_with(fr.targets.jax, builder)
+        model_np = _compile_with(targets.numpy, builder)
+        model_jax = _compile_with(targets.jax, builder)
 
         x0 = np.array([1.0, 0.0])
         u0 = np.array([0.5])
@@ -274,7 +279,7 @@ class TestBackendExecution:
         """CasADi backend runs if casadi is installed."""
         pytest.importorskip("casadi")
 
-        model = _compile_with(fr.targets.casadi, _make_constant_system())
+        model = _compile_with(targets.casadi, _make_constant_system())
         _, _, y, _ = _call_continuous(model)
         np.testing.assert_allclose(self._as_numpy(y), np.array([5.0]))
 
@@ -283,8 +288,8 @@ class TestBackendExecution:
         pytest.importorskip("casadi")
 
         builder = _make_identity_system()
-        model_np = _compile_with(fr.targets.numpy, builder)
-        model_ca = _compile_with(fr.targets.casadi, builder)
+        model_np = _compile_with(targets.numpy, builder)
+        model_ca = _compile_with(targets.casadi, builder)
 
         _, _, y_np, _ = _call_continuous_with(model_np, u=np.array([7.0]))
         _, _, y_ca, _ = _call_continuous_with(model_ca, u=np.array([7.0]))
@@ -295,8 +300,8 @@ class TestBackendExecution:
         pytest.importorskip("casadi")
 
         builder = _make_spring_mass()
-        model_np = _compile_with(fr.targets.numpy, builder)
-        model_ca = _compile_with(fr.targets.casadi, builder)
+        model_np = _compile_with(targets.numpy, builder)
+        model_ca = _compile_with(targets.casadi, builder)
 
         x0 = np.array([1.0, 0.0])
         u0 = np.array([0.5])
@@ -315,13 +320,11 @@ class TestBackendExecution:
 
         builder = _make_so3_rotor_system()
         modules = {
-            "numpy": _compile_with(
-                fr.targets.numpy, builder, so3_integrator="projected"
-            ),
+            "numpy": _compile_with(targets.numpy, builder, so3_integrator="projected"),
             "casadi": _compile_with(
-                fr.targets.casadi, builder, so3_integrator="projected"
+                targets.casadi, builder, so3_integrator="projected"
             ),
-            "jax": _compile_with(fr.targets.jax, builder, so3_integrator="projected"),
+            "jax": _compile_with(targets.jax, builder, so3_integrator="projected"),
         }
 
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
@@ -350,14 +353,12 @@ class TestBackendExecution:
         builder = _make_so3_matrix_rotor_system()
         modules = {
             "numpy": _compile_with(
-                fr.targets.numpy, builder, so3_integrator=so3_integrator
+                targets.numpy, builder, so3_integrator=so3_integrator
             ),
             "casadi": _compile_with(
-                fr.targets.casadi, builder, so3_integrator=so3_integrator
+                targets.casadi, builder, so3_integrator=so3_integrator
             ),
-            "jax": _compile_with(
-                fr.targets.jax, builder, so3_integrator=so3_integrator
-            ),
+            "jax": _compile_with(targets.jax, builder, so3_integrator=so3_integrator),
         }
         x0 = np.eye(3).reshape(-1)
         xd0 = np.zeros(0)
@@ -384,9 +385,7 @@ class TestBackendExecution:
     def test_so3_zero_rate_casadi_jacobian_is_finite(self, builder, x0, so3_integrator):
         """Zero tangent rates must not poison CasADi derivatives."""
         ca = pytest.importorskip("casadi")
-        model = _compile_with(
-            fr.targets.casadi, builder(), so3_integrator=so3_integrator
-        )
+        model = _compile_with(targets.casadi, builder(), so3_integrator=so3_integrator)
         u_symbol = ca.SX.sym("u", 3)
         x_next = model.discrete_fn(0.0, x0, np.zeros(0), u_symbol, np.zeros(0))[0]
         jacobian_fn = ca.Function(
@@ -406,7 +405,7 @@ class TestBackendExecution:
         """Zero tangent rates must not poison JAX derivatives."""
         jax = pytest.importorskip("jax")
         jnp = pytest.importorskip("jax.numpy")
-        model = _compile_with(fr.targets.jax, builder(), so3_integrator=so3_integrator)
+        model = _compile_with(targets.jax, builder(), so3_integrator=so3_integrator)
 
         def step(u):
             return model.discrete_fn(
@@ -434,8 +433,8 @@ class TestBackendExecution:
             fr.export(y=b.y)
 
         builder = S.build("S")
-        model_np = _compile_with(fr.targets.numpy, builder)
-        model_ca = _compile_with(fr.targets.casadi, builder)
+        model_np = _compile_with(targets.numpy, builder)
+        model_ca = _compile_with(targets.casadi, builder)
 
         # row-major reshape([1, 2, 3, 4], (2, 2)) == [[1, 2], [3, 4]]
         # [[1, 2], [3, 4]] @ [10, 100] == [210, 430]
@@ -470,8 +469,8 @@ class TestBackendExecution:
             fr.export(y=b.y)
 
         builder = S.build("S")
-        model_np = _compile_with(fr.targets.numpy, builder)
-        model_ca = _compile_with(fr.targets.casadi, builder)
+        model_np = _compile_with(targets.numpy, builder)
+        model_ca = _compile_with(targets.casadi, builder)
 
         # [[1, 2, 3], [4, 5, 6]] @ [1, 10, 100] == [321, 654].
         u0 = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 1.0, 10.0, 100.0])
@@ -516,10 +515,10 @@ class TestDiscreteFnCrossBackend:
         x0 = np.array([2.0])
         u0 = np.array([3.0])
 
-        model_np = _compile_with(fr.targets.numpy, builder, dt=0.01, integrator="euler")
+        model_np = _compile_with(targets.numpy, builder, dt=0.01, integrator="euler")
         xs_np = _rollout_xs(model_np, x0, u0, steps=3)
 
-        model_jax = _compile_with(fr.targets.jax, builder, dt=0.01, integrator="euler")
+        model_jax = _compile_with(targets.jax, builder, dt=0.01, integrator="euler")
         xs_jax = _rollout_xs(model_jax, x0, u0, steps=3)
 
         for i in range(3):
@@ -536,10 +535,10 @@ class TestDiscreteFnCrossBackend:
         x0 = np.array([2.0])
         u0 = np.array([3.0])
 
-        model_np = _compile_with(fr.targets.numpy, builder, dt=0.01, integrator="rk4")
+        model_np = _compile_with(targets.numpy, builder, dt=0.01, integrator="rk4")
         xs_np = _rollout_xs(model_np, x0, u0, steps=3)
 
-        model_jax = _compile_with(fr.targets.jax, builder, dt=0.01, integrator="rk4")
+        model_jax = _compile_with(targets.jax, builder, dt=0.01, integrator="rk4")
         xs_jax = _rollout_xs(model_jax, x0, u0, steps=3)
 
         for i in range(3):
@@ -556,12 +555,10 @@ class TestDiscreteFnCrossBackend:
         x0 = np.array([2.0])
         u0 = np.array([3.0])
 
-        model_np = _compile_with(fr.targets.numpy, builder, dt=0.01, integrator="euler")
+        model_np = _compile_with(targets.numpy, builder, dt=0.01, integrator="euler")
         xs_np = _rollout_xs(model_np, x0, u0, steps=3)
 
-        model_ca = _compile_with(
-            fr.targets.casadi, builder, dt=0.01, integrator="euler"
-        )
+        model_ca = _compile_with(targets.casadi, builder, dt=0.01, integrator="euler")
         xs_ca = _rollout_xs(model_ca, x0, u0, steps=3)
 
         for i in range(3):
@@ -683,9 +680,9 @@ class TestCrossBackendArithmetic:
         # JAX uses float32 by default, so use a looser tolerance
         self._compare_backend_outputs(
             S.build("S"),
-            fr.targets.numpy,
-            fr.targets.jax,
-            fr.targets.casadi,
+            targets.numpy,
+            targets.jax,
+            targets.casadi,
             u0=np.array([3.14]),
             rtol=1e-5,
         )
@@ -712,15 +709,15 @@ class TestCrossBackendArithmetic:
 
         u0 = None
         # Build u for the model
-        model = _compile_with(fr.targets.numpy, S.build("S"))
+        model = _compile_with(targets.numpy, S.build("S"))
         u0 = model.u.build({"a": np.array([3.0]), "b": np.array([5.0])})
 
         # JAX default float32 might lose precision
         self._compare_backend_outputs(
             S.build("S"),
-            fr.targets.numpy,
-            fr.targets.jax,
-            fr.targets.casadi,
+            targets.numpy,
+            targets.jax,
+            targets.casadi,
             u0=u0,
             rtol=1e-5,
         )
@@ -741,14 +738,14 @@ class TestCrossBackendArithmetic:
             b >> blk.b
             fr.export(y=blk.y)
 
-        model = _compile_with(fr.targets.numpy, S.build("S"))
+        model = _compile_with(targets.numpy, S.build("S"))
         u0 = model.u.build({"a": np.array([3.0]), "b": np.array([5.0])})
 
         self._compare_backend_outputs(
             S.build("S"),
-            fr.targets.numpy,
-            fr.targets.jax,
-            fr.targets.casadi,
+            targets.numpy,
+            targets.jax,
+            targets.casadi,
             u0=u0,
             rtol=1e-5,
         )
@@ -768,14 +765,14 @@ class TestCrossBackendArithmetic:
             inp >> b.x
             fr.export(y=b.y)
 
-        model = _compile_with(fr.targets.numpy, S.build("S"))
+        model = _compile_with(targets.numpy, S.build("S"))
         u0 = model.u.build({"x": np.array([np.pi / 6])})
 
         self._compare_backend_outputs(
             S.build("S"),
-            fr.targets.numpy,
-            fr.targets.jax,
-            fr.targets.casadi,
+            targets.numpy,
+            targets.jax,
+            targets.casadi,
             u0=u0,
             rtol=1e-6,
         )
@@ -795,14 +792,14 @@ class TestCrossBackendArithmetic:
             inp >> b.x
             fr.export(y=b.y)
 
-        model = _compile_with(fr.targets.numpy, S.build("S"))
+        model = _compile_with(targets.numpy, S.build("S"))
         u0 = model.u.build({"x": np.array([1.0])})
 
         self._compare_backend_outputs(
             S.build("S"),
-            fr.targets.numpy,
-            fr.targets.jax,
-            fr.targets.casadi,
+            targets.numpy,
+            targets.jax,
+            targets.casadi,
             u0=u0,
             rtol=1e-6,
         )
@@ -849,7 +846,7 @@ class TestCrossBackendResources:
             fr.export(cl=lk.cl)
 
         builder = S.build("S")
-        model_np = _compile_with(fr.targets.numpy, builder)
+        model_np = _compile_with(targets.numpy, builder)
         u_np = model_np.u.build({"alpha": np.array([0.5])})
         _, _, y_np, _ = model_np.continuous_fn(
             0.0,
@@ -860,7 +857,7 @@ class TestCrossBackendResources:
         )
 
         # JAX
-        model_jax = _compile_with(fr.targets.jax, builder)
+        model_jax = _compile_with(targets.jax, builder)
         u_jax = model_jax.u.build({"alpha": np.array([0.5])})
         _, _, y_jax, _ = model_jax.continuous_fn(
             0.0,
@@ -871,7 +868,7 @@ class TestCrossBackendResources:
         )
 
         # CasADi
-        model_ca = _compile_with(fr.targets.casadi, builder)
+        model_ca = _compile_with(targets.casadi, builder)
         u_ca = model_ca.u.build({"alpha": np.array([0.5])})
         _, _, y_ca, _ = model_ca.continuous_fn(
             0.0,
@@ -911,9 +908,9 @@ class TestCrossBackendResources:
 
         builder = S.build("S")
         for target, name in [
-            (fr.targets.numpy, "NumPy"),
-            (fr.targets.jax, "JAX"),
-            (fr.targets.casadi, "CasADi"),
+            (targets.numpy, "NumPy"),
+            (targets.jax, "JAX"),
+            (targets.casadi, "CasADi"),
         ]:
             model = _compile_with(target, builder)
             u = model.u.build({"alpha": np.array([2.0])})
@@ -955,7 +952,7 @@ class TestCrossBackendMoreIntegrators:
         u0 = np.array([3.0])
 
         xs_list = []
-        for target in (fr.targets.numpy, fr.targets.jax, fr.targets.casadi):
+        for target in (targets.numpy, targets.jax, targets.casadi):
             model = _compile_with(target, builder, dt=0.01, integrator="euler")
             xs = _rollout_xs(model, x0, u0, steps=3)
             xs_list.append([self._as_numpy(x) for x in xs])
@@ -977,7 +974,7 @@ class TestCrossBackendMoreIntegrators:
         u0 = np.array([3.0])
 
         xs_list = []
-        for target in (fr.targets.numpy, fr.targets.jax, fr.targets.casadi):
+        for target in (targets.numpy, targets.jax, targets.casadi):
             model = _compile_with(target, builder, dt=0.01, integrator="rk4")
             xs = _rollout_xs(model, x0, u0, steps=3)
             xs_list.append([self._as_numpy(x) for x in xs])

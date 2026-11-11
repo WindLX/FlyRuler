@@ -3,7 +3,7 @@ from fly_ruler_core.codegen.sparse import build_sparse_matrix as _matrix_resourc
 _MATRICES = {
 {% for matrix in matrices %}
     {{ matrix.path|tojson }}: _matrix_resource_function(
-        {{ backend_type|tojson }}, {{ matrix.shape }}, {{ matrix.row_ptr }}, {{ matrix.columns }}{% if backend_type == "torch" %}, device=str(_TORCH_DEVICE){% endif %}),
+        {{ backend_type|tojson }}, {{ matrix.shape }}, {{ matrix.row_ptr }}, {{ matrix.columns }}),
 {% endfor %}
 }
 {% endif %}
@@ -57,44 +57,7 @@ def _resource_{{ res.safe_name }}(coords):
 _RESOURCE_GRID_{{ res.safe_name }}_{{ loop.index0 }} = {{ grid }}
 {% endfor %}
 _RESOURCE_VALUES_{{ res.safe_name }} = {{ res["values_expr"] }}
-{% if backend_type == "torch" %}
-_RESOURCE_CORNERS_{{ res.safe_name }} = torch.tensor(
-    {{ res.corner_bits }}, dtype=torch.long, device=_TORCH_DEVICE)
-def _resource_{{ res.safe_name }}(coords):
-{% for dim in res.dimensions %}
-    coord_{{ dim }} = _torch_tensor(coords[{{ dim }}]).reshape(())
-    grid_{{ dim }} = _RESOURCE_GRID_{{ res.safe_name }}_{{ dim }}
-    index_{{ dim }} = torch.clip(
-        torch.searchsorted(grid_{{ dim }}, coord_{{ dim }}, right=True) - 1,
-        0, {{ res.grid_sizes[dim] - 2 }})
-    lower_{{ dim }} = grid_{{ dim }}[index_{{ dim }}]
-    upper_{{ dim }} = grid_{{ dim }}[index_{{ dim }} + 1]
-    fraction_{{ dim }} = (coord_{{ dim }} - lower_{{ dim }}) / (
-        upper_{{ dim }} - lower_{{ dim }})
-{% endfor %}
-    indices = _torch_stack([
-{% for dim in res.dimensions %}
-        index_{{ dim }}{% if not loop.last %},{% endif %}
-{% endfor %}
-    ])
-    fractions = _torch_stack([
-{% for dim in res.dimensions %}
-        fraction_{{ dim }}{% if not loop.last %},{% endif %}
-{% endfor %}
-    ])
-    corners = _RESOURCE_CORNERS_{{ res.safe_name }}
-    corner_indices = indices[None, :] + corners
-    corner_values = _RESOURCE_VALUES_{{ res.safe_name }}[
-{% for dim in res.dimensions %}
-        corner_indices[:, {{ dim }}],
-{% endfor %}
-        :]
-    corner_weights = torch.prod(torch.where(
-        corners == 0, 1.0 - fractions[None, :], fractions[None, :]), dim=1)
-    return torch.sum(
-        corner_values * corner_weights[:, None], dim=0)
 
-{% else %}
 _RESOURCE_CORNERS_{{ res.safe_name }} = {{ local_alias }}.array(
     {{ res.corner_bits }}, dtype=int)
 def _resource_{{ res.safe_name }}(coords):
@@ -131,7 +94,7 @@ def _resource_{{ res.safe_name }}(coords):
     return {{ local_alias }}.sum(
         corner_values * corner_weights[:, None], axis=0)
 
-{% endif %}
+
 {% endif %}
 {% endif %}
 {% endfor %}

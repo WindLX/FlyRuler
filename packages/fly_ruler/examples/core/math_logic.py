@@ -13,7 +13,15 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
 
 
 # 块内不声明输入端口，两个向量都是编译期常量，便于对着固定数值核对布尔结果。
@@ -63,9 +71,18 @@ def main() -> None:
     with TemporaryDirectory(prefix="flyruler-math-logic-") as temporary:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        model = fr.Compiler(
-            fr.CompilerSpec(artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(LogicSystem.build("Root"), target=fr.targets.casadi)
+        program = compiler.prepare(
+            LogicSystem.build("Root"),
+            settings=ModelSettings(),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model_program = compiler.compile(
+            program,
+            target=targets.casadi,
+            options=CompileOptions(),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model = runtime.bind(model_program)
         # 无状态、无输入，空赋值即可求值。
         result = model.continuous_fn(
             0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()

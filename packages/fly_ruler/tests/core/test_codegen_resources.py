@@ -1,6 +1,6 @@
 """resource 载荷在各后端的声明、编译与运行测试。
 
-覆盖插值器声明、编译、运行期行为、通过 ``CompiledModel`` 与关键字参数注入
+覆盖插值器声明、编译、运行期行为、通过 ``RuntimeInstance`` 与关键字参数注入
 ``resource_data``，以及多资源与边界情况。
 
 Note:
@@ -9,20 +9,21 @@ Note:
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from functools import partial
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, artifacts, runtime, targets
+from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
-from fly_ruler_core.payloads import PAYLOADS
-from fly_ruler_core.runtime.model import ModelDescription
+from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.payloads import PAYLOADS
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 CasADiGenerator = partial(_PythonModuleGenerator, _PythonBackend.CASADI)
@@ -34,16 +35,19 @@ JAXGenerator = partial(_PythonModuleGenerator, _PythonBackend.JAX)
 
 
 def _compile_model(
-    builder: fr.PyIrBuilder,
-) -> fr.CompiledModel[fr.NumpyArray]:
-    """Compile with codegen, return CompiledModel."""
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        builder, target=fr.targets.numpy
+    builder: _core.PyIrBuilder,
+) -> runtime.RuntimeInstance[runtime.NumpyArray]:
+    """Compile with codegen, return RuntimeInstance."""
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder),
+            target=targets.numpy,
+        )
     )
 
 
 def _compile_source(
-    builder: fr.PyIrBuilder,
+    builder: _core.PyIrBuilder,
     backend_cls: type = None,
 ) -> str:
     """Compile with codegen, return source string only."""
@@ -77,7 +81,7 @@ def _make_simple_resource_data(
 # =============================================================================
 
 
-def _make_interpolator_system(method: str = "linear") -> fr.PyIrBuilder:
+def _make_interpolator_system(method: str = "linear") -> _core.PyIrBuilder:
     """Build a system with an interpolator resource.
 
     Block: input alpha → lookup table cl(alpha) → output cl
@@ -104,7 +108,7 @@ def _make_interpolator_system(method: str = "linear") -> fr.PyIrBuilder:
     return S.build("S")
 
 
-def _make_multi_resource_system() -> fr.PyIrBuilder:
+def _make_multi_resource_system() -> _core.PyIrBuilder:
     """Build a system with two interpolator resources."""
 
     @fr.block
@@ -133,7 +137,7 @@ def _make_multi_resource_system() -> fr.PyIrBuilder:
     return S.build("S")
 
 
-def _make_nd_interpolator_system() -> fr.PyIrBuilder:
+def _make_nd_interpolator_system() -> _core.PyIrBuilder:
     """Build a 2-D interpolator with two outputs."""
 
     @fr.block
@@ -167,7 +171,7 @@ def _make_nd_interpolator_system() -> fr.PyIrBuilder:
         fr.export(value=lookup.value)
 
     builder = S.build("S")
-    assert isinstance(builder, fr.PyIrBuilder)
+    assert isinstance(builder, _core.PyIrBuilder)
     return builder
 
 
@@ -327,15 +331,15 @@ class TestResourceRuntimeNumPy:
 
 
 # =============================================================================
-# 3. Resource data injection: CompiledModel vs kwarg
+# 3. Resource data injection: RuntimeInstance vs kwarg
 # =============================================================================
 
 
 class TestResourceInjection:
-    """Verify resource_data can be injected via CompiledModel or kwarg."""
+    """Verify resource_data can be injected via RuntimeInstance or kwarg."""
 
     def test_resource_data_via_compiled_model(self):
-        """CompiledModel auto-injects resource_data."""
+        """RuntimeInstance auto-injects resource_data."""
         model = _compile_model(_make_interpolator_system())
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
@@ -505,13 +509,13 @@ class TestCasADiResourceRuntime:
 
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiGenerator()
-        module = gen.compile(
+        module = gen.build_graph(
             plan,
             ModelDescription.from_plan(plan, name=builder.name),
             resource_map=resource_data,
         )
 
-        _, _, y_flat, _ = module.runtime_functions.continuous_fn(
+        _, _, y_flat, _ = module.continuous(
             0.0,
             np.zeros(plan.x_plan.total_size if plan.x_plan else 0),
             np.zeros(plan.xd_plan.total_size if plan.xd_plan else 0),
@@ -542,13 +546,13 @@ class TestCasADiResourceRuntime:
 
         plan = PyCompiler.compile_from_builder(builder)
         gen = CasADiGenerator()
-        module = gen.compile(
+        module = gen.build_graph(
             plan,
             ModelDescription.from_plan(plan, name=builder.name),
             resource_map=resource_data,
         )
 
-        _, _, y_flat, _ = module.runtime_functions.continuous_fn(
+        _, _, y_flat, _ = module.continuous(
             0.0,
             np.zeros(plan.x_plan.total_size if plan.x_plan else 0),
             np.zeros(plan.xd_plan.total_size if plan.xd_plan else 0),
@@ -575,20 +579,11 @@ class TestJAXResourceRuntime:
         """JAX interp should produce correct result."""
         builder = _make_interpolator_system()
 
-        resource_data = {
-            "Root.lk::cl": _make_simple_resource_data(
-                [0.0, 1.0, 2.0], [10.0, 20.0, 30.0]
-            ),
-        }
-        plan = PyCompiler.compile_from_builder(builder)
-        gen = JAXGenerator()
-        module = gen.compile(
-            plan,
-            ModelDescription.from_plan(plan, name=builder.name),
-            resource_map=resource_data,
-        )
+        program = core.compiler.prepare(builder)
+        plan = program.plan
+        module = runtime.bind(core.compiler.compile(program, target=targets.jax))
 
-        _, _, y_flat, _ = module.runtime_functions.continuous_fn(
+        _, _, y_flat, _ = module.continuous_fn(
             0.0,
             np.zeros(plan.x_plan.total_size if plan.x_plan else 0),
             np.zeros(plan.xd_plan.total_size if plan.xd_plan else 0),
@@ -599,20 +594,37 @@ class TestJAXResourceRuntime:
 
 
 # =============================================================================
-# 8. Resource with Compiler.compile() pipeline
+# 8. Resource with compiler.prepare()/compile() pipeline
 # =============================================================================
 
 
 class TestResourceViaCompiler:
-    """Verify Compiler.compile() passes resource_data through correctly."""
+    """Verify compiler.prepare()/compile() passes resource_data through correctly."""
 
     def test_compiler_compile_with_resource(self):
-        """Compiler.compile() should auto-inject resource_data."""
+        """compiler.prepare()/compile() should auto-inject resource_data."""
         builder = _make_interpolator_system()
 
-        spec = fr.CompilerSpec(integrator="euler", dt=0.01)
-        compiler = fr.Compiler(spec)
-        model = compiler.compile(builder, target=fr.targets.numpy)
+        spec_settings, spec_options, spec_context = (
+            core.ModelSettings(integrator="euler", dt=0.01),
+            core.CompileOptions(),
+            core.OperationContext(),
+        )
+        compiler_settings, compiler_options, compiler_context = (
+            spec_settings,
+            spec_options,
+            spec_context,
+        )
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.numpy,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
 
         u_flat = model.u.build({"alpha": np.array([0.5])})
         _, _, y_flat, _ = model.continuous_fn(
@@ -626,7 +638,7 @@ class TestResourceViaCompiler:
         np.testing.assert_allclose(result, np.array([15.0]), atol=0.1)
 
     def test_compiler_default_backend_resource(self):
-        """Default Compiler (CasADi) should handle resources."""
+        """Default CasADi target should handle resources."""
 
         @fr.block
         def Lookup():
@@ -646,8 +658,20 @@ class TestResourceViaCompiler:
             fr.export(y=lk.y)
 
         # Default Compiler (CasADi backend)
-        compiler = fr.Compiler()
-        model = compiler.compile(S.build("S"))
+        compiler_settings, compiler_options, compiler_context = (
+            core.ModelSettings(),
+            core.CompileOptions(),
+            core.OperationContext(),
+        )
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    S.build("S"), settings=compiler_settings, context=compiler_context
+                ),
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
 
         u_flat = model.u.build({"x": np.array([2.0])})
         _, _, y_flat, _ = model.continuous_fn(
@@ -823,34 +847,28 @@ class TestResourceEdgeCases:
         resource = schema["resources"]["Root.lk::tbl"]
         assert resource["data"]["values"]["__flyruler_payload__"] == "external_array"
 
-        model = fr.Compiler(
-            fr.CompilerSpec(
-                artifact_dir=tmp_path,
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, context=core.OperationContext(store=tmp_path)
+                ),
+                target=targets.numpy,
+                context=core.OperationContext(store=tmp_path),
             )
-        ).compile(builder, target=fr.targets.numpy)
+        )
         assert model.artifact is not None
-        output_dir = model.artifact.path
-        assert model.artifact.file(fr.ArtifactFile.ASSETS).is_file()
-        layout = json.loads(model.artifact.file(fr.ArtifactFile.LAYOUT).read_text())
+        assert model.artifact.file(artifacts.ArtifactFile.ASSETS).is_file()
+        layout = json.loads(
+            model.artifact.file(artifacts.ArtifactFile.LAYOUT).read_text()
+        )
         assert layout["p"]["variables"][0]["path"] == "Root.lk::big"
 
-        source = (output_dir / "generated_numpy_flyruler.py").read_text()
-        assert "1999.0" not in source
-        assert "_load_payload_array" in source
-
-        spec = importlib.util.spec_from_file_location(
-            "generated_numpy_flyruler",
-            output_dir / "generated_numpy_flyruler.py",
-        )
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        p = module.default_p()
-        _, _, y, _ = module.continuous_fn(
+        restored = runtime.bind(model.target_program)
+        _, _, y, _ = restored.continuous_fn(
             0.0,
-            np.zeros(model.n_x),
-            np.zeros(model.n_xd),
-            np.array([0.5]),
-            p,
+            restored.x.build(),
+            restored.xd.build(),
+            restored.u.build({"Root::x": [0.5]}),
+            restored.p.default(),
         )
         np.testing.assert_allclose(y, np.array([8.0]), atol=1e-9)

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import inspect
 
-import fly_ruler_core as fr
 import pytest
+from fly_ruler_core import api as fr
 from fly_ruler_core.api import ConfiguredBlockDefinition, ConfiguredSystemDefinition
 from fly_ruler_std.blocks import discrete as discrete_blocks
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig

@@ -6,13 +6,16 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core.runtime.model import CompiledModel
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
 
-def sampling_source(sample_at: Literal["start", "end"] = "start") -> fr.PyIrBuilder:
+def sampling_source(sample_at: Literal["start", "end"] = "start") -> _core.PyIrBuilder:
     @fr.block
     def SamplingPlant() -> None:
         u = fr.input("u", 1)
@@ -38,7 +41,7 @@ def sampling_source(sample_at: Literal["start", "end"] = "start") -> fr.PyIrBuil
     return SamplingSystem.build("Root")
 
 
-def assert_mixed_step[ArrayT](model: CompiledModel[ArrayT]) -> None:
+def assert_mixed_step[ArrayT](model: RuntimeInstance[ArrayT]) -> None:
     """Independent exact integral, not a second implementation of RK."""
     x = model.x.build()
     xd = model.xd.build()
@@ -63,26 +66,54 @@ def assert_mixed_step[ArrayT](model: CompiledModel[ArrayT]) -> None:
     )
 
 
-@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
 @pytest.mark.parametrize("prune", [True, False])
 def test_mixed_rules_and_observations(backend: str, prune: bool) -> None:
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            dt=0.5, integrator="rk4", cache_policy="off", prune_unused=prune
-        )
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.5, integrator="rk4"),
+        core.CompileOptions(prune_unused=prune),
+        core.OperationContext(),
     )
     source = sampling_source()
     if backend == "numpy":
-        assert_mixed_step(compiler.compile(source, target=fr.targets.numpy))
+        assert_mixed_step(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.numpy,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            )
+        )
     elif backend == "casadi":
-        assert_mixed_step(compiler.compile(source, target=fr.targets.casadi))
+        assert_mixed_step(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.casadi,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            )
+        )
     elif backend == "jax":
         pytest.importorskip("jax")
-        assert_mixed_step(compiler.compile(source, target=fr.targets.jax))
-    else:
-        pytest.importorskip("torch")
         assert_mixed_step(
-            compiler.compile(source, target=fr.targets.TorchTarget(dtype="float64"))
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.jax,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            )
         )
 
 
@@ -104,9 +135,15 @@ def test_memory_counterexample(sample_at: Literal["start", "end"] | None) -> Non
         plant = MemoryPlant("plant")
         fr.export(y=plant.y)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(dt=1.0, integrator="rk4", cache_policy="off")
-    ).compile(System.build("Root"), target=fr.targets.numpy)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"),
+                settings=core.ModelSettings(dt=1.0, integrator="rk4"),
+            ),
+            target=targets.numpy,
+        )
+    )
     x, xd = model.x.build(), model.xd.build()
     trajectory = [float(x[0])]
     for step in range(3):
@@ -116,8 +153,10 @@ def test_memory_counterexample(sample_at: Literal["start", "end"] | None) -> Non
 
 
 def test_phase_metadata_round_trip_and_cache_identity(tmp_path: Path) -> None:
-    compiler = fr.Compiler(
-        fr.CompilerSpec(dt=0.5, integrator="rk4", artifact_dir=tmp_path / "cache")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.5, integrator="rk4"),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
     source = sampling_source()
     schema = source._artifact_schema(include_exprs=True)
@@ -126,36 +165,83 @@ def test_phase_metadata_round_trip_and_cache_identity(tmp_path: Path) -> None:
         == "start"
     )
     # Exercise persisted Rust plan and source on an actual cache hit.
-    compiler.compile(source, target=fr.targets.numpy)
-    cached = compiler.compile(source, target=fr.targets.numpy)
+    runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                source, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.numpy,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    cached = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                source, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.numpy,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert cached.artifact is not None and cached.artifact.cache_hit
     assert_mixed_step(cached)
-    saved = compiler.save(cached, output_dir=tmp_path / "saved")
-    assert_mixed_step(fr.Compiler.load(saved.path, target=fr.targets.numpy))
+    saved = core.artifacts.save(cached.target_program, output_dir=tmp_path / "saved")
+    assert_mixed_step(runtime.bind(saved))
     # Change only a rule's phase. It must not reuse the original program.
-    other = compiler.compile(sampling_source("end"), target=fr.targets.numpy)
+    other = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                sampling_source("end"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.numpy,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert other.artifact is not None and not other.artifact.cache_hit
     assert other.artifact.key != cached.artifact.key
 
 
 @pytest.fixture(scope="module")
-def casadi_model() -> fr.CasadiModel:
-    return fr.Compiler(
-        fr.CompilerSpec(dt=0.5, integrator="rk4", cache_policy="off")
-    ).compile(sampling_source(), target=fr.targets.casadi)
+def casadi_model() -> runtime.CasadiModel:
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                sampling_source(), settings=core.ModelSettings(dt=0.5, integrator="rk4")
+            ),
+            target=targets.casadi,
+        )
+    )
 
 
-def test_native_and_saved_native(casadi_model: fr.CasadiModel, tmp_path: Path) -> None:
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-    model = compiler.convert(casadi_model, target=fr.targets.NativeTarget())
+def test_native_and_saved_native(
+    casadi_model: runtime.CasadiModel, tmp_path: Path
+) -> None:
+    compiler_context = core.OperationContext()
+    model = runtime.bind(
+        core.compiler.compile(
+            casadi_model.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=casadi_model.target_program.options,
+        )
+    )
     assert_mixed_step(model)
-    saved = compiler.save(model, output_dir=tmp_path / "native")
-    assert_mixed_step(fr.Compiler.load(saved.path, target=fr.targets.NativeTarget()))
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "native")
+    assert_mixed_step(runtime.bind(saved))
 
 
-def test_native_batch(casadi_model: fr.CasadiModel) -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        casadi_model, target=fr.targets.NativeBatchTarget(batch_size=2, num_threads=1)
+def test_native_batch(casadi_model: runtime.CasadiModel) -> None:
+    model = runtime.bind(
+        core.compiler.compile(
+            casadi_model.program,
+            target=targets.NativeBatchTarget(batch_size=2, num_threads=1),
+            options=casadi_model.target_program.options,
+        )
     )
     result = model.discrete_fn(
         4.0,
@@ -168,25 +254,6 @@ def test_native_batch(casadi_model: fr.CasadiModel) -> None:
     np.testing.assert_allclose(result.xd_next, [[13.0, 1.0, 19.625]] * 2)
     np.testing.assert_allclose(result.y, [[337.625]] * 2)
     np.testing.assert_allclose(result.effects, [[337.625]] * 2)
-
-
-def test_torch_batch_and_gradient() -> None:
-    pytest.importorskip("torch")
-    model = (
-        fr.Compiler(fr.CompilerSpec(dt=0.5, integrator="rk4", cache_policy="off"))
-        .compile(sampling_source(), target=fr.targets.TorchTarget(dtype="float64"))
-        .batched(batch_size=2)
-    )
-    x = model.x.build().requires_grad_()
-    result = model.discrete_fn(
-        4.0, x, model.xd.build(), model.u.build({"Root::u": [5.0]}), model.p.build()
-    )
-    np.testing.assert_allclose(
-        model.to_numpy(result.xd_next), [[13.0, 1.0, 19.625]] * 2
-    )
-    result.xd_next.sum().backward()
-    assert x.grad is not None
-    np.testing.assert_allclose(model.to_numpy(x.grad), [[2.0], [2.0]])
 
 
 def test_invalid_phase_rejected() -> None:
@@ -203,47 +270,67 @@ def test_invalid_phase_rejected() -> None:
         System.build("Root")
 
 
-@pytest.mark.parametrize("backend", ["casadi", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["casadi", "jax"])
 def test_saved_backend_preserves_rules(tmp_path: Path, backend: str) -> None:
-    compiler = fr.Compiler(
-        fr.CompilerSpec(dt=0.5, integrator="rk4", cache_policy="off")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.5, integrator="rk4"),
+        core.CompileOptions(),
+        core.OperationContext(),
     )
     source = sampling_source()
     if backend == "casadi":
-        model_ca = compiler.compile(source, target=fr.targets.casadi)
-        saved = compiler.save(model_ca, output_dir=tmp_path / "saved")
-        assert_mixed_step(fr.Compiler.load(saved.path, target=fr.targets.casadi))
+        model_ca = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    source, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
+        saved = core.artifacts.save(
+            model_ca.target_program, output_dir=tmp_path / "saved"
+        )
+        assert_mixed_step(runtime.bind(saved))
     elif backend == "jax":
         pytest.importorskip("jax")
-        model_jax = compiler.compile(source, target=fr.targets.jax)
-        saved = compiler.save(model_jax, output_dir=tmp_path / "saved")
-        assert_mixed_step(fr.Compiler.load(saved.path, target=fr.targets.jax))
-    else:
-        pytest.importorskip("torch")
-        target = fr.targets.TorchTarget(dtype="float64")
-        model_torch = compiler.compile(source, target=target)
-        saved = compiler.save(model_torch, output_dir=tmp_path / "saved")
-        assert_mixed_step(fr.Compiler.load(saved.path, target=target))
+        model_jax = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    source, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.jax,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
+        saved = core.artifacts.save(
+            model_jax.target_program, output_dir=tmp_path / "saved"
+        )
+        assert_mixed_step(runtime.bind(saved))
 
 
 @pytest.mark.parametrize("target", ["cpp", "px4"])
 def test_export_executes_mixed_rules(
-    casadi_model: fr.CasadiModel, tmp_path: Path, target: str
+    casadi_model: runtime.CasadiModel, tmp_path: Path, target: str
 ) -> None:
     output = tmp_path / target
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+    compiler_context = core.OperationContext()
     if target == "cpp":
-        compiler.export(
-            casadi_model,
-            target=fr.targets.CppTarget(project_name="sampling"),
+        core.projects.export(
+            casadi_model.target_program,
+            target=targets.CppTarget(project_name="sampling"),
             output_dir=output,
+            context=compiler_context,
         )
         harness = output / "examples" / "smoke.cpp"
     else:
-        compiler.export(
-            casadi_model,
-            target=fr.targets.Px4Target(module_name="sampling"),
+        core.projects.export(
+            casadi_model.target_program,
+            target=targets.Px4Target(module_name="sampling"),
             output_dir=output,
+            context=compiler_context,
         )
         output = output / "src" / "modules" / "sampling"
         harness = output / "smoke.cpp"
@@ -321,15 +408,20 @@ int main() {
 
 
 def test_phase_closures_exclude_other_updates_and_effects() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        sampling_source(), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(sampling_source()),
+            target=targets.numpy,
+        )
     )
-    plan = model.inspect.raw_plan
+    plan = model.program.plan
     assert plan.start_transition_slice.blocks[0].next_step == ["h"]
     assert plan.end_transition_slice.blocks[0].next_step == ["ticks", "z"]
     assert plan.start_transition_slice.blocks[0].effects == []
     assert plan.end_transition_slice.blocks[0].effects == []
-    source = model.inspect.sources["numpy"]
+    source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     start = source.split("def _sample_start_fn(", 1)[1].split("def constrain_fn(", 1)[0]
     assert "effects_bus" not in start
     assert "_start__phase2" in start
@@ -342,9 +434,14 @@ def test_phase_closures_exclude_other_updates_and_effects() -> None:
 
 def test_jax_jit_preserves_simultaneous_commit() -> None:
     jax = pytest.importorskip("jax")
-    model = fr.Compiler(
-        fr.CompilerSpec(dt=0.5, integrator="rk4", cache_policy="off")
-    ).compile(sampling_source(), target=fr.targets.jax)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                sampling_source(), settings=core.ModelSettings(dt=0.5, integrator="rk4")
+            ),
+            target=targets.jax,
+        )
+    )
     step = jax.jit(model.discrete_fn)
     result = step(
         4.0,
@@ -357,7 +454,7 @@ def test_jax_jit_preserves_simultaneous_commit() -> None:
     np.testing.assert_allclose(model.to_numpy(result.y), [337.625])
 
 
-@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
 def test_sample_closure_replays_nested_input_dependent_producer(backend: str) -> None:
     @fr.block
     def Plant() -> None:
@@ -400,12 +497,14 @@ def test_sample_closure_replays_nested_input_dependent_producer(backend: str) ->
         u >> inner.u
         fr.export(position=inner.position, remembered=inner.remembered)
 
-    compiler = fr.Compiler(
-        fr.CompilerSpec(dt=0.5, integrator="rk4", cache_policy="off")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.5, integrator="rk4"),
+        core.CompileOptions(),
+        core.OperationContext(),
     )
     source = System.build("Root")
 
-    def check[ArrayT](model: CompiledModel[ArrayT]) -> None:
+    def check[ArrayT](model: RuntimeInstance[ArrayT]) -> None:
         result = model.discrete_fn(
             4.0,
             model.x.build(),
@@ -420,15 +519,45 @@ def test_sample_closure_replays_nested_input_dependent_producer(backend: str) ->
         np.testing.assert_allclose(model.to_numpy(result.y).reshape(-1), [2.0, 2.0])
 
     if backend == "numpy":
-        check(compiler.compile(source, target=fr.targets.numpy))
+        check(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.numpy,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            )
+        )
     elif backend == "casadi":
-        check(compiler.compile(source, target=fr.targets.casadi))
+        check(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.casadi,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            )
+        )
     elif backend == "jax":
         pytest.importorskip("jax")
-        check(compiler.compile(source, target=fr.targets.jax))
-    else:
-        pytest.importorskip("torch")
-        check(compiler.compile(source, target=fr.targets.TorchTarget(dtype="float64")))
+        check(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.jax,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            )
+        )
 
 
 def test_start_uses_unprojected_input_and_end_uses_projected_endpoint() -> None:
@@ -448,8 +577,11 @@ def test_start_uses_unprojected_input_and_end_uses_projected_endpoint() -> None:
         block = Projected("plant")
         fr.export(position=block.position)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(System.build("Root")),
+            target=targets.numpy,
+        )
     )
     result = model.discrete_fn(
         0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()

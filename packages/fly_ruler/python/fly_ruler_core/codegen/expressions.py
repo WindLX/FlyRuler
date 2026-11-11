@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from .._core import (
+from fly_ruler_core._core import (
     PyBlockExecutionSlice,
     PyCompiledPlan,
     PyExecutionSlice,

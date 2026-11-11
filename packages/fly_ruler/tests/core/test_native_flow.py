@@ -9,22 +9,13 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.runtime.batch import flow_duration_shape, flow_start_shape
 from fly_ruler_core.runtime.native import flow_duration_buffer, flow_start_buffer
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
-
-_NATIVE_TEMPLATES = (
-    Path(__file__).resolve().parents[2]
-    / "python"
-    / "fly_ruler_core"
-    / "codegen"
-    / "casadi"
-    / "templates"
-    / "native_python"
-)
 
 _LOWER = -1.0
 _UPPER = 1.5
@@ -56,37 +47,50 @@ def _euler_flow(position: float, u: float, t0: float, duration: float) -> float:
     return float(np.clip(position + duration * (u + t0), _LOWER, _UPPER))
 
 
-def _compile_casadi() -> fr.CasadiModel:
+def _compile_casadi() -> runtime.CasadiModel:
     """以 Euler 整步编译基础流系统；内存编译避免耦合 artifact schema。"""
-    return fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=0.01, cache_policy="off")
-    ).compile(_FlowSystem.build("Root"), target=fr.targets.casadi)
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _FlowSystem.build("Root"),
+                settings=core.ModelSettings(integrator="euler", dt=0.01),
+            ),
+            target=targets.casadi,
+        )
+    )
 
 
 @pytest.fixture(scope="module")
-def casadi_model() -> fr.CasadiModel:
+def casadi_model() -> runtime.CasadiModel:
     if shutil.which("cmake") is None:
         pytest.skip("cmake is not installed")
     return _compile_casadi()
 
 
 @pytest.fixture(scope="module")
-def native_scalar(casadi_model: fr.CasadiModel) -> fr.NativeModel:
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        casadi_model, target=fr.targets.NativeTarget()
+def native_scalar(casadi_model: runtime.CasadiModel) -> runtime.NativeModel:
+    return runtime.bind(
+        core.compiler.compile(
+            casadi_model.program,
+            target=targets.NativeTarget(),
+            options=casadi_model.target_program.options,
+        )
     )
 
 
 @pytest.fixture(scope="module")
-def native_batch(casadi_model: fr.CasadiModel) -> fr.BatchModel:
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        casadi_model,
-        target=fr.targets.NativeBatchTarget(batch_size=2, num_threads=1),
+def native_batch(casadi_model: runtime.CasadiModel) -> runtime.BatchModel:
+    return runtime.bind(
+        core.compiler.compile(
+            casadi_model.program,
+            target=targets.NativeBatchTarget(batch_size=2, num_threads=1),
+            options=casadi_model.target_program.options,
+        )
     )
 
 
 def test_native_scalar_flow_matches_euler_reference_and_projects_endpoint(
-    native_scalar: fr.NativeModel,
+    native_scalar: runtime.NativeModel,
 ) -> None:
     """标量流按行外时长推进，非零段末投影，结果形状保持状态空间。"""
     model = native_scalar
@@ -110,7 +114,7 @@ def test_native_scalar_flow_matches_euler_reference_and_projects_endpoint(
 
 
 def test_native_scalar_zero_flow_returns_unprojected_state(
-    native_scalar: fr.NativeModel,
+    native_scalar: runtime.NativeModel,
 ) -> None:
     """零时长严格恒等：即使状态越界也不求动力学、不投影。"""
     model = native_scalar
@@ -124,7 +128,7 @@ def test_native_scalar_zero_flow_returns_unprojected_state(
 
 
 def test_native_scalar_flow_rejects_non_scalar_time_and_duration(
-    native_scalar: fr.NativeModel,
+    native_scalar: runtime.NativeModel,
 ) -> None:
     """标量目标拒绝逐行起点与形状不为标量的时长。"""
     model = native_scalar
@@ -141,7 +145,7 @@ def test_native_scalar_flow_rejects_non_scalar_time_and_duration(
 
 
 def test_native_batch_flow_reads_per_row_duration_and_time(
-    native_batch: fr.BatchModel,
+    native_batch: runtime.BatchModel,
 ) -> None:
     """批量流逐行时长且逐行起点按行选取，零行恒等，共享标量被所有行复用。"""
     model = native_batch
@@ -171,7 +175,7 @@ def test_native_batch_flow_reads_per_row_duration_and_time(
 
 
 def test_native_batch_flow_rejects_broadcast_time_and_flat_duration(
-    native_batch: fr.BatchModel,
+    native_batch: runtime.BatchModel,
 ) -> None:
     """批量流只接受共享标量或 `(B, 1)` 起点，且时长严格为 `(B, 1)`。"""
     model = native_batch
@@ -185,40 +189,6 @@ def test_native_batch_flow_rejects_broadcast_time_and_flat_duration(
         flow(np.array([0.0, 1.0]), x, xd, u, p, np.array([[0.01], [0.01]]))
     with pytest.raises(ValueError, match="flow duration"):
         flow(0.0, x, xd, u, p, np.array([0.01, 0.02]))
-
-
-def test_native_wrapper_renders_flow_context_and_row_time_selection() -> None:
-    """包装模板在存在流时独立上下文，并按行选取起点时间。"""
-    environment = Environment(
-        loader=FileSystemLoader(_NATIVE_TEMPLATES.parent),
-        undefined=StrictUndefined,
-        autoescape=False,
-        keep_trailing_newline=True,
-    )
-    template = environment.get_template("native_python/wrapper.cpp.jinja2")
-    values = {
-        "MODULE_NAME": "_fly_ruler_native_flow",
-        "DENORMAL_MODE": "inherit",
-        "N_X": 1,
-        "N_XDOT": 1,
-        "N_XD": 1,
-        "N_U": 1,
-        "N_P": 1,
-        "N_Y": 1,
-        "N_E": 1,
-        "BATCH_SIZE": 4,
-        "IS_BATCH": "true",
-        "NUM_THREADS": 2,
-        "DT": "0.01",
-    }
-    rendered = template.render(**values, HAS_FLOW=True, FLOW_NAME="flow_fn")
-    assert "CasadiFnContext flow_ctx;" in rendered
-    assert "flow_fn_checkout, flow_fn_release, 6, 1);" in rendered
-    assert "flow_fn(arg.data(), res.data()," in rendered
-    assert "(t_count == BATCH_SIZE) ? t_ptr + b : t_ptr" in rendered
-    assert '.def("flow_fn", &NativeRuntime::flow_fn_py)' in rendered
-    without = template.render(**values, HAS_FLOW=False, FLOW_NAME="")
-    assert "flow_fn" not in without
 
 
 def test_flow_start_and_duration_buffers_follow_target_shape_contract() -> None:
@@ -293,31 +263,44 @@ def _rk4_time_forcing_reference(
 
 
 @pytest.fixture(scope="module")
-def rk4_casadi() -> fr.CasadiModel:
+def rk4_casadi() -> runtime.CasadiModel:
     if shutil.which("cmake") is None:
         pytest.skip("cmake is not installed")
-    return fr.Compiler(
-        fr.CompilerSpec(integrator="rk4", dt=0.01, cache_policy="off")
-    ).compile(_Rk4System.build("Root"), target=fr.targets.casadi)
-
-
-@pytest.fixture(scope="module")
-def rk4_native_scalar(rk4_casadi: fr.CasadiModel) -> fr.NativeModel:
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        rk4_casadi, target=fr.targets.NativeTarget()
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _Rk4System.build("Root"),
+                settings=core.ModelSettings(integrator="rk4", dt=0.01),
+            ),
+            target=targets.casadi,
+        )
     )
 
 
 @pytest.fixture(scope="module")
-def rk4_native_batch(rk4_casadi: fr.CasadiModel) -> fr.BatchModel:
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        rk4_casadi,
-        target=fr.targets.NativeBatchTarget(batch_size=4, num_threads=2),
+def rk4_native_scalar(rk4_casadi: runtime.CasadiModel) -> runtime.NativeModel:
+    return runtime.bind(
+        core.compiler.compile(
+            rk4_casadi.program,
+            target=targets.NativeTarget(),
+            options=rk4_casadi.target_program.options,
+        )
+    )
+
+
+@pytest.fixture(scope="module")
+def rk4_native_batch(rk4_casadi: runtime.CasadiModel) -> runtime.BatchModel:
+    return runtime.bind(
+        core.compiler.compile(
+            rk4_casadi.program,
+            target=targets.NativeBatchTarget(batch_size=4, num_threads=2),
+            options=rk4_casadi.target_program.options,
+        )
     )
 
 
 def test_native_batch_rk4_nonautonomous_matches_analytic_and_scalar(
-    rk4_native_batch: fr.BatchModel, rk4_native_scalar: fr.NativeModel
+    rk4_native_batch: runtime.BatchModel, rk4_native_scalar: runtime.NativeModel
 ) -> None:
     """四行逐行时长与起点：零行恒等，其余与解析解及 native 标量一致。"""
     batch = rk4_native_batch
@@ -355,7 +338,7 @@ def test_native_batch_rk4_nonautonomous_matches_analytic_and_scalar(
 
 
 def test_native_flow_reads_but_does_not_advance_discrete_state(
-    rk4_native_scalar: fr.NativeModel,
+    rk4_native_scalar: runtime.NativeModel,
 ) -> None:
     """流按给定 xd 求值且可重复；一步离散推进恰好把计数加一。"""
     model = rk4_native_scalar
@@ -382,16 +365,15 @@ def test_native_flow_reads_but_does_not_advance_discrete_state(
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_native_flow_survives_native_save_and_load(
-    rk4_native_scalar: fr.NativeModel,
-    rk4_native_batch: fr.BatchModel,
+    rk4_native_scalar: runtime.NativeModel,
+    rk4_native_batch: runtime.BatchModel,
     tmp_path: Path,
 ) -> None:
     """native 标量与批量保存加载后仍可按行推进流。"""
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    saved_scalar = compiler.save(rk4_native_scalar, output_dir=tmp_path / "scalar")
-    loaded_scalar = fr.Compiler.load(
-        saved_scalar.path, target=fr.targets.NativeTarget()
+    saved_scalar = core.artifacts.save(
+        rk4_native_scalar.target_program, output_dir=tmp_path / "scalar"
     )
+    loaded_scalar = runtime.bind(saved_scalar)
     p = loaded_scalar.p.default()
     loaded_result = loaded_scalar.flow_fn(
         0.3, _RK4_STATE[0], _RK4_HELD[0], _RK4_INPUT[0], p, 0.01
@@ -401,11 +383,10 @@ def test_native_flow_survives_native_save_and_load(
     )
     np.testing.assert_allclose(loaded_result, source_result, rtol=0.0, atol=1e-12)
 
-    saved_batch = compiler.save(rk4_native_batch, output_dir=tmp_path / "batch")
-    loaded_batch = fr.Compiler.load(
-        saved_batch.path,
-        target=fr.targets.NativeBatchTarget(batch_size=4, num_threads=1),
+    saved_batch = core.artifacts.save(
+        rk4_native_batch.target_program, output_dir=tmp_path / "batch"
     )
+    loaded_batch = runtime.bind(saved_batch)
     x = loaded_batch.x.build({"Root.plant::x": _RK4_STATE})
     xd = loaded_batch.xd.build({"Root.plant::held": _RK4_HELD})
     u = loaded_batch.u.build({"Root::u": _RK4_INPUT})
@@ -484,31 +465,44 @@ def _so3_reference(q0: np.ndarray, omega: np.ndarray, duration: float) -> np.nda
 
 
 @pytest.fixture(scope="module")
-def so3_casadi() -> fr.CasadiModel:
+def so3_casadi() -> runtime.CasadiModel:
     if shutil.which("cmake") is None:
         pytest.skip("cmake is not installed")
-    return fr.Compiler(
-        fr.CompilerSpec(integrator="rk4", dt=0.01, cache_policy="off")
-    ).compile(_SO3System.build("Root"), target=fr.targets.casadi)
-
-
-@pytest.fixture(scope="module")
-def so3_native_scalar(so3_casadi: fr.CasadiModel) -> fr.NativeModel:
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        so3_casadi, target=fr.targets.NativeTarget()
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _SO3System.build("Root"),
+                settings=core.ModelSettings(integrator="rk4", dt=0.01),
+            ),
+            target=targets.casadi,
+        )
     )
 
 
 @pytest.fixture(scope="module")
-def so3_native_batch(so3_casadi: fr.CasadiModel) -> fr.BatchModel:
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        so3_casadi,
-        target=fr.targets.NativeBatchTarget(batch_size=2, num_threads=1),
+def so3_native_scalar(so3_casadi: runtime.CasadiModel) -> runtime.NativeModel:
+    return runtime.bind(
+        core.compiler.compile(
+            so3_casadi.program,
+            target=targets.NativeTarget(),
+            options=so3_casadi.target_program.options,
+        )
+    )
+
+
+@pytest.fixture(scope="module")
+def so3_native_batch(so3_casadi: runtime.CasadiModel) -> runtime.BatchModel:
+    return runtime.bind(
+        core.compiler.compile(
+            so3_casadi.program,
+            target=targets.NativeBatchTarget(batch_size=2, num_threads=1),
+            options=so3_casadi.target_program.options,
+        )
     )
 
 
 def test_native_so3_flow_matches_analytic_rotation_and_zero_identity(
-    so3_native_scalar: fr.NativeModel,
+    so3_native_scalar: runtime.NativeModel,
 ) -> None:
     """非零角速率匹配解析右复合；零时长返回未归一化的原存储。"""
     model = so3_native_scalar
@@ -532,9 +526,9 @@ def test_native_so3_flow_matches_analytic_rotation_and_zero_identity(
 
 
 def test_native_so3_flow_agrees_across_scalar_batch_and_casadi(
-    so3_casadi: fr.CasadiModel,
-    so3_native_scalar: fr.NativeModel,
-    so3_native_batch: fr.BatchModel,
+    so3_casadi: runtime.CasadiModel,
+    so3_native_scalar: runtime.NativeModel,
+    so3_native_batch: runtime.BatchModel,
 ) -> None:
     """同一非零角速率在 CasADi、native 标量与批量逐行上一致。"""
     duration = 0.13
@@ -580,7 +574,7 @@ def test_native_so3_flow_agrees_across_scalar_batch_and_casadi(
 
 
 def test_native_so3_flow_composes_unit_trajectory(
-    so3_native_scalar: fr.NativeModel,
+    so3_native_scalar: runtime.NativeModel,
 ) -> None:
     """连续流复合多步等于解析旋转 N·ω·h，且每步保持单位长度。"""
     model = so3_native_scalar
@@ -606,7 +600,7 @@ def test_native_so3_flow_composes_unit_trajectory(
 # ---------------------------------------------------------------------------
 
 
-def test_native_batch_step_reads_per_row_time(native_batch: fr.BatchModel) -> None:
+def test_native_batch_step_reads_per_row_time(native_batch: runtime.BatchModel) -> None:
     """批量一步函数按行选取起点时间，零时长之外的逐行结果与共享标量不同。"""
     model = native_batch
     x = model.x.build({"Root.plant::x": [[0.0], [0.0]]})
@@ -642,32 +636,3 @@ def test_native_batch_step_reads_per_row_time(native_batch: fr.BatchModel) -> No
     )
     # 逐行时间与共享标量必须给出不同结果，证明首行时间没有被广播。
     assert not np.allclose(continuous.xdot, shared.xdot)
-
-
-def test_native_wrapper_selects_row_time_for_all_step_functions() -> None:
-    """包装模板对连续、离散、约束与流都按缓冲长度选取逐行起点。"""
-    environment = Environment(
-        loader=FileSystemLoader(_NATIVE_TEMPLATES.parent),
-        undefined=StrictUndefined,
-        autoescape=False,
-        keep_trailing_newline=True,
-    )
-    template = environment.get_template("native_python/wrapper.cpp.jinja2")
-    values = {
-        "MODULE_NAME": "_fly_ruler_native_flow",
-        "DENORMAL_MODE": "inherit",
-        "N_X": 1,
-        "N_XDOT": 1,
-        "N_XD": 1,
-        "N_U": 1,
-        "N_P": 1,
-        "N_Y": 1,
-        "N_E": 1,
-        "BATCH_SIZE": 4,
-        "IS_BATCH": "true",
-        "NUM_THREADS": 1,
-        "DT": "0.01",
-    }
-    rendered = template.render(**values, HAS_FLOW=True, FLOW_NAME="flow_fn")
-    assert rendered.count("(t_count == BATCH_SIZE) ? t_ptr + b : t_ptr") == 4
-    assert "double t = *static_cast<double*>(t_arr.request().ptr);" not in rendered

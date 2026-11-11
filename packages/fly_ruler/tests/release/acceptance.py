@@ -10,16 +10,16 @@ import subprocess
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import fly_ruler_core as core
 import numpy as np
-
-if TYPE_CHECKING:
-    import fly_ruler_core as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.model import VariableInfo
+from fly_ruler_core.runtime import jax_config as jax_runtime
 
 
 def _system():
-    import fly_ruler_core as fr
+    from fly_ruler_core import api as fr
 
     @fr.block
     def Plant():
@@ -47,14 +47,21 @@ def _system():
     return Aircraft.build("Root")
 
 
-def _rollout(fr, backend, system, work: Path, persist: bool):
+def _rollout(backend, system, work: Path, persist: bool):
     from fly_ruler_std.runtime.record import Loader, Recorder
 
     cache = work / "artifacts"
-    spec_args = {"dt": 0.01, "integrator": "rk4"}
-    if persist:
-        spec_args["artifact_dir"] = cache
-    model = fr.Compiler(fr.CompilerSpec(**spec_args)).compile(system, target=backend)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                system,
+                settings=core.ModelSettings(dt=0.01, integrator="rk4"),
+                context=core.OperationContext(store=cache if persist else None),
+            ),
+            target=backend,
+            context=core.OperationContext(store=cache if persist else None),
+        )
+    )
     if persist and model.artifact is None:
         raise AssertionError("Compiler did not publish an artifact")
 
@@ -173,13 +180,13 @@ def _templates(directory):
 
 
 def _cpp_project_check(model, work: Path) -> dict[str, object]:
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
 
     project_name = "flyruler_release_acceptance"
     output_dir = work / "cpp-project"
-    project = fr.Compiler(fr.CompilerSpec(cache_policy="off")).export(
-        model,
-        target=fr.targets.CppTarget(project_name=project_name),
+    project = core.projects.export(
+        model.target_program,
+        target=targets.CppTarget(project_name=project_name),
         output_dir=output_dir,
     )
     build_dir = output_dir / "build"
@@ -245,9 +252,9 @@ def _cpp_project_check(model, work: Path) -> dict[str, object]:
 
 
 def _matrix_order_values[ArrayT](
-    model: fr.CompiledModel[ArrayT], inputs: dict[str, np.ndarray]
+    model: runtime.RuntimeInstance[ArrayT], inputs: dict[str, np.ndarray]
 ) -> dict[str, np.ndarray]:
-    build_values: dict[str | fr.VariableInfo, fr.BuildValue[ArrayT]] = {}
+    build_values: dict[str | VariableInfo, runtime.BuildValue[ArrayT]] = {}
     for path, value in inputs.items():
         build_values[path] = value
     u = model.u.build(build_values)
@@ -262,7 +269,8 @@ def _matrix_order_values[ArrayT](
 
 
 def _matrix_order_acceptance(backends: tuple[str, ...]) -> dict[str, object]:
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
+    from fly_ruler_core import api as fr
     from fly_ruler_std.libs.rotation import RotationMatrix
 
     @fr.system
@@ -288,19 +296,53 @@ def _matrix_order_acceptance(backends: tuple[str, ...]) -> dict[str, object]:
         [np.sqrt(0.5), 0.0, 0.0, np.sqrt(0.5)], dtype=np.float64
     )
     results: dict[str, dict[str, np.ndarray]] = {}
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
     builder = MatrixOrder.build("Root")
     if "numpy" in backends:
         results["numpy"] = _matrix_order_values(
-            compiler.compile(builder, target=fr.targets.numpy), inputs
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.numpy,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            ),
+            inputs,
         )
     if "casadi" in backends:
         results["casadi"] = _matrix_order_values(
-            compiler.compile(builder, target=fr.targets.casadi), inputs
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.casadi,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            ),
+            inputs,
         )
     if "jax" in backends:
         results["jax"] = _matrix_order_values(
-            compiler.compile(builder, target=fr.targets.jax), inputs
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.jax,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            ),
+            inputs,
         )
 
     expected_flat = matrix.reshape(-1, order="C")
@@ -342,34 +384,52 @@ def main() -> None:
         os.environ.setdefault("JAX_PLATFORMS", "cpu")
         os.environ.setdefault("JAX_ENABLE_X64", "true")
         os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
 
     if args.prepare_native_bundle:
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                dt=0.01, integrator="rk4", artifact_dir=work / "bundle-cache"
+        compiler_settings, compiler_options, compiler_context = (
+            core.ModelSettings(dt=0.01, integrator="rk4"),
+            core.CompileOptions(),
+            core.OperationContext(store=work / "bundle-cache"),
+        )
+        reference = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    _system(), settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
             )
         )
-        reference = compiler.compile(_system(), target=fr.targets.casadi)
-        native = compiler.convert(reference, target=fr.targets.NativeTarget())
-        compiler.save(native, output_dir=work / "native-bundle")
+        native = runtime.bind(
+            core.compiler.compile(
+                reference.program,
+                target=targets.NativeTarget(),
+                context=compiler_context,
+                options=reference.target_program.options,
+            )
+        )
+        core.artifacts.save(native.target_program, output_dir=work / "native-bundle")
         return
 
     if "jax" in selected and args.mode in ("backend", "all"):
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
+        jax_runtime.configure_jax_runtime(
+            jax_runtime.JaxRuntimePolicy(
+                platforms=("cpu",), enable_x64=True, preallocate=False
+            )
         )
     if args.mode in ("backend", "all"):
         results = {}
         for name in selected:
             if name == "numpy":
-                backend = fr.targets.numpy
+                backend = targets.numpy
             elif name == "casadi":
-                backend = fr.targets.casadi
+                backend = targets.casadi
             else:
-                backend = fr.targets.jax
+                backend = targets.jax
             model, trajectory, _record_rows = _rollout(
-                fr, backend, _system(), work / name, False
+                backend, _system(), work / name, False
             )
             results[name] = {
                 "steps": len(trajectory),
@@ -379,7 +439,7 @@ def main() -> None:
             reference_trajectory = results["numpy"]["trajectory"]
         else:
             _numpy_model, numpy_trajectory, _numpy_record_rows = _rollout(
-                fr, fr.targets.numpy, _system(), work / "reference", False
+                targets.numpy, _system(), work / "reference", False
             )
             reference_trajectory = numpy_trajectory
         for name in results:
@@ -400,7 +460,7 @@ def main() -> None:
         }
         if args.mode == "all":
             model, trajectory, record_rows = _rollout(
-                fr, fr.targets.numpy, _system(), work, True
+                targets.numpy, _system(), work, True
             )
             evidence["steps"] = len(trajectory)
             evidence["artifact"] = str(model.artifact.path) if model.artifact else None
@@ -414,9 +474,7 @@ def main() -> None:
                 )
             evidence["templates"] = len(templates)
     else:
-        model, trajectory, record_rows = _rollout(
-            fr, fr.targets.numpy, _system(), work, True
-        )
+        model, trajectory, record_rows = _rollout(targets.numpy, _system(), work, True)
         evidence = {
             "steps": len(trajectory),
             "artifact": str(model.artifact.path) if model.artifact else None,
@@ -498,16 +556,24 @@ def main() -> None:
         }
         evidence["matrix_order"] = _matrix_order_acceptance(selected)
     if args.mode == "all" and not args.skip_native:
-        casadi_model = fr.Compiler(
-            fr.CompilerSpec(
-                dt=0.01,
-                integrator="rk4",
-                artifact_dir=work / "codegen-artifacts",
+        casadi_model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    _system(),
+                    settings=core.ModelSettings(dt=0.01, integrator="rk4"),
+                    context=core.OperationContext(store=work / "codegen-artifacts"),
+                ),
+                target=targets.casadi,
+                context=core.OperationContext(store=work / "codegen-artifacts"),
             )
-        ).compile(_system(), target=fr.targets.casadi)
+        )
 
-        native = fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-            casadi_model, target=fr.targets.NativeTarget()
+        native = runtime.bind(
+            core.compiler.compile(
+                casadi_model.program,
+                target=targets.NativeTarget(),
+                options=casadi_model.target_program.options,
+            )
         )
         native_x = native.x.build({"Root.plant::position": [1.0]})
         native_x_next, _native_xd, _native_y, _native_effects = native.discrete_fn(
@@ -521,10 +587,12 @@ def main() -> None:
             raise AssertionError("Native generated model returned non-finite output")
         from fly_ruler_std.runtime.env import CasADiEnv, CasADiVectorizedEnv
 
-        environment_compiler = fr.Compiler(
-            fr.CompilerSpec(artifact_dir=work / "environment-artifacts")
+        environment_compiler_context = core.OperationContext(
+            store=work / "environment-artifacts"
         )
-        native_environment = CasADiEnv(casadi_model, compiler=environment_compiler)
+        native_environment = CasADiEnv(
+            casadi_model, context=environment_compiler_context
+        )
         environment_state = native_environment.reset()
         np.testing.assert_allclose(environment_state.x, [1.0])
         np.testing.assert_allclose(environment_state.xd, [-0.25])
@@ -533,7 +601,7 @@ def main() -> None:
         )
         np.testing.assert_allclose(environment_next.x, native_x_next)
         vector_environment = CasADiVectorizedEnv(
-            casadi_model, num_envs=4, compiler=environment_compiler
+            casadi_model, num_envs=4, context=environment_compiler_context
         )
         vector_state = vector_environment.reset()
         vector_next, _ = vector_environment.step(vector_state, np.full((4, 1), 0.25))
@@ -550,7 +618,11 @@ def main() -> None:
         }
         evidence["native"] = "built-and-executed"
         evidence["cpp_project"] = _cpp_project_check(casadi_model, work)
-        compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+        compiler_settings, compiler_options, compiler_context = (
+            core.ModelSettings(),
+            core.CompileOptions(),
+            core.OperationContext(),
+        )
         # The producer must exit before deleting its loaded DLLs on Windows.
         # Keep this cache separate from the live environment tests above.
         subprocess.run(
@@ -566,7 +638,7 @@ def main() -> None:
         moved = work / "relocated-native-bundle"
         (work / "native-bundle").rename(moved)
         shutil.rmtree(work / "bundle-cache")
-        restored = compiler.load(moved, target=fr.targets.NativeTarget())
+        restored = runtime.bind(moved)
         if restored.settings != native.settings:
             raise AssertionError("Native bundle changed numerical settings")
         restored_result = restored.discrete_fn(
@@ -581,12 +653,20 @@ def main() -> None:
             [
                 sys.executable,
                 "-c",
-                "import fly_ruler_core as fr, sys, json, numpy as np; "
-                "m=fr.Compiler.load(sys.argv[1], target=fr.targets.NativeTarget()); "
-                "r=m.discrete_fn(0.,m.x.build(),m.xd.build(),"
-                "m.u.build({'Root::command':[0.25]}),m.p.default()); "
-                "assert r.x_next.shape == (m.n_x,); "
-                "np.testing.assert_allclose(r.x_next,json.loads(sys.argv[2]))",
+                """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
+import sys, json, numpy as np
+
+m = runtime.bind(sys.argv[1])
+r = m.discrete_fn(
+    0.0, m.x.build(), m.xd.build(), m.u.build({"Root::command": [0.25]}), m.p.default()
+)
+assert r.x_next.shape == (m.n_x,)
+np.testing.assert_allclose(r.x_next, json.loads(sys.argv[2]))
+""",
                 str(moved),
                 json.dumps(native_x_next.tolist()),
             ],
@@ -598,10 +678,19 @@ def main() -> None:
             "upstream_cache_removed": True,
             "fresh_process": fresh.returncode == 0,
         }
-        batch_target = fr.targets.NativeBatchTarget(batch_size=1)
-        batch = compiler.convert(casadi_model, target=batch_target)
-        batch_saved = compiler.save(batch, output_dir=work / "batch-bundle")
-        batch_restored = compiler.load(batch_saved.path, target=batch_target)
+        batch_target = targets.NativeBatchTarget(batch_size=1)
+        batch = runtime.bind(
+            core.compiler.compile(
+                casadi_model.program,
+                target=batch_target,
+                context=compiler_context,
+                options=casadi_model.target_program.options,
+            )
+        )
+        batch_saved = core.artifacts.save(
+            batch.target_program, output_dir=work / "batch-bundle"
+        )
+        batch_restored = runtime.bind(batch_saved)
         batch_result = batch_restored.discrete_fn(
             np.array(0.0),
             batch_restored.x.build(),

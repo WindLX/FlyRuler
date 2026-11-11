@@ -8,7 +8,7 @@
 cd docs && just api
 ```
 
-因此页面上的签名和说明始终与当前源码一致。需要按任务组织的过程说明请看[用户手册](../guide/)；要理解实现分层与源码位置请看[开发者手册](../dev/)。
+参考对应当前源码；已发布版本的接口以对应版本源码为准。需要按任务组织的过程说明请看[用户手册](../guide/)；要理解实现分层与源码位置请看[开发者手册](../dev/)。
 
 ## Plot Python 接口
 
@@ -18,7 +18,7 @@ cd docs && just api
 
 | 包 | 页面 | 内容 |
 | --- | --- | --- |
-| `fly_ruler_core` | [核心](./core/) | 声明函数与符号操作、编译器、后端、变量视图、编译产物、JAX 运行时配置 |
+| `fly_ruler_core` | [核心](./core/) | 显式 DSL、模型与目标程序、编译、产物、源码工程、运行实例与后端 |
 | `fly_ruler_std` | [标准库](./std/) | 标准 Block、工程函数、线性系统工具、记录与回读、仿真循环、配平与线性化、Graph 拓扑查看 |
 | `fr_quad` | [quad](./quad/) | 四旋翼模型的块、参数与配平入口 |
 | `fr_gtm` | [gtm](./gtm/) | 运输机模型的块、参数与激励入口 |
@@ -31,16 +31,19 @@ cd docs && just api
 
 ## 用户算子接口
 
-[用户算子 API](./core/ops.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、能力、错误及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](../guide/components/core/08-operators.md)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
+[用户算子 API](./core/model/operators.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、能力、错误及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](../guide/components/core/08-operators.md)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
 
 ## 编译、求值与资源接口
 
 | 任务 | 精确接口 |
 | --- | --- |
-| 声明预算与规模诊断 | [编译资源](./core/compilation.md)：`BuildLimits`、`build_limits`、`BuildBudgetError` |
-| 选择 Block 表示 | [CasADi 配置](./core/casadi_options.md)：`CasadiOptions` |
+| 声明预算与规模诊断 | [编译资源](./core/api/build_limits.md)：`BuildLimits`、`build_limits`、`BuildBudgetError` |
+| 准备模型与生成目标 | [编译](./core/compiler/index.md)：`prepare`、`compile`；[模型设置](./core/model/settings.md)：`ModelSettings`；[生成选项](./core/compiler/options.md)：`CompileOptions`；[操作环境](./core/operation.md)：`OperationContext` |
+| 保存、只读检查与恢复 | [产物](./core/artifacts/index.md)：`save`、`open`、`read_program`、`read_target`；执行绑定用 [runtime.bind](./core/runtime/loading.md#bind) |
+| 导出源码工程 | [工程](./core/projects.md)：`export`、`SourceProject` |
+| 选择 Block 表示 | [CasADi 配置](./core/compiler/options.md)：`CasadiOptions` |
 | 控制 native 构建 | [目标与构建选项](./core/targets.md)：`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget` |
-| 可变时长流、批量与符号视图 | [运行时](./core/runtime/index.md)：`FlowFn`、`CompiledModel`、`BatchModel`、`CasadiModel`、`TorchModel` |
+| 可变时长流、批量与符号视图 | [运行时](./core/runtime/index.md)：`FlowFn`、`RuntimeInstance`、`BatchModel`、`CasadiModel` |
 | 步初/步末离散更新 | [`next_step`](./core/api/index.md#next_step)：每条规则的 `sample_at` |
 | 固定表与动态稀疏乘积 | [`matrix_table`](./core/api/index.md#resource-matrix_table)、[`matrix`](./core/api/index.md#math-matrix)、[`interpolator`](./core/api/index.md#resource-interpolator) |
 

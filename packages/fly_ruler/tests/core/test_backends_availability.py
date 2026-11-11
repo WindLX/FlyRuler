@@ -1,63 +1,37 @@
-"""Tests for lazy ImportError proxies when optional backends are missing."""
+"""Optional numerical dependencies belong to execution, not source generation."""
 
-from __future__ import annotations
-
-from importlib.util import find_spec
-
-import fly_ruler_core as fr
-import pytest
+import subprocess
+import sys
 
 
-class TestLazyMissingBackend:
-    """Calling a missing optional backend raises a clear ImportError."""
-
-    @pytest.mark.skipif(
-        find_spec("jax") is not None,
-        reason="jax is installed; cannot test missing proxy",
+def test_jax_generation_and_inspection_work_without_jax_but_binding_requires_it() -> (
+    None
+):
+    script = """
+import importlib.abc
+import sys
+class MissingJax(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "jax" or fullname.startswith("jax."):
+            raise ModuleNotFoundError("JAX blocked by dependency probe", name="jax")
+sys.meta_path.insert(0, MissingJax())
+from fly_ruler_core import api as fr, artifacts, compiler, runtime, targets
+@fr.system
+def System():
+    u = fr.input("u", 1)
+    fr.export(y=2*u)
+program = compiler.prepare(System.build("Root"))
+target = compiler.compile(program, target=targets.jax)
+restored = artifacts.read_target(target.path)
+assert restored.description.backend == "jax"
+assert "jax" not in sys.modules
+try:
+    runtime.bind(restored)
+except ModuleNotFoundError as error:
+    assert error.name == "jax"
+else:
+    raise AssertionError("binding succeeded without its numerical dependency")
+"""
+    subprocess.run(
+        [sys.executable, "-c", script], check=True, capture_output=True, text=True
     )
-    def test_jax_proxy_raises_on_codegen(self):
-        with pytest.raises(ImportError, match="pip install fly-ruler\\[jax\\]"):
-            fr.backends.jax.create_codegen()
-
-    @pytest.mark.skipif(
-        find_spec("casadi") is not None,
-        reason="casadi is installed; cannot test missing proxy",
-    )
-    def test_casadi_proxy_raises_on_runtime(self):
-        with pytest.raises(ImportError, match="pip install fly-ruler"):
-            _ = fr.backends.casadi.runtime
-
-    @pytest.mark.skipif(
-        find_spec("jax") is not None,
-        reason="jax is installed; cannot test missing proxy",
-    )
-    def test_jax_proxy_raises_on_array_ops(self):
-        with pytest.raises(ImportError, match="Backend 'jax' is not available"):
-            fr.backends.jax.zeros((3,))
-
-    @pytest.mark.skipif(
-        find_spec("casadi") is not None,
-        reason="casadi is installed; cannot test missing proxy",
-    )
-    def test_casadi_proxy_raises_on_array_ops(self):
-        with pytest.raises(ImportError, match="Backend 'casadi' is not available"):
-            fr.backends.casadi.array([1.0, 2.0], (2,))
-
-
-class TestBackendTypes:
-    """Public backend objects are typed as Backend instances."""
-
-    def test_numpy_is_backend(self):
-        assert isinstance(fr.backends.numpy, fr.Backend)
-
-    def test_jax_is_backend(self):
-        if find_spec("jax") is not None:
-            assert isinstance(fr.backends.jax, fr.Backend)
-        else:
-            assert not isinstance(fr.backends.jax, fr.Backend)
-
-    def test_casadi_is_backend(self):
-        if find_spec("casadi") is not None:
-            assert isinstance(fr.backends.casadi, fr.Backend)
-        else:
-            assert not isinstance(fr.backends.casadi, fr.Backend)

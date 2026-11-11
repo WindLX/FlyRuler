@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.runtime.backend import NumpyArray
 
 
@@ -22,9 +24,12 @@ def _StateDefaultsSystem() -> None:
     _StateDefaultsBlock("plant")
 
 
-def _compile() -> fr.CompiledModel[NumpyArray]:
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _StateDefaultsSystem.build("Root"), target=fr.targets.numpy
+def _compile() -> runtime.RuntimeInstance[NumpyArray]:
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_StateDefaultsSystem.build("Root")),
+            target=targets.numpy,
+        )
     )
 
 
@@ -50,8 +55,11 @@ def test_python_backend_state_defaults_keep_backend_array_types() -> None:
     assert type(numpy_model.xd.build()) is np.ndarray
 
     casadi = pytest.importorskip("casadi")
-    casadi_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _StateDefaultsSystem.build("Root"), target=fr.targets.casadi
+    casadi_model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_StateDefaultsSystem.build("Root")),
+            target=targets.casadi,
+        )
     )
     assert type(casadi_model.x.build()) is casadi.DM
     assert type(casadi_model.xd.build()) is casadi.DM
@@ -61,16 +69,22 @@ def test_python_backend_state_defaults_keep_backend_array_types() -> None:
     assert type(casadi_model.mx.xd.build()) is casadi.MX
 
     pytest.importorskip("jax")
-    jax_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _StateDefaultsSystem.build("Root"), target=fr.targets.jax
+    jax_model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_StateDefaultsSystem.build("Root")),
+            target=targets.jax,
+        )
     )
     assert type(jax_model.x.build()).__module__.startswith("jax")
     assert type(jax_model.xd.build()).__module__.startswith("jax")
 
 
 def test_native_state_defaults_keep_numpy_array_types() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _StateDefaultsSystem.build("Root"), target=fr.targets.NativeTarget()
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_StateDefaultsSystem.build("Root")),
+            target=targets.NativeTarget(),
+        )
     )
     assert type(model.x.build()) is np.ndarray
     assert type(model.xd.build()) is np.ndarray
@@ -82,9 +96,11 @@ def test_native_state_defaults_keep_numpy_array_types() -> None:
 def test_native_batch_state_defaults_repeat_without_input_broadcast(
     batch_size: int,
 ) -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _StateDefaultsSystem.build("Root"),
-        target=fr.targets.NativeBatchTarget(batch_size=batch_size),
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_StateDefaultsSystem.build("Root")),
+            target=targets.NativeBatchTarget(batch_size=batch_size),
+        )
     )
     expected_x = np.tile([1.5, -2.0, 0.0], (batch_size, 1))
     expected_xd = np.tile([3.0, 0.0], (batch_size, 1))

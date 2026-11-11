@@ -1,8 +1,8 @@
 """三后端编译、缓存、进度报告与 artifact 保存/恢复的完整生命周期。
 
 运行：``python packages/fly_ruler/examples/core/compile.py [--output 目录]``。
-预期：先打印 JAX 运行时策略与公开类型别名，再依次用 NumPy、PythonTarget[numpy]、
-CasADi 和 JAX 执行同一步离散更新；随后重复编译 CasADi 目标应全部命中缓存；
+预期：先打印 JAX 运行时策略，再依次用 NumPy、PythonTarget[numpy]、
+CasADi 和 JAX 执行同一步离散更新；随后重复编译 CasADi 目标查看缓存命中；
 接着用同一份 IR 对照开启与关闭 ``prune_unused`` 的优化报告与生成源码；
 最后保存 artifact、inspect 元信息、load 回来后重新求值。
 """
@@ -14,17 +14,25 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypeVar
 
-import fly_ruler_core as fr
-
-# 下面这批从子模块直接导入的名字，用来验证「子模块入口」与「顶层入口」是同一个对象。
-from fly_ruler_core.compiler import Compiler as CompilerModuleExport
-from fly_ruler_core.compiler import CompilerSpec as CompilerSpecModuleExport
-from fly_ruler_core.jax_runtime import JaxAllocator, JaxPlatform
-from fly_ruler_core.jax_runtime import (
-    configure_jax_runtime as configure_jax_module_export,
+import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    artifacts,
+    backends,
+    compiler,
+    runtime,
+    targets,
 )
-from fly_ruler_core.progress import CompilationEvent as CompilationEventModuleExport
-from fly_ruler_core.progress import CompilationReport as CompilationReportModuleExport
+from fly_ruler_core import api as fr
+from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.runtime.jax_config import (
+    JaxAllocator,
+    JaxPlatform,
+    JaxRuntimePolicy,
+    configure_jax_runtime,
+)
 
 ArrayT = TypeVar("ArrayT")
 
@@ -57,95 +65,66 @@ def run(output: Path) -> None:
     # JAX 运行时策略必须在任何 JAX 编译发生之前配置一次。
     jax_platform: JaxPlatform = "cpu"
     jax_allocator: JaxAllocator = "default"
-    runtime_policy = fr.JaxRuntimePolicy(
+    runtime_policy = JaxRuntimePolicy(
         platforms=(jax_platform,),
         preallocate=False,
         memory_fraction=None,
         allocator=jax_allocator,
         enable_x64=True,
     )
-    fr.configure_jax_runtime(runtime_policy)
-    assert configure_jax_module_export is fr.configure_jax_runtime
+    configure_jax_runtime(runtime_policy)
     print(
         f"JAX policy: platforms={runtime_policy.platforms}; "
         f"preallocate={runtime_policy.preallocate}; "
         f"memory_fraction={runtime_policy.memory_fraction}; "
         f"allocator={runtime_policy.allocator}; enable_x64={runtime_policy.enable_x64}"
     )
-    # 这些 Literal 别名是公开的类型契约；下面用赋值与断言固定它们可以接受的取值。
-    dtype: fr.DType = "Float"
-    dimension: fr.Dimension = (2,)
-    manifold: fr.ManifoldType = "Euclidean"
-    representation: fr.SO3Representation = "Quaternion"
-    so3_integrator: fr.SO3Integrator = "rkmk"
-    basic_dtype: fr.basic.DType = dtype
-    basic_dimension: fr.basic.Dimension = dimension
-    basic_manifold: fr.basic.ManifoldType = manifold
-    basic_representation: fr.basic.SO3Representation = representation
-    basic_so3_integrator: fr.basic.SO3Integrator = so3_integrator
-    verbosity: fr.CompilationVerbosity = "detailed"
-    # 子模块入口与顶层入口必须是同一个对象，避免出现两套互不兼容的类型。
-    assert CompilerModuleExport is fr.Compiler
-    assert CompilerSpecModuleExport is fr.CompilerSpec
-    assert CompilationEventModuleExport is fr.CompilationEvent
-    assert CompilationReportModuleExport is fr.CompilationReport
-    print(
-        f"declaration aliases: dtype={dtype}; dim={dimension}; "
-        f"manifold={manifold}; representation={representation}; "
-        f"SO3 integrator={so3_integrator}; basic aliases="
-        f"({basic_dtype}, {basic_dimension}, {basic_manifold}, "
-        f"{basic_representation}, {basic_so3_integrator})"
-    )
     # #region 03-compile-1
-    # 编译规格集中描述积分器、步长、缓存目录与日志级别，四个目标共用同一份。
-    spec = fr.CompilerSpec(
-        integrator="rk4",
-        dt=0.02,
-        artifact_dir=output / "cache",
-        cache_policy="reuse",
-        prune_unused=True,
-        verbosity=verbosity,
-        color=False,
+    # 数值设置属于模型；裁切属于生成；目录与日志只属于本次操作。
+    settings = ModelSettings(dt=0.02, integrator="rk4", so3_integrator="rkmk")
+    options = CompileOptions(prune_unused=True)
+    context = OperationContext(
+        store=output / "cache", verbosity="detailed", color=False
     )
-    compiler = fr.Compiler(spec)
+    program = compiler.prepare(
+        FirstOrderSystem.build("Root"), settings=settings, context=context
+    )
     # #endregion 03-compile-1
-    print(
-        f"规格：integrator={compiler.spec.integrator}, dt={compiler.spec.dt}, "
-        f"artifact_dir={compiler.spec.artifact_dir}; "
-        f"cache={compiler.spec.cache_policy}; "
-        f"prune_unused={compiler.spec.prune_unused}; "
-        f"color={compiler.spec.color}; verbosity={compiler.spec.verbosity}; "
-        f"SO3 integrator={compiler.spec.so3_integrator}; "
-        f"backends=(numpy={fr.backends.numpy.name}, casadi={fr.backends.casadi.name}, "
-        f"jax={fr.backends.jax.name}); "
-        f"JAX policy types=({jax_platform}, {jax_allocator})"
-    )
-
     # PythonTarget 把后端对象包装成可编译目标，用于演示自定义目标的写法。
-    numpy_target: fr.targets.PythonTarget[fr.NumpyArray] = fr.targets.PythonTarget(
-        fr.backends.numpy
+    numpy_target: targets.PythonTarget[runtime.NumpyArray] = targets.PythonTarget(
+        backends.numpy
     )
     # #region 03-compile-2
     # 三个内置目标各编译一份；JAX 目标的数组类型是 JaxArray，与 NumPy 不同。
-    numpy_model: fr.CompiledModel[fr.NumpyArray] = compiler.compile(
-        FirstOrderSystem.build("Root"), target=fr.targets.numpy
+    numpy_model_program = compiler.compile(
+        program, target=targets.numpy, options=options, context=context
     )
-    casadi_model = compiler.compile(
-        FirstOrderSystem.build("Root"), target=fr.targets.casadi
+    numpy_model: runtime.RuntimeInstance[runtime.NumpyArray] = runtime.bind(
+        numpy_model_program
     )
-    jax_model: fr.CompiledModel[fr.JaxArray] = compiler.compile(
-        FirstOrderSystem.build("Root"), target=fr.targets.jax
+    casadi_model_program = compiler.compile(
+        program, target=targets.casadi, options=options, context=context
+    )
+    casadi_model = runtime.bind(casadi_model_program)
+    jax_model_program = compiler.compile(
+        program, target=targets.jax, options=options, context=context
+    )
+    jax_model: runtime.RuntimeInstance[runtime.JaxArray] = runtime.bind(
+        jax_model_program
     )
     # #endregion 03-compile-2
-    assert numpy_target.backend is fr.backends.numpy
+    assert numpy_target.backend is backends.numpy
     # 同一个 IR 再交给 PythonTarget[numpy] 编译，结果应与内置 numpy 目标一致。
-    python_target_model: fr.CompiledModel[fr.NumpyArray] = compiler.compile(
-        FirstOrderSystem.build("Root"), target=numpy_target
+    python_target_model_program = compiler.compile(
+        program, target=numpy_target, options=options, context=context
+    )
+    python_target_model: runtime.RuntimeInstance[runtime.NumpyArray] = runtime.bind(
+        python_target_model_program
     )
     print(
-        f"builtin targets: numpy={fr.targets.numpy.name}; "
-        f"casadi={fr.targets.casadi.name}; "
-        f"jax={fr.targets.jax.name}; PythonTarget backend={numpy_target.backend.name}"
+        f"builtin targets: numpy={targets.numpy.name}; "
+        f"casadi={targets.casadi.name}; "
+        f"jax={targets.jax.name}; PythonTarget backend={numpy_target.backend.name}"
     )
     # 四个模型执行同一步离散更新，初值与参数相同，输出应逐位一致。
     show_model("numpy", numpy_model)
@@ -155,9 +134,10 @@ def run(output: Path) -> None:
     # #region 03-compile-3
     # 重复编译同一目标；第二次应从缓存恢复，事件里出现 cache_hit。
     first_report = casadi_model.compilation_report
-    cached_model = compiler.compile(
-        FirstOrderSystem.build("Root"), target=fr.targets.casadi
+    cached_model_program = compiler.compile(
+        program, target=targets.casadi, options=options, context=context
     )
+    cached_model = runtime.bind(cached_model_program)
     cached_report = cached_model.compilation_report
     # 进度报告可能为空，缺失时跳过缓存统计而不是静默假定命中。
     if first_report is not None and cached_report is not None:
@@ -168,11 +148,12 @@ def run(output: Path) -> None:
     # #endregion 03-compile-3
 
     # #region 03-compile-4
-    # save 落盘模型与资源，inspect 读出元信息，load 从磁盘恢复可执行模型。
+    # save 保存目标及模型依赖闭包；open 只读描述；runtime.bind 只绑定已有目标。
     saved_path = output / "casadi-artifact"
-    artifact = compiler.save(casadi_model, output_dir=saved_path)
-    info = compiler.inspect(saved_path)
-    restored = compiler.load(saved_path, target=fr.targets.casadi)
+    artifact = artifacts.save(casadi_model.target_program, output_dir=saved_path)
+    info = artifacts.open(saved_path).describe()
+    restored = runtime.bind(saved_path)
+    assert isinstance(restored, runtime.CasadiModel)
     # 恢复后的模型用同一组初值再走一步，y 应与原模型完全一致。
     restored_result = restored.discrete_fn(
         0.0,
@@ -182,27 +163,24 @@ def run(output: Path) -> None:
         restored.p.default(),
     )
     print(
-        f"保存并恢复：{artifact.path}; kind={info.artifact.kind}; "
-        f"backend={info.backend}; target={info.target}; batch_size={info.batch_size}; "
-        f"settings={info.settings}; y={restored_result.y}"
+        f"保存并恢复：{artifact}; kind={artifacts.open(artifact).kind}; "
+        f"target={info['target']}; settings={info['settings']}; y={restored_result.y}"
     )
     # #endregion 03-compile-4
 
     # #region 03-compile-5
     # 同一份 IR 关掉依赖裁切再编一次，对照优化报告与生成源码的差别。
-    unpruned_compiler = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="rk4",
-            dt=0.02,
-            artifact_dir=output / "cache-unpruned",
-            cache_policy="rebuild",
-            prune_unused=False,
-            color=False,
-        )
+    unpruned_options = CompileOptions(prune_unused=False)
+    unpruned_context = OperationContext(
+        store=output / "cache-unpruned", cache="refresh", color=False
     )
-    unpruned_model = unpruned_compiler.compile(
-        FirstOrderSystem.build("Root"), target=fr.targets.casadi
+    unpruned_model_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=unpruned_options,
+        context=unpruned_context,
     )
+    unpruned_model = runtime.bind(unpruned_model_program)
     pruned_report = casadi_model.optimization
     unpruned_report = unpruned_model.optimization
     print(
@@ -221,8 +199,12 @@ def run(output: Path) -> None:
     for branch in pruned_report.removed_branches:
         print(f"被裁切的根 {branch.path}：{branch.reason}")
     # 裁切减少实际计算；函数封装和策略报告也占源码空间，字节数不作为根数的代理。
-    pruned_source = casadi_model.inspect.sources[casadi_model.backend.name]
-    unpruned_source = unpruned_model.inspect.sources[unpruned_model.backend.name]
+    pruned_source = casadi_model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
+    unpruned_source = unpruned_model.artifact.file(
+        ArtifactFile.BACKEND_SOURCE
+    ).read_text(encoding="utf-8")
     print(f"生成源码长度：pruned={len(pruned_source)}，unpruned={len(unpruned_source)}")
     assert pruned_report.removed_branches
     assert sum(e.retained for e in pruned_report.entries) < sum(
@@ -235,7 +217,7 @@ def run(output: Path) -> None:
     # #endregion 03-compile-5
 
 
-def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
+def show_model[ArrayT](name: str, model: runtime.RuntimeInstance[ArrayT]) -> None:
     """执行一步离散更新，并把编译报告的每个事件打印出来。"""
     # 初值 state=1.0、command=0.5，gain 取默认 2.0。
     x = model.x.build({"Root.plant::state": [1.0]})
@@ -243,6 +225,11 @@ def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
     u = model.u.build({"Root::command": [0.5]})
     p = model.p.default()
     result = model.discrete_fn(0.0, x, xd, u, p)
+    # 一阶仿射方程可移到平衡点 0.25；RK4 的放大因子是四阶指数多项式。
+    z = -2.0 * 0.02
+    expected = 0.25 + 0.75 * (1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24)
+    np.testing.assert_allclose(model.to_numpy(result.x_next).reshape(-1), [expected])
+    np.testing.assert_allclose(model.to_numpy(result.y).reshape(-1), [expected])
     print(f"{name}: x_next={result.x_next}, y={result.y}")
     report = model.compilation_report
     optimization = model.optimization
@@ -258,7 +245,7 @@ def show_model[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
         print(f"  pruned {branch.path}: {branch.reason}")
     # 报告只在启用了进度上报的后端生成；缺失时报错，避免悄悄少打信息。
     if report is None:
-        raise RuntimeError("Compiler.compile returned no compilation report")
+        raise RuntimeError("compiler.compile returned no compilation report")
     print(
         f"  report {report.operation} {report.name} -> {report.target}; "
         f"{len(report.events)} events in {report.total_seconds:.3f}s"

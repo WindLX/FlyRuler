@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_core.runtime.batch import BatchModel
 from fly_ruler_std.runtime.record import AsyncRecorder, Loader, Recorder
 
@@ -28,11 +30,17 @@ def batch_model(request: pytest.FixtureRequest, tmp_path: Path) -> BatchModel:
         command >> plant.u
         fr.export(value=plant.state_out)
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    return compiler.compile(
-        System.build("Root"),
-        target=fr.targets.NativeBatchTarget(batch_size=request.param),
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=tmp_path / "cache")
+    model_program = compilation.prepare(
+        System.build("Root"), settings=compiler_settings, context=compiler_context
     )
+    model_target = compilation.compile(
+        model_program,
+        target=targets.NativeBatchTarget(batch_size=request.param),
+        context=compiler_context,
+    )
+    return runtime.bind(model_target)
 
 
 def test_batch_recorder_uses_own_metadata_and_roundtrips(

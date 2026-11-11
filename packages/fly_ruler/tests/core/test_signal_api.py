@@ -2,93 +2,20 @@ from __future__ import annotations
 
 from typing import Any
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyCompiler
 
 
-class _NumpyMiniBackend:
-    @staticmethod
-    def asarray(data: Any) -> np.ndarray:
-        return np.asarray(data)
-
-    @staticmethod
-    def scalar(value: float) -> np.ndarray:
-        return np.asarray([value], dtype=float)
-
-    @staticmethod
-    def vector(data: Any) -> np.ndarray:
-        return np.asarray(data, dtype=float).flatten()
-
-    @staticmethod
-    def matrix(data: Any) -> np.ndarray:
-        return np.asarray(data, dtype=float)
-
-    @staticmethod
-    def zeros(shape: tuple[int, ...]) -> np.ndarray:
-        return np.zeros(shape)
-
-    @staticmethod
-    def zeros_like(x: Any) -> np.ndarray:
-        return np.zeros_like(x)
-
-    @staticmethod
-    def ones(shape: tuple[int, ...]) -> np.ndarray:
-        return np.ones(shape)
-
-    @staticmethod
-    def ones_like(x: Any) -> np.ndarray:
-        return np.ones_like(x)
-
-    @staticmethod
-    def eye(n: int) -> np.ndarray:
-        return np.eye(n)
-
-    @staticmethod
-    def reshape(x: Any, shape: tuple[int, ...]) -> np.ndarray:
-        return np.reshape(x, shape)
-
-    @staticmethod
-    def concatenate(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:
-        return np.concatenate(arrays, axis=axis)
-
-    @staticmethod
-    def stack(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:
-        return np.stack(arrays, axis=axis)
-
-    @staticmethod
-    def flatten(x: Any) -> np.ndarray:
-        return np.asarray(x).flatten()
-
-    @staticmethod
-    def split(
-        x: Any, indices_or_sections: int | list[int], axis: int = 0
-    ) -> list[np.ndarray]:
-        return np.split(x, indices_or_sections, axis=axis)
-
-    @staticmethod
-    def squeeze(x: Any, axis: int | None = None) -> np.ndarray:
-        return np.squeeze(x, axis=axis)
-
-    @staticmethod
-    def unsqueeze(x: Any, axis: int) -> np.ndarray:
-        return np.expand_dims(x, axis)
-
-    @staticmethod
-    def expand_dims(x: Any, axis: int) -> np.ndarray:
-        return np.expand_dims(x, axis)
-
-    @staticmethod
-    def clip(x: Any, lower: Any, upper: Any) -> np.ndarray:
-        return np.clip(x, lower, upper)
-
-
-def _compile(
-    builder: fr.PyIrBuilder, backend: type = _NumpyMiniBackend
-) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(
-        builder, target=fr.targets.numpy
+def _compile(builder: _core.PyIrBuilder) -> runtime.RuntimeInstance[Any]:
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder, settings=core.ModelSettings(dt=0.01)),
+            target=targets.numpy,
+        )
     )
 
 
@@ -112,20 +39,13 @@ def test_algebraic_loop_error_is_human_readable() -> None:
         fr.export(y=a.y)
 
     with pytest.raises(ValueError) as exc_info:
-        fr.Compiler().compile(Sys.build("Sys"))
+        runtime.bind(core.compiler.compile(core.compiler.prepare(Sys.build("Sys"))))
 
     message = str(exc_info.value)
     assert "flyruler::compiler::algebraic_loop" in message
     assert "Root.b -> Root.a" in message
     assert "Diagnostic {" not in message
     assert "install miette with the `fancy` feature" not in message
-
-
-def test_old_public_imports_are_absent() -> None:
-    assert not hasattr(fr, "System")
-    assert hasattr(fr, "block")
-    assert hasattr(fr, "BlockDefinition")
-    assert hasattr(fr, "BlockHandle")
 
 
 def test_signal_bool_is_invalid() -> None:

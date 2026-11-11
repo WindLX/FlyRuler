@@ -36,24 +36,25 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None
 | <code>cfg</code> | <code>F16Config</code> | <code>_DEFAULT_CONFIG</code> | 完整 F-16 配置，默认使用模块级 <code>_DEFAULT_CONFIG</code>。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fr_f16 import F16Config, F16System
 
 cfg = F16Config.default()
 builder = F16System.build("Root", cfg)
-model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(builder, target=fr.targets.casadi)
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+settings = ModelSettings(integrator="rk4", dt=0.01)
+program = compiler.prepare(builder, settings=settings)
+model = runtime.bind(compiler.compile(program, target=targets.casadi))
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:36`
+实现位置：`models/fr_f16/src/fr_f16/system.py:38`
 
 <a id="build_ground_initial_state"></a>
 
 ### `build_ground_initial_state`
 
 ```python
-def build_ground_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config, *, forward_speed_mps: float = 0.0, altitude_agl_m: float = 0.0, sink_rate_mps: float = 0.0) -> np.ndarray
+def build_ground_initial_state(model: RuntimeInstance[ArrayT], cfg: F16Config, *, forward_speed_mps: float = 0.0, altitude_agl_m: float = 0.0, sink_rate_mps: float = 0.0) -> np.ndarray
 ```
 
 构建用于地面滑跑或接地的跑道相对状态。
@@ -64,7 +65,7 @@ def build_ground_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config, 
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
+| <code>model</code> | <code>RuntimeInstance[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
 | <code>cfg</code> | <code>F16Config</code> | <code>—</code> | F-16 配置，提供植物常数与地面接触几何。 |
 | <code>forward_speed_mps</code> | <code>float</code> | <code>0.0</code> | 沿 NED 正北的水平速度 <code>[m/s]</code>，须有限且非负。 |
 | <code>altitude_agl_m</code> | <code>float</code> | <code>0.0</code> | 离地高度 <code>[m]</code>，须有限且非负。 |
@@ -83,24 +84,25 @@ def build_ground_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config, 
 | <code>ValueError</code> | 任一标量输入非有限或为负。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fr_f16 import F16Config, F16System, build_ground_initial_state
 
 cfg = F16Config.default(enable_ground=True)
-model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+settings = ModelSettings(integrator="rk4", dt=0.01)
+program = compiler.prepare(F16System.build("Root", cfg), settings=settings)
+model = runtime.bind(compiler.compile(program, target=targets.casadi))
 x0 = build_ground_initial_state(model, cfg, forward_speed_mps=50.0)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:321`
+实现位置：`models/fr_f16/src/fr_f16/system.py:326`
 
 <a id="build_initial_state"></a>
 
 ### `build_initial_state`
 
 ```python
-def build_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config = _DEFAULT_CONFIG) -> np.ndarray
+def build_initial_state(model: RuntimeInstance[ArrayT], cfg: F16Config = _DEFAULT_CONFIG) -> np.ndarray
 ```
 
 用完整变量路径构建 27 元标称初始状态。
@@ -109,7 +111,7 @@ def build_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config = _DEFAU
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
+| <code>model</code> | <code>RuntimeInstance[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
 | <code>cfg</code> | <code>F16Config</code> | <code>_DEFAULT_CONFIG</code> | 提供初始位置、速度、四元数、角速度和舵面的配置。 |
 
 **返回**
@@ -121,24 +123,25 @@ def build_initial_state(model: fr.CompiledModel[ArrayT], cfg: F16Config = _DEFAU
 | <code>np.ndarray</code> | <code>Root.wind.dryden::u_gw/v_gw/w_gw/p_gw/q_gw/r_gw</code> 六个 Dryden 内部状态。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fr_f16 import F16Config, F16System, build_initial_state
 
 cfg = F16Config.default()
-model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+settings = ModelSettings(integrator="rk4", dt=0.01)
+program = compiler.prepare(F16System.build("Root", cfg), settings=settings)
+model = runtime.bind(compiler.compile(program, target=targets.casadi))
 x0 = build_initial_state(model, cfg)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:209`
+实现位置：`models/fr_f16/src/fr_f16/system.py:212`
 
 <a id="build_input"></a>
 
 ### `build_input`
 
 ```python
-def build_input(model: fr.CompiledModel[ArrayT], command: list[float] | np.ndarray | None = None, *, dryden_noise: list[float] | np.ndarray | None = None, sensor_noise: list[float] | np.ndarray | None = None) -> np.ndarray
+def build_input(model: RuntimeInstance[ArrayT], command: list[float] | np.ndarray | None = None, *, dryden_noise: list[float] | np.ndarray | None = None, sensor_noise: list[float] | np.ndarray | None = None) -> np.ndarray
 ```
 
 构建完整的 `u/d/n` 向量，缺省为确定性零值。
@@ -147,7 +150,7 @@ def build_input(model: fr.CompiledModel[ArrayT], command: list[float] | np.ndarr
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
+| <code>model</code> | <code>RuntimeInstance[ArrayT]</code> | <code>—</code> | 已编译的 F-16 模型。 |
 | <code>command</code> | <code>list[float] \| np.ndarray \| None</code> | <code>None</code> | 4 元控制 <code>[thrust_N, elevator_rad, aileron_rad, rudder_rad]</code>； 为 <code>None</code> 时使用默认初始舵面。 |
 | <code>dryden_noise</code> | <code>list[float] \| np.ndarray \| None</code> | <code>None</code> | 4 元 Dryden 白噪声输入；为 <code>None</code> 时取零。 |
 | <code>sensor_noise</code> | <code>list[float] \| np.ndarray \| None</code> | <code>None</code> | 23 元标准化传感器噪声；为 <code>None</code> 时取零。 |
@@ -159,14 +162,15 @@ def build_input(model: fr.CompiledModel[ArrayT], command: list[float] | np.ndarr
 | <code>np.ndarray</code> | 按 <code>model.u</code> 布局拼接的 <code>u/d/n</code> 向量。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fr_f16 import F16Config, F16System, build_input
 
 cfg = F16Config.default()
-model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+settings = ModelSettings(integrator="rk4", dt=0.01)
+program = compiler.prepare(F16System.build("Root", cfg), settings=settings)
+model = runtime.bind(compiler.compile(program, target=targets.casadi))
 u0 = build_input(model, cfg.initial.control)
 ```
 
-实现位置：`models/fr_f16/src/fr_f16/system.py:269`
+实现位置：`models/fr_f16/src/fr_f16/system.py:273`

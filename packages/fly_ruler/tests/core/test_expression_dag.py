@@ -5,9 +5,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
 
 
 @fr.block
@@ -26,7 +28,7 @@ def Root(iterations: int) -> None:
     fr.export(y=block.y)
 
 
-def build(iterations: int) -> fr.PyIrBuilder:
+def build(iterations: int) -> _core.PyIrBuilder:
     return Root.build("Root", iterations)
 
 
@@ -50,25 +52,37 @@ def test_repeated_operands_have_linear_serialized_size() -> None:
     assert sizes[2] < 3 * sizes[0]
 
 
-@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch", "native"])
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "native"])
 def test_shared_dag_compile_cache_save_load(tmp_path: Path, backend: str) -> None:
     if backend != "numpy":
         pytest.importorskip("casadi" if backend == "native" else backend)
     target = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-        "native": fr.targets.NativeTarget(),
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
+        "native": targets.NativeTarget(),
     }[backend]
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
     source = build(24)
-    model = compiler.compile(source, target=target)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                source, settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     expected = 0.2
     for _ in range(24):
         expected = np.sin(expected) + np.cos(expected)
 
-    def evaluate(runtime: fr.CompiledModel) -> None:
+    def evaluate(runtime: runtime.RuntimeInstance) -> None:
         result = runtime.continuous_fn(
             0.0,
             runtime.x.build(),
@@ -79,30 +93,62 @@ def test_shared_dag_compile_cache_save_load(tmp_path: Path, backend: str) -> Non
         np.testing.assert_allclose(runtime.to_numpy(result.y).reshape(-1), [expected])
 
     evaluate(model)
-    cached = compiler.compile(build(24), target=target)
+    cached = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                build(24), settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert cached.artifact is not None and cached.artifact.cache_hit
     assert cached.artifact.key == model.artifact.key
-    saved = compiler.save(model, output_dir=tmp_path / "saved")
-    evaluate(compiler.load(saved.path, target=target))
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    evaluate(runtime.bind(saved))
     # Inspection persists the same compact graph instead of rebuilding a tree.
-    blocks = model.inspect.system_ir["blocks"]
+    blocks = model.program.system_ir["blocks"]
     graph = blocks["Root.recurrence"]["output_exprs"]["y"]
     assert graph["kind"] == "dag" and len(graph["nodes"]) < 200
 
 
 def test_compact_artifact_loads_in_a_new_process(tmp_path: Path) -> None:
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(build(24), target=fr.targets.numpy)
-    saved = compiler.save(model, output_dir=tmp_path / "saved")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                build(24), settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.numpy,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
     command = """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+
 import sys
-import fly_ruler_core as fr
-model = fr.Compiler().load(sys.argv[1], target=fr.targets.numpy)
-value = model.continuous_fn(0., model.x.build(), model.xd.build(),
-    model.u.build({'Root::u': [.2]}), model.p.default()).y
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
+
+model = runtime.bind(sys.argv[1])
+value = model.continuous_fn(
+    0.0,
+    model.x.build(),
+    model.xd.build(),
+    model.u.build({"Root::u": [0.2]}),
+    model.p.default(),
+).y
 assert 1.25 < value[0] < 1.27
 """
-    subprocess.run([sys.executable, "-c", command, str(saved.path)], check=True)
+    subprocess.run([sys.executable, "-c", command, str(saved)], check=True)
 
 
 @pytest.mark.parametrize("backend", ["jax", "casadi"])
@@ -118,9 +164,12 @@ def test_system_jacobian_expands_shared_subgraphs_once(backend: str) -> None:
         fr.export(y=block.y, derivative=derivative)
 
     source = Query.build("Root")
-    target = fr.targets.jax if backend == "jax" else fr.targets.casadi
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        source, target=target
+    target = targets.jax if backend == "jax" else targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(source),
+            target=target,
+        )
     )
     result = model.continuous_fn(
         0.0,

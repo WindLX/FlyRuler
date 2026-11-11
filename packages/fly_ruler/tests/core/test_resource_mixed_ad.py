@@ -5,12 +5,14 @@ from __future__ import annotations
 from itertools import permutations
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
 
 
-def _definition(grids: list[np.ndarray], values: np.ndarray) -> fr.PyIrBuilder:
+def _definition(grids: list[np.ndarray], values: np.ndarray) -> _core.PyIrBuilder:
     @fr.block
     def Lookup():
         coords = fr.input("coords", len(grids))
@@ -60,8 +62,8 @@ def test_public_nested_ad_matches_independent_cell_derivative(order, symbol):
     grids, values = _table()
     grids = [grids[i] for i in order]
     values = np.transpose(values, (*order, 3))
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _definition(grids, values)
+    model = runtime.bind(
+        core.compiler.compile(core.compiler.prepare(_definition(grids, values)))
     )
     z = ca.SX.sym("z", 3) if symbol == "SX" else ca.MX.sym("z", 3)
     result = (
@@ -107,8 +109,8 @@ def test_public_nested_ad_matches_independent_cell_derivative(order, symbol):
 def test_bilinear_minimum_has_nonzero_mixed_derivative():
     grids = [np.array([-1.0, 1.0])] * 2
     values = np.array([[1.0, -1.0], [-1.0, 1.0]])[..., None]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _definition(grids, values)
+    model = runtime.bind(
+        core.compiler.compile(core.compiler.prepare(_definition(grids, values)))
     )
     z = ca.MX.sym("z", 2)
     result = model.mx.continuous_fn(0.0, [], [], z, [])
@@ -120,8 +122,10 @@ def test_bilinear_minimum_has_nonzero_mixed_derivative():
 def test_trilinear_third_derivative_and_generated_c(tmp_path):
     grids = [np.array([-1.0, 1.0])] * 3
     a, b, c = np.meshgrid(*grids, indexing="ij")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _definition(grids, (a * b * c)[..., None])
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_definition(grids, (a * b * c)[..., None]))
+        )
     )
     z = ca.MX.sym("z", 3)
     gain = model.y.read(model.mx.continuous_fn(0.0, [], [], z, []).y, by="path")[
@@ -151,13 +155,34 @@ def test_trilinear_third_derivative_and_generated_c(tmp_path):
 
 def test_native_scalar_and_batch_preserve_values_and_first_effectiveness(tmp_path):
     grids, values = _table()
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off", artifact_dir=tmp_path))
-    scalar = compiler.compile(
-        _definition(grids, values), target=fr.targets.NativeTarget()
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
     )
-    batch = compiler.compile(
-        _definition(grids, values),
-        target=fr.targets.NativeBatchTarget(batch_size=4, num_threads=1),
+    scalar = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _definition(grids, values),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.NativeTarget(),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    batch = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _definition(grids, values),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.NativeBatchTarget(batch_size=4, num_threads=1),
+            options=compiler_options,
+            context=compiler_context,
+        )
     )
     points = np.array(
         [
@@ -186,7 +211,7 @@ def test_native_scalar_and_batch_preserve_values_and_first_effectiveness(tmp_pat
             )
 
 
-@pytest.mark.parametrize("backend", ["jax", "torch"])
+@pytest.mark.parametrize("backend", ["jax"])
 def test_other_ad_backends_share_mixed_derivative_semantics(backend):
     grids = [np.array([-1.0, 1.0])] * 2
     values = np.array([[1.0, -1.0], [-1.0, 1.0]])[..., None]
@@ -194,8 +219,11 @@ def test_other_ad_backends_share_mixed_derivative_semantics(backend):
         jax = pytest.importorskip("jax")
         import jax.numpy as jnp
 
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            _definition(grids, values), target=fr.targets.jax
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(_definition(grids, values)),
+                target=targets.jax,
+            )
         )
 
         def evaluate(z):
@@ -205,35 +233,42 @@ def test_other_ad_backends_share_mixed_derivative_semantics(backend):
             )["Root::gain"].reshape(-1)
 
         mixed = jax.jacfwd(evaluate)(jnp.array([0.2, 0.3]))
-    else:
-        torch = pytest.importorskip("torch")
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            _definition(grids, values), target=fr.targets.TorchTarget(dtype="float64")
-        )
-
-        def evaluate(z):
-            empty = torch.zeros(0, dtype=torch.float64)
-            return model.y.read(
-                model.continuous_fn(0.0, empty, empty, z, empty).y, by="path"
-            )["Root::gain"].reshape(-1)
-
-        mixed = (
-            torch.func.jacrev(evaluate)(torch.tensor([0.2, 0.3], dtype=torch.float64))
-            .detach()
-            .numpy()
-        )
     np.testing.assert_allclose(mixed, [[0.0, 1.0], [1.0, 0.0]], atol=1e-12)
 
 
 def test_cached_resource_model_restores_mixed_ad(tmp_path):
     grids = [np.array([-1.0, 1.0])] * 2
     values = np.array([[1.0, -1.0], [-1.0, 1.0]])[..., None]
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    first = compiler.compile(_definition(grids, values))
-    hit = compiler.compile(_definition(grids, values))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    first = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _definition(grids, values),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    hit = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _definition(grids, values),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert hit.artifact is not None and hit.artifact.cache_hit
     assert first.artifact is not None
-    restored = fr.Compiler.load(first.artifact.path, target=fr.targets.casadi)
+    restored = runtime.bind(first.artifact.path)
     for model in (hit, restored):
         z = ca.MX.sym("z", 2)
         result = model.mx.continuous_fn(0.0, [], [], z, [])

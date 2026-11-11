@@ -23,7 +23,7 @@ import tree_sitter_c
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
-from ..._paths import copy_file, filesystem_path
+from fly_ruler_core._filesystem import copy_file, filesystem_path
 
 
 @dataclass(frozen=True)

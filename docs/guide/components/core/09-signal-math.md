@@ -1,11 +1,14 @@
 # PySignal、运算符与数学算子
 
-写一个限幅反馈律时，可以直接写 `fr.math.clip(2.0 * command - velocity, -5.0, 5.0)`。其中 `command`、`velocity` 和整个结果都是 `PySignal`（公开类型名 `fr.Signal`）：它们描述计算关系，不是当前时刻的数值。这一章先演示从表达式到数值，再列出全部 Python 运算符和 `fr.math` 公开算子。
+写一个限幅反馈律时，可以直接写 `fr.math.clip(2.0 * command - velocity, -5.0, 5.0)`。其中 `command`、`velocity` 和整个结果都是 `PySignal`（公开类型名 `Signal`）：它们描述计算关系，不是当前时刻的数值。这一章先演示从表达式到数值，再列出全部 Python 运算符和 `fr.math` 公开算子。
 
 ## 最小可运行：向量反馈与限幅
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import runtime
+
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+from fly_ruler_core import api as fr
 
 
 @fr.block
@@ -27,7 +30,9 @@ def Root() -> None:
     fr.export(force=feedback.force, power=feedback.power)
 
 
-model = fr.Compiler().compile(Root.build("Root"), target=fr.targets.numpy)
+program = compiler.prepare(Root.build("Root"), settings=ModelSettings())
+target_program = compiler.compile(program, target=targets.numpy)
+model = runtime.bind(target_program)
 u = model.u.build({"Root::command": [1, 4, -4], "Root::velocity": [1, 2, 0]})
 result = model.continuous_fn(0.0, model.x.build(), model.xd.build(), u, model.p.build())
 values = model.y.read(result.y, by="path")
@@ -193,7 +198,7 @@ CasADi 的 `norm` 能力检查允许 `ord=1`、`ord=2` 与 Frobenius；公开类
 
 ## 后端选择与排障
 
-NumPy、JAX、Torch 的能力表收录上述内建算子；JAX/Torch 需安装对应可选依赖。CasADi 在生成源码前拒绝 `round`、`argmax`、`argmin`、`update_at`、`add_at`、`stop_gradient`、`ste`，也拒绝带指定轴的 `max_reduce`/`min_reduce`。Native、C++ 与 PX4 出口走 CasADi 生成链，沿用这些限制。用户 `call` 的值、导数与 codegen 能力由注册提供者单独声明。
+NumPy、JAX 的能力表收录上述内建算子；JAX 需安装对应可选依赖。CasADi 在生成源码前拒绝 `round`、`argmax`、`argmin`、`update_at`、`add_at`、`stop_gradient`、`ste`，也拒绝带指定轴的 `max_reduce`/`min_reduce`。Native、C++ 与 PX4 出口走 CasADi 生成链，沿用这些限制。用户 `call` 的值、导数与 codegen 能力由注册提供者单独声明。
 
 | 现象 | 改法 |
 | --- | --- |
@@ -205,7 +210,7 @@ NumPy、JAX、Torch 的能力表收录上述内建算子；JAX/Torch 需安装�
 
 ## API 与后续阅读
 
-- [Signal API](/api/core/index#signal)：属性和每个运算符对应的方法。
+- [Signal API](/api/core/api/types#signal)：属性和每个运算符对应的方法。
 - [math API](/api/core/api/index#math)：完整签名、参数与返回类型。
 - [表达式、形状与资源](02-expressions.md)：插值查表和资源进入编译模型的方式。
 - [用户算子与自定义导数](08-operators.md)：内建算子以外的纯函数、后端实现与持久化契约。

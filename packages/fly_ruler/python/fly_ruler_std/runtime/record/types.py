@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import numpy as np
-from fly_ruler_core import CasadiArray, JaxArray, NumpyArray, TorchArray
+from fly_ruler_core.runtime.backend import CasadiArray, JaxArray, NumpyArray
 
 type RecordKind = Literal["x", "xd", "y", "u", "p", "effect"]
 
@@ -18,7 +18,6 @@ type ArrayLike = (
     np.ndarray
     | CasadiArray
     | JaxArray
-    | TorchArray
     | Sequence[float]
     | Sequence[Sequence[float]]
     | float

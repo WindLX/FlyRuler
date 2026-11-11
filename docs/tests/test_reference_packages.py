@@ -33,7 +33,6 @@ class PackageSelectionTests(unittest.TestCase):
             "fly_ruler_core.codegen.casadi.resources",
             "fly_ruler_core.codegen.python",
             "fly_ruler_core.codegen.python.templates",
-            "fly_ruler_core.runtime.torch",
             "fly_ruler_core.integrator",
         ):
             with self.subTest(module=path):
@@ -54,7 +53,7 @@ class PackageSelectionTests(unittest.TestCase):
         self.assertEqual(set(roots), {"fr_gtm"})
         if not isinstance(core_alias, Alias):
             self.fail("expected the source import to be represented by a Griffe alias")
-        self.assertEqual(core_alias.final_target.path, "fly_ruler_core")
+        self.assertEqual(core_alias.final_target.path, "fly_ruler_core.api")
 
     def test_loader_rejects_unknown_packages(self) -> None:
         with self.assertRaisesRegex(ValueError, "unknown API package"):

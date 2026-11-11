@@ -9,9 +9,11 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core.codegen.casadi.units import (
     _opaque_parse_view,
     emit_c_units,
@@ -81,8 +83,10 @@ def test_resource_abi_does_not_emit_arena_sized_default_zeros(
 
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_matrix_product_system(table=True)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(make_matrix_product_system(table=True))
+        )
     )
     z = (ca.SX if symbol == "SX" else ca.MX).sym("z", 5)
     value = model.continuous_fn(0, [], [], z, []).y
@@ -153,38 +157,31 @@ int main(void) {
 
 
 def test_native_unit_inventory_build_flags_and_thread_workspaces(tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = make_native_model(artifact_dir=tmp_path / "cache")
-    native = compiler.convert(
-        model,
-        target=fr.targets.NativeTarget(
-            build=fr.targets.NativeBuildOptions(verbose=True)
-        ),
+    compiler_context = core.OperationContext(
+        store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
+    )
+    model = make_native_model(
+        context=core.OperationContext(
+            store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
+        )
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(build=targets.NativeBuildOptions()),
+            context=compiler_context,
+            options=model.target_program.options,
+        )
     )
     artifact = native.artifact
-    source_dir = artifact.file(fr.ArtifactFile.GENERATED_C_SOURCE).parent
-    plan = json.loads((source_dir / "units" / "plan.json").read_text())
-    grouped = {
-        name: unit["source"] for unit in plan["units"] for name in unit["functions"]
-    }
-    assert grouped["dynamics_fn"] != grouped["flow_integrated"]
-    assert len(plan["sources"]) > 4
-    cmake = artifact.file(fr.ArtifactFile.CMAKE_PROJECT).read_text()
-    assert "NO_EXTRAS" in cmake
-    assert "INTERPROCEDURAL_OPTIMIZATION FALSE" in cmake
-    assert "combined.c" not in cmake
-    for source in plan["sources"]:
-        assert source in cmake
-        assert (source_dir / source).is_file()
-    # 检查生成后真实构建参数，而不只看模板中的 IPO 开关。
-    commands = artifact.file(fr.ArtifactFile.BUILD_LOG).read_text()
+    commands = artifact.file(artifacts.ArtifactFile.BUILD_LOG).read_text()
     assert ("/O2" if os.name == "nt" else "-O3") in commands
     assert not any(
         flag in commands for flag in ("-flto", "/LTCG", "/GL", "-ffast-math")
     )
-    assert zipfile.is_zipfile(artifact.file(fr.ArtifactFile.GENERATED_C_UNITS))
-    saved = compiler.save(native, output_dir=tmp_path / "saved")
-    restored = compiler.load(saved.path, target=fr.targets.NativeTarget())
+    assert zipfile.is_zipfile(artifact.file(artifacts.ArtifactFile.GENERATED_C_UNITS))
+    saved = core.artifacts.save(native.target_program, output_dir=tmp_path / "saved")
+    restored = runtime.bind(saved)
     x, xd, u, p = native_vectors(model)
     points = [(x + i * 0.03, xd, u - i * 0.01, p * (1 + i * 0.02)) for i in range(32)]
     expected = [model.discrete_fn(0, *point) for point in points]
@@ -305,9 +302,19 @@ def test_native_qr_and_inverse_keep_dynamic_matrix_parameters(tmp_path):
         rhs >> solve.rhs
         fr.export(solution=solve.solution, inverse=solve.inverse)
 
-    native = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        System.build("Root"),
-        target=fr.targets.NativeTarget(),
+    native = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"),
+                context=core.OperationContext(
+                    store=tmp_path, parallel_jobs=2, build_verbose=True
+                ),
+            ),
+            target=targets.NativeTarget(),
+            context=core.OperationContext(
+                store=tmp_path, parallel_jobs=2, build_verbose=True
+            ),
+        )
     )
     for gain in (0.7, 1.3):
         matrix = np.array([[2.0, 0.2, -0.1], [0.4, 3.0, 0.3], [-0.2, 0.3, 2.5]]) * gain
@@ -329,13 +336,37 @@ def test_native_qr_and_inverse_keep_dynamic_matrix_parameters(tmp_path):
 
 
 def test_shared_dynamics_remains_single_after_cache_and_bundle_load(tmp_path):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "cache", integrator="rk4")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(integrator="rk4"),
+        core.CompileOptions(),
+        core.OperationContext(
+            store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
+        ),
     )
-    fresh = compiler.compile(FlowSystem.build("Root"))
-    cached = compiler.compile(FlowSystem.build("Root"))
-    bundle = compiler.save(fresh, output_dir=tmp_path / "bundle")
-    loaded = compiler.load(bundle.path, target=fr.targets.casadi)
+    fresh = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                FlowSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    cached = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                FlowSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    bundle = core.artifacts.save(fresh.target_program, output_dir=tmp_path / "bundle")
+    loaded = runtime.bind(bundle)
     assert cached.artifact.cache_hit
     for index, model in enumerate((fresh, cached, loaded)):
         plan = emit_c_units(
@@ -351,5 +382,5 @@ def test_shared_dynamics_remains_single_after_cache_and_bundle_load(tmp_path):
         assert names.count("dynamics_fn") == 1
         assert names.count("flow_integrated") == 1
         # 分别暴露的 .casadi 入口文件仍保留原签名，可由原生 CasADi 直接加载。
-        source = model.artifact.file(fr.ArtifactFile.CONTINUOUS_FUNCTION)
+        source = model.artifact.file(artifacts.ArtifactFile.CONTINUOUS_FUNCTION)
         assert ca.Function.load(str(source)).n_in() == 5

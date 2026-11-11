@@ -11,9 +11,11 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-import fly_ruler_core as fr
 import pytest
-from fly_ruler_core.artifacts import read_topology
+from fly_ruler_core import OperationContext, artifacts, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.artifacts.manifest import LAYOUT_VERSION, SCHEMA_VERSION
 from fly_ruler_std.runtime import graph
 from fly_ruler_std.runtime.graph.cli import app
 from typer.testing import CliRunner
@@ -37,23 +39,23 @@ def System() -> None:
 
 @pytest.fixture
 def model():
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.numpy
-    )
+    model_program = compilation.prepare(System.build("Root"))
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    return runtime.bind(model_target)
 
 
-def artifact(root: Path) -> Path:
+def artifact(root: Path, name: str = "Root") -> Path:
     root.mkdir(parents=True, exist_ok=True)
     content = json.dumps(
-        {"name": "Root", "blocks": [], "subsystems": [], "connections": []}
+        {"name": name, "blocks": [], "subsystems": [], "connections": []}
     ).encode()
     (root / "system_ir.json").write_bytes(content)
     (root / "manifest.json").write_text(
         json.dumps(
             {
-                "schema_version": 6,
-                "layout_version": 2,
-                "kind": "bundle",
+                "schema_version": SCHEMA_VERSION,
+                "layout_version": LAYOUT_VERSION,
+                "kind": "model-program",
                 "key": "test",
                 "metadata": {},
                 "dependencies": {},
@@ -86,7 +88,6 @@ def response(url: str) -> bytes:
 
 
 def test_memory_snapshot_and_http(model) -> None:
-    assert model.artifact is None
     with graph.start(model, open_browser=False) as server:
         assert json.loads(response(server.url + "/api/health")) == {"status": "ok"}
         assert json.loads(response(server.url + "/api/system"))["name"] == "Root"
@@ -106,29 +107,78 @@ def test_memory_snapshot_and_http(model) -> None:
         response(server.url + "/api/health")
 
 
+def test_program_snapshot_needs_no_target_compilation() -> None:
+    program = compilation.prepare(System.build("ProgramOnly"))
+    with graph.start(program, open_browser=False) as server:
+        assert json.loads(response(server.url + "/api/system"))["name"] == "ProgramOnly"
+
+
 def test_topology_does_not_require_assets_or_backend(tmp_path: Path) -> None:
     path = artifact(tmp_path / "bundle")
-    assert read_topology(path)["name"] == "Root"
+    assert artifacts.open(path).topology()["name"] == "Root"
     with graph.start(path, open_browser=False) as server:
         assert json.loads(response(server.url + "/api/system"))["name"] == "Root"
         (path / "system_ir.json").write_text("changed after startup")
         assert json.loads(response(server.url + "/api/system"))["name"] == "Root"
     with pytest.raises(ValueError, match="checksum"):
-        read_topology(path)
+        artifacts.open(path).topology()
+
+
+def test_disk_graph_imports_no_numerical_engine(tmp_path: Path) -> None:
+    path = artifact(tmp_path / "program")
+    source = """
+import importlib.abc
+import json
+import sys
+
+class BlockEngines(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path, target=None):
+        if (fullname.split('.')[0] in {'numpy', 'casadi'}
+                or fullname == 'fly_ruler_core._core'):
+            raise ModuleNotFoundError(f'Numerical engine blocked: {fullname}')
+        return None
+
+sys.meta_path.insert(0, BlockEngines())
+from fly_ruler_std.runtime.graph.source import snapshot
+assert json.loads(snapshot(ARTIFACT))['name'] == 'Root'
+assert not {'numpy', 'casadi', 'fly_ruler_core._core'} & sys.modules.keys()
+""".replace("ARTIFACT", repr(str(path)))
+    result = subprocess.run(
+        [sys.executable, "-c", source], capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_read_saved_model_and_cache(model, tmp_path: Path) -> None:
-    from fly_ruler_core.artifacts.io import save_model
-
-    saved = save_model(model, tmp_path / "saved")
-    assert read_topology(saved.path)["name"] == "Root"
-    cached = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache")).compile(
-        System.build("Cached"), target=fr.targets.numpy
+    saved = artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    assert artifacts.open(saved).topology()["name"] == "Root"
+    cached_program = compilation.prepare(
+        System.build("Cached"),
+        context=OperationContext(store=tmp_path / "cache"),
     )
+    cached_target = compilation.compile(
+        cached_program,
+        target=targets.numpy,
+        context=OperationContext(store=tmp_path / "cache"),
+    )
+    cached = runtime.bind(cached_target)
     assert cached.artifact is not None
-    assert read_topology(cached.artifact.path)["name"] == "Cached"
+    assert artifacts.open(cached.artifact.path).topology()["name"] == "Cached"
     with graph.start(tmp_path / "cache", open_browser=False) as server:
         assert json.loads(response(server.url + "/api/system"))["name"] == "Cached"
+
+
+def test_explicit_artifact_does_not_follow_latest_cache(tmp_path: Path) -> None:
+    import os
+
+    from fly_ruler_std.runtime.graph.source import snapshot
+
+    earlier = artifact(tmp_path / "first", "First")
+    latest = artifact(tmp_path / "second", "Latest")
+    os.utime(earlier / "manifest.json", ns=(1, 1))
+    os.utime(latest / "manifest.json", ns=(2, 2))
+    assert json.loads(snapshot(earlier))["name"] == "First"
+    assert json.loads(snapshot(tmp_path))["name"] == "Latest"
 
 
 def test_ports_multiple_servers_and_context_exception(model) -> None:
@@ -167,11 +217,11 @@ def test_invalid_artifact_and_dependency_cycle(tmp_path: Path) -> None:
     path = artifact(tmp_path / "bundle")
     manifest = path / "manifest.json"
     raw = json.loads(manifest.read_text())
-    raw["kind"] = "program"
+    raw["kind"] = "target-program"
     raw["dependencies"] = {"self": "manifest.json"}
     manifest.write_text(json.dumps(raw))
     with pytest.raises(ValueError, match="cycle"):
-        read_topology(path)
+        artifacts.open(path).topology()
     raw["schema_version"] = 0
     manifest.write_text(json.dumps(raw))
     with pytest.raises(ValueError, match="schema/layout"):
@@ -256,7 +306,7 @@ def test_startup_error_reaches_caller(model, monkeypatch) -> None:
     assert isinstance(error.value.__cause__, RuntimeError)
 
 
-@pytest.mark.parametrize("kind", ["plan", "program", "native", "project"])
+@pytest.mark.parametrize("kind", ["model-program", "target-program", "source-project"])
 def test_artifact_dependency_entries(kind: str, tmp_path: Path) -> None:
     system = artifact(tmp_path / "system")
     parent = tmp_path / kind
@@ -264,8 +314,8 @@ def test_artifact_dependency_entries(kind: str, tmp_path: Path) -> None:
     (parent / "manifest.json").write_text(
         json.dumps(
             {
-                "schema_version": 6,
-                "layout_version": 2,
+                "schema_version": SCHEMA_VERSION,
+                "layout_version": LAYOUT_VERSION,
                 "kind": kind,
                 "key": kind,
                 "metadata": {},
@@ -274,16 +324,16 @@ def test_artifact_dependency_entries(kind: str, tmp_path: Path) -> None:
             }
         )
     )
-    assert read_topology(parent) == read_topology(system)
+    assert artifacts.open(parent).topology() == artifacts.open(system).topology()
 
 
 def test_python_snapshot_does_not_keep_model_alive() -> None:
     import gc
     import weakref
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.numpy
-    )
+    model_program = compilation.prepare(System.build("Root"))
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    model = runtime.bind(model_target)
     reference = weakref.ref(model)
     with graph.start(model, open_browser=False) as server:
         del model

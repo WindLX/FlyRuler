@@ -7,15 +7,15 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Literal
 
-from ...payloads import PAYLOADS
-from ..resources import (
+from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
+from fly_ruler_core.codegen.python.numpy_lowering import NumPyLikeExpressionLowerer
+from fly_ruler_core.codegen.python.templates import render
+from fly_ruler_core.codegen.resources import (
     CubicResource,
     MatrixResource,
     ResourceCatalog,
 )
-from .casadi_lowering import CasADiExpressionLowerer
-from .numpy_lowering import NumPyLikeExpressionLowerer
-from .templates import render
+from fly_ruler_core.model.payloads import PAYLOADS
 
 _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
 

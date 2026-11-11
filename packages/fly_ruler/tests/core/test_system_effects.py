@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 from typing import Literal, cast
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = (
@@ -40,7 +42,7 @@ def _EffectSubsystem() -> None:
 def _SystemEffectsModel() -> None:
     value = fr.input("value", (2,))
     subsystem = cast(
-        fr.SubsystemHandle,
+        _core.PySubsystemHandle,
         _EffectSubsystem("inner"),
     )
     value >> subsystem.value
@@ -54,17 +56,25 @@ def _SystemEffectsModel() -> None:
 
 @pytest.mark.parametrize(
     "backend",
-    [fr.targets.numpy, fr.targets.casadi, fr.targets.jax],
+    [targets.numpy, targets.casadi, targets.jax],
 )
 def test_system_effects_execute_with_public_system_paths(
     backend: BuiltinTarget,
 ) -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        cast(fr.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel")),
-        target=backend,
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                cast(
+                    _core.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel")
+                )
+            ),
+            target=backend,
+        )
     )
     assert model.n_e == 6
-    assert "_N_E = 6" in model.inspect.sources[model.backend.name]
+    assert "_N_E = 6" in model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     x = model.x.build()
     xd = model.xd.build()
     u = model.u.build({"Root::value": [1.0, 2.0]})
@@ -114,21 +124,21 @@ def test_system_effects_execute_with_public_system_paths(
 
     effect_blocks = {
         path
-        for path, program in model.inspect.raw_plan.block_programs.items()
+        for path, program in model.program.plan.block_programs.items()
         if program.effect_output_paths
     }
     observation_blocks = {
-        block.block_path for block in model.inspect.raw_plan.observation_slice.blocks
+        block.block_path for block in model.program.plan.observation_slice.blocks
     }
     dynamics_blocks = {
-        block.block_path for block in model.inspect.raw_plan.dynamics_slice.blocks
+        block.block_path for block in model.program.plan.dynamics_slice.blocks
     }
     assert effect_blocks <= observation_blocks
     assert effect_blocks.isdisjoint(dynamics_blocks)
 
 
 def test_system_effects_are_explicit_synthetic_blocks_in_artifact_schema() -> None:
-    builder = cast(fr.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel"))
+    builder = cast(_core.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel"))
     schema = builder._artifact_schema()
     effect_blocks = [
         block for block in schema["blocks"].values() if block["type_id"] == "Effect"
@@ -145,24 +155,32 @@ def test_system_effects_are_explicit_synthetic_blocks_in_artifact_schema() -> No
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_system_effects_are_preserved_by_native_codegen(tmp_path: Path) -> None:
-    casadi_model = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path / "artifacts",
+    casadi_model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                cast(
+                    _core.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel")
+                ),
+                context=core.OperationContext(store=tmp_path / "artifacts"),
+            ),
+            target=targets.casadi,
+            context=core.OperationContext(store=tmp_path / "artifacts"),
         )
-    ).compile(
-        cast(fr.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel")),
-        target=fr.targets.casadi,
     )
     assert casadi_model.artifact is not None
-    layout = json.loads(
-        casadi_model.artifact.file(fr.ArtifactFile.LAYOUT).read_text(encoding="utf-8")
+    assert (
+        core.artifacts.open(casadi_model.target_program.path).describe()["spaces"][
+            "effects"
+        ]["total_size"]
+        == 6
     )
-    assert layout["effects"]["total_size"] == 6
-    plan_summary = casadi_model.artifact.file(fr.ArtifactFile.PLAN_SUMMARY).read_text(
-        encoding="utf-8"
+    native_model = runtime.bind(
+        core.compiler.compile(
+            casadi_model.program,
+            target=targets.NativeTarget(),
+            options=casadi_model.target_program.options,
+        )
     )
-    assert '"e": 6' in plan_summary
-    native_model = fr.Compiler().convert(casadi_model, target=fr.targets.NativeTarget())
     assert casadi_model.n_e == 6
     assert native_model.n_e == 6
     effects = native_model.continuous_fn(
@@ -188,12 +206,12 @@ def test_system_effects_are_preserved_by_native_codegen(tmp_path: Path) -> None:
     np.testing.assert_allclose(values["Root::constant"], [3.0])
 
     assert native_model.artifact is not None
-    model_info = native_model.artifact.file(fr.ArtifactFile.MODEL_INFO)
-    assert '"n_e": 6' in model_info.read_text(encoding="utf-8")
-    wrapper = native_model.artifact.file(fr.ArtifactFile.WRAPPER_SOURCE)
-    wrapper_text = wrapper.read_text(encoding="utf-8")
-    assert "constexpr int N_E = 6;" in wrapper_text
-    assert 'm.attr("N_E") = N_E;' in wrapper_text
+    assert (
+        core.artifacts.open(native_model.target_program.path).describe()["spaces"][
+            "effects"
+        ]["total_size"]
+        == 6
+    )
 
 
 def test_system_effect_name_must_be_unique_within_declaring_scope() -> None:

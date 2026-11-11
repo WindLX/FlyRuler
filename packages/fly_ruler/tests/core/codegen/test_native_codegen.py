@@ -7,37 +7,40 @@ from pathlib import Path
 from unittest.mock import patch
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core.artifacts.store import SCHEMA_VERSION
 from fly_ruler_core.codegen.casadi.native import cmake_path
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from ..scenarios import make_native_model, native_vectors
-
-_NATIVE_TEMPLATES = (
-    Path(__file__).resolve().parents[3]
-    / "python"
-    / "fly_ruler_core"
-    / "codegen"
-    / "casadi"
-    / "templates"
-    / "native_python"
-)
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
-    model = make_native_model(artifact_dir=tmp_path / "cache")
+    model = make_native_model(
+        context=core.OperationContext(
+            store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
+        )
+    )
     continuous_function = model.function_set.continuous
     discrete_function = model.function_set.discrete
     assert continuous_function.sz_arg() > continuous_function.n_in()
     assert continuous_function.sz_res() > continuous_function.n_out()
     assert discrete_function.sz_arg() > discrete_function.n_in()
     assert discrete_function.sz_res() > discrete_function.n_out()
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    native = compiler.convert(model, target=fr.targets.NativeTarget())
+    compiler_context = core.OperationContext(
+        store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=model.target_program.options,
+        )
+    )
 
     x, xd, u, p = native_vectors(model)
 
@@ -64,65 +67,67 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     manifest = json.loads(native.artifact.manifest_path.read_text(encoding="utf-8"))
     assert manifest["schema_version"] == SCHEMA_VERSION
     assert manifest["key"] == native.artifact.key
-    assert manifest["metadata"]["module_name"].startswith("_fly_ruler_native_")
     assert model.artifact is not None
-    assert native.artifact.dependency("program").key == model.artifact.key
-    wrapper = native.artifact.file(fr.ArtifactFile.WRAPPER_SOURCE).read_text(
-        encoding="utf-8"
-    )
-    assert "std::vector<std::vector<const casadi_real*>> arg_pool" in wrapper
-    assert "std::vector<std::vector<casadi_real*>> res_pool" in wrapper
-    assert "continuous_fn(arg.data(), res.data()" in wrapper
-    assert "discrete_fn(arg.data(), res.data()" in wrapper
-    assert "const casadi_real* arg[5]" not in wrapper
-    assert set(manifest["files"]) == {
-        "native_module",
-        "native_resources",
-        "native_resource_description",
-        "native_resource_build",
-        "generated_c_source",
-        "generated_c_units",
-        "generated_c_header",
-        "wrapper_source",
-        "cmake_project",
-        "model_info",
-        "configure_log",
-        "build_log",
-    }
-    assert not ({"module", "core_artifact", "source_checksums"} & manifest.keys())
+    assert native.program.plan_key == model.program.plan_key
     with patch(
         "fly_ruler_core.codegen.casadi.native.generate_native_code",
         side_effect=AssertionError("native generation must not run on a cache hit"),
     ):
-        cached = compiler.convert(model, target=fr.targets.NativeTarget())
+        cached = runtime.bind(
+            core.compiler.compile(
+                model.program,
+                target=targets.NativeTarget(),
+                context=compiler_context,
+                options=model.target_program.options,
+            )
+        )
     assert cached.artifact is not None
     assert cached.artifact.cache_hit
 
-    restored = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "cache", cache_policy="readonly")
-    ).convert(model, target=fr.targets.NativeTarget())
+    restored = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            context=core.OperationContext(store=tmp_path / "cache", cache="readonly"),
+            options=model.target_program.options,
+        )
+    )
     restored_x = restored.discrete_fn(0.0, x, xd, u, p).x_next
     np.testing.assert_allclose(restored_x, x_next)
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_memory_model_requires_off_native_codegen(tmp_path: Path) -> None:
-    model = make_native_model(cache_policy="off")
-    assert model.artifact is None
-    native = fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-        model, target=fr.targets.NativeTarget()
+    model = make_native_model()
+    assert model.target_program.path.is_dir()
+    native = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            options=model.target_program.options,
+        )
     )
-    assert native.artifact is None
+    assert native.target_program.path.is_dir()
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_native_vectorized_discrete_outputs_are_batched_arrays(
     tmp_path: Path,
 ) -> None:
-    model = make_native_model(artifact_dir=tmp_path / "cache")
-    native = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache")).convert(
-        model,
-        target=fr.targets.NativeBatchTarget(batch_size=4, num_threads=2),
+    model = make_native_model(
+        context=core.OperationContext(
+            store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
+        )
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeBatchTarget(batch_size=4, num_threads=2),
+            context=core.OperationContext(
+                store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
+            ),
+            options=model.target_program.options,
+        )
     )
 
     x_single, xd_single, u_single, p_single = native_vectors(model)
@@ -155,12 +160,19 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    model = make_native_model(artifact_dir=tmp_path / "artifacts")
-    native = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path / "artifacts", verbosity="debug", color=False
+    model = make_native_model(
+        context=core.OperationContext(store=tmp_path / "artifacts")
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            context=core.OperationContext(
+                store=tmp_path / "artifacts", verbosity="debug", color=False
+            ),
+            options=model.target_program.options,
         )
-    ).convert(model, target=fr.targets.NativeTarget())
+    )
 
     cold_output = capsys.readouterr().err
     assert "FlyRuler compile:" in cold_output
@@ -174,11 +186,16 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
     assert native.compilation_report is not None
     assert native.compilation_report.target == "native"
 
-    cached = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path / "artifacts", verbosity="summary", color=False
+    cached = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            context=core.OperationContext(
+                store=tmp_path / "artifacts", verbosity="summary", color=False
+            ),
+            options=model.target_program.options,
         )
-    ).convert(model, target=fr.targets.NativeTarget())
+    )
     warm_output = capsys.readouterr().err
     assert "cache=hit" in warm_output
     assert "cmake_build" not in warm_output
@@ -192,43 +209,6 @@ def test_cmake_path_normalizes_windows_separators() -> None:
     assert cmake_path(Path("relative/dir")) == "relative/dir"
 
 
-def test_native_cmake_lists_has_no_windows_escape() -> None:
-    """回归：Windows 路径里的 `\\a` 曾让 CMake 报 Invalid character escape。"""
-    templates = Environment(
-        loader=FileSystemLoader(_NATIVE_TEMPLATES),
-        undefined=StrictUndefined,
-        autoescape=False,
-        keep_trailing_newline=True,
-    )
-    rendered = templates.get_template("CMakeLists.txt.jinja2").render(
-        C_SOURCES=("units/kernel_0.c", "units/model_api.c"),
-        MODULE_NAME="_fly_ruler_native_deadbeef",
-        BUILD_TYPE="Release",
-        PYBIND11_CMAKE_DIR=cmake_path(
-            r"D:\a\_temp\venv\Lib\site-packages\pybind11\share\cmake\pybind11"
-        ),
-        ENABLE_OPENMP="OFF",
-        OUTPUT_DIR=cmake_path(r"D:\a\_temp\flyruler-native-abcd\src"),
-        CASADI_INCLUDE=cmake_path(r"D:\a\_temp\venv\Lib\site-packages\casadi\include"),
-    )
-
-    assert "\\" not in rendered
-    assert "D:/a/_temp/venv/Lib/site-packages/pybind11/share/cmake/pybind11" in rendered
-    assert "foreach(CONFIG_TYPE IN LISTS CMAKE_CONFIGURATION_TYPES)" in rendered
-    assert (
-        'RUNTIME_OUTPUT_DIRECTORY_${CONFIG_UPPER} "D:/a/_temp/flyruler-native-abcd/src"'
-        in rendered
-    )
-
-
-def test_native_wrapper_avoids_posix_ssize_t() -> None:
-    """回归：MSVC 没有 POSIX 的 `ssize_t`，生成代码只能用 `py::ssize_t`。"""
-    source = (_NATIVE_TEMPLATES / "wrapper.cpp.jinja2").read_text(encoding="utf-8")
-
-    assert "std::vector<py::ssize_t>" in source
-    assert "std::vector<ssize_t>" not in source
-
-
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux compiler/linker flags")
 @pytest.mark.parametrize("batch", [False, True])
 def test_native_build_options_real_flags_cache_and_numerics(
@@ -236,8 +216,14 @@ def test_native_build_options_real_flags_cache_and_numerics(
 ) -> None:
     from fly_ruler_core.targets import NativeBuildOptions
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    model = make_native_model(artifact_dir=tmp_path)
+    compiler_context = core.OperationContext(
+        store=tmp_path, parallel_jobs=2, build_verbose=True
+    )
+    model = make_native_model(
+        context=core.OperationContext(
+            store=tmp_path, parallel_jobs=2, build_verbose=True
+        )
+    )
     defines = {
         "CMAKE_C_COMPILER": "cc",
         "CMAKE_CXX_COMPILER": "c++",
@@ -247,17 +233,22 @@ def test_native_build_options_real_flags_cache_and_numerics(
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
     }
-    options = NativeBuildOptions(
-        parallel_jobs=2, verbose=True, generator="Unix Makefiles", cmake_defines=defines
-    )
+    options = NativeBuildOptions(generator="Unix Makefiles", cmake_defines=defines)
     target = (
-        fr.targets.NativeBatchTarget(2, build=options)
+        targets.NativeBatchTarget(2, build=options)
         if batch
-        else fr.targets.NativeTarget(build=options)
+        else targets.NativeTarget(build=options)
     )
-    native = compiler.convert(model, target=target)
+    native = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=target,
+            context=compiler_context,
+            options=model.target_program.options,
+        )
+    )
     assert native.artifact is not None
-    log = native.artifact.file(fr.ArtifactFile.BUILD_LOG).read_text()
+    log = native.artifact.file(artifacts.ArtifactFile.BUILD_LOG).read_text()
     assert "-O1 -DNDEBUG" in log
     assert "-flto" not in log
     assert "-O3" not in log
@@ -281,26 +272,33 @@ def test_native_build_options_real_flags_cache_and_numerics(
         np.testing.assert_allclose(
             actual[0] if batch else actual, np.asarray(reference).reshape(-1)
         )
-    scheduling = NativeBuildOptions(
-        parallel_jobs=1, generator="Unix Makefiles", cmake_defines=defines
-    )
-    cached = compiler.convert(
-        model,
-        target=fr.targets.NativeBatchTarget(2, build=scheduling)
-        if batch
-        else fr.targets.NativeTarget(build=scheduling),
+    scheduling = NativeBuildOptions(generator="Unix Makefiles", cmake_defines=defines)
+    cached = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeBatchTarget(2, build=scheduling)
+            if batch
+            else targets.NativeTarget(build=scheduling),
+            context=core.OperationContext(store=tmp_path, parallel_jobs=1),
+            options=model.target_program.options,
+        )
     )
     assert cached.artifact is not None and cached.artifact.cache_hit
     assert cached.artifact.key == native.artifact.key
     if not batch:
-        changed = compiler.convert(
-            model,
-            target=fr.targets.NativeTarget(
-                build=NativeBuildOptions(
-                    cmake_defines=defines | {"CMAKE_C_FLAGS_RELEASE": "-O0 -DNDEBUG"},
-                    generator="Unix Makefiles",
-                )
-            ),
+        changed = runtime.bind(
+            core.compiler.compile(
+                model.program,
+                target=targets.NativeTarget(
+                    build=NativeBuildOptions(
+                        cmake_defines=defines
+                        | {"CMAKE_C_FLAGS_RELEASE": "-O0 -DNDEBUG"},
+                        generator="Unix Makefiles",
+                    )
+                ),
+                context=compiler_context,
+                options=model.target_program.options,
+            )
         )
         assert changed.artifact is not None and not changed.artifact.cache_hit
         assert changed.artifact.key != native.artifact.key

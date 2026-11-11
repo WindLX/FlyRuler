@@ -1,8 +1,8 @@
 # 配平与线性化
 
-对应主题：`std.analysis`。对应示例：`packages/fly_ruler/examples/std/solvers.py`。
+`fly_ruler_std.runtime.trim` 与 `runtime.linearize` 使用 CasADi 模型做配平与线性化。可执行示例为 `packages/fly_ruler/examples/std/solvers.py`。
 
-配平求一个满足 `xdot = 0` 与给定输出条件的工作点，线性化在该工作点上给出 `A`、`B`、`C`、`D`。两者都用完整信号路径指定工作点、约束与参数覆盖，路径写错会直接抛 `KeyError`——这正是我们希望它早失败的地方。
+配平求一个满足 `xdot = 0` 与给定输出条件的工作点，线性化在该工作点上给出 `A`、`B`、`C`、`D`。两者都用完整信号路径指定工作点、约束与参数覆盖，路径写错会直接抛 `KeyError`。
 
 ## 最小可运行
 

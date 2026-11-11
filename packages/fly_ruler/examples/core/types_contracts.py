@@ -16,12 +16,30 @@ from pathlib import Path
 # assert_type 在运行时是恒等函数，在 mypy 下才承担类型断言的作用。
 from typing import assert_type
 
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core.backend_spec import BackendGenerator, RuntimeOps
-from fly_ruler_core.basic import SO3Integrator
-from fly_ruler_core.codegen import BackendProgram, ResourceMap
+from fly_ruler_core import (
+    ModelSettings,
+    artifacts,
+    backends,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core._core import PyBlockHandle as BlockHandle
+from fly_ruler_core._core import PyIrBuilder
+from fly_ruler_core._core import PySubsystemHandle as SubsystemHandle
+from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.backend_spec import (
+    Backend,
+    BackendGenerator,
+    BackendRuntime,
+    RuntimeOps,
+)
+from fly_ruler_core.backends import ArtifactDraft
+from fly_ruler_core.codegen import ResourceMap
+from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.model.program import ModelProgram, TargetProgram
 
 # 这些回调协议定义运行时函数的精确签名，下面逐项断言。
 from fly_ruler_core.runtime import (
@@ -33,30 +51,20 @@ from fly_ruler_core.runtime import (
     StepFn,
 )
 from fly_ruler_core.runtime.backend import BuildValue, NumpyArray, RuntimeInput
-from fly_ruler_core.runtime.functions import CasadiFunctionSet
-from fly_ruler_core.runtime.model import CompiledModel, ModelDescription
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from numpy.typing import NDArray
 from pydantic import BaseModel
 
 
 def backend_protocol_contract(
-    generator: BackendGenerator[NumpyArray],
+    generator: BackendGenerator,
     runtime: RuntimeOps[NumpyArray],
-    plan: PyCompiledPlan,
-    description: ModelDescription,
-    resources: ResourceMap,
-) -> BackendProgram[NumpyArray]:
-    """BackendGenerator 方法和 BackendProgram 生成结构。"""
-    # so3_integrator 只接受 SO3Integrator 字面量，断言固定这个收窄结果。
-    integrator: SO3Integrator = "rkmk"
-    program = generator.compile(plan, description, resources, so3_integrator=integrator)
-    assert_type(integrator, SO3Integrator)
-    # restore 从源码文本重建程序，返回结构应与 compile 一致。
-    restored = generator.restore(plan, description, program.source_code, resources)
-    assert_type(program, BackendProgram[NumpyArray])
-    assert_type(program.runtime_functions, RuntimeFunctions[NumpyArray])
-    assert_type(program.casadi_functions, CasadiFunctionSet | None)
-    assert_type(restored.source_code, str)
+    program: ModelProgram,
+    stage: Path,
+) -> ArtifactDraft:
+    """生成只返回文件草稿，执行函数由独立runtime provider绑定。"""
+    draft = generator.emit(program, stage, options=CompileOptions())
+    assert_type(draft, ArtifactDraft)
     # 下面断言 RuntimeOps 每个方法的返回类型，包括标量参数与形状参数两种入口。
     assert_type(runtime.array([1.0, 2.0], (2,)), NumpyArray)
     assert_type(runtime.zeros((2,)), NumpyArray)
@@ -68,43 +76,43 @@ def backend_protocol_contract(
         runtime.concatenate([runtime.zeros((1,)), runtime.zeros((1,))]), NumpyArray
     )
     assert_type(runtime.to_numpy(runtime.zeros((1,))), NumpyArray)
-    return restored
+    return draft
 
 
 def backend_factory_contract() -> None:
     """公共 Backend 工厂保留生成器、运行操作和数组泛型。"""
-    # fr.backends.numpy 是公开单例，泛型参数决定其数组类型。
-    backend: fr.Backend[NumpyArray] = fr.backends.numpy
+    # backends.numpy 是公开单例，泛型参数决定其数组类型。
+    backend: Backend[NumpyArray] = backends.numpy
     generator = backend.create_codegen()
-    assert_type(generator, BackendGenerator[NumpyArray])
-    assert_type(backend.codegen_factory(), BackendGenerator[NumpyArray])
-    # runtime_factory 返回类对象，runtime 返回实例，两者类型形态不同。
-    assert_type(backend.runtime_factory(), type[RuntimeOps[NumpyArray]])
-    assert_type(backend.runtime, RuntimeOps[NumpyArray])
-    assert_type(backend.zeros((3,)), NumpyArray)
-    assert_type(backend.to_numpy(np.zeros(3)), NumpyArray)
+    assert_type(generator, BackendGenerator)
+    assert_type(backend.codegen_factory(), BackendGenerator)
+    provider = backend.runtime_factory()
+    assert_type(provider, BackendRuntime[NumpyArray])
+    assert_type(provider.runtime_factory(), type[RuntimeOps[NumpyArray]])
+    assert_type(provider.zeros((3,)), NumpyArray)
+    assert_type(provider.to_numpy(np.zeros(3)), NumpyArray)
 
 
 def artifact_file_role_contract() -> None:
     """ArtifactFile 的可请求角色保持精确枚举类型。"""
-    # 元组元素类型必须收窄到 fr.ArtifactFile，而不是泛化的 Enum。
-    roles: tuple[fr.ArtifactFile, ...] = (
-        fr.ArtifactFile.CONTINUOUS_FUNCTION,
-        fr.ArtifactFile.DISCRETE_FUNCTION,
-        fr.ArtifactFile.CONSTRAIN_FUNCTION,
-        fr.ArtifactFile.GENERATED_C_SOURCE,
-        fr.ArtifactFile.GENERATED_C_HEADER,
-        fr.ArtifactFile.NATIVE_RESOURCES,
-        fr.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION,
-        fr.ArtifactFile.NATIVE_RESOURCE_BUILD,
-        fr.ArtifactFile.README,
-        fr.ArtifactFile.CONFIGURE_LOG,
-        fr.ArtifactFile.BUILD_LOG,
+    # 元组元素类型必须收窄到 ArtifactFile，而不是泛化的 Enum。
+    roles: tuple[ArtifactFile, ...] = (
+        ArtifactFile.CONTINUOUS_FUNCTION,
+        ArtifactFile.DISCRETE_FUNCTION,
+        ArtifactFile.CONSTRAIN_FUNCTION,
+        ArtifactFile.GENERATED_C_SOURCE,
+        ArtifactFile.GENERATED_C_HEADER,
+        ArtifactFile.NATIVE_RESOURCES,
+        ArtifactFile.NATIVE_RESOURCE_DESCRIPTION,
+        ArtifactFile.NATIVE_RESOURCE_BUILD,
+        ArtifactFile.README,
+        ArtifactFile.CONFIGURE_LOG,
+        ArtifactFile.BUILD_LOG,
     )
-    assert_type(roles, tuple[fr.ArtifactFile, ...])
+    assert_type(roles, tuple[ArtifactFile, ...])
 
 
-def runtime_callback_contract(model: CompiledModel[NumpyArray]) -> None:
+def runtime_callback_contract(model: RuntimeInstance[NumpyArray]) -> None:
     """真实编译模型所持有的回调 Protocol 与返回结构。"""
     # 连续函数必定存在；离散函数与默认参数函数是可选的，所以要判空。
     functions = model.functions
@@ -183,70 +191,57 @@ def declaration_param_spec_contract() -> None:
     assert_type(ConfiguredChild.Config, type[PlantConfig])
     assert_type(
         ConfiguredBlock("configured", PlantConfig(gain=2.0), offset=1.0),
-        fr.BlockHandle,
+        BlockHandle,
     )
     assert_type(
         ConfiguredChild("nested", PlantConfig(gain=2.0), label="child"),
-        fr.SubsystemHandle,
+        SubsystemHandle,
     )
     assert_type(
         ConfiguredChild.build("root", PlantConfig(gain=2.0), label="root"),
-        fr.PyIrBuilder,
+        PyIrBuilder,
     )
-    assert_type(RootSystem.build("root", 2.0, label="aircraft"), fr.PyIrBuilder)
+    assert_type(RootSystem.build("root", 2.0, label="aircraft"), PyIrBuilder)
 
 
 def compiler_return_contract(
-    source: fr.PyIrBuilder,
+    source: PyIrBuilder,
     artifact: str,
-    custom_backend: fr.Backend[NDArray[np.float64]],
+    custom_backend: Backend[NDArray[np.float64]],
 ) -> None:
-    """不同 compile/load/convert target 的精确返回类型。"""
-    # 关键契约：target 的数组类型决定返回模型的泛型参数。
-    compiler = fr.Compiler()
-    custom_target = fr.targets.PythonTarget(custom_backend)
-    assert_type(
-        compiler.compile(source, target=custom_target),
-        CompiledModel[NDArray[np.float64]],
+    """模型数据、目标文件与运行绑定是三个不同的返回契约。"""
+    # 新编译接口返回可保存的目标程序，而不是随目标改变类型的活动模型。
+    program = compiler.prepare(source, settings=ModelSettings(dt=0.02))
+    assert_type(program, ModelProgram)
+    target_program = compiler.compile(
+        program, target=targets.PythonTarget(custom_backend)
     )
+    assert_type(target_program, TargetProgram[RuntimeInstance[NDArray[np.float64]]])
     assert_type(
-        compiler.compile(source, target=fr.targets.numpy), CompiledModel[NumpyArray]
+        runtime.bind(target_program, backend=custom_backend.runtime_factory()),
+        RuntimeInstance[NDArray[np.float64]],
     )
-    assert_type(
-        compiler.compile(source, target=fr.targets.jax), CompiledModel[fr.JaxArray]
+    numpy_program = compiler.compile(program, target=targets.numpy)
+    casadi_program = compiler.compile(program, target=targets.casadi)
+    jax_program = compiler.compile(program, target=targets.jax)
+    native_program = compiler.compile(program, target=targets.NativeTarget())
+    batch_program = compiler.compile(
+        program, target=targets.NativeBatchTarget(batch_size=2)
     )
-    # CasADi 与 native 目标返回各自的具体模型类型，而不是通用 CompiledModel。
-    assert_type(compiler.compile(source, target=fr.targets.casadi), fr.CasadiModel)
-    assert_type(
-        compiler.compile(source, target=fr.targets.NativeTarget()), fr.NativeModel
-    )
-    assert_type(
-        compiler.compile(source, target=fr.targets.NativeBatchTarget(batch_size=2)),
-        fr.BatchModel[fr.NumpyArray],
-    )
-    assert_type(
-        compiler.load(artifact, target=custom_target),
-        CompiledModel[NDArray[np.float64]],
-    )
-    assert_type(
-        compiler.load(artifact, target=fr.targets.numpy), CompiledModel[NumpyArray]
-    )
-    assert_type(compiler.load(artifact, target=fr.targets.casadi), fr.CasadiModel)
-    # convert 只接受 CasADi 模型作为起点，因此这里显式 load 出 CasADi 再转换。
-    assert_type(
-        compiler.convert(
-            compiler.load(Path(artifact), target=fr.targets.casadi),
-            target=fr.targets.NativeTarget(),
-        ),
-        fr.NativeModel,
-    )
-    assert_type(
-        compiler.convert(
-            compiler.load(Path(artifact), target=fr.targets.casadi),
-            target=fr.targets.NativeBatchTarget(batch_size=2),
-        ),
-        fr.BatchModel[fr.NumpyArray],
-    )
+    assert_type(runtime.bind(numpy_program), RuntimeInstance[NumpyArray])
+    assert_type(runtime.bind(casadi_program), runtime.CasadiModel)
+    assert_type(runtime.bind(jax_program), RuntimeInstance[runtime.JaxArray])
+    assert_type(runtime.bind(native_program), runtime.NativeModel)
+    assert_type(runtime.bind(batch_program), runtime.BatchModel[NumpyArray])
+    # 路径不携带静态后端类型；调用方先按实际运行类型收窄，再调用具体接口。
+    restored = runtime.bind(Path(artifact))
+    if isinstance(restored, runtime.CasadiModel):
+        assert_type(restored, runtime.CasadiModel)
+        assert_type(restored.sx.continuous_fn, StepFn[runtime.CasadiSXArray])
+    elif isinstance(restored, runtime.NativeModel):
+        assert_type(restored, runtime.NativeModel)
+    assert_type(artifacts.read_program(artifact), ModelProgram)
+    assert_type(artifacts.save(target_program, output_dir=Path("target")), Path)
 
 
 def resource_alias_contract(

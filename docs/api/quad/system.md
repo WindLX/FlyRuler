@@ -43,14 +43,14 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None
 >
 > 传感器噪声是显式输入，因此确定性、随机与 HITL 调用方共享同一个被控对象。
 
-实现位置：`models/fr_quad/src/fr_quad/system.py:33`
+实现位置：`models/fr_quad/src/fr_quad/system.py:34`
 
 <a id="build_initial_state"></a>
 
 ### `build_initial_state`
 
 ```python
-def build_initial_state(model: fr.CompiledModel, cfg: QuadRotorConfig = _DEFAULT_CONFIG, *, altitude_agl_m: float = 0.0, motor_rpm: float | None = None) -> np.ndarray
+def build_initial_state(model: RuntimeInstance, cfg: QuadRotorConfig = _DEFAULT_CONFIG, *, altitude_agl_m: float = 0.0, motor_rpm: float | None = None) -> np.ndarray
 ```
 
 在指定离地高度构造水平静止的初始状态。
@@ -59,7 +59,7 @@ def build_initial_state(model: fr.CompiledModel, cfg: QuadRotorConfig = _DEFAULT
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel</code> | <code>—</code> | 编译后的 <code>QuadSystem</code>，其完整变量路径用于组装状态。 |
+| <code>model</code> | <code>RuntimeInstance</code> | <code>—</code> | 编译后的 <code>QuadSystem</code>，其完整变量路径用于组装状态。 |
 | <code>cfg</code> | <code>QuadRotorConfig</code> | <code>_DEFAULT_CONFIG</code> | 编译 <code>model</code> 时使用的配置。 |
 | <code>altitude_agl_m</code> | <code>float</code> | <code>0.0</code> | 最低配置接触点到地面的间隙，m，必须非负；取 0 时接触点 位于静态弹簧预压位置，而不是重心高度为零。 |
 | <code>motor_rpm</code> | <code>float \| None</code> | <code>None</code> | 可选的四旋翼统一初始转速，rpm；<code>None</code> 使用配置的标称近似 悬停转速，取 0 适合落震试验。 |
@@ -81,18 +81,16 @@ def build_initial_state(model: fr.CompiledModel, cfg: QuadRotorConfig = _DEFAULT
 > 在启用接触且间隙为零时，重心会因静态弹簧压缩 `mg/(N*k)` 下移，使四个接触点只在 `motor_rpm=0` 时平衡标称重力。非零初始转速会额外产生升力，因此不是地面平衡态。
 
 ```python
-from typing import cast
-
-import fly_ruler_core as fr
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
 
 from fr_quad import QuadSystem, build_initial_state, load_config
 
 cfg = load_config("models/fr_quad/config.toml")
-ir = cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root"))
-model = fr.Compiler(
-    fr.CompilerSpec(integrator="rk4", dt=0.01)
-).compile(ir, target=fr.targets.casadi)
+ir = QuadSystem.build("Root", cfg)
+settings = ModelSettings(integrator="rk4", dt=0.01)
+program = compiler.prepare(ir, settings=settings)
+model = runtime.bind(compiler.compile(program, target=targets.casadi))
 x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
 ```
 
-实现位置：`models/fr_quad/src/fr_quad/system.py:158`
+实现位置：`models/fr_quad/src/fr_quad/system.py:159`

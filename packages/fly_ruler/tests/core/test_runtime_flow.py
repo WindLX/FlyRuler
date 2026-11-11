@@ -4,9 +4,11 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import TypeVar
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
 
 ArrayT = TypeVar("ArrayT")
@@ -75,28 +77,46 @@ def test_flow_is_runtime_sized_preserves_discrete_state_and_short_circuits_zero(
         _assert_flow_contract(_compile_jax())
 
 
-def _compile_numpy() -> fr.CompiledModel[NumpyArray]:
+def _compile_numpy() -> runtime.RuntimeInstance[NumpyArray]:
     """编译 NumPy 后端的流回归模型。"""
-    return fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", dt=0.01, integrator="rk4")
-    ).compile(_FlowSystem.build("Root"), target=fr.targets.numpy)
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _FlowSystem.build("Root"),
+                settings=core.ModelSettings(dt=0.01, integrator="rk4"),
+            ),
+            target=targets.numpy,
+        )
+    )
 
 
-def _compile_casadi() -> fr.CasadiModel:
+def _compile_casadi() -> runtime.CasadiModel:
     """编译 CasADi 后端的流回归模型。"""
-    return fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", dt=0.01, integrator="rk4")
-    ).compile(_FlowSystem.build("Root"), target=fr.targets.casadi)
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _FlowSystem.build("Root"),
+                settings=core.ModelSettings(dt=0.01, integrator="rk4"),
+            ),
+            target=targets.casadi,
+        )
+    )
 
 
-def _compile_jax() -> fr.CompiledModel[JaxArray]:
+def _compile_jax() -> runtime.RuntimeInstance[JaxArray]:
     """编译 JAX 后端的流回归模型。"""
-    return fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", dt=0.01, integrator="rk4")
-    ).compile(_FlowSystem.build("Root"), target=fr.targets.jax)
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _FlowSystem.build("Root"),
+                settings=core.ModelSettings(dt=0.01, integrator="rk4"),
+            ),
+            target=targets.jax,
+        )
+    )
 
 
-def _assert_flow_contract(model: fr.CompiledModel[ArrayT]) -> None:
+def _assert_flow_contract(model: runtime.RuntimeInstance[ArrayT]) -> None:
     """验证运行时流时长、零流恒等与固定步离散提交。"""
     x = model.x.build({"Root.plant::position": [0.0], "Root.plant::free": [0.4]})
     xd = model.xd.build({"Root.plant::ticks": [4.0]})
@@ -151,23 +171,57 @@ def test_non_autonomous_rk4_flow_splits_runtime_duration_and_holds_discrete_stat
     """两段 RK4 流在切换时刻取绝对时间，并保持旧离散状态。"""
     if backend == "jax" and find_spec("jax") is None:
         pytest.skip("JAX is not installed")
-    spec = fr.CompilerSpec(cache_policy="off", dt=0.01, integrator="rk4")
+    spec_settings, spec_options, spec_context = (
+        core.ModelSettings(dt=0.01, integrator="rk4"),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
     source = _TimeFlowSystem.build("Root")
     if backend == "numpy":
         _assert_time_split(
-            fr.Compiler(spec).compile(source, target=fr.targets.numpy), tau
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=spec_settings, context=spec_context
+                    ),
+                    target=targets.numpy,
+                    options=spec_options,
+                    context=spec_context,
+                )
+            ),
+            tau,
         )
     elif backend == "casadi":
         _assert_time_split(
-            fr.Compiler(spec).compile(source, target=fr.targets.casadi), tau
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=spec_settings, context=spec_context
+                    ),
+                    target=targets.casadi,
+                    options=spec_options,
+                    context=spec_context,
+                )
+            ),
+            tau,
         )
     else:
         _assert_time_split(
-            fr.Compiler(spec).compile(source, target=fr.targets.jax), tau
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=spec_settings, context=spec_context
+                    ),
+                    target=targets.jax,
+                    options=spec_options,
+                    context=spec_context,
+                )
+            ),
+            tau,
         )
 
 
-def _assert_time_split(model: fr.CompiledModel[ArrayT], tau: float) -> None:
+def _assert_time_split(model: runtime.RuntimeInstance[ArrayT], tau: float) -> None:
     """核对一组 RK4 分段时长与非自治解析积分。"""
     t0 = 0.2
     dt = model.dt
@@ -195,19 +249,54 @@ def test_so3_flow_preserves_zero_duration_and_integrates_nonzero_rate(
         pytest.skip("CasADi is not installed")
     if backend == "jax" and find_spec("jax") is None:
         pytest.skip("JAX is not installed")
-    spec = fr.CompilerSpec(
-        cache_policy="off", dt=0.01, integrator="rk4", so3_integrator="rkmk"
+    spec_settings, spec_options, spec_context = (
+        core.ModelSettings(dt=0.01, integrator="rk4", so3_integrator="rkmk"),
+        core.CompileOptions(),
+        core.OperationContext(),
     )
     source = _SO3FlowSystem.build("Root")
     if backend == "numpy":
-        _assert_so3_flow(fr.Compiler(spec).compile(source, target=fr.targets.numpy))
+        _assert_so3_flow(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=spec_settings, context=spec_context
+                    ),
+                    target=targets.numpy,
+                    options=spec_options,
+                    context=spec_context,
+                )
+            )
+        )
     elif backend == "casadi":
-        _assert_so3_flow(fr.Compiler(spec).compile(source, target=fr.targets.casadi))
+        _assert_so3_flow(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=spec_settings, context=spec_context
+                    ),
+                    target=targets.casadi,
+                    options=spec_options,
+                    context=spec_context,
+                )
+            )
+        )
     else:
-        _assert_so3_flow(fr.Compiler(spec).compile(source, target=fr.targets.jax))
+        _assert_so3_flow(
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        source, settings=spec_settings, context=spec_context
+                    ),
+                    target=targets.jax,
+                    options=spec_options,
+                    context=spec_context,
+                )
+            )
+        )
 
 
-def _assert_so3_flow(model: fr.CompiledModel[ArrayT]) -> None:
+def _assert_so3_flow(model: runtime.RuntimeInstance[ArrayT]) -> None:
     """核对 RKMK 零流恒等与常角速度解析旋转。"""
     xd = model.xd.build()
     u = model.u.build({"Root::omega": [0.0, 0.0, 1.25]})
@@ -237,15 +326,28 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
     if find_spec("casadi") is None:
         pytest.skip("CasADi is not installed")
     import casadi as ca
-    from fly_ruler_core.codegen.casadi.persistence import (
-        casadi_function_serializations,
-        persist_casadi_function_set,
-        restore_casadi_function_set,
+    from fly_ruler_core.artifacts.casadi import (
+        graph_serializations,
+        persist_graph,
+        read_graph,
     )
 
-    spec = fr.CompilerSpec(cache_policy="off", dt=0.01, integrator="rk4")
-    model = fr.Compiler(spec).compile(
-        _TimeFlowSystem.build("Root"), target=fr.targets.casadi
+    spec_settings, spec_options, spec_context = (
+        core.ModelSettings(dt=0.01, integrator="rk4"),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _TimeFlowSystem.build("Root"),
+                settings=spec_settings,
+                context=spec_context,
+            ),
+            target=targets.casadi,
+            options=spec_options,
+            context=spec_context,
+        )
     )
     duration_s = ca.SX.sym("duration_s")
     x = model.sx.x.build({"Root.plant::position": [0.7]})
@@ -272,10 +374,12 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
         automatic, finite_difference.reshape(-1), rtol=1e-9, atol=1e-9
     )
 
-    serializations = casadi_function_serializations(model.function_set)
+    serializations = graph_serializations(model.function_set.graph)
     assert len(serializations) == 5
-    files = persist_casadi_function_set(model.function_set, tmp_path)
-    restored = restore_casadi_function_set(files, model.functions.default_p_fn)
+    files = persist_graph(model.function_set.graph, tmp_path)
+    from fly_ruler_core.runtime.casadi import bind_graph
+
+    restored = bind_graph(read_graph(files), model.functions.default_p_fn)
     assert restored.numeric.observe_fn is not None
     np.testing.assert_allclose(
         model.to_numpy(restored.numeric.observe_fn(0.2, x0, xd0, u0, p0)),

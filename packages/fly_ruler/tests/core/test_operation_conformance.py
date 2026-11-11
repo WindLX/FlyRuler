@@ -15,14 +15,14 @@ from dataclasses import dataclass
 from typing import Literal, cast
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import jax
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
 from fly_ruler_core._core import PySignal, registered_ops_json
-from fly_ruler_core.codegen import (
-    BackendCapabilityError,
-)
+from fly_ruler_core.codegen import BackendCapabilityError
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = (
@@ -322,7 +322,7 @@ def NativeOperationSystem() -> None:
     fr.export(**exports)
 
 
-def _operation_system(case: OperationCase) -> fr.PyIrBuilder:
+def _operation_system(case: OperationCase) -> _core.PyIrBuilder:
     @fr.block
     def Operation() -> None:
         a = fr.input("a", 3)
@@ -353,21 +353,27 @@ def test_elementwise_operation_conformance(
     case: OperationCase, backend_name: str
 ) -> None:
     backend = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
     }[backend_name]
     if backend_name in case.unsupported:
         with pytest.raises(BackendCapabilityError) as error:
-            fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-                _operation_system(case), target=backend
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(_operation_system(case)),
+                    target=backend,
+                )
             )
         assert error.value.operation == case.name
         assert error.value.path == "Root.operation::result"
         return
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _operation_system(case), target=backend
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_operation_system(case)),
+            target=backend,
+        )
     )
     a = np.asarray(case.a)
     b = np.asarray(case.b)
@@ -483,9 +489,12 @@ def test_structural_linalg_reduction_and_index_operations() -> None:
         "get_at": vector[1],
         "polyval": np.polyval(vector, 0.5),
     }
-    for backend in (fr.targets.numpy, fr.targets.casadi, fr.targets.jax):
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            System.build("Root"), target=backend
+    for backend in (targets.numpy, targets.casadi, targets.jax):
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(System.build("Root")),
+                target=backend,
+            )
         )
         u = model.u.build(
             {"Root::matrix": matrix, "Root::vector": vector, "Root::other": other}
@@ -529,9 +538,12 @@ def test_portable_structural_operations_execute_on_every_backend() -> None:
         "logic_or": np.logical_or(vector > 0.0, vector < 2.0),
         "logic_not": np.logical_not(vector > 0.0),
     }
-    for backend in (fr.targets.numpy, fr.targets.casadi, fr.targets.jax):
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            PortableStructuralSystem.build("Root"), target=backend
+    for backend in (targets.numpy, targets.casadi, targets.jax):
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(PortableStructuralSystem.build("Root")),
+                target=backend,
+            )
         )
         y = model.continuous_fn(
             0.0,
@@ -568,13 +580,16 @@ def test_portable_structural_operations_execute_on_every_backend() -> None:
                 )
 
 
-@pytest.mark.parametrize("backend", (fr.targets.numpy, fr.targets.jax))
+@pytest.mark.parametrize("backend", (targets.numpy, targets.jax))
 def test_functional_array_operations_execute_on_supported_backends(
     backend: BuiltinTarget,
 ) -> None:
     vector = np.array([3.0, -1.0, 2.0])
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        FunctionalArraySystem.build("Root"), target=backend
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(FunctionalArraySystem.build("Root")),
+            target=backend,
+        )
     )
     inputs = model.u.build({"Root::vector": vector})
     y = model.continuous_fn(
@@ -604,13 +619,25 @@ def test_functional_array_operations_execute_on_supported_backends(
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_all_casadi_supported_operation_families_run_through_native(tmp_path) -> None:
     """One native module covers every operation family supported by CasADi."""
-    casadi_model = fr.Compiler(
-        fr.CompilerSpec(
-            cache_policy="reuse",
-            artifact_dir=tmp_path / "artifacts",
+    casadi_model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                NativeOperationSystem.build("Root"),
+                context=core.OperationContext(
+                    cache="reuse", store=tmp_path / "artifacts"
+                ),
+            ),
+            target=targets.casadi,
+            context=core.OperationContext(cache="reuse", store=tmp_path / "artifacts"),
         )
-    ).compile(NativeOperationSystem.build("Root"), target=fr.targets.casadi)
-    native_model = fr.Compiler().convert(casadi_model, target=fr.targets.NativeTarget())
+    )
+    native_model = runtime.bind(
+        core.compiler.compile(
+            casadi_model.program,
+            target=targets.NativeTarget(),
+            options=casadi_model.target_program.options,
+        )
+    )
     inputs = {
         "Root::matrix": np.array([[3.0, 0.2, 0.1], [0.1, 2.5, 0.3], [0.2, 0.1, 2.0]]),
         "Root::a": np.array([1.2, 1.4, 1.6]),
@@ -653,9 +680,12 @@ def test_concatenate_assembles_scalars_and_vectors_on_every_backend() -> None:
         fr.connect(vector, combine.vector)
         fr.export(combined=combine.combined)
 
-    for backend in (fr.targets.numpy, fr.targets.casadi, fr.targets.jax):
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            System.build("Root"), target=backend
+    for backend in (targets.numpy, targets.casadi, targets.jax):
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(System.build("Root")),
+                target=backend,
+            )
         )
         u = model.u.build({"Root::scalar": 2.0, "Root::vector": [3.0, 4.0]})
         y = model.continuous_fn(
@@ -686,9 +716,12 @@ def test_vector_and_matrix_normalize_scalar_storage_on_every_backend() -> None:
         fr.connect(b, assemble.b)
         fr.export(vector=assemble.vector, matrix=assemble.matrix)
 
-    for backend in (fr.targets.numpy, fr.targets.casadi, fr.targets.jax):
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            System.build("Root"), target=backend
+    for backend in (targets.numpy, targets.casadi, targets.jax):
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(System.build("Root")),
+                target=backend,
+            )
         )
         u = model.u.build({"Root::a": 1.0, "Root::b": 2.0})
         y = model.continuous_fn(
@@ -747,9 +780,12 @@ def test_dynamic_array_constructors_handle_mixed_literal_rows() -> None:
         "vector": np.array([1.0, sine, algebraic]),
     }
 
-    for backend in (fr.targets.numpy, fr.targets.casadi, fr.targets.jax):
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            System.build("Root"), target=backend
+    for backend in (targets.numpy, targets.casadi, targets.jax):
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(System.build("Root")),
+                target=backend,
+            )
         )
         args = (
             0.0,
@@ -805,9 +841,12 @@ def test_matmul_restores_declared_one_element_vector_rank() -> None:
         "Root::column_matrix": [[1.0], [2.0], [3.0]],
         "Root::row_matrix": [[4.0, 5.0, 6.0]],
     }
-    for backend in (fr.targets.numpy, fr.targets.casadi, fr.targets.jax):
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            System.build("Root"), target=backend
+    for backend in (targets.numpy, targets.casadi, targets.jax):
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(System.build("Root")),
+                target=backend,
+            )
         )
         y = model.continuous_fn(
             0.0,
@@ -886,9 +925,7 @@ def test_call_rejects_python_objects_without_registered_definition() -> None:
         fr.math.call(object())  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(
-    "backend", (fr.targets.numpy, fr.targets.casadi, fr.targets.jax)
-)
+@pytest.mark.parametrize("backend", (targets.numpy, targets.casadi, targets.jax))
 def test_split_statically_expands_to_typed_slices(
     backend: BuiltinTarget,
 ) -> None:
@@ -930,8 +967,11 @@ def test_split_statically_expands_to_typed_slices(
             }
         )
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=backend
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(System.build("Root")),
+            target=backend,
+        )
     )
     vector = np.arange(6.0)
     matrix = np.arange(12.0).reshape(3, 4)
@@ -957,7 +997,7 @@ def test_split_statically_expands_to_typed_slices(
     expression_ops: set[str] = set()
     pending = [
         entry.expr
-        for program in model.inspect.raw_plan.block_programs.values()
+        for program in model.program.plan.block_programs.values()
         for entry in (
             *program.dynamics_entries,
             *program.next_step_entries,
@@ -966,7 +1006,7 @@ def test_split_statically_expands_to_typed_slices(
     ]
     pending.extend(
         expression
-        for program in model.inspect.raw_plan.block_programs.values()
+        for program in model.program.plan.block_programs.values()
         for expression in (
             *program.state_outputs.values(),
             *program.input_outputs.values(),
@@ -1052,12 +1092,15 @@ def test_time_reads_evaluation_time_without_an_external_input(
         fr.export(time=fr.time())
 
     target = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        Clock.build("Root"), target=target
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(Clock.build("Root")),
+            target=target,
+        )
     )
     assert model.n_u == 0
     args = (model.x.build(), model.xd.build(), model.u.build(), model.p.default())

@@ -39,16 +39,19 @@ from fr_evtol.system import eVTOLSystem
 ## 最小闭环
 
 ```python
-import fly_ruler_core as fr
-import numpy as np
+from fly_ruler_core import runtime
 
+import numpy as np
+from fly_ruler_core import ModelSettings, artifacts, compiler
 from fr_evtol.config import eVTOLConfig
 from fr_evtol.system import eVTOLSystem
 
 cfg = eVTOLConfig.default()
-model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    eVTOLSystem.build("Root", cfg)
+program = compiler.prepare(
+    eVTOLSystem.build("Root", cfg), settings=ModelSettings(integrator="rk4", dt=0.01)
 )
+target_program = compiler.compile(program)
+model = runtime.bind(target_program)
 state = model.x.build(
     {
         "Root.eom::pos_ned": np.asarray(cfg.initial.pos_ned),

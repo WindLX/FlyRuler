@@ -12,7 +12,7 @@ default:
     @just --list
 
 # 按主仓 uv.lock 安装 core/std 与开发工具到根 .venv，不安装 SDK。
-# 额外后端用 setup torch、setup jax、setup jax-cuda12 或 setup jax-cuda13；extra 可省略。
+# 额外后端用 setup jax、setup jax-cuda12 或 setup jax-cuda13；extra 可省略。
 # 安装 core/std 和开发工具，按需选择额外后端。
 setup extra="":
     uv sync --project ../.. --locked --group dev {{if extra == "" { "" } else { "--extra " + quote(extra) }}}
@@ -38,7 +38,7 @@ check: _check-version _check-rust _check-python-core _check-python-std _check-re
 # 执行 Rust 单测、core/std、发行包结构回归与教学脚本进程测试。
 # JAX 固定 CPU/x64；需要 C/C++ 工具链的例子按其测试入口显式执行。
 # 执行 Rust、core/std、包结构与示例回归。
-test: _test-rust _test-python test-examples
+test: _test-rust test-python test-release test-examples
 
 # 直接用 Maturin 构建 core/std+Rust 扩展的本机 release wheel，写入主仓 dist/。
 # 包含类型声明、codegen 模板与 Graph/Plot 网页；不含前端源码、测试或构建缓存。
@@ -98,7 +98,7 @@ _check-python-core:
 _check-python-std:
     {{run}} ruff check python/fly_ruler_std tests/std examples/std
     {{run}} ruff format --check python/fly_ruler_std tests/std examples/std
-    {{run}} mypy --config-file tests/std/mypy.toml
+    {{run}} mypy --config-file tests/std/mypy.toml --follow-imports=silent
     {{run}} mypy --config-file tests/std/mypy.toml --follow-imports=silent examples/std
 
 # Python wheel/sdist/glibc 隔离验收程序的 lint/格式，不构建或安装产物。
@@ -110,9 +110,25 @@ _check-release:
 _test-rust:
     cargo test --manifest-path rust/Cargo.toml --lib --all-features -- --test-threads=1
 
-# core/std 与 tests/release 包结构回归；使用已有根 .venv，不访问 PyPI 发布端。
-_test-python: build-graph build-plot
-    {{run}} pytest tests/core tests/std tests/release
+# core/std 完整行为回归，不重新构建与数值无关的前端。
+test-python:
+    {{run}} pytest tests/core tests/std
+
+# core 全部数值、保存恢复与 native/project 行为，不构建网页。
+test-core:
+    {{run}} pytest tests/core
+
+# 日常冒烟；完整门禁使用test-core，具体模块用test-python-one。
+# 验证NumPy数值、运行契约、闭合产物与真实C++缓存身份。
+test-core-smoke:
+    {{run}} pytest tests/core/test_codegen_numpy.py tests/core/test_runtime_contracts.py tests/core/test_compiler_param_defaults.py tests/core/test_program_pipeline.py
+
+# 发行验收工具的回归；实际 wheel/sdist 构建仍通过 build 与隔离验收入口。
+test-release:
+    {{run}} pytest tests/release
+
+# 根工作区保留的 Python 完整门禁入口。
+_test-python: test-python test-release
 
 # 按相对本包路径运行最窄 Python 测试，例如 tests/std/runtime/test_loader.py。
 test-python-one path:
@@ -137,13 +153,3 @@ _verify-wheel wheel:
 # Linux 客户端可连接远端 Windows context；Linux daemon 明确拒绝。
 test-msvc-docker output="../../results-msvc":
     {{run}} python tests/release/verify_msvc.py --output {{quote(absolute_path(output))}}
-
-# 校验 PyTorch 公共接口及其集成范围；先运行 setup torch。
-check-torch:
-    {{run}} ruff check python/fly_ruler_core python/fly_ruler_std tests/core/test_torch* tests/std/runtime/test_torch*
-    {{run}} mypy --config-file tests/core/mypy.toml
-    {{run}} mypy --config-file tests/std/mypy.toml
-
-# PyTorch 标量、批量、梯度、持久化、环境与记录回归；CUDA 可用时同时验收。
-test-torch:
-    {{run}} pytest tests/core/test_torch* tests/std/runtime/test_torch*

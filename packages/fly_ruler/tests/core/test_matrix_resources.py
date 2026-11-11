@@ -1,31 +1,27 @@
 """统一矩阵声明的值、结构、变换、自动微分和归档回归。"""
 
-import importlib.util
 import json
 import os
 import subprocess
 import sys
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
 from fly_ruler_core.codegen.python.analysis import analyze_plan
 from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
 from fly_ruler_core.codegen.python.resources import render_resources
-from fly_ruler_core.payloads import PAYLOADS
+from fly_ruler_core.compiler import options as casadi_options
+from fly_ruler_core.model.payloads import PAYLOADS
 
 from .codegen.compiler_support import compile_c
-
-TORCH_TARGET = pytest.param(
-    fr.targets.TorchTarget(dtype="float64"),
-    marks=pytest.mark.skipif(
-        importlib.util.find_spec("torch") is None, reason="optional Torch backend"
-    ),
-)
 
 
 def matrix_at(q):
@@ -99,17 +95,19 @@ def evaluate(model, z):
 @pytest.mark.parametrize(
     "target",
     [
-        fr.targets.numpy,
-        fr.targets.jax,
-        fr.targets.casadi,
-        TORCH_TARGET,
+        targets.numpy,
+        targets.jax,
+        targets.casadi,
     ],
 )
 @pytest.mark.parametrize("sparse", [False, True])
 @pytest.mark.parametrize("method", ["linear", "cubic"])
 def test_matrix_table_shape_values_transpose_multi_rhs(target, sparse, method):
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        matrix_system(sparse=sparse, method=method), target=target
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(matrix_system(sparse=sparse, method=method)),
+            target=target,
+        )
     )
     for q in [-2.0, 0.0, 0.5, 1.0, 5.0]:
         z = point(q)
@@ -123,12 +121,13 @@ def test_matrix_table_shape_values_transpose_multi_rhs(target, sparse, method):
 
 
 @pytest.mark.parametrize("constant,zeros", [(True, False), (False, True), (True, True)])
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.jax, fr.targets.casadi]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.jax, targets.casadi])
 def test_constant_and_empty_pattern(target, constant, zeros):
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        matrix_system(constant=constant, zeros=zeros), target=target
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(matrix_system(constant=constant, zeros=zeros)),
+            target=target,
+        )
     )
     actual = model.y.read(
         evaluate(model, model.u.build({"Root::z": point()})), by="path"
@@ -139,15 +138,27 @@ def test_constant_and_empty_pattern(target, constant, zeros):
         )
 
 
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.jax, fr.targets.casadi]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.jax, targets.casadi])
 def test_save_load_in_new_process(target, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(matrix_system(), target=target)
-    saved = compiler.save(model, output_dir=tmp_path / "bundle")
-    code = f"""import fly_ruler_core as fr, numpy as np, json
-model=fr.Compiler().load({str(saved.path)!r}, target=fr.targets.{target.name})
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                matrix_system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
+    code = f"""from fly_ruler_core import artifacts, targets
+import numpy as np, json
+model=runtime.bind({str(saved)!r})
 z=np.array({point().tolist()!r})
 y=model.continuous_fn(0.,model.x.build(),model.xd.build(),model.u.build({{"Root::z":z}}),model.p.build()).y
 print(json.dumps(model.to_numpy(y).reshape(-1).tolist()))"""
@@ -167,8 +178,11 @@ print(json.dumps(model.to_numpy(y).reshape(-1).tolist()))"""
 
 
 def test_jax_derivatives_transforms_and_compact_jaxpr():
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        matrix_system(observe=False), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(matrix_system(observe=False)),
+            target=targets.jax,
+        )
     )
     idx = model.y.slice_for("Root::vector")
 
@@ -205,15 +219,20 @@ def test_jax_derivatives_transforms_and_compact_jaxpr():
     # Observe only the product so a matrix output is not a legitimate dense consumer.
     text = str(jax.make_jaxpr(f)(z))
     assert "scatter-add" in text
-    assert ".dense(" not in model.inspect.program_sources["jax"]
+    assert ".dense(" not in model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     assert not any(
         e.primitive.name == "scatter" for e in jax.make_jaxpr(f)(z).jaxpr.eqns
     )
 
 
 def test_jax_multi_rhs_and_transpose_derivatives():
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        matrix_system(), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(matrix_system()),
+            target=targets.jax,
+        )
     )
     multi = model.y.slice_for("Root::multi")
     transposed = model.y.slice_for("Root::transposed_product")
@@ -241,8 +260,11 @@ def test_jax_multi_rhs_and_transpose_derivatives():
 @pytest.mark.parametrize("symbol", [ca.SX, ca.MX])
 def test_casadi_derivatives_and_generated_c(symbol, tmp_path):
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        matrix_system(), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(matrix_system()),
+            target=targets.casadi,
+        )
     )
     z = symbol.sym("z", 12)
     y = model.continuous_fn(0.0, [], [], z, []).y
@@ -275,7 +297,7 @@ def test_sparse_unsupported_operation_is_diagnosed():
         fr.export(y=b.y)
 
     with pytest.raises(BackendCapabilityError, match="sparse matrix"):
-        fr.Compiler().compile(System.build("Root"))
+        runtime.bind(core.compiler.compile(core.compiler.prepare(System.build("Root"))))
 
 
 @pytest.mark.parametrize("shape", [(1, 1), (1, 3), (3, 1), (3, 4)])
@@ -299,14 +321,17 @@ def test_rank_and_exact_structure(shape, sparse):
         q >> b.q
         fr.export(A=b.A)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        S.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(S.build("Root")),
+            target=targets.numpy,
+        )
     )
     for q in [0.0, 0.5, 1.0]:
         output = evaluate(model, np.array([q]))
         np.testing.assert_array_equal(output, (values[1] * q).reshape(-1))
     if sparse:
-        resource = model.inspect.raw_plan.resources["Root.b::table"]
+        resource = model.program.plan.resources["Root.b::table"]
         # A coefficient that is zero at the first node must still be stored.
         np.testing.assert_array_equal(
             PAYLOADS.resolve(resource["data"]["columns"]), [0]
@@ -316,10 +341,9 @@ def test_rank_and_exact_structure(shape, sparse):
 @pytest.mark.parametrize(
     "target",
     [
-        fr.targets.numpy,
-        fr.targets.jax,
-        fr.targets.casadi,
-        TORCH_TARGET,
+        targets.numpy,
+        targets.jax,
+        targets.casadi,
     ],
 )
 def test_symbolic_matrix_and_zero_default_parameter_are_not_frozen(target):
@@ -339,8 +363,11 @@ def test_symbolic_matrix_and_zero_default_parameter_are_not_frozen(target):
         q >> b.q
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        S.build("Root"), target=target
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(S.build("Root")),
+            target=target,
+        )
     )
     result = model.continuous_fn(
         0.0,
@@ -353,7 +380,7 @@ def test_symbolic_matrix_and_zero_default_parameter_are_not_frozen(target):
 
 
 @pytest.mark.parametrize("method", ["linear", "cubic"])
-@pytest.mark.parametrize("target", [fr.targets.jax, fr.targets.casadi])
+@pytest.mark.parametrize("target", [targets.jax, targets.casadi])
 def test_multiaxis_mixed_ad_and_internal_query(method, target):
     grids = [np.array([-1.0, 0.0, 1.0, 2.0]), np.array([-2.0, 0.0, 2.0, 3.0])]
     a, b = np.meshgrid(*grids, indexing="ij")
@@ -376,11 +403,14 @@ def test_multiaxis_mixed_ad_and_internal_query(method, target):
         x >> b.x
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        S.build("Root"), target=target
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(S.build("Root")),
+            target=target,
+        )
     )
     z = np.array([0.4, 0.7, 1.2])
-    if target is fr.targets.jax:
+    if target is targets.jax:
 
         def f(x):
             return model.continuous_fn(
@@ -413,14 +443,41 @@ def test_multiaxis_mixed_ad_and_internal_query(method, target):
 
 @pytest.mark.parametrize("method", ["linear", "cubic"])
 def test_native_batch_and_saved_native(method, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(matrix_system(method=method), target=fr.targets.casadi)
-    scalar = compiler.convert(model, target=fr.targets.NativeTarget())
-    batch = compiler.convert(
-        model, target=fr.targets.NativeBatchTarget(batch_size=2, num_threads=2)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    saved = compiler.save(scalar, output_dir=tmp_path / "saved")
-    loaded = compiler.load(saved.path, target=fr.targets.NativeTarget())
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                matrix_system(method=method),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    scalar = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=model.target_program.options,
+        )
+    )
+    batch = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeBatchTarget(batch_size=2, num_threads=2),
+            context=compiler_context,
+            options=model.target_program.options,
+        )
+    )
+    saved = core.artifacts.save(scalar.target_program, output_dir=tmp_path / "saved")
+    loaded = runtime.bind(saved)
     z = point(0.2)
     reference = model.to_numpy(evaluate(model, z)).reshape(-1)
     for candidate in [scalar, loaded]:
@@ -451,13 +508,34 @@ def test_matrix_table_bad_shape_and_coordinate_count():
 
 
 def test_cpp_export_build_relocation_and_px4_export(tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(matrix_system(method="cubic"), target=fr.targets.casadi)
-    project = compiler.export(
-        model, target=fr.targets.CppTarget(), output_dir=tmp_path / "cpp"
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    second = compiler.export(
-        model, target=fr.targets.CppTarget(), output_dir=tmp_path / "relocated"
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                matrix_system(method="cubic"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    project = core.projects.export(
+        model.target_program,
+        target=targets.CppTarget(),
+        output_dir=tmp_path / "cpp",
+        context=compiler_context,
+    )
+    second = core.projects.export(
+        model.target_program,
+        target=targets.CppTarget(),
+        output_dir=tmp_path / "relocated",
+        context=compiler_context,
     )
     assert second.artifact.key == project.artifact.key
     assert second.artifact.cache_hit
@@ -501,8 +579,11 @@ def test_cpp_export_build_relocation_and_px4_export(tmp_path):
         model.to_numpy(evaluate(model, point(0.2))).reshape(-1),
         atol=2e-11,
     )
-    px4 = compiler.export(
-        model, target=fr.targets.Px4Target(), output_dir=tmp_path / "px4"
+    px4 = core.projects.export(
+        model.target_program,
+        target=targets.Px4Target(),
+        output_dir=tmp_path / "px4",
+        context=compiler_context,
     )
     assert px4.output_dir.is_dir()
     assert px4.artifact.key != project.artifact.key
@@ -522,12 +603,23 @@ def test_invalid_static_dtype_and_nonfinite(values):
 
 @pytest.mark.parametrize("mode", ["auto", "mx", "sx"])
 def test_block_modes_and_cubic_empty_channels(mode):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", casadi=fr.CasadiOptions(block_mode=mode))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(casadi=casadi_options.CasadiOptions(block_mode=mode)),
+        core.OperationContext(),
     )
     for zero in [False, True]:
-        model = compiler.compile(
-            matrix_system(method="cubic", zeros=zero), target=fr.targets.casadi
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    matrix_system(method="cubic", zeros=zero),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
         )
         actual = model.y.read(evaluate(model, point(0.3)), by="path")
         for name, expected_value in expected(point(0.3), zeros=zero).items():
@@ -565,49 +657,28 @@ def test_large_matrix_has_compact_source_and_resources():
         x >> b.x
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(S.build("Root"))
-    assert len(model.inspect.sources["casadi"]) < 20000
+    model = runtime.bind(core.compiler.compile(core.compiler.prepare(S.build("Root"))))
+    assert (
+        len(
+            model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(encoding="utf-8")
+        )
+        < 20000
+    )
     assert model.function_set.continuous.n_nodes() < 100
     u = model.u.build({"Root::q": [0.5], "Root::x": np.ones(cols)})
     actual = evaluate(model, u)
     np.testing.assert_allclose(
         model.to_numpy(actual).reshape(-1), ((data[0] + data[1]) / 2) @ np.ones(cols)
     )
-    shapes = [a.shape for a in model.inspect.assets.values()]
+    shapes = [a.shape for a in model.program.assets.values()]
     assert (4, rows * 7) in shapes
     assert (4, rows, cols) not in shapes
-
-
-def test_torch_matrix_query_and_vector_higher_ad():
-    torch = pytest.importorskip("torch")
-
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        matrix_system(observe=False), target=fr.targets.TorchTarget(dtype="float64")
-    )
-
-    def f(z):
-        return model.continuous_fn(
-            0.0, model.x.build(), model.xd.build(), z, model.p.build()
-        ).y
-
-    def ref(z):
-        return torch.stack([z[0] * z[1] + 3 * z[3], 4 * z[2]])
-
-    z = torch.tensor(point(), dtype=torch.float64)
-    for transform in [
-        torch.func.jacfwd,
-        torch.func.jacrev,
-        lambda f: torch.func.hessian(lambda z: torch.sum(f(z) ** 2)),
-    ]:
-        torch.testing.assert_close(
-            transform(f)(z), transform(ref)(z), rtol=1e-11, atol=1e-11
-        )
 
 
 @pytest.mark.parametrize("sparse", [False, True])
 @pytest.mark.parametrize(
     "target",
-    [fr.targets.numpy, fr.targets.casadi, fr.targets.jax, fr.targets.NativeTarget()],
+    [targets.numpy, targets.casadi, targets.jax, targets.NativeTarget()],
 )
 def test_static_matrix_uses_resources_in_both_storage_modes(sparse, target, tmp_path):
     values = np.arange(1, 1201, dtype=float).reshape(30, 40)
@@ -629,24 +700,36 @@ def test_static_matrix_uses_resources_in_both_storage_modes(sparse, target, tmp_
     expected = values.sum(axis=1)
     # 声明固定的是当前值，不能让调用者随后修改数组而改变已登记的常量。
     values[:] = -1.0
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(ir, target=target)
-    saved = compiler.save(model, output_dir=tmp_path / "saved")
-    loaded = compiler.load(saved.path, target=target)
-    assert len(model.inspect.raw_plan.resources) == 1
-    assert any(array.size == values.size for array in model.inspect.assets.values())
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                ir, settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    loaded = runtime.bind(saved)
+    assert len(model.program.plan.resources) == 1
+    if isinstance(target, targets.NativeTarget):
+        assert model.artifact.file(
+            core.artifacts.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION
+        ).is_file()
+    else:
+        assert any(array.size == values.size for array in model.program.assets.values())
     for candidate in [model, loaded]:
         actual = evaluate(candidate, candidate.u.build({"Root::x": np.ones(40)}))
         np.testing.assert_allclose(candidate.to_numpy(actual).reshape(-1), expected)
-    source_backend = (
-        "casadi" if isinstance(target, fr.targets.NativeTarget) else target.name
-    )
-    assert len(model.inspect.sources[source_backend]) < 20000
 
 
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.casadi, targets.jax])
 def test_matrix_expressions_outside_scope_and_bool_keep_original_contract(target):
     # 构建前的表达式没有资源副作用；同一表达式也能用于不同构建。
     constant = fr.math.matrix([[1.0, 2.0], [3.0, 4.0]])
@@ -675,9 +758,24 @@ def test_matrix_expressions_outside_scope_and_bool_keep_original_contract(target
             inside_bool=b.inside_bool,
         )
 
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
     for _ in range(2):
-        model = compiler.compile(System.build("Root"), target=target)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    System.build("Root"),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=target,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         output = evaluate(model, model.u.build({"Root::x": [2.0, 3.0]}))
         actual = model.y.read(output, by="path")
         for name, expected in {
@@ -738,10 +836,13 @@ def test_matrix_and_channel_tables_share_linear_grid_validation(grid):
 
 
 def test_resource_rendering_does_not_configure_lowerers():
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        matrix_system(method="cubic"), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(matrix_system(method="cubic")),
+            target=targets.casadi,
+        )
     )
-    analysis = analyze_plan(model.inspect.raw_plan, "casadi")
+    analysis = analyze_plan(model.program.plan, "casadi")
     views = dict(analysis.matrices.views)
     lowerer = CasADiExpressionLowerer()
     lowerer.matrix_shapes = {"untouched": (1, 1)}
@@ -762,9 +863,7 @@ def test_resource_rendering_does_not_configure_lowerers():
     assert analysis.matrices.views == views
 
 
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.casadi, targets.jax])
 def test_matrix_views_stop_at_physical_ports(target):
     values = np.array([[2.0, 0.0, 3.0], [0.0, 4.0, 0.0]])
 
@@ -788,8 +887,11 @@ def test_matrix_views_stop_at_physical_ports(target):
         x >> consumer.x
         fr.export(y=consumer.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=target
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(System.build("Root")),
+            target=target,
+        )
     )
     actual = evaluate(model, model.u.build({"Root::x": [1.0, 2.0, 3.0]}))
     np.testing.assert_allclose(

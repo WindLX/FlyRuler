@@ -14,8 +14,11 @@ import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.instance import CasadiModel
 from fly_ruler_std.runtime.record import AsyncRecorder, Loader, Recorder, RecordSample
 
 
@@ -42,17 +45,19 @@ def OscillatorSystem() -> None:
     fr.export(position=plant.position)
 
 
-def build_model(output: Path) -> fr.CasadiModel:
+def build_model(output: Path) -> CasadiModel:
     """用 rk4、0.02 s 步长编译 CasADi 模型，缓存目录放在 output/cache。"""
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="rk4",
-            dt=0.02,
-            artifact_dir=output / "cache",
-            cache_policy="reuse",
-        )
+    compiler_settings = ModelSettings(integrator="rk4", dt=0.02)
+    compiler_context = OperationContext(store=output / "cache")
+    model_program = compilation.prepare(
+        OscillatorSystem.build("Root"),
+        settings=compiler_settings,
+        context=compiler_context,
     )
-    return compiler.compile(OscillatorSystem.build("Root"), target=fr.targets.casadi)
+    model_target = compilation.compile(
+        model_program, target=targets.casadi, context=compiler_context
+    )
+    return runtime.bind(model_target)
 
 
 # #endregion 03-record-1

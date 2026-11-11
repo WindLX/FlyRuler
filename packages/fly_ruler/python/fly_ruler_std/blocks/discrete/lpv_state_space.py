@@ -1,6 +1,6 @@
 """仅通过 rho 输入调度、直接消费离散节点表的 LPV Block。"""
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 
 from ..continous.lpv_state_space import LPVStateSpaceConfig, _lpv_matrices
 
@@ -24,7 +24,7 @@ def LPVStateSpace(cfg: LPVStateSpaceConfig) -> None:
         rho/u，但仍使用旧离散状态。continuous_fn 不提交状态。
         不声明连续状态或矩阵运行参数，默认状态初值为零，可用 xd.build 覆盖。
         Block 只接受 cfg，无调度回调或内部 rho(x) helper，不自动离散化。
-        dt 由调用方和 CompilerSpec 管理，必须与外部准备离散矩阵的步长一致。
+        dt 由调用方和 ModelSettings 管理，必须与外部准备离散矩阵的步长一致。
     """
     n, m, p = cfg.A.shape[-1], cfg.B.shape[-1], cfg.C.shape[-2]
     x = fr.dstate(

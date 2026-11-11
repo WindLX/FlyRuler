@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
 from fr_evtol.config import eVTOLConfig
 from fr_evtol.system import eVTOLSystem
@@ -14,17 +16,20 @@ _DT = 0.01
 _STEPS = 5
 
 
-def _compile(config: eVTOLConfig) -> fr.CompiledModel[Any]:
+def _compile(config: eVTOLConfig) -> RuntimeInstance[Any]:
     """编译顶层 `eVTOLSystem`，确保每个块输入都有来源连接。"""
     builder = eVTOLSystem.build("Root", config)
-    if not isinstance(builder, fr.PyIrBuilder):
+    if not isinstance(builder, PyIrBuilder):
         raise TypeError("eVTOLSystem 应返回顶层 PyIrBuilder")
-    return fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=_DT)).compile(
-        builder, target=fr.targets.numpy
+    return runtime.bind(
+        compiler.compile(
+            compiler.prepare(builder, settings=ModelSettings(integrator="rk4", dt=_DT)),
+            target=targets.numpy,
+        )
     )
 
 
-def _initial_state(model: fr.CompiledModel[Any], config: eVTOLConfig) -> np.ndarray:
+def _initial_state(model: RuntimeInstance[Any], config: eVTOLConfig) -> np.ndarray:
     """按配置初值构造刚体状态，`quat` 必须是合法的单位四元数。"""
     return np.asarray(
         model.x.build(

@@ -16,7 +16,7 @@ from __future__ import annotations
 from math import pi
 from typing import overload
 
-from fly_ruler_core.numeric import (
+from fly_ruler_core.model.numeric import (
     RealSequence,
     SupportsAdd,
     SupportsDivide,

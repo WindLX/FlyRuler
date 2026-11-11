@@ -14,8 +14,13 @@ from typing import Generic, ParamSpec, TypeVar, get_type_hints, overload
 
 from pydantic import BaseModel
 
-from .._core import PyBlockHandle, PyIrBuilder, PySubsystemHandle, _get_current_builder
-from ..compilation import _BUILD_LIMITS
+from fly_ruler_core._core import (
+    PyBlockHandle,
+    PyIrBuilder,
+    PySubsystemHandle,
+    _get_current_builder,
+)
+from fly_ruler_core.api.build_limits import _BUILD_LIMITS
 
 P = ParamSpec("P")
 C = TypeVar("C", bound=BaseModel)
@@ -167,7 +172,7 @@ class SystemDefinition(Generic[P]):
             kwargs: 传给声明回调的关键字参数。
 
         Returns:
-            已封口的 Rust `PyIrBuilder`，可交给 `Compiler.compile()`。
+            已封口的 Rust `PyIrBuilder`，可交给 `compiler.prepare()`。
 
         Raises:
             RuntimeError: 调用时已有活动建模作用域。

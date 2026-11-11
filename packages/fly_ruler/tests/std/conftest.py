@@ -4,70 +4,17 @@ Pytest configuration and fixtures for fly_ruler_std tests.
 
 from __future__ import annotations
 
-from typing import Any
-
-import fly_ruler_core as fr
-import numpy as np
 import pytest
-from fly_ruler_core import CasadiModel, CompiledModel, JaxArray, NumpyArray
+from fly_ruler_core import ModelSettings, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
+from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
 from fly_ruler_std.blocks.continous import StateSpace
 
 
-class _NumpyMiniBackend:
-    """Minimal NumPy backend for compilation tests.
-
-    This is the flat-vector pack/unpack class required by
-    Compiler.compile(), NOT a full MathBackend.
-    """
-
-    @staticmethod
-    def asarray(data: Any) -> np.ndarray:
-        return np.asarray(data)
-
-    @staticmethod
-    def scalar(value: float) -> np.ndarray:
-        return np.asarray([value], dtype=float)
-
-    @staticmethod
-    def vector(data: Any) -> np.ndarray:
-        return np.asarray(data, dtype=float).flatten()
-
-    @staticmethod
-    def matrix(data: Any) -> np.ndarray:
-        return np.asarray(data, dtype=float)
-
-    @staticmethod
-    def zeros(shape: tuple[int, ...]) -> np.ndarray:
-        return np.zeros(shape)
-
-    @staticmethod
-    def ones(shape: tuple[int, ...]) -> np.ndarray:
-        return np.ones(shape)
-
-    @staticmethod
-    def eye(n: int) -> np.ndarray:
-        return np.eye(n)
-
-    @staticmethod
-    def reshape(x: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
-        return np.reshape(x, shape)
-
-    @staticmethod
-    def concatenate(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:
-        return np.concatenate(arrays, axis=axis)
-
-    @staticmethod
-    def flatten(x: np.ndarray) -> np.ndarray:
-        return np.asarray(x).flatten()
-
-
-@pytest.fixture
-def numpy_mini_backend():
-    """Provide the minimal NumPy backend for compilation tests."""
-    return _NumpyMiniBackend
-
-
-def _make_env_ir() -> fr.PyIrBuilder:
+def _make_env_ir() -> PyIrBuilder:
     @fr.system
     def EnvironmentSystem() -> None:
         u = fr.input("control_input", (1,))
@@ -82,21 +29,30 @@ def _make_env_ir() -> fr.PyIrBuilder:
 
 
 @pytest.fixture
-def env_numpy_model() -> CompiledModel[NumpyArray]:
-    return fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        _make_env_ir(), target=fr.targets.numpy
+def env_numpy_model() -> RuntimeInstance[NumpyArray]:
+    model_program = compilation.prepare(
+        _make_env_ir(),
+        settings=ModelSettings(integrator="rk4", dt=0.01),
     )
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    return runtime.bind(model_target)
 
 
 @pytest.fixture
-def env_jax_model() -> CompiledModel[JaxArray]:
-    return fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        _make_env_ir(), target=fr.targets.jax
+def env_jax_model() -> RuntimeInstance[JaxArray]:
+    model_program = compilation.prepare(
+        _make_env_ir(),
+        settings=ModelSettings(integrator="rk4", dt=0.01),
     )
+    model_target = compilation.compile(model_program, target=targets.jax)
+    return runtime.bind(model_target)
 
 
 @pytest.fixture
 def env_casadi_model() -> CasadiModel:
-    return fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        _make_env_ir(), target=fr.targets.casadi
+    model_program = compilation.prepare(
+        _make_env_ir(),
+        settings=ModelSettings(integrator="rk4", dt=0.01),
     )
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    return runtime.bind(model_target)

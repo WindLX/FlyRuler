@@ -12,15 +12,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar, cast, overload
+from typing import Any, Literal, TypeVar, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .._core import PyVariableRefPlan
-from ..backend_spec import RuntimeOps
-from ..basic import ManifoldType, SO3Representation
-from .backend import BuildValue
+from fly_ruler_core.backend_spec import RuntimeOps
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime.backend import BuildValue
 
 ArrayT = TypeVar("ArrayT")
 """任意后端数组类型。"""
@@ -30,104 +29,12 @@ NumpyDTypeT = TypeVar("NumpyDTypeT", bound=np.generic)
 
 
 @dataclass(frozen=True)
-class VariableInfo:
-    """一个已编译变量的用户可见元数据。
-
-    Args:
-        name: 变量短名称，重名时由所属路径限定。
-        path: 变量完整路径，是唯一身份。
-        kind: 变量空间类别，取自编译计划。
-        dim: 声明维度，标量为单元素元组。
-        unit: 物理单位，未知时为空字符串。
-        description: 变量用途说明。
-        has_default: 是否声明了默认值。数值默认值由参数视图的 `default()` 提供。
-        manifold: 流形类型，非流形变量为 `None`。
-        representation: SO3 状态的表示方式，非 SO3 变量为 `None`。
-    """
-
-    name: str
-    """变量短名称，重名时由所属路径限定。"""
-
-    path: str
-    """变量完整路径，是唯一身份。"""
-
-    kind: str
-    """变量空间类别，取自编译计划。"""
-
-    dim: tuple[int, ...]
-    """声明维度，标量为单元素元组。"""
-
-    unit: str
-    """物理单位，未知时为空字符串。"""
-
-    description: str
-    """变量用途说明。"""
-
-    start: int
-    """在所属扁平向量中的起始下标。"""
-
-    size: int
-    """占用的标量个数。"""
-
-    has_default: bool
-    """是否声明了默认值。"""
-
-    manifold: ManifoldType | None = None
-    """流形类型，非流形变量为 `None`。"""
-
-    representation: SO3Representation | None = None
-    """SO3 状态的表示方式，非 SO3 变量为 `None`。"""
-
-    @property
-    def stop(self) -> int:
-        """扁平向量切片的结束下标（不含）。"""
-        return self.start + self.size
-
-    @property
-    def slice(self) -> slice:
-        """变量在所属扁平向量中的半开区间。"""
-        return slice(self.start, self.stop)
-
-
-@dataclass(frozen=True)
 class _VariableItem:
     """内部记录，把变量元数据与其扁平切片绑在一起。"""
 
     info: VariableInfo
     start: int
     size: int
-
-
-def variable_infos(refs: list[PyVariableRefPlan]) -> tuple[VariableInfo, ...]:
-    raw_names = [ref.name for ref in refs]
-    duplicate_names = {name for name in raw_names if raw_names.count(name) > 1}
-    infos: list[VariableInfo] = []
-    for ref in refs:
-        name = ref.name
-        if name in duplicate_names:
-            owner, name = (
-                ref.path.rsplit("::", 1) if "::" in ref.path else ("", ref.path)
-            )
-            parts = owner.split(".") if owner else []
-            if parts and parts[0] == "Root":
-                parts = parts[1:]
-            name = f"{'.'.join(parts)}.{name}" if parts else name
-        infos.append(
-            VariableInfo(
-                name=name,
-                path=ref.path,
-                kind=ref.kind,
-                dim=tuple(ref.dim),
-                unit=ref.unit,
-                description=ref.description,
-                start=ref.start,
-                size=ref.size,
-                has_default=ref.default_value is not None,
-                manifold=cast(ManifoldType | None, ref.manifold),
-                representation=cast(SO3Representation | None, ref.representation),
-            )
-        )
-    return tuple(infos)
 
 
 class VariableView[ArrayT]:

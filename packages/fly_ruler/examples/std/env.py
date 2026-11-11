@@ -18,8 +18,12 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.runtime.env import (
     CasADiEnv,
     CasADiVectorizedEnv,
@@ -64,19 +68,7 @@ def FlightSystem() -> None:
 # #endregion 08-env-1-model
 
 
-def _compiler(output: Path, name: str) -> fr.Compiler:
-    """为每种执行后端隔离编译缓存和原生工程。"""
-    return fr.Compiler(
-        fr.CompilerSpec(
-            integrator="euler",
-            dt=DT,
-            artifact_dir=output / name / "artifacts",
-            cache_policy="rebuild",
-        )
-    )
-
-
-def _check_state_pytree(state: State[fr.NumpyArray]) -> None:
+def _check_state_pytree(state: State[NumpyArray]) -> None:
     """验证 State 显式展平/恢复契约以及所有公开字段。"""
     children, has_custom_data = state.tree_flatten()
     restored = State.tree_unflatten(has_custom_data, children)
@@ -101,9 +93,15 @@ def _check_state_pytree(state: State[fr.NumpyArray]) -> None:
 
 def _run_numpy(output: Path) -> None:
     """验证 NumPy 标量环境的默认 reset、显式覆盖和纯状态 step。"""
-    model = _compiler(output, "numpy").compile(
-        FlightSystem.build("Root"), target=fr.targets.numpy
+    model_program = compilation.prepare(
+        FlightSystem.build("Root"), settings=ModelSettings(integrator="euler", dt=DT)
     )
+    model_target = compilation.compile(
+        model_program,
+        target=targets.numpy,
+        context=OperationContext(store=output / "numpy" / "artifacts", cache="refresh"),
+    )
+    model = runtime.bind(model_target)
     env: NumpyEnv = NumpyEnv(model)
     assert isinstance(env, FlyRulerEnv)
     assert env.array_type is np.ndarray
@@ -164,7 +162,7 @@ def _run_numpy(output: Path) -> None:
 
 def _run_jax(output: Path) -> None:
     """验证 JAX 单环境 JIT 与 B=1/4 的 vmap 执行。"""
-    fr.configure_jax_runtime(fr.JaxRuntimePolicy(platforms=("cpu",), preallocate=False))
+    configure_jax_runtime(JaxRuntimePolicy(platforms=("cpu",), preallocate=False))
     import jax
     import jax.numpy as jnp
 
@@ -172,9 +170,15 @@ def _run_jax(output: Path) -> None:
     jax_dtype = jnp.float64 if use_x64 else jnp.float32
     tolerance = 1.0e-12 if use_x64 else JAX_TOLERANCE
 
-    model = _compiler(output, "jax").compile(
-        FlightSystem.build("Root"), target=fr.targets.jax
+    model_program = compilation.prepare(
+        FlightSystem.build("Root"), settings=ModelSettings(integrator="euler", dt=DT)
     )
+    model_target = compilation.compile(
+        model_program,
+        target=targets.jax,
+        context=OperationContext(store=output / "jax" / "artifacts", cache="refresh"),
+    )
+    model = runtime.bind(model_target)
     env: JaxEnv = JaxEnv(model)
     assert env.array_type is jax.Array
     state = env.reset()
@@ -239,9 +243,13 @@ def _run_jax(output: Path) -> None:
 
 def _run_casadi(output: Path) -> None:
     """验证 CasADi Env 包装器生成并运行单环境与批量本机目标。"""
-    compiler = _compiler(output, "casadi")
-    model = compiler.compile(FlightSystem.build("Root"), target=fr.targets.casadi)
-    env: CasADiEnv = CasADiEnv(model, compiler=compiler)
+    context = OperationContext(store=output / "casadi" / "artifacts", cache="refresh")
+    program = compilation.prepare(
+        FlightSystem.build("Root"), settings=ModelSettings(integrator="euler", dt=DT)
+    )
+    model_target = compilation.compile(program, target=targets.casadi, context=context)
+    model = runtime.bind(model_target)
+    env: CasADiEnv = CasADiEnv(model, context=context)
     state = env.reset()
     next_state, info = env.step(state, np.asarray([0.5]))
     np.testing.assert_allclose(next_state.x, [1.85], atol=NUMPY_TOLERANCE, rtol=0.0)
@@ -251,14 +259,17 @@ def _run_casadi(output: Path) -> None:
     )
     assert env.array_type is np.ndarray
 
-    batch_compiler = _compiler(output, "casadi-batch")
-    batch_model = batch_compiler.compile(
-        FlightSystem.build("Root"), target=fr.targets.casadi
+    batch_context = OperationContext(
+        store=output / "casadi-batch" / "artifacts", cache="refresh"
     )
+    batch_model_target = compilation.compile(
+        program, target=targets.casadi, context=batch_context
+    )
+    batch_model = runtime.bind(batch_model_target)
     # #region 08-env-5-batch-casadi
     for num_envs in (1, 4):
         vectorized: CasADiVectorizedEnv = CasADiVectorizedEnv(
-            batch_model, num_envs=num_envs, compiler=batch_compiler
+            batch_model, num_envs=num_envs, context=batch_context
         )
         assert vectorized.array_type is np.ndarray
         batch_state = vectorized.reset()

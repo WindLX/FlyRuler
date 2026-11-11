@@ -18,9 +18,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from ..._paths import copy_file, copy_tree, filesystem_path, normalized_path
-from ...progress import _CompilationReporter
-from ...targets import NativeBatchTarget, NativeBuildOptions, NativeTarget
+from fly_ruler_core._filesystem import (
+    copy_file,
+    copy_tree,
+    filesystem_path,
+    normalized_path,
+)
+from fly_ruler_core.operation import OperationContext, _CompilationReporter
+from fly_ruler_core.targets import NativeBatchTarget, NativeBuildOptions, NativeTarget
 
 
 def native_cmake_defines(options: NativeBuildOptions) -> dict[str, str]:
@@ -128,6 +133,7 @@ def build_native_module(
     configure_log: Path | None = None,
     build_log: Path | None = None,
     reporter: _CompilationReporter,
+    context: OperationContext | None = None,
 ) -> Path:
     """配置并构建 native 扩展模块。
 
@@ -152,6 +158,7 @@ def build_native_module(
         RuntimeError: PATH 上找不到 cmake，或构建结束后找不到扩展模块。
         subprocess.CalledProcessError: CMake 的 configure 或 build 阶段返回非零。
     """
+    context = context or OperationContext()
     source_dir = normalized_path(source_dir)
     build_dir = normalized_path(build_dir)
     destination = normalized_path(output_dir) if output_dir is not None else source_dir
@@ -171,6 +178,7 @@ def build_native_module(
                 configure_log=configure_log,
                 build_log=build_log,
                 reporter=reporter,
+                context=context,
             )
             result = destination / module.name
             copy_file(module, result, stage="publish_native_module")
@@ -182,6 +190,7 @@ def build_native_module(
         configure_log=configure_log,
         build_log=build_log,
         reporter=reporter,
+        context=context,
     )
     result = destination / module.name
     if result != module:
@@ -198,6 +207,7 @@ def _build_native_in_place(
     configure_log: Path,
     build_log: Path,
     reporter: _CompilationReporter,
+    context: OperationContext,
 ) -> Path:
     """在指定工作区执行 CMake，日志归调用方的正式 artifact 所有。"""
     cmake = shutil.which("cmake")
@@ -246,9 +256,9 @@ def _build_native_in_place(
             configure_cmd.extend(["-A", "x64"])
 
     build_cmd = [cmake, "--build", str(build_dir), "--config", config.build_type]
-    if config.build.parallel_jobs is not None:
-        build_cmd.extend(["--parallel", str(config.build.parallel_jobs)])
-    if config.build.verbose:
+    if context.parallel_jobs is not None:
+        build_cmd.extend(["--parallel", str(context.parallel_jobs)])
+    if context.build_verbose:
         build_cmd.append("--verbose")
     commands = (
         ("configure", configure_cmd, configure_log),
@@ -265,7 +275,7 @@ def _build_native_in_place(
         log_path = filesystem_path(log_path)
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w", encoding="utf-8") as output:
-            if config.build.stream_output or reporter.verbosity == "debug":
+            if context.stream_output or reporter.verbosity == "debug":
                 process = subprocess.Popen(
                     command,
                     stdout=subprocess.PIPE,
@@ -276,7 +286,7 @@ def _build_native_in_place(
                 for line in process.stdout:
                     output.write(line)
                     output.flush()
-                    if config.build.stream_output:
+                    if context.stream_output:
                         print(line, end="", flush=True)
                     else:
                         reporter.debug_output(line)

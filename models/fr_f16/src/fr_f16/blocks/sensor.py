@@ -1,6 +1,6 @@
 """确定性的 23 通道 F-16 观测模型。"""
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 
 from fr_f16.config import F16SensorNoiseConfig
 

@@ -8,23 +8,26 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core._core import expr
 from fly_ruler_core.codegen.assets import AssetManifest
-from fly_ruler_core.payloads import PAYLOADS, PayloadRegistry
+from fly_ruler_core.model import payloads as payloads
+from fly_ruler_core.model.payloads import PAYLOADS, PayloadRegistry
 
 
 def test_policy_threshold_identity_snapshot_and_context_isolation(tmp_path):
     values = np.arange(4.0)
     registry = PayloadRegistry()
     inline = registry.externalize(values, kind="constant", path="same", role="values")
-    with fr.payload_policy(fr.PayloadPolicy(externalize_threshold=3)):
+    with payloads.payload_policy(payloads.PayloadPolicy(externalize_threshold=3)):
         external = registry.externalize(
             values, kind="constant", path="same", role="values"
         )
-        with fr.payload_policy(fr.PayloadPolicy(externalize_threshold=4)):
+        with payloads.payload_policy(payloads.PayloadPolicy(externalize_threshold=4)):
             assert not registry.is_external(
                 registry.externalize(
                     values, kind="constant", path="same", role="values"
@@ -48,7 +51,7 @@ def test_policy_threshold_identity_snapshot_and_context_isolation(tmp_path):
     np.testing.assert_array_equal(restored.resolve(external), np.arange(4.0))
 
     def selected(limit):
-        with fr.payload_policy(fr.PayloadPolicy(limit)):
+        with payloads.payload_policy(payloads.PayloadPolicy(limit)):
             return registry.is_external(
                 registry.externalize(
                     np.arange(4), kind="constant", path="thread", role="values"
@@ -67,7 +70,7 @@ def test_policy_threshold_identity_snapshot_and_context_isolation(tmp_path):
 @pytest.mark.parametrize("limit", [-1, 1.5, True])
 def test_policy_rejects_invalid_threshold(limit):
     with pytest.raises(ValueError, match="non-negative integer"):
-        fr.PayloadPolicy(limit)
+        payloads.PayloadPolicy(limit)
 
 
 @pytest.mark.parametrize("declaration", ["param", "state", "dstate"])
@@ -140,31 +143,41 @@ def evaluate(model, q=0.25):
     ).reshape(-1)
 
 
-@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
 def test_all_numeric_paths_defaults_and_relocated_archive(backend, tmp_path):
-    if backend in ("jax", "torch"):
+    if backend in ("jax",):
         pytest.importorskip(backend)
-    target = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.torch,
-    }[backend]
-    with fr.payload_policy(fr.PayloadPolicy(2)):
+    target = {"numpy": targets.numpy, "casadi": targets.casadi, "jax": targets.jax}[
+        backend
+    ]
+    with payloads.payload_policy(payloads.PayloadPolicy(2)):
         system = make_system()
         source = system.build("Root")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(source, target=target)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                source, settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     np.testing.assert_allclose(evaluate(model), [8.0, 9.0, 82.484375], rtol=1e-6)
     assert model.p.info("Root.b::p").dim == (2, 1)
-    manifest = AssetManifest.from_plan(model.inspect.raw_plan)
+    manifest = AssetManifest.from_plan(model.program.plan)
     assert len(manifest.literals) >= 4
     assert any(ref["kind"] == "state" for ref in manifest.references.values())
-    saved = compiler.save(model, output_dir=tmp_path / "saved")
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
     moved = tmp_path / "moved"
-    shutil.move(saved.path, moved)
+    shutil.move(saved, moved)
     shutil.rmtree(tmp_path / "cache")
-    restored = compiler.load(moved, target=target)
+    restored = runtime.bind(moved)
     np.testing.assert_allclose(evaluate(restored), evaluate(model), rtol=1e-6)
     output = restored.continuous_fn(
         0.0,
@@ -180,13 +193,31 @@ def test_all_numeric_paths_defaults_and_relocated_archive(backend, tmp_path):
 
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
-    with fr.payload_policy(fr.PayloadPolicy(2)):
+    with payloads.payload_policy(payloads.PayloadPolicy(2)):
         system = make_system()
         source = system.build("Root")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    reference = compiler.compile(source, target=fr.targets.casadi)
-    native = compiler.convert(
-        reference, target=fr.targets.NativeTarget(resource_mode=mode)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                source, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            reference.program,
+            target=targets.NativeTarget(resource_mode=mode),
+            context=compiler_context,
+            options=reference.target_program.options,
+        )
     )
     np.testing.assert_allclose(evaluate(native), evaluate(reference))
     # Verify the native symbolic graph, including first and second query derivatives.
@@ -194,18 +225,19 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
     from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
 
     functions, layout = lower_native_program(
-        reference.inspect.raw_plan,
+        reference.program.plan,
         reference.description,
         reference.settings,
-        reference.function_set,
+        reference.function_set.graph,
+        options=reference.options,
     )
     assert layout is not None
     assert all(entry.source_assets for entry in layout.entries)
     defaults = PAYLOADS.references(
         (
-            reference.inspect.raw_plan.param_defaults,
-            reference.inspect.raw_plan.state_defaults,
-            reference.inspect.raw_plan.discrete_state_defaults,
+            reference.program.plan.param_defaults,
+            reference.program.plan.state_defaults,
+            reference.program.plan.discrete_state_defaults,
         )
     )
     assert set(defaults).isdisjoint(
@@ -232,23 +264,31 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
     first, second = derivative(0.25, layout.array())
     np.testing.assert_allclose(np.asarray(first).reshape(-1), [0, 0, 13.875])
     np.testing.assert_allclose(np.asarray(second).reshape(-1), [0, 0, 31.5])
-    saved = compiler.save(native, output_dir=tmp_path / "saved")
+    saved = core.artifacts.save(native.target_program, output_dir=tmp_path / "saved")
     moved = tmp_path / "moved"
-    shutil.move(saved.path, moved)
+    shutil.move(saved, moved)
     shutil.rmtree(tmp_path / "cache")
-    script = """import sys, numpy as np, fly_ruler_core as fr
+    script = """
+from fly_ruler_core import runtime
+import sys, numpy as np
+from fly_ruler_core import artifacts, targets
 from unittest.mock import patch
 from numpy.lib.npyio import NpzFile
+
 original = NpzFile.__getitem__
+
+
 def guarded(self, key):
     if key.startswith("literal__") or key == "values":
         raise AssertionError("Python extracted fixed resource: " + key)
     return original(self, key)
-target = fr.targets.NativeTarget(resource_mode=sys.argv[2])
+
+
+target = targets.NativeTarget(resource_mode=sys.argv[2])
 with patch.object(NpzFile, "__getitem__", guarded):
-    m = fr.Compiler.load(sys.argv[1], target=target)
-    y = m.continuous_fn(0., m.x.build(), m.xd.build(), np.array([.25]), m.p.build()).y
-    np.testing.assert_allclose(y, [8., 9., 82.484375])
+    m = runtime.bind(sys.argv[1])
+    y = m.continuous_fn(0.0, m.x.build(), m.xd.build(), np.array([0.25]), m.p.build()).y
+    np.testing.assert_allclose(y, [8.0, 9.0, 82.484375])
 """
     subprocess.run(
         [sys.executable, "-c", script, str(moved), mode], check=True, cwd=tmp_path
@@ -279,14 +319,18 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
         q >> b.q
         fr.export(y=b.y)
 
-    reference = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        S.build("Root"), target=fr.targets.casadi
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(S.build("Root")),
+            target=targets.casadi,
+        )
     )
     functions, layout = lower_native_program(
-        reference.inspect.raw_plan,
+        reference.program.plan,
         reference.description,
         reference.settings,
-        reference.function_set,
+        reference.function_set.graph,
+        options=reference.options,
     )
     assert layout is not None
     assert (
@@ -335,13 +379,30 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
 
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 def test_literal_resources_batch_workspaces(mode, tmp_path):
-    with fr.payload_policy(fr.PayloadPolicy(2)):
+    with payloads.payload_policy(payloads.PayloadPolicy(2)):
         source = make_system().build("Root")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    reference = compiler.compile(source, target=fr.targets.casadi)
-    batch = compiler.convert(
-        reference,
-        target=fr.targets.NativeBatchTarget(3, num_threads=2, resource_mode=mode),
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                source, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    batch = runtime.bind(
+        core.compiler.compile(
+            reference.program,
+            target=targets.NativeBatchTarget(3, num_threads=2, resource_mode=mode),
+            context=compiler_context,
+            options=reference.target_program.options,
+        )
     )
     q = np.array([[0.25], [0.5], [-0.25]])
     p = np.array([[1.0, 2.0], [10.0, 20.0], [0.0, 0.0]])
@@ -376,10 +437,16 @@ def test_empty_literal_keeps_resource_free_native_contract(mode, tmp_path):
         b = B("b")
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        S.build("Root"), target=fr.targets.NativeTarget(resource_mode=mode)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                S.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=targets.NativeTarget(resource_mode=mode),
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     assert model.continuous_fn(0.0, [], [], [], []).y.size == 0
     assert model.artifact is not None
-    assert fr.ArtifactFile.NATIVE_RESOURCES not in model.artifact.files
-    assert fr.ArtifactFile.NATIVE_RESOURCE_BUILD not in model.artifact.files
+    assert artifacts.ArtifactFile.NATIVE_RESOURCES not in model.artifact.files
+    assert artifacts.ArtifactFile.NATIVE_RESOURCE_BUILD not in model.artifact.files

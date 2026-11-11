@@ -2,6 +2,8 @@
 
 FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；Graph 网页与 `fr-graph` Python CLI 随 wheel 安装；Plot 网页同样随包安装，通过 `fly_ruler_std.runtime.plot` 使用，不提供独立 CLI。
 
+本手册对应当前源码的 `prepare → compile → bind` 接口。PyPI 的 0.1.7 发布早于这次接口重构；要运行本手册代码，请使用源码工作区，而不是将当前示例直接用于该发布版本。
+
 ## 选哪条路径
 
 | 你的情况 | 走哪条 |
@@ -37,17 +39,9 @@ uv add "fly-ruler[jax]"           # CPU 版 JAX
 uv add "fly-ruler[jax-cuda12]"    # 有对应 CUDA 驱动的机器
 ```
 
-安装 JAX extras 不会启用 x64。JAX 默认使用 float32，FlyRuler 也不会自动打开 x64；只有需要 float64 时，才在首次导入 JAX 前通过 `fr.configure_jax_runtime(fr.JaxRuntimePolicy(enable_x64=True))` 显式开启，配置细节见[编译与后端](concepts/compilation.md)。
+安装 JAX extras 不会启用 x64。JAX 默认使用 float32，FlyRuler 也不会自动打开 x64；只有需要 float64 时，才在首次导入 JAX 前通过 `configure_jax_runtime(JaxRuntimePolicy(enable_x64=True))` 显式开启，配置细节见[编译与后端](concepts/compilation.md)。
 
-要用 PyTorch 后端时加 `torch` extras：
-
-```bash
-uv add "fly-ruler[torch]"
-```
-
-PyTorch 的设备与精度写在编译目标上，随模型走，不需要进程级配置；CPU 与 CUDA、float32 与 float64 都支持，见[编译与后端](concepts/compilation.md)。
-
-可选的 extras 还有 `jax-cuda13` 与 `all`（`packages/fly_ruler/pyproject.toml:28-32`），其中 `all` 同时包含 CPU JAX 与 PyTorch。装好后确认两个导入名都在：
+CUDA 13 环境可选 `jax-cuda13`。装好后确认两个导入名都在：
 
 ```bash
 python -c "import fly_ruler_core, fly_ruler_std"
@@ -62,8 +56,7 @@ python -c "import fly_ruler_core, fly_ruler_std"
 | 命令 | 得到什么 |
 | --- | --- |
 | `just setup` | 根 `.venv`、`fly-ruler` 必需依赖与开发工具（mypy、pytest、ruff、griffe、maturin） |
-| `just setup jax` | 上者加 CPU 版 JAX，`fr.Compiler` 的 JAX 后端可用 |
-| `just setup torch` | 上者加 PyTorch，`fr.Compiler` 的 PyTorch 后端可用 |
+| `just setup jax` | 上者加 CPU 版 JAX，`compiler` 的 JAX 后端可用 |
 | `just setup-dev` | 工作区全部 Python 成员、CPU JAX、Graph/Plot 前端依赖与文档站依赖，适合跨包开发 |
 
 `just setup jax` 是跟着本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
@@ -88,11 +81,10 @@ core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是
 
 ### 选择可选能力
 
-需要模型、PyTorch 或 JAX 时再显式追加 extras：
+需要模型或 JAX 时再显式追加 extras：
 
 ```bash
 uv sync --extra models                                   # fr_quad、fr_f16、fr_evtol
-uv sync --extra torch                                    # PyTorch 后端
 uv sync --extra jax --extra models                       # 需要同时装两项时全部写出
 uv sync --extra jax-cuda12                               # 有对应驱动的机器，替换 CPU JAX
 ```

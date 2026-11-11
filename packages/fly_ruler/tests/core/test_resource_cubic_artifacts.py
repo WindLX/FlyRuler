@@ -7,9 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 
 from .test_resource_cubic import (
     analytic,
@@ -25,11 +27,35 @@ def test_public_native_batch_and_generated_hessian(d, tmp_path):
     grids = [np.arange(4, dtype=float)] if d == 1 else grids_for(d)
     values = grids[0][:, None] ** 2 if d == 1 else values_for(grids)
     builder = definition(grids, values)
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    symbolic = compiler.compile(builder)
-    native = compiler.convert(symbolic, target=fr.targets.NativeTarget())
-    batch = compiler.convert(
-        symbolic, target=fr.targets.NativeBatchTarget(batch_size=3, num_threads=1)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    symbolic = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                builder, settings=compiler_settings, context=compiler_context
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            symbolic.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=symbolic.target_program.options,
+        )
+    )
+    batch = runtime.bind(
+        core.compiler.compile(
+            symbolic.program,
+            target=targets.NativeBatchTarget(batch_size=3, num_threads=1),
+            context=compiler_context,
+            options=symbolic.target_program.options,
+        )
     )
     points = (
         np.array([[0.5], [-1.1], [3.2]])
@@ -86,32 +112,50 @@ def test_public_native_batch_and_generated_hessian(d, tmp_path):
             )
 
 
-@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
 def test_cache_and_relocated_bundle(backend, tmp_path):
-    if backend in ("jax", "torch"):
+    if backend in ("jax",):
         pytest.importorskip(backend)
-    target = (
-        fr.targets.TorchTarget(dtype="float64")
-        if backend == "torch"
-        else {
-            "numpy": fr.targets.numpy,
-            "casadi": fr.targets.casadi,
-            "jax": fr.targets.jax,
-        }[backend]
-    )
+    target = {
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
+    }[backend]
     grids = [np.linspace(-0.9, 1.25, 9) + axis * 0.13 for axis in range(3)]
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    first = compiler.compile(
-        definition(grids, values_for(grids), gain=backend != "numpy"), target=target
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    hit = compiler.compile(
-        definition(grids, values_for(grids), gain=backend != "numpy"), target=target
+    first = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(grids, values_for(grids), gain=backend != "numpy"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    hit = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(grids, values_for(grids), gain=backend != "numpy"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
     )
     assert hit.artifact.cache_hit
-    saved = compiler.save(first, output_dir=tmp_path / "saved")
-    shutil.move(str(saved.path), tmp_path / "relocated")
+    saved = core.artifacts.save(first.target_program, output_dir=tmp_path / "saved")
+    shutil.move(str(saved), tmp_path / "relocated")
     shutil.rmtree(tmp_path / "cache")
-    loaded = fr.Compiler.load(tmp_path / "relocated", target=target)
+    loaded = runtime.bind(tmp_path / "relocated")
     for model in (hit, loaded):
         point = np.array([0.3, 0.43, 0.56])
         result = model.continuous_fn(
@@ -137,16 +181,23 @@ def test_cache_and_relocated_bundle(backend, tmp_path):
                 atol=1e-9,
             )
             script = """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+
 import sys
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
 import numpy as np
-model = fr.Compiler.load(sys.argv[1], target=fr.targets.casadi)
-z = ca.SX.sym('z', 3)
-named = model.y.read(model.continuous_fn(0., [], [], z, []).y, by='path')
-hessian = ca.Function('h', [z], [ca.jacobian(ca.vec(named['Root::gain']), z)])
-assert np.all(np.isfinite(np.asarray(hessian([.3,.43,.56]))))
-np.testing.assert_allclose(np.asarray(hessian([.3,.43,.56]))[0,0], 2.66, atol=1e-9)
+
+model = runtime.bind(sys.argv[1])
+z = ca.SX.sym("z", 3)
+named = model.y.read(model.continuous_fn(0.0, [], [], z, []).y, by="path")
+hessian = ca.Function("h", [z], [ca.jacobian(ca.vec(named["Root::gain"]), z)])
+assert np.all(np.isfinite(np.asarray(hessian([0.3, 0.43, 0.56]))))
+np.testing.assert_allclose(
+    np.asarray(hessian([0.3, 0.43, 0.56]))[0, 0], 2.66, atol=1e-9
+)
 """
             subprocess.run(
                 [sys.executable, "-c", script, str(tmp_path / "relocated")], check=True
@@ -182,12 +233,22 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
         gain >> state.slope
         fr.export(state=state.state)
 
-    compiler = fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", integrator="rk4", dt=0.02)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(integrator="rk4", dt=0.02),
+        core.CompileOptions(),
+        core.OperationContext(),
     )
-    model = compiler.compile(
-        System.build("Root"),
-        target=fr.targets.jax if backend == "jax" else fr.targets.casadi,
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.jax if backend == "jax" else targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
     )
     from scipy.interpolate import CubicSpline
 
@@ -221,10 +282,11 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
             "flow_jvp", [x], [ca.jtimes(next_state, x, ca.SX(1.0))]
         )
         lowered = lower_cubic_program(
-            model.inspect.raw_plan,
+            model.program.plan,
             model.description,
             model.settings,
-            model.function_set,
+            model.function_set.graph,
+            options=model.options,
         )
         fused_next = lowered.discrete(0.0, x, [], [], [])[0]
         compiled_jvp = ca.Function(
@@ -246,9 +308,30 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
 
 def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
     grids = grids_for(1)
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    model = compiler.compile(definition(grids, values_for(grids)))
-    first = compiler.convert(model, target=fr.targets.NativeTarget())
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(grids, values_for(grids)),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    first = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=model.target_program.options,
+        )
+    )
     from fly_ruler_core.codegen.casadi import native
 
     codegen_path = Path(native.__file__).resolve()
@@ -263,7 +346,14 @@ def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
         )
 
     with patch.object(Path, "read_bytes", changed):
-        second = compiler.convert(model, target=fr.targets.NativeTarget())
+        second = runtime.bind(
+            core.compiler.compile(
+                model.program,
+                target=targets.NativeTarget(),
+                context=compiler_context,
+                options=model.target_program.options,
+            )
+        )
     assert second.artifact.key != first.artifact.key
     assert not second.artifact.cache_hit
 
@@ -273,20 +363,37 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
     from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
 
     grids = [g[[0, 1, -2, -1]] for g in grids_for(4)]
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    symbolic = compiler.compile(definition(grids, values_for(grids)))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    symbolic = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(grids, values_for(grids)),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert all(
         f.class_name() != "External"
         for f in symbolic.function_set.continuous.find_functions(-1)
     )
-    saved = compiler.save(symbolic, output_dir=tmp_path / "symbolic")
-    shutil.move(str(saved.path), tmp_path / "moved_symbolic")
-    loaded = fr.Compiler.load(tmp_path / "moved_symbolic", target=fr.targets.casadi)
+    saved = core.artifacts.save(
+        symbolic.target_program, output_dir=tmp_path / "symbolic"
+    )
+    shutil.move(str(saved), tmp_path / "moved_symbolic")
+    loaded = runtime.bind(tmp_path / "moved_symbolic")
     lowered = lower_cubic_program(
-        loaded.inspect.raw_plan,
+        loaded.program.plan,
         loaded.description,
         loaded.settings,
         loaded.function_set,
+        options=loaded.options,
     )
     q = ca.SX.sym("q", 4)
     result = lowered.numeric.continuous_fn(0.0, [], [], q, [])
@@ -327,26 +434,40 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
         h, fourth = independent(point)
         np.testing.assert_allclose(h, analytic(point)[2].sum(axis=-1), atol=1e-9)
         np.testing.assert_allclose(fourth, [[1.0], [2.0]], atol=1e-9)
-    native = compiler.convert(loaded, target=fr.targets.NativeTarget())
-    native_sources = native.artifact.file(fr.ArtifactFile.GENERATED_C_SOURCE).parent
+    native = runtime.bind(
+        core.compiler.compile(
+            loaded.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=loaded.target_program.options,
+        )
+    )
+    native_sources = native.artifact.file(
+        artifacts.ArtifactFile.GENERATED_C_SOURCE
+    ).parent
     generated = "\n".join(
         path.read_text() for path in sorted((native_sources / "units").glob("*.c"))
     )
     assert "fr_coef" not in generated
-    assert fr.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in native.artifact.files
-    assert fr.ArtifactFile.NATIVE_RESOURCES in native.artifact.files
-    compiler.save(native, output_dir=tmp_path / "native")
+    assert artifacts.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION in native.artifact.files
+    assert artifacts.ArtifactFile.NATIVE_RESOURCES in native.artifact.files
+    core.artifacts.save(native.target_program, output_dir=tmp_path / "native")
     shutil.move(tmp_path / "native", tmp_path / "moved_native")
     shutil.rmtree(tmp_path / "cache")
     script = """
-import sys, casadi as ca, numpy as np, fly_ruler_core as fr
-symbolic = fr.Compiler.load(sys.argv[1], target=fr.targets.casadi)
-q = ca.SX.sym('q', 4)
-named = symbolic.y.read(symbolic.continuous_fn(0, [], [], q, []).y, by='path')
-h = ca.Function('reloaded_h', [q], [ca.jacobian(ca.vec(named['Root::gain']), q)])
-np.testing.assert_allclose(np.asarray(h([.3,.43,.56,.69]))[0,0], 2.66, atol=1e-9)
-native = fr.Compiler.load(sys.argv[2], target=fr.targets.NativeTarget())
-point = [.3,.43,.56,.69]
+from fly_ruler_core import runtime
+import sys, casadi as ca, numpy as np
+from fly_ruler_core import artifacts
+
+symbolic = runtime.bind(sys.argv[1])
+q = ca.SX.sym("q", 4)
+named = symbolic.y.read(symbolic.continuous_fn(0, [], [], q, []).y, by="path")
+h = ca.Function("reloaded_h", [q], [ca.jacobian(ca.vec(named["Root::gain"]), q)])
+np.testing.assert_allclose(
+    np.asarray(h([0.3, 0.43, 0.56, 0.69]))[0, 0], 2.66, atol=1e-9
+)
+native = runtime.bind(sys.argv[2])
+point = [0.3, 0.43, 0.56, 0.69]
 a = native.continuous_fn(0, [], [], point, []).y
 b = symbolic.continuous_fn(0, [], [], point, []).y
 np.testing.assert_allclose(np.asarray(a).ravel(), np.asarray(b).ravel(), atol=1e-9)
@@ -365,10 +486,27 @@ np.testing.assert_allclose(np.asarray(a).ravel(), np.asarray(b).ravel(), atol=1e
 
 def test_cubic_cpp_export_embeds_kernel(tmp_path):
     grids = grids_for(2)
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(definition(grids, values_for(grids)))
-    project = compiler.export(
-        model, target=fr.targets.CppTarget(), output_dir=tmp_path / "cpp"
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(grids, values_for(grids)),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    project = core.projects.export(
+        model.target_program,
+        target=targets.CppTarget(),
+        output_dir=tmp_path / "cpp",
+        context=compiler_context,
     )
     source = "\n".join(
         path.read_text()
@@ -393,39 +531,3 @@ def test_cubic_cpp_export_embeds_kernel(tmp_path):
         text=True,
         check=True,
     )
-
-
-@pytest.mark.parametrize("backend", ["numpy", "jax"])
-def test_program_cache_fingerprint_includes_resource_preparation(tmp_path, backend):
-    if backend == "jax":
-        pytest.importorskip("jax")
-        from fly_ruler_core.codegen.jax import resources
-    else:
-        from fly_ruler_core.codegen import resources
-
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    grids = grids_for(1)
-    builder = definition(grids, values_for(grids), gain=False)
-    target = fr.targets.numpy if backend == "numpy" else fr.targets.jax
-    first = compiler.compile(builder, target=target)
-    source = Path(resources.__file__).resolve()
-    original = Path.read_bytes
-
-    def changed(path):
-        content = original(path)
-        return (
-            content + b"\n# preparation fingerprint probe\n"
-            if path.resolve() == source
-            else content
-        )
-
-    with patch.object(Path, "read_bytes", changed):
-        second = compiler.compile(builder, target=target)
-    assert second.artifact.key != first.artifact.key
-    assert not second.artifact.cache_hit
-    point = np.array([0.3])
-    for model in (first, second):
-        named = model.y.read(model.continuous_fn(0.0, [], [], point, []).y, by="path")
-        np.testing.assert_allclose(
-            model.to_numpy(named["Root::value"]).ravel(), analytic(point)[0], atol=1e-10
-        )

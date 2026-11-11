@@ -1,6 +1,6 @@
 # 物理与数学
 
-对应主题：`std.physics`、`std.wind`。对应示例：`packages/fly_ruler/examples/std/rotation_matrix_6dof.py`（六自由度刚体、地面接触、大气与单位）与 `packages/fly_ruler/examples/std/wind.py`（风切变、稳定风与 Dryden 湍流）。
+六自由度刚体、地面接触与风模型放在 `fly_ruler_std.blocks`，坐标变换、大气与单位工具放在 `fly_ruler_std.libs`。对应示例：`packages/fly_ruler/examples/std/rotation_matrix_6dof.py`（六自由度刚体、地面接触、大气与单位）与 `packages/fly_ruler/examples/std/wind.py`（风切变、稳定风与 Dryden 湍流）。
 
 这一组能力把飞行动力学里最容易写错的约定固定下来：姿态存储为 BODY→NED 的行优先旋转矩阵，机体系用 FRD，导航系用 NED；角度、风速、高度一律 SI。std 只提供约定与方程，不推断也不修正你的坐标系。
 

@@ -8,9 +8,9 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from .._core import PyCompiledPlan
-from ..payloads import PAYLOADS, PayloadRef
-from .expressions import PlanExpressions
+from fly_ruler_core._core import PyCompiledPlan
+from fly_ruler_core.codegen.expressions import PlanExpressions
+from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays, PayloadRef
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,7 @@ class AssetManifest:
 
     references: Mapping[str, PayloadRef]
     literals: Mapping[str, PayloadRef]
+    source_arrays: AssetArrays | None = None
 
     @classmethod
     def from_plan(
@@ -27,6 +28,7 @@ class AssetManifest:
         *,
         expressions: PlanExpressions | None = None,
         resources: object | None = None,
+        assets: AssetArrays | None = None,
     ) -> AssetManifest:
         """归档扫描完整计划；后端传入执行切片和活资源完成同源选择。"""
         if expressions is None:
@@ -45,8 +47,10 @@ class AssetManifest:
             )
         )
         references.update(literals)
-        return cls(references, literals)
+        return cls(references, literals, assets)
 
     def arrays(self) -> dict[str, NDArray[np.generic]]:
         """归档只写外置编码；inline 数值随 IR 保存。"""
-        return PAYLOADS.collect(tuple(self.references.values()))
+        return PAYLOADS.collect(
+            tuple(self.references.values()), assets=self.source_arrays
+        )

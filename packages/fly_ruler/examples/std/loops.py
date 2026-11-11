@@ -14,8 +14,10 @@ import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.runtime.loop import (
     AsyncRealtimeLoop,
     LoopStats,
@@ -70,14 +72,17 @@ def run(output: Path) -> None:
     """搭建同步与异步两条循环，打印排序结果、上下文快照与统计合同。"""
 
     # 固定用 CasADi 后端与 0.01 s 步长；cache_policy="reuse" 复用已有编译缓存。
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="euler",
-            dt=0.01,
-            artifact_dir=output / "cache",
-            cache_policy="reuse",
-        )
-    ).compile(IntegratorSystem.build("Root"), target=fr.targets.casadi)
+    model_program = compilation.prepare(
+        IntegratorSystem.build("Root"),
+        settings=ModelSettings(integrator="euler", dt=0.01),
+        context=OperationContext(store=output / "cache"),
+    )
+    model_target = compilation.compile(
+        model_program,
+        target=targets.casadi,
+        context=OperationContext(store=output / "cache"),
+    )
+    model = runtime.bind(model_target)
     # #region 02-loops-2
     # state 按约定键名存放模型变量：x 连续状态、xd 离散状态、u 输入、p 参数。
     sync_context = SimulationContext(dt=model.dt)

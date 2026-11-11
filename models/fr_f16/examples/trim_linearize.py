@@ -15,9 +15,9 @@ SI/四元数 F-16 示例固定飞行条件，用配平求解让执行机构和 L
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import PyIrBuilder
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.api.types import PyIrBuilder
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 
@@ -33,8 +33,13 @@ def main() -> None:
         raise TypeError("expected top-level F-16 builder")
 
     # 目标必须选 CasADi；TrimSolver 与 LinearizationSolver 都在符号图上工作。
-    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        builder, target=fr.targets.casadi
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(
+                builder, settings=ModelSettings(integrator="rk4", dt=0.01)
+            ),
+            target=targets.casadi,
+        )
     )
 
     # 把扁平初值读成按路径的字典，既作初猜也作参数基准。

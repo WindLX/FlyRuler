@@ -5,13 +5,17 @@ from __future__ import annotations
 from dataclasses import FrozenInstanceError
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
 from fly_ruler_core.codegen.casadi.blocks import initialize_block_functions
-from fly_ruler_core.ops import _bind_calls, _restore_requirements
-from fly_ruler_core.payloads import PAYLOADS
+from fly_ruler_core.compiler import options as casadi_options
+from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
+from fly_ruler_core.model.payloads import PAYLOADS
 
 
 def _system(size=1, *, matrix=False, duplicate=False, prune=False):
@@ -42,12 +46,17 @@ def _system(size=1, *, matrix=False, duplicate=False, prune=False):
     return System.build("Root")
 
 
-def _compile(source, options=None, **kwargs):
-    return fr.Compiler(
-        fr.CompilerSpec(
-            cache_policy="off", casadi=options or fr.CasadiOptions(), **kwargs
+def _compile(source, options=None, prune_unused=True):
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(source),
+            target=targets.casadi,
+            options=core.CompileOptions(
+                casadi=options or casadi_options.CasadiOptions(),
+                prune_unused=prune_unused,
+            ),
         )
-    ).compile(source, target=fr.targets.casadi)
+    )
 
 
 def _decision(model, path="Root.calc"):
@@ -59,10 +68,11 @@ def _decision(model, path="Root.calc"):
 
 
 def _kernels(model):
-    namespace = {
-        "_EXTERNAL_PAYLOADS": PAYLOADS.collect(model.inspect.raw_plan.resources)
-    }
-    exec(model.inspect.sources["casadi"], namespace)
+    namespace = {"_EXTERNAL_PAYLOADS": PAYLOADS.collect(model.program.plan.resources)}
+    exec(
+        model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(encoding="utf-8"),
+        namespace,
+    )
     namespace["_CALLS"] = _bind_calls(
         _restore_requirements(namespace["_OPERATOR_REQUIREMENTS"])
     )
@@ -71,14 +81,13 @@ def _kernels(model):
 
 def test_immutable_options():
     overrides = {"Root.calc": "sx"}
-    options = fr.CasadiOptions(overrides=overrides)
+    options = casadi_options.CasadiOptions(overrides=overrides)
     overrides["Root.calc"] = "mx"
     assert options.overrides["Root.calc"] == "sx"
     with pytest.raises(TypeError):
         options.overrides["Root.calc"] = "mx"
     with pytest.raises(FrozenInstanceError):
         options.block_mode = "mx"
-    assert fr.CompilerSpec().casadi is not fr.CompilerSpec().casadi
 
 
 @pytest.mark.parametrize(
@@ -91,13 +100,13 @@ def test_immutable_options():
 )
 def test_invalid_configuration(options):
     with pytest.raises(ValueError):
-        fr.CasadiOptions(**options)
+        casadi_options.CasadiOptions(**options)
 
 
 @pytest.mark.parametrize("path", ["Root", "Root.Calc", "Root.calc.child"])
 def test_invalid_override_is_a_diagnostic(path):
     with pytest.raises(BackendCapabilityError) as error:
-        _compile(_system(), fr.CasadiOptions(overrides={path: "mx"}))
+        _compile(_system(), casadi_options.CasadiOptions(overrides={path: "mx"}))
     assert error.value.path == path
     assert error.value.operation == "block_mode"
 
@@ -116,7 +125,7 @@ def test_budget_boundary_and_unique_expression_nodes(size, expected, cost):
 def test_matrix_protection_and_pruned_exact_override():
     model = _compile(
         _system(3, matrix=True, prune=True),
-        fr.CasadiOptions(overrides={"Root.unused": "sx"}),
+        casadi_options.CasadiOptions(overrides={"Root.unused": "sx"}),
     )
     assert _decision(model)["mode"] == "mx"
     assert "matmul" in _decision(model)["reason"]
@@ -128,7 +137,8 @@ def test_matrix_protection_and_pruned_exact_override():
 @pytest.mark.parametrize("symbol", ["MX", "SX"])
 def test_override_drives_representation_and_symbolic_views(mode, symbol):
     model = _compile(
-        _system(3, matrix=True), fr.CasadiOptions(overrides={"Root.calc": mode})
+        _system(3, matrix=True),
+        casadi_options.CasadiOptions(overrides={"Root.calc": mode}),
     )
     assert all(kernel.is_a(mode.upper() + "Function") for kernel in _kernels(model))
     assert _decision(model)["source"] == "override"
@@ -172,20 +182,42 @@ def test_configuration_cache_identity_and_saved_report(tmp_path):
     source = _system()
     models = []
     for options in (
-        fr.CasadiOptions(),
-        fr.CasadiOptions(block_mode="mx"),
-        fr.CasadiOptions(overrides={"Root.calc": "sx"}),
+        casadi_options.CasadiOptions(),
+        casadi_options.CasadiOptions(block_mode="mx"),
+        casadi_options.CasadiOptions(overrides={"Root.calc": "sx"}),
     ):
-        compiler = fr.Compiler(
-            fr.CompilerSpec(artifact_dir=tmp_path / "cache", casadi=options)
+        compiler_settings, compiler_options, compiler_context = (
+            core.ModelSettings(),
+            core.CompileOptions(casadi=options),
+            core.OperationContext(store=tmp_path / "cache"),
         )
-        model = compiler.compile(source, target=fr.targets.casadi)
-        cached = compiler.compile(source, target=fr.targets.casadi)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    source, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
+        cached = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    source, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         assert cached.artifact.cache_hit
         assert _decision(cached) == _decision(model)
-        saved = compiler.save(model, output_dir=tmp_path / str(len(models)))
-        restored = compiler.load(saved.path, target=fr.targets.casadi)
-        assert restored.settings.casadi == options
+        saved = core.artifacts.save(
+            model.target_program, output_dir=tmp_path / str(len(models))
+        )
+        restored = runtime.bind(saved)
+        assert restored.target_program.options.casadi == options
         assert _decision(restored) == _decision(model)
         models.append(model)
     assert len({model.artifact.key for model in models}) == 3
@@ -215,17 +247,21 @@ def test_forced_sx_unknown_callback_reports_block_and_operation():
 
     source = System.build("Root")
     with pytest.raises(BackendCapabilityError) as error:
-        _compile(source, fr.CasadiOptions(block_mode="sx"))
+        _compile(source, casadi_options.CasadiOptions(block_mode="sx"))
     assert error.value.operation == "get_at"
     assert error.value.path == "Root.calc"
-    plan = (
-        fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-        .compile(source, target=fr.targets.numpy)
-        .inspect.raw_plan
-    )
+    plan = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(source),
+            target=targets.numpy,
+        )
+    ).program.plan
     block = plan.block_program("Root.calc")
     program = build_expression_program(list(block.input_outputs.items()))
-    assert choose_block("Root.calc", [program], fr.CasadiOptions()).mode == "mx"
+    assert (
+        choose_block("Root.calc", [program], casadi_options.CasadiOptions()).mode
+        == "mx"
+    )
 
 
 def test_valid_block_paths_with_consecutive_underscores():
@@ -259,7 +295,9 @@ def test_input_free_constant_kernel_has_the_requested_function_type(mode):
         constant = Constant("constant")
         fr.export(y=constant.y)
 
-    model = _compile(System.build("Root"), fr.CasadiOptions(block_mode=mode))
+    model = _compile(
+        System.build("Root"), casadi_options.CasadiOptions(block_mode=mode)
+    )
     assert all(kernel.is_a(mode.upper() + "Function") for kernel in _kernels(model))
     np.testing.assert_allclose(model.continuous_fn(0, [], [], [], []).y, [[1.0], [2.0]])
 

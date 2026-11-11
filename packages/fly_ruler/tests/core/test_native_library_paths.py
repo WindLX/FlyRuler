@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from fly_ruler_core._paths import windows_extended_path
+from fly_ruler_core._filesystem import windows_extended_path
 from fly_ruler_core.runtime import native
 
 

@@ -1,6 +1,6 @@
 # 诊断、编译报告与开发验证
 
-深度开发时，先区分问题发生在声明、Rust 规划、后端生成、native 工具链还是运行期。相同的外层 `Compiler.compile` 调用可能经过不同的缓存路径；只看异常最后一行，容易修错位置。本章说明怎样沿当前实现定位问题，并选择能覆盖这次修改的验证入口。
+深度开发时，先区分问题发生在声明、Rust 规划、后端生成、native 工具链还是运行期。相同的外层 `compiler.compile` 调用可能经过不同的缓存路径；只看异常最后一行，容易修错位置。本章说明怎样沿当前实现定位问题，并选择能覆盖这次修改的验证入口。
 
 ## 源码阅读顺序
 
@@ -8,11 +8,11 @@
 
 | 顺序 | 源码 | 要回答的问题 |
 | --- | --- | --- |
-| 1 | `python/fly_ruler_core/compiler/compiler.py` | target 如何分派，哪个阶段失败，是否命中缓存 |
+| 1 | `python/fly_ruler_core/compiler/preparation.py`、`artifacts/publication.py`、`compiler/generation.py` | 分别负责计划诊断、缓存发布和目标分派 |
 | 2 | `rust/src/compiler/diagnostics.rs`、`check.rs` 与 `check/` | Rust 诊断有哪些字段，检查由哪个子模块负责 |
 | 3 | `rust/src/ffi/compiled.rs`、`diagnostic.rs` | 编译计划与诊断如何暴露给 Python |
 | 4 | `python/fly_ruler_core/codegen/capabilities.py` | 模型已合法，但所选后端为何不能生成它 |
-| 5 | `python/fly_ruler_core/progress.py` | 报告事件、耗时与终端输出的关系 |
+| 5 | `python/fly_ruler_core/operation.py` | 报告事件、耗时与终端输出的关系 |
 | 6 | `python/fly_ruler_core/artifacts/store.py` | 缓存命中依据、schema 与文件校验 |
 
 ## 三类信息不要混用
@@ -35,7 +35,7 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 
 1. 确认声明的 shape、dtype 和表达式形状，定位 `api/declarations.py` 与 `api/shape.py` 中的输入处理。
 2. 若进入了 Rust 编译，检查 `check/outputs.rs`、`check/op_dims.rs` 等对应检查，以及错误码和上下文位置。
-3. 检查 `compiler/compiler.py` 是否在 `plan.has_errors` 后抛出诊断，此时还没有完成后端生成，不应修改模板来掩盖结构问题。
+3. 检查 `compiler/preparation.py` 是否在 `plan.has_errors` 后抛出诊断，此时还没有完成后端生成，不应修改模板来掩盖结构问题。
 4. 若计划通过而能力检查失败，转到 `codegen/capabilities.py` 和相应 lowering；以 `.backend`、`.operation`、`.path`、`.reason` 定位被拒绝的表达式。
 5. 若生成物能够运行但数值错误，对照运行 ABI、变量切片、步前/步后输出与展平顺序，使用解析值或手推递推验证。
 
@@ -43,15 +43,15 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 
 ## 编译报告与耗时
 
-`CompilerSpec.verbosity` 取 `quiet`、`summary`、`detailed`、`debug`，默认 `quiet`。`color` 控制终端渲染。成功返回的模型可通过 `model.compilation_report` 查看报告；终端静默不代表没有收集事件。
+`OperationContext.verbosity` 取 `quiet`、`summary`、`detailed`、`debug`，默认 `quiet`。`color` 控制终端渲染。成功返回的模型可通过 `model.compilation_report` 查看报告；终端静默不代表没有收集事件。
 
 `CompilationReport` 记录操作类型、名称、目标、总耗时和事件元组。每个 `CompilationEvent` 有 `stage`、`status`、可选 `elapsed_seconds`、`message` 与标量 `details`。事件按发生顺序保存，耗时不是模型语义，也不进入内容键。
 
 | 现象 | 应查看的证据 |
 | --- | --- |
-| 重编译看起来没有执行 | `program` / `plan` 的 `cache_hit` 与 `cache_miss` |
-| 首次编译长时间停顿 | 是否等待 artifact 锁、是否已经进入 `rust` 或 `program` 阶段 |
-| Rust 阶段耗时较长 | `rust` 事件是整个 PyO3 编译调用的耗时，不是每个 Rust pass 的细分统计 |
+| 目标重编译看起来没有执行 | `program` 的 `cache_hit` 与 `cache_miss`；计划缓存发生在之前的 `prepare` |
+| 首次编译长时间停顿 | 先分别测量 `build`、`prepare`、`compile` 与 `bind`；目标报告只覆盖生成与发布 |
+| 模型准备耗时较长 | 在 `compiler/preparation.py` 的 PyO3 调用边界测量，进一步细分需在 Rust pass 内取样 |
 | native 编译失败 | configure/build 事件及工具链日志；debug 模式可镜像外部输出 |
 | 裁切警告看起来和死分支数不一致 | `model.optimization.entries` 与 `removed_branches` 的不同统计单位 |
 
@@ -61,7 +61,7 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 
 `_ArtifactStore.locate_program` 先从当前 builder 的规范 IR 计算 system 键，再结合原生扩展内容与 plan schema 计算 plan 键，最后结合后端、依赖库版本、数值设置和生成器指纹计算 program 键。正常的声明结构变化会改变 system 键，不需要每次手工删缓存。
 
-`cache_policy="rebuild"` 用于主动重建，`"off"` 用于不使用持久化缓存的调查；`"readonly"` 只接受已有产物。缓存文件损坏或 schema 不匹配不是静默回退条件，应按校验错误调查。自定义后端的外部实现变更是否进入内容键，则要看其当前指纹约定，不能由内置后端行为外推。
+`cache="refresh"` 用于主动重建，`store=None` 用于不使用持久缓存的调查；`"readonly"` 只接受已有产物。缓存文件损坏或 schema 不匹配不是静默回退条件，应按校验错误调查。自定义后端的外部实现变更是否进入内容键，则要看其当前指纹约定，不能由内置后端行为外推。
 
 修改 Rust 后，先重建并安装扩展，再运行 Python 回归，否则 Python 进程可能仍在加载旧 `_core`。修改 `.pyi` 只会改变类型检查视图，不会更新运行中的扩展实现。
 
@@ -73,11 +73,10 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 | --- | --- | --- |
 | 装饰器、声明参数 | `just test-python-one tests/core/test_api_compliance.py` | `.pyi`、导出名与完整路径 |
 | Rust 检查与规划 | `just _test-rust` | `just _build-dev` 后的 Python 调用链 |
-| lowering、资源生成 | `just test-python-one tests/core/codegen` | NumPy/CasADi/JAX/Torch 独立预期值 |
-| Torch 后端与批量视图 | `just test-python-one tests/core/test_torch_codegen.py` | 设备/精度产物键与外层求导；`test_torch_batch.py`、`test_torch_artifacts.py` 覆盖 `batched` 视图与 bundle 往返 |
+| lowering、资源生成 | `just test-python-one tests/core/codegen` | NumPy/CasADi/JAX 独立预期值 |
 | 执行切片 | `just test-python-one tests/core/test_pruning_semantics.py` | contracts、lifecycle 与各入口根集合 |
 | 变量与执行 ABI | `just test-python-one tests/core/test_runtime_contracts.py` | dtype、空空间、矩阵与批量形状 |
-| artifact 与缓存 | `just test-python-one tests/core/test_compiler_artifacts.py` | cold/warm、readonly/rebuild、schema 和校验和 |
+| artifact 与缓存 | `just test-python-one tests/core/test_compiler_artifacts.py` | cold/warm、readonly/refresh、schema 和校验和 |
 | 模型保存与搬迁 | `just test-python-one tests/core/test_runtime_bundles.py` | 新进程加载、资源依赖和数值设置 |
 | 混合状态默认值 | `just test-python-one tests/core/test_state_default_runtime.py` | 保存恢复、离散更新与输出时序 |
 
@@ -85,7 +84,7 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 
 ## 交付前的验证范围
 
-`just check` 覆盖版本、Rust、core/std、示例与发行验收程序的静态检查；`just test` 执行 Rust、Python 与教学源回归。不要把这些宽入口描述成只覆盖某一个目录。根目录的 `just check-packages` / `test-packages` 还覆盖 RL 等共享包范围。
+`just check` 覆盖版本、Rust、core/std、示例与发行验收程序的静态检查；`just test` 执行 Rust、Python 与教学源回归。不要把这些宽入口描述成只覆盖某一个目录。根目录的 `just check-packages` / `test-packages` 汇总统一发行包与适用的前端检查，具体范围以根 `justfile` 为准。
 
 仅修改开发文档时，在根目录运行 `just check-docs` 与 `just test-docs`，分别检查构建、格式、内容、引用、生成参考漂移，以及文档单测、图示与教学源。修改源码公共 interface 时，还要同步用户手册、生成参考和下游使用处。
 

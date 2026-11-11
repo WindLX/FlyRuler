@@ -1,7 +1,7 @@
 """
 标准大气模型 (US Standard Atmosphere 1976)。
 
-所有函数返回 `fr.Signal` 表达式，可在 `@fr.block` 中直接使用；对外的
+所有函数返回 `Signal` 表达式，可在 `@fr.block` 中直接使用；对外的
 长度、压力与温度单位分别为 m、Pa 与 K。
 """
 
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-import fly_ruler_core as fr
-from fly_ruler_core import Signal
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import Signal
 
 
 class AtmResult(NamedTuple):
@@ -49,7 +49,7 @@ def atmos76(altitude: Signal) -> AtmResult:
 
     Examples:
         ```python
-        import fly_ruler_core as fr
+        from fly_ruler_core import api as fr
         from fly_ruler_std.libs.atmosphere import atmos76
 
         @fr.block

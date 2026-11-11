@@ -2,7 +2,7 @@
 
 运行：python operators.py --output /tmp/operator-example [--backend jax] [--native]。
 再次运行：python operators.py --load /tmp/operator-example/saved --backend jax。
-需要所选后端；默认 NumPy 不要求 JAX/Torch/CasADi。每个进程显式注册提供者。
+需要所选后端；默认 NumPy 不要求 JAX/CasADi。每个进程显式注册提供者。
 预期：三个输出为 [2.5, 8.5, 18.5]；JAX 的四方向导数使用用户自定义 JVP。
 """
 
@@ -14,20 +14,31 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
 
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.ops import OperatorFunction, StaticValue
-from fly_ruler_core.runtime.backend import CasadiArray, JaxArray, NumpyArray, TorchArray
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    artifacts,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core.model import operators as ops
+from fly_ruler_core.model.operators import OperatorFunction, StaticValue
+from fly_ruler_core.runtime.backend import CasadiArray, JaxArray, NumpyArray
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 # #region operator-definition
-DEFINITION = fr.ops.OperatorDefinition(
+DEFINITION = ops.OperatorDefinition(
     id="examples.scaled_square",
     version="1",
-    inputs=(fr.ops.TensorSpec((3,)),),
-    output=fr.ops.TensorSpec((3,)),
+    inputs=(ops.TensorSpec((3,)),),
+    output=ops.TensorSpec((3,)),
     attributes={
-        "scale": fr.ops.AttributeSpec("float", default=2.0),
-        "bias": fr.ops.AttributeSpec("float", default=0.5),
+        "scale": ops.AttributeSpec("float", default=2.0),
+        "bias": ops.AttributeSpec("float", default=0.5),
     },
     contract="y = scale*x² + bias; JVP = 2*scale*x*dx, elementwise.",
 )
@@ -77,18 +88,6 @@ def jax_factory(attributes: Mapping[str, StaticValue]) -> OperatorFunction[JaxAr
 # #endregion operator-jax
 
 
-def torch_factory(
-    attributes: Mapping[str, StaticValue],
-) -> OperatorFunction[TorchArray]:
-    """Torch 原生实现保留自动微分图。"""
-    scale, bias = float(attributes["scale"]), float(attributes["bias"])
-
-    def evaluate(x: TorchArray) -> TorchArray:
-        return scale * x**2 + bias
-
-    return evaluate
-
-
 # #region operator-casadi
 def casadi_factory(
     attributes: Mapping[str, StaticValue],
@@ -108,23 +107,17 @@ def casadi_factory(
 # #region operator-registration
 def register_provider(revision: str = "1") -> None:
     """应用启动时主动注册，artifact 不自动导入这个模块。"""
-    fr.ops.register(
+    ops.register(
         DEFINITION,
         {
-            "numpy": fr.ops.BackendImplementation(numpy_factory, revision),
-            "jax": fr.ops.BackendImplementation(
+            "numpy": ops.BackendImplementation(numpy_factory, revision),
+            "jax": ops.BackendImplementation(
                 jax_factory,
                 revision,
                 frozenset({"value", "jvp", "vjp", "jit", "vmap"}),
                 max_derivative_order=2,
             ),
-            "torch": fr.ops.BackendImplementation(
-                torch_factory,
-                revision,
-                frozenset({"value", "vjp", "vmap"}),
-                max_derivative_order=2,
-            ),
-            "casadi": fr.ops.BackendImplementation(
+            "casadi": ops.BackendImplementation(
                 casadi_factory,
                 revision,
                 frozenset({"value", "symbolic_ad", "codegen"}),
@@ -183,31 +176,38 @@ def run(
     """注册后编译或加载模型，验证相同输出；可选实际 native 构建。"""
     register_provider()
     if backend == "jax":
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True)
-        )
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=output / "cache"))
-    model: fr.CompiledModel[NumpyArray] | fr.CompiledModel[JaxArray] | fr.CasadiModel
-    if backend == "numpy":
-        model = (
-            compiler.compile(SquareSystem.build("Root"), target=fr.targets.numpy)
-            if load is None
-            else compiler.load(load, target=fr.targets.numpy)
-        )
-    elif backend == "jax":
-        model = (
-            compiler.compile(SquareSystem.build("Root"), target=fr.targets.jax)
-            if load is None
-            else compiler.load(load, target=fr.targets.jax)
-        )
-    elif backend == "casadi":
-        model = (
-            compiler.compile(SquareSystem.build("Root"), target=fr.targets.casadi)
-            if load is None
-            else compiler.load(load, target=fr.targets.casadi)
-        )
+        configure_jax_runtime(JaxRuntimePolicy(platforms=("cpu",), enable_x64=True))
+    settings = ModelSettings()
+    options = CompileOptions()
+    context = OperationContext(store=output / "cache")
+    # 路径恢复只绑定已经保存的目标，不借 --backend 隐式转换或重新编译。
+    if load is not None:
+        model = runtime.bind(load)
+        if model.backend.name != backend:
+            raise ValueError(
+                f"保存目标为 {model.backend.name}，与 --backend {backend} 不同"
+            )
     else:
-        raise ValueError("Example backend must be numpy, jax or casadi")
+        program = compiler.prepare(
+            SquareSystem.build("Root"), settings=settings, context=context
+        )
+        if backend == "numpy":
+            numpy_program = compiler.compile(
+                program, target=targets.numpy, options=options, context=context
+            )
+            model = runtime.bind(numpy_program)
+        elif backend == "jax":
+            jax_program = compiler.compile(
+                program, target=targets.jax, options=options, context=context
+            )
+            model = runtime.bind(jax_program)
+        elif backend == "casadi":
+            casadi_program = compiler.compile(
+                program, target=targets.casadi, options=options, context=context
+            )
+            model = runtime.bind(casadi_program)
+        else:
+            raise ValueError("Example backend must be numpy, jax or casadi")
     host = (0.0, np.zeros(0), np.zeros(0), np.array([1.0, 2.0, 3.0]), np.zeros(0))
     np.testing.assert_allclose(
         np.asarray(model.to_numpy(model.continuous_fn(*host).y)).reshape(-1),
@@ -217,7 +217,7 @@ def run(
         import jax
         import jax.numpy as jnp
 
-        jax_model = cast(fr.CompiledModel[JaxArray], model)
+        jax_model = cast(runtime.RuntimeInstance[JaxArray], model)
 
         def evaluate(u: JaxArray) -> JaxArray:
             return jax_model.continuous_fn(
@@ -237,29 +237,39 @@ def run(
         print(f"custom JVP directions: {np.asarray(directions).tolist()}")
     if load is None:
         if backend == "numpy":
-            compiler.save(
-                cast(fr.CompiledModel[NumpyArray], model), output_dir=output / "saved"
+            artifacts.save(
+                cast(runtime.RuntimeInstance[NumpyArray], model).target_program,
+                output_dir=output / "saved",
             )
         elif backend == "jax":
-            compiler.save(
-                cast(fr.CompiledModel[JaxArray], model), output_dir=output / "saved"
+            artifacts.save(
+                cast(runtime.RuntimeInstance[JaxArray], model).target_program,
+                output_dir=output / "saved",
             )
         else:
-            compiler.save(cast(fr.CasadiModel, model), output_dir=output / "saved")
+            artifacts.save(
+                cast(runtime.CasadiModel, model).target_program,
+                output_dir=output / "saved",
+            )
     print(f"{backend} call: [2.5, 8.5, 18.5]")
     if native:
-        symbolic = compiler.compile(
-            SquareSystem.build("Root"), target=fr.targets.casadi
+        program = compiler.prepare(
+            SquareSystem.build("Root"), settings=settings, context=context
         )
-        compiled = compiler.convert(
-            symbolic,
-            target=fr.targets.NativeTarget(
-                build=fr.targets.NativeBuildOptions(parallel_jobs=2)
-            ),
+        symbolic_program = compiler.compile(
+            program, target=targets.casadi, options=options, context=context
         )
+        symbolic = runtime.bind(symbolic_program)
+        compiled_program = compiler.compile(
+            symbolic.program,
+            target=targets.NativeTarget(build=targets.NativeBuildOptions()),
+            options=options,
+            context=context,
+        )
+        compiled = runtime.bind(compiled_program)
         host = (0.0, np.zeros(0), np.zeros(0), np.array([1.0, 2.0, 3.0]), np.zeros(0))
         np.testing.assert_allclose(compiled.continuous_fn(*host).y, [2.5, 8.5, 18.5])
-        compiler.save(compiled, output_dir=output / "native")
+        artifacts.save(compiled.target_program, output_dir=output / "native")
         print("native call: [2.5, 8.5, 18.5]")
 
 

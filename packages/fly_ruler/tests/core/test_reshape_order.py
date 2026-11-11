@@ -3,9 +3,11 @@
 from pathlib import Path
 from typing import Literal
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 
 
 @fr.block
@@ -36,7 +38,7 @@ def ReshapeSystem() -> None:
     )
 
 
-def _assert_reshape[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
+def _assert_reshape[ArrayT](model: runtime.RuntimeInstance[ArrayT]) -> None:
     matrix = np.arange(1.0, 7.0).reshape(2, 3)
     vector = np.arange(11.0, 17.0)
     inputs = model.u.build({"Root::matrix": matrix, "Root::vector": vector})
@@ -63,14 +65,51 @@ def _assert_reshape[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
 def test_reshape_preserves_row_major_order(
     backend: Literal["numpy", "casadi", "jax"], tmp_path: Path
 ) -> None:
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="off"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
     source = ReshapeSystem.build("Root")
     match backend:
         case "numpy":
-            _assert_reshape(compiler.compile(source, target=fr.targets.numpy))
+            _assert_reshape(
+                runtime.bind(
+                    core.compiler.compile(
+                        core.compiler.prepare(
+                            source, settings=compiler_settings, context=compiler_context
+                        ),
+                        target=targets.numpy,
+                        options=compiler_options,
+                        context=compiler_context,
+                    )
+                )
+            )
         case "casadi":
             pytest.importorskip("casadi")
-            _assert_reshape(compiler.compile(source, target=fr.targets.casadi))
+            _assert_reshape(
+                runtime.bind(
+                    core.compiler.compile(
+                        core.compiler.prepare(
+                            source, settings=compiler_settings, context=compiler_context
+                        ),
+                        target=targets.casadi,
+                        options=compiler_options,
+                        context=compiler_context,
+                    )
+                )
+            )
         case "jax":
             pytest.importorskip("jax")
-            _assert_reshape(compiler.compile(source, target=fr.targets.jax))
+            _assert_reshape(
+                runtime.bind(
+                    core.compiler.compile(
+                        core.compiler.prepare(
+                            source, settings=compiler_settings, context=compiler_context
+                        ),
+                        target=targets.jax,
+                        options=compiler_options,
+                        context=compiler_context,
+                    )
+                )
+            )

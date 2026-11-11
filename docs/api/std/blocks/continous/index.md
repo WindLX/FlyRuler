@@ -175,7 +175,7 @@ def Sys():
     fr.export(y=plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:141`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:142`
 
 <a id="statespaceconfig"></a>
 
@@ -197,7 +197,7 @@ xdim: int = 1
 
 状态维数；固定矩阵用法自动推导，显式指定时必须一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:50`
 
 <a id="statespaceconfig-udim"></a>
 
@@ -209,7 +209,7 @@ udim: int = 1
 
 输入维数；固定矩阵用法自动推导，显式指定时必须一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:52`
 
 <a id="statespaceconfig-ydim"></a>
 
@@ -221,7 +221,7 @@ ydim: int = 1
 
 输出维数；固定矩阵用法自动推导，显式指定时必须一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:54`
 
 <a id="statespaceconfig-a"></a>
 
@@ -233,7 +233,7 @@ A: list[list[float]] | None = None
 
 固定状态矩阵 (n,n)；省略四矩阵时声明运行参数 A。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:56`
 
 <a id="statespaceconfig-b"></a>
 
@@ -245,7 +245,7 @@ B: list[list[float]] | None = None
 
 固定输入矩阵 (n,m)；省略四矩阵时声明运行参数 B。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:58`
 
 <a id="statespaceconfig-c"></a>
 
@@ -257,7 +257,7 @@ C: list[list[float]] | None = None
 
 固定输出矩阵 (p,n)；省略四矩阵时声明运行参数 C。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:60`
 
 <a id="statespaceconfig-d"></a>
 
@@ -269,7 +269,7 @@ D: list[list[float]] | None = None
 
 固定直馈矩阵 (p,m)；省略四矩阵时声明运行参数 D。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:62`
 
 <a id="statespaceconfig-sparse"></a>
 
@@ -281,7 +281,7 @@ sparse: bool = False
 
 仅压缩固定矩阵的严格零项；运行参数模式必须为 False。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:64`
 
 <a id="statespaceconfig-state_name"></a>
 
@@ -293,7 +293,7 @@ state_name: str = 'x'
 
 状态名称，默认保留原 x 路径。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:66`
 
 <a id="statespaceconfig-x_unit"></a>
 
@@ -305,7 +305,7 @@ x_unit: str = ''
 
 状态单位，不做自动单位换算。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:68`
 
 <a id="statespaceconfig-u_unit"></a>
 
@@ -317,7 +317,7 @@ u_unit: str = ''
 
 控制输入单位。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:69`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:70`
 
 <a id="statespaceconfig-y_unit"></a>
 
@@ -329,9 +329,9 @@ y_unit: str = ''
 
 输出单位。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:72`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:46`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:47`
 
 <a id="lpvstatespace"></a>
 
@@ -353,7 +353,7 @@ def LPVStateSpace(cfg: LPVStateSpaceConfig) -> None
 >
 > 维数从表推导；输入 u:(m,) 与 rho:(网格轴数,)，输出 y:(p,)，连续状态 x:(n,)（名称可配置），x_out:(n,) 输出当前状态，单位与 x 相同；不声明矩阵运行参数。所有表经 matrix_table 声明，矩阵乘法与 AD 由 core 处理。linear 内部节点取右胞；extrapolate 延续端胞或端多项式。clamp 在表外的查询导数为零，分片交界处服从所选分支。标准 Block 不接收调度回调，也不提供内部状态调度函数。rho 由用户在外部计算；x_out 是直接状态输出，可以连接到用户调度 Block 再回接 rho，实现 rho(x_out)。不要用带直馈的 y 形成真实代数环。不自动离散化，ZOH 由调用者在外部处理。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:114`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:115`
 
 <a id="lpvstatespaceconfig"></a>
 
@@ -367,7 +367,7 @@ LPV 节点数据、插值策略与端口元数据。
 
 > [!NOTE]
 >
-> grids 和 A/B/C/D 是必填静态 NumPy 数组，float64 输入不复制为列表。配置用于 Python 声明，不把数组或函数展开到 TOML/JSON；保存模型使用 Compiler.save/load，从最终 IR 和资源恢复，不要求保留配置对象。数组按只读数据使用，配置完成后不要原地修改。
+> grids 和 A/B/C/D 是必填静态 NumPy 数组，float64 输入不复制为列表。配置用于 Python 声明，不把数组或函数展开到 TOML/JSON；保存模型使用 artifacts.save 与 runtime.bind，从最终 IR 和资源恢复，不要求保留配置对象。数组按只读数据使用，配置完成后不要原地修改。
 
 <a id="lpvstatespaceconfig-grids"></a>
 
@@ -379,7 +379,7 @@ grids: tuple[NDArray[np.float64], ...]
 
 按调度坐标顺序排列的非空网格轴元组，每轴有限且严格递增。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:32`
 
 <a id="lpvstatespaceconfig-a"></a>
 
@@ -391,7 +391,7 @@ A: NDArray[np.float64]
 
 状态节点表，形状 (*grid_shape,n,n)；离散版传入已离散的 Ad。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:34`
 
 <a id="lpvstatespaceconfig-b"></a>
 
@@ -403,7 +403,7 @@ B: NDArray[np.float64]
 
 输入节点表，形状 (*grid_shape,n,m)；离散版传入已离散的 Bd。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:36`
 
 <a id="lpvstatespaceconfig-c"></a>
 
@@ -415,7 +415,7 @@ C: NDArray[np.float64]
 
 输出节点表，形状 (*grid_shape,p,n)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:38`
 
 <a id="lpvstatespaceconfig-d"></a>
 
@@ -427,7 +427,7 @@ D: NDArray[np.float64]
 
 直馈节点表，形状 (*grid_shape,p,m)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:40`
 
 <a id="lpvstatespaceconfig-method"></a>
 
@@ -439,7 +439,7 @@ method: Literal['linear', 'cubic'] = 'linear'
 
 节点插值方法，linear 每轴至少两点，cubic 每轴至少四点。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:42`
 
 <a id="lpvstatespaceconfig-boundary"></a>
 
@@ -451,7 +451,7 @@ boundary: Literal['extrapolate', 'clamp'] = 'extrapolate'
 
 表外延续端胞/端多项式，或裁切查询坐标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:44`
 
 <a id="lpvstatespaceconfig-sparse"></a>
 
@@ -463,7 +463,7 @@ sparse: bool = False
 
 删除所有节点均严格为零的位置；不按阈值或当前查询判零。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:46`
 
 <a id="lpvstatespaceconfig-state_name"></a>
 
@@ -475,7 +475,7 @@ state_name: str = 'x'
 
 状态名称，默认 x。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:48`
 
 <a id="lpvstatespaceconfig-rho_unit"></a>
 
@@ -487,7 +487,7 @@ rho_unit: str = ''
 
 外部调度向量单位，分量顺序与 grids 一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:50`
 
 <a id="lpvstatespaceconfig-x_unit"></a>
 
@@ -499,7 +499,7 @@ x_unit: str = ''
 
 状态单位，不做自动单位换算。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:52`
 
 <a id="lpvstatespaceconfig-u_unit"></a>
 
@@ -511,7 +511,7 @@ u_unit: str = ''
 
 控制输入单位。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:54`
 
 <a id="lpvstatespaceconfig-y_unit"></a>
 
@@ -523,9 +523,9 @@ y_unit: str = ''
 
 输出单位。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:56`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/lpv_state_space.py:22`
 
 <a id="transferfunction"></a>
 

@@ -42,11 +42,11 @@ motor_xdot = model.xdot.read(trim.x_dot_opt, by="path")["Root.rotor::motor_rpms"
 
 ## 产物与缓存
 
-给出 `artifact_dir` 之后产物会落盘，`inspect_model.py` 把产物路径、缓存命中情况与各变量向量的完整路径清单打印出来：
+给出 `OperationContext.store` 之后产物会落盘，`inspect_model.py` 把产物路径、缓存命中情况与各变量向量的完整路径清单打印出来：
 
 <<< @/../models/fr_quad/examples/inspect_model.py#05-analysis-1
 
-`model.artifact.file(fr.ArtifactFile.SYSTEM_IR)` 等接口给出各产物的实际文件，`model.n_x`、`model.n_xdot`、`model.n_xd`、`model.n_u`、`model.n_p`、`model.n_y` 给出向量长度（本模型默认配置为 `n_x=17`、`n_xdot=17`、`n_u=26`、`n_p=20`、`n_y=103`）。需要跨进程复用时用 `compiler.save(model, output_dir=...)` 落盘、`compiler.load(path, target=...)` 装载，细节见[编译产物](/api/core/artifacts/index)。
+`model.artifact.file(ArtifactFile.SYSTEM_IR)` 等接口给出各产物的实际文件，`model.n_x`、`model.n_xdot`、`model.n_xd`、`model.n_u`、`model.n_p`、`model.n_y` 给出向量长度（本模型默认配置为 `n_x=17`、`n_xdot=17`、`n_u=26`、`n_p=20`、`n_y=103`）。需要跨进程复用时用 `artifacts.save(model.target_program, output_dir=...)` 落盘、`runtime.bind(path)` 装载，细节见[编译产物](/api/core/artifacts/index)。
 
 ## 边界与坑
 
@@ -56,7 +56,7 @@ motor_xdot = model.xdot.read(trim.x_dot_opt, by="path")["Root.rotor::motor_rpms"
 | 配平不收敛 | 初值离解太远；用标定表反查悬停转速，并把 `motor_rpms` 的导数约束与初值放在同一量级 |
 | A、B 形状与预期不符 | `x_keys`、`u_keys` 没写就是全通道；本模型的状态含四元数，姿态通道会展开 |
 | JAX 与 NumPy 偏差超出预期 | JAX 默认使用 float32；初值、输入或 `dt` 不一致也会改变结果。先统一比较条件；严格参考需要 float64 时，在首次导入前显式配置 CPU x64 |
-| 改了标定表后旧产物还在用 | `artifact.cache_hit` 为真表示命中缓存；换 `artifact_dir` 或改 `cache_policy` 重编 |
+| 改了标定表后旧产物还在用 | `artifact.cache_hit` 为真表示命中缓存；换 `OperationContext.store` 或改 `OperationContext.cache` 重编 |
 | 配平成功但仿真仍然漂移 | 线性化的工作点与仿真的初值不是同一个点；用 `LinearizationResult.x_op`、`u_op` 做对比 |
 
 ## 这一章用到的 API

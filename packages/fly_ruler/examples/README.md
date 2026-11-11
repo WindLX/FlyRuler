@@ -22,7 +22,7 @@
 
 现行离散执行输出中，`position` 使用新连续状态，`sample_sum` 使用旧离散状态，所以第十个样本的 `sample_sum = 9`。样本 `time` 是示例约定的步末时间；它不能将不同输出分量的时序变成同一个状态时刻。脚本逐点验证这项约定，并按完整路径回读 x、xd、y、p 和时间列。
 
-其他现有脚本在 `core/` 与 `std/`。公开接口与主题分配见 [catalog.toml](catalog.toml)；该目录描述所需覆盖，实际用法与类型契约由相应脚本和工程验证提供。
+独立脚本位于 `core/` 与 `std/`，对应的实际用法与类型契约由下列脚本和工程验证提供。
 
 ## 独立专题
 
@@ -38,7 +38,7 @@
 | 数学 | [core/math_linear_algebra.py](core/math_linear_algebra.py) | 矩阵运算、归约与线性求解 |
 | 资源 | [core/resources.py](core/resources.py) | 一维/二维插值、向量输出及运行包搬迁 |
 | 矩阵表 | [core/sparse.py](core/sparse.py) | 自动稀疏存储、查询 JVP、非线性调度二阶导数与保存加载 |
-| 编译 | [core/compile.py](core/compile.py) | 三后端、缓存、进度及保存恢复 |
+| 编译 | [core/compile.py](core/compile.py) | prepare → compile → load_runtime、三后端、显式缓存与闭合保存恢复 |
 | 编译 | [core/compilation_resources.py](core/compilation_resources.py) | 声明预算与编译阶段诊断 |
 | 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |
 | 运行 | [core/flow.py](core/flow.py) | 可变时长物理流、零流恒等与两段推进 |
@@ -46,7 +46,7 @@
 | 扩展 | [core/extensions.py](core/extensions.py)、[core/types_contracts.py](core/types_contracts.py) | 自定义后端及静态类型契约 |
 | 原生 | [core/native.py](core/native.py) | `--native` 真实构建单样本与批量扩展 |
 | 浮点策略 | [core/subnormal.py](core/subnormal.py) | 默认 inherit、显式 FTZ/DAZ、其他后端探针和普通/晚期快照计时 |
-| 导出 | [core/artifacts.py](core/artifacts.py) | C++/PX4 工程；构建参数和环境见 `--help` |
+| 导出 | [core/artifacts.py](core/artifacts.py) | 从 ModelProgram 导出 C++/PX4 工程；构建参数和环境见 `--help` |
 | 标准块 | [std/continuous.py](std/continuous.py)、[std/discrete.py](std/discrete.py)、[std/discrete_state_space.py](std/discrete_state_space.py)、[std/blocks.py](std/blocks.py) | 连续/离散 SS 与 LPV、x_out、外部调度、离散时序及组装 |
 | 物理 | [std/physics.py](std/physics.py)、[std/rotation_matrix_6dof.py](std/rotation_matrix_6dof.py) | 重力、刚体、地面接触、静力姿态与 SO3 |
 | 风场 | [std/wind.py](std/wind.py) | 稳定风、风切变和 Dryden 的连接与输入 |
@@ -55,8 +55,11 @@
 | 运行 | [std/env.py](std/env.py) | 非零状态初值、纯状态环境步进、JAX JIT/vmap 与 CasADi 原生转换 |
 | 调度 | [std/loops.py](std/loops.py) | 同步/异步循环、任务阶段和停止条件 |
 | 记录 | [std/record.py](std/record.py) | 同步/批量/异步记录及完整路径回读 |
+| 拓扑 | [std/graph.py](std/graph.py) | 内存模型、保存产物与只读Graph网页 |
+| 绘图 | [std/plot.py](std/plot.py) | 多面板、稳定颜色、阶梯/标记、XY回环、百万点尖峰与浏览器呈现编辑 |
+| 配置复用 | [std/plot_record.py](std/plot_record.py) | Record内存与Parquet取数、无模型Loader、Presentation导出重载与真实网页验证 |
 
-| 拓扑 | [std/graph.py](std/graph.py) | 内存模型、保存产物与只读Graph网页 | | 绘图 | [std/plot.py](std/plot.py) | 多面板、稳定颜色、阶梯/标记、XY回环、百万点尖峰与浏览器呈现编辑 | | 配置复用 | [std/plot_record.py](std/plot_record.py) | Record内存与Parquet取数、无模型Loader、Presentation导出重载与真实网页验证 |
+core 示例将声明入口 `fly_ruler_core.api` 与编译、产物、工程模块分开：`ModelSettings` 描述数值设置，`CompileOptions` 控制生成，`OperationContext` 选择本次操作的 store 和缓存策略。`artifacts.save` 返回可搬迁的产物路径；`load_runtime` 只恢复已保存目标，不重新选择后端。
 
 JAX 示例运行 CPU x64；原生/C++ 构建需要本机 C/C++ 工具链，PX4 实际构建还需要适用的 PX4 checkout。执行工程测试时，这些前提通过显式环境变量选择，默认回归不执行 PX4 SITL 构建。
 

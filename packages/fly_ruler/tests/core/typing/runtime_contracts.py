@@ -1,6 +1,10 @@
 from typing import assert_type, cast
 
 import numpy as np
+from fly_ruler_core import ModelSettings
+from fly_ruler_core.model.description import ModelDescription, VariableInfo
+from fly_ruler_core.model.program import ModelProgram
+from fly_ruler_core.model.target import TargetDescription, TargetKind
 from fly_ruler_core.runtime.backend import CasadiDMArray, CasadiSXArray, RuntimeInput
 from fly_ruler_core.runtime.functions import (
     ContinuousResult,
@@ -9,16 +13,8 @@ from fly_ruler_core.runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
-from fly_ruler_core.runtime.model import (
-    CasadiModel,
-    CompiledModel,
-    ModelDescription,
-    ModelInspection,
-    NumericalSettings,
-    TargetKind,
-    TargetProvenance,
-)
-from fly_ruler_core.runtime.variable import VariableInfo, VariableView
+from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
+from fly_ruler_core.runtime.variable import VariableView
 from numpy.typing import NDArray
 
 
@@ -67,10 +63,10 @@ assert_type(info.stop, int)
 assert_type(info.slice, slice)
 
 description: ModelDescription
-inspection: ModelInspection
-settings: NumericalSettings
-provenance: TargetProvenance
-model: CompiledModel[NDArray[np.float64]]
+program: ModelProgram
+settings: ModelSettings
+provenance: TargetDescription
+model: RuntimeInstance[NDArray[np.float64]]
 kind = TargetKind.NATIVE
 
 

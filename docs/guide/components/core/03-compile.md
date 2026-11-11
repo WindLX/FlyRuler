@@ -1,6 +1,6 @@
 # 编译与后端
 
-声明只是把模型描述出来，真正能跑的东西是编译产物。`fr.Compiler` 接收一个 `CompilerSpec`，把 `System.build(...)` 生成的顶层 IR 编译成某个后端上的 `CompiledModel`；缓存策略、进度报告和产物保存都挂在同一条流程上。
+声明只是把模型描述出来，真正能跑的东西是编译产物。`compiler.prepare` 把声明与模型设置固定为模型程序，`compiler.compile` 为目标生成代码，`runtime.bind` 再绑定可执行实例。保存、只读检查与工程导出各有独立入口。
 
 对应示例：`packages/fly_ruler/examples/core/compile.py`（对应当前示例目录里的 `core.compile` 主题）。
 
@@ -10,21 +10,13 @@
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-2
 
-| 字段 | 默认值 | 含义 |
+| 设置对象 | 字段 | 含义 |
 | --- | --- | --- |
-| `integrator` | `"euler"` | 连续状态的积分方法名 |
-| `so3_integrator` | `"rkmk"` | SO(3) 状态的积分方式，可选 `"rkmk"` 或 `"projected"` |
-| `dt` | `0.01` | 离散化步长，单位为秒 |
-| `artifact_dir` | `build/flyruler` | 编译产物的根目录 |
-| `cache_policy` | `"reuse"` | 产物复用策略：`"reuse"`、`"rebuild"`、`"readonly"`、`"off"` |
-| `verbosity` | `"quiet"` | 编译进度输出级别 |
-| `color` | `True` | 终端输出是否着色 |
-| `casadi` | `CasadiOptions()` | CasADi Block 的自动表示与精确路径覆盖 |
-| `prune_unused` | `True` | 是否按执行依赖裁切未使用的计算分支 |
+| `ModelSettings` | `integrator="euler"`、`dt=0.01`、`so3_integrator="rkmk"` | 连续状态积分与离散化步长（秒）；随模型程序保存 |
+| `CompileOptions` | `casadi=CasadiOptions()`、`prune_unused=True` | 目标生成策略与依赖裁切 |
+| `OperationContext` | `store=None`、`cache="reuse"`、`verbosity="quiet"`、`color=True` | 操作的缓存位置、复用策略与终端输出 |
 
-`compiler.spec` 可以回读全部字段。四个内置后端分别由 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax`、`fr.targets.torch` 表示，也可以用 `fr.targets.PythonTarget(fr.backends.numpy)` 这样显式构造；`fr.targets.TorchTarget(device=..., dtype=...)` 为单个 PyTorch 模型指定设备与精度。`fr.backends.numpy.name` 给出后端的名字，用于打印与断言。同一份 IR 可以编译成多个后端的模型，声明代码完全不用改。省略 `target` 时使用 CasADi。
-
-PyTorch 是第四个后端，走同一份 IR 与同一条编译流水线，只是 lowering 到 eager 的 `torch` 代码。设备与精度写在目标上、只属于这一个模型：`fr.targets.torch` 是 CPU、float32，`fr.targets.TorchTarget(device="cuda", dtype="float64")` 是 CUDA 双精度，同一进程里两者可以并存。它不需要 JAX 那样的进程级配置，设备与精度进入产物缓存键，加载产物时要与保存时一致。生成的模型保留自动微分依赖，`fr.jacobian` 声明的系统 Jacobian 可以直接接 `torch.func.jacrev` 或 `torch.autograd.grad` 做外层求导，不需要 `torch.compile`。
+先 `compiler.prepare(builder, settings=..., context=...)` 得到 `ModelProgram`，再 `compiler.compile(program, target=..., options=..., context=...)` 得到 `TargetProgram`，最后 `runtime.bind(target_program)` 创建可调用的运行实例。三个内置后端由 `targets.numpy`、`targets.casadi`、`targets.jax` 表示；省略目标时使用 CasADi。自定义后端用 `targets.PythonTarget(backend)`。
 
 ## CasADi 的 Block 表示
 
@@ -46,9 +38,9 @@ auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏�
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-3
 
-`cache_policy` 决定怎么处理已有产物：`"reuse"` 命中就复用、缺失才编；`"rebuild"` 每次重编；`"readonly"` 只允许复用、缺失即失败；`"off"` 关闭产物缓存。想让 report 更啰嗦，把 `verbosity` 调成 `"detailed"`，编译过程会按阶段打印进度。
+`OperationContext.cache` 决定怎么处理已有产物：`"reuse"` 有效命中就复用、缺失或缓存损坏才生成；`"refresh"` 每次重编；`"readonly"` 只允许复用、缺失即失败。`store=None` 不使用持久缓存。想让 report 更啰嗦，把 `verbosity` 调成 `"detailed"`，编译过程会按阶段打印进度。
 
-`cache_lookup` 包括当前 IR 规范化与 system/plan 身份；取得 plan 后，`program_identity` 单独记录活用户算子绑定、后端实现指纹和 program 身份。`inspection` 是检查信息组装，复用已有规范 IR 与准备结果；命中缓存仍需核对当前声明的身份。各事件属于总耗时的组成部分，不能再与 `total_seconds` 相加。
+`program` 记录目标生成或缓存命中，`artifact` 记录发布，native 另有 CasADi lowering、C 发射与 CMake 阶段。准备、生成和绑定是不同操作：绑定已有目标不补造编译耗时。各事件属于总耗时的组成部分，不能再与 `total_seconds` 相加。
 
 ## 保存、检查与恢复产物
 
@@ -56,11 +48,11 @@ auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏�
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-4
 
-`compiler.save(model, output_dir=...)` 返回 artifact，`artifact.path` 是落盘位置；`compiler.inspect(path)` 读回元数据，里面记着 `kind`、`backend`、`target`、`batch_size` 与 `settings`；`compiler.load(path, target=...)` 按给定后端把模型恢复出来，返回的 `CompiledModel` 与刚编译出来的用法完全一致。恢复时须指定保存时的后端与目标；不匹配会明确报错，不会重新编译。
+`artifacts.save(program_or_target, output_dir=...)` 返回保存目录的 `Path`。`artifacts.open(path).describe()` 读取模型、目标与设置摘要；`.topology()` 只读拓扑；`artifacts.read_program(path)` 恢复模型程序。`artifacts.read_target(path)` 只恢复目标文件与事实；目标产物用 `runtime.bind(path)` 绑定执行，目标与数值设置来自产物本身，不需要重新构造编译器或传入同一份配置。
 
-`prune_unused` 会随数值设置保存并参与编译产物键；`Compiler.convert` 从 CasADi 模型转换时继承原模型的设置。旧 schema 产物不做兼容推断，加载时报错并要求重新编译。
+模型程序可以独立保存，用于以后生成支持的目标；目标程序另外携带已有生成结果与运行要求。保存不会记录调用方当前的 `x/xd/u/p`，不是仿真 checkpoint。旧公共格式直接拒绝，不做兼容推断。
 
-CasADi artifact 额外保存 `ArtifactFile.CASADI_FUNCTION_GRAPH` 指向的 `function_graph.casadi`：四个入口在同一个序列化流中保存，恢复后仍共享 RHS、积分和资源函数。原来的 `continuous.casadi`、`constrain.casadi`、`discrete.casadi`、`flow.casadi` 保留，仍可分别用 `casadi.Function.load(...)` 读取；需要保留跨入口共享关系时使用 `compiler.load(...)`。缓存命中与直接加载使用同一恢复流程：核对算子要求后直接读取保存的函数图和参数，不再执行生成 Python 源码、重新构建 Block 函数或重新拟合资源。CasADi bundle 可以不带生成源码；NumPy、JAX 和 Torch 则恢复保存的生成模块。
+CasADi 目标保存共享函数图，恢复时直接反序列化，不重新执行声明、重建 Block 函数或拟合资源；完全降低的 CasADi/native 目标不要求重新注册历史提供者。NumPy、JAX 目标恢复生成模块，按 `requirements.runtime.operators` 显式注册实际需要绑定的提供者。`requirements.runtime.environment` 记录运行环境；`requirements.generation.operators` 则用于模型再次编译或导出中的表达式生成，不能混作运行前提。已有 CasADi 目标在既没有活资源、也没有非空 literal 载荷时，可以[直接复用保存图导出](05-codegen.md#从保存的-casadi-目标继续导出)；需重新 lowering 的分支仍检查生成需求。
 
 程序身份只依赖实际保留的用户算子：未使用的 `call` 被裁切后，其 provider 改 revision 不会让该程序失效；保留调用的修订变化仍会触发重编译。
 
@@ -76,7 +68,7 @@ CasADi artifact 额外保存 `ArtifactFile.CASADI_FUNCTION_GRAPH` 指向的 `fun
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-5
 
-`model.settings.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码中也能看到被恢复的探测支路。源码还包含函数封装与策略报告，字节数不作为实际计算量的判据。
+`model.target_program.options.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码中也能看到被恢复的探测支路。源码还包含函数封装与策略报告，字节数不作为实际计算量的判据。
 
 几个容易混淆的点：
 
@@ -90,24 +82,23 @@ CasADi artifact 额外保存 `ArtifactFile.CASADI_FUNCTION_GRAPH` 指向的 `fun
 
 | 现象 | 先查什么 |
 | --- | --- |
-| 编译报后端不可用 | 该后端没装：JAX 需要 `uv add "fly-ruler[jax]"`，PyTorch 需要 `uv add "fly-ruler[torch]"`，CasADi 随发行包一起装 |
-| `cache_policy="readonly"` 下报产物缺失 | 这正是该策略的语义：只复用、不重编；换 `"reuse"` 或 `"rebuild"` |
-| 改了声明但结果没变 | 默认 `"reuse"` 按声明内容、编译器设置与后端内容做键；确认改动进了 `System.build()`，或临时用 `"rebuild"` |
+| `cache="readonly"` 下报产物缺失 | 这正是该策略的语义：只复用、不重编；换 `"reuse"` 或 `"refresh"` |
+| 改了声明但结果没变 | 默认 `"reuse"` 按声明内容、编译器设置与后端内容做键；确认改动进了 `System.build()`，或临时用 `"refresh"` |
 | 想知道这次编译复用了什么 | 读 `model.compilation_report.events`，看 `cache_hit` 事件与各阶段耗时 |
 | 收到 `FlyRuler pruned ...` 警告 | 至少一个执行入口裁掉了未使用表达式根；全局独立死分支列表可能为空。查 `model.optimization.entries` 的 `total` / `retained` 与 `removed_branches`，警告里的入口根数按入口累加，不是后端指令数量 |
-| `compilation_report` 是 `None` | 非 CasADi 的加载模型没有编译过程；CasADi 加载仅恢复 Block 策略事件，不补造耗时 |
-| JAX 策略没生效 | `fr.configure_jax_runtime(...)` 是进程级设置；JAX 默认 float32，FlyRuler 不自动开 x64。需要 float64 时，在首次导入 JAX 前显式设置 `enable_x64=True` |
+| `compilation_report` 是 `None` | 从路径绑定没有编译过程；保存的 CasADi Block 决策会恢复为零编译耗时的报告 |
+| JAX 策略没生效 | `configure_jax_runtime(...)` 是进程级设置；JAX 默认 float32，FlyRuler 不自动开 x64。需要 float64 时，在首次导入 JAX 前显式设置 `enable_x64=True` |
 | JAX 与高精度参考有差异 | JAX 默认 float32；转成 NumPy float64 不会恢复已舍入精度。参考要求 float64 时，按误差预算显式启用 x64 |
-| 产物目录越积越多 | `artifact_dir` 下按模型与后端分目录；不想要缓存在 spec 里设 `cache_policy="off"` 并指定临时目录 |
+| 产物目录越积越多 | 用明确的 store 管理缓存；不需要持久缓存时使用 `OperationContext(store=None)` |
 
 ## 这一章用到的 API
 
-- [CasADi Block 策略](/api/core/casadi_options)：`CasadiOptions`
-- [编译器与编译计划](/api/core/compiler/index)：`Compiler`、`CompilerSpec`
-- [编译进度与报告](/api/core/progress)：`CompilationReport`、`CompilationEvent`、`CompilationVerbosity`
-- [后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`、`targets.torch`、`PythonTarget`、`TorchTarget`
+- [CasADi Block 策略](/api/core/compiler/options)：`CasadiOptions`
+- [编译器与编译计划](/api/core/compiler/index)：`prepare`、`compile`、`ModelSettings`、`CompileOptions`、`OperationContext`
+- [编译进度与报告](/api/core/operation)：`CompilationReport`、`CompilationEvent`、`CompilationVerbosity`
+- [后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`、`PythonTarget`
 - [后端实现](/api/core/backends)：`backends.numpy` 等后端对象
-- [编译产物](/api/core/artifacts/index)：`save`、`inspect`、`load` 与 artifact 元数据
-- [运行时与模型报告](/api/core/runtime/)：`NumericalSettings`、`OptimizationReport`、`EntryOptimization`、`RemovedBranch`
-- [JAX 运行期策略](/api/core/jax_runtime)：`JaxRuntimePolicy`、`configure_jax_runtime`
+- [编译产物](/api/core/artifacts/index)：`save`、`open`、`read_program`、`read_target` 与 artifact 元数据
+- [运行时与模型报告](/api/core/runtime/)：`OptimizationReport`、`EntryOptimization`、`RemovedBranch`
+- [JAX 运行期策略](/api/core/runtime/jax_config)：`JaxRuntimePolicy`、`configure_jax_runtime`
 - 概念页[编译与后端](/guide/concepts/compilation)：缓存策略、产物目录与跨后端差异

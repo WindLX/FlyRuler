@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import fly_ruler_core as fr
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_std.runtime.record import Recorder
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
@@ -29,8 +29,13 @@ def main() -> None:
     cfg = F16Config.default()
     builder = F16System.build("Root", cfg)
     # 离线示例固定用 CasADi 目标，便于逐步取数并直接写入记录。
-    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        builder, target=fr.targets.casadi
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(
+                builder, settings=ModelSettings(integrator="rk4", dt=0.01)
+            ),
+            target=targets.casadi,
+        )
     )
     # 初始化四个执行向量：x 由配置填充，xd/u/p 分别取零、初始控制与默认参数。
     x = build_initial_state(model, cfg)

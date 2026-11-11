@@ -5,9 +5,12 @@ from __future__ import annotations
 import re
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.compiler import options as casadi_options
 
 from .codegen.compiler_support import compile_c
 from .scenarios import FlowSystem
@@ -34,8 +37,11 @@ def test_large_runtime_parameter_matrix_stays_a_matrix(tmp_path):
         u >> b.u
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(System.build("Root")),
+            target=targets.casadi,
+        )
     )
     function = model.function_set.continuous
     assert function.is_a("MXFunction")
@@ -67,15 +73,23 @@ def test_large_runtime_parameter_matrix_stays_a_matrix(tmp_path):
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_rk4_shared_call_graph_and_all_ad(symbol, mode, tmp_path):
     dt = 0.07
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            cache_policy="off",
-            dt=dt,
-            integrator="rk4",
-            casadi=fr.CasadiOptions(block_mode=mode),
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=dt, integrator="rk4"),
+        core.CompileOptions(casadi=casadi_options.CasadiOptions(block_mode=mode)),
+        core.OperationContext(),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                FlowSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
         )
     )
-    model = compiler.compile(FlowSystem.build("Root"), target=fr.targets.casadi)
     functions = _functions(model.function_set.discrete)
     assert {"dynamics_fn", "flow_integrated", "flow_fn"} <= functions.keys()
     integrated = functions["flow_integrated"]
@@ -88,8 +102,8 @@ def test_rk4_shared_call_graph_and_all_ad(symbol, mode, tmp_path):
     assert len(rhs_calls) == 4
     assert "flow_integrated" in _functions(model.function_set.flow)
     # The same shared functions must survive persistence, not just Python helpers.
-    saved = compiler.save(model, output_dir=tmp_path / "saved")
-    restored = compiler.load(saved.path, target=fr.targets.casadi)
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    restored = runtime.bind(saved)
     assert {"dynamics_fn", "flow_integrated", "flow_fn"} <= _functions(
         restored.function_set.discrete
     ).keys()
@@ -160,8 +174,11 @@ def test_mx_qr_leaf_supports_sx_hvp_and_generated_c(operation, tmp_path):
         z >> b.z
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(System.build("Root")),
+            target=targets.casadi,
+        )
     )
     z = ca.SX.sym("z", size)
     actual = model.continuous_fn(0.0, [], [], z, []).y

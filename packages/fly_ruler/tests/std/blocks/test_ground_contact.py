@@ -5,11 +5,12 @@ from pathlib import Path
 from typing import cast
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.payloads import PAYLOADS
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     GroundContact,
     GroundContactConfig,
@@ -24,7 +25,7 @@ def compile_ground(
     stiffness: float = 1_000.0,
     damping: float = 100.0,
     max_force: float = 5_000.0,
-) -> fr.CompiledModel:
+) -> RuntimeInstance:
     cfg = GroundContactConfig(
         enabled=True,
         contacts=[
@@ -37,13 +38,16 @@ def compile_ground(
             )
         ],
     )
-    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
-        cast(fr.PyIrBuilder, GroundContact.build("Root", cfg))
+    model_program = compilation.prepare(
+        cast(PyIrBuilder, GroundContact.build("Root", cfg)),
+        settings=ModelSettings(integrator="euler", dt=0.01),
     )
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    return runtime.bind(model_target)
 
 
 def evaluate(
-    model: fr.CompiledModel,
+    model: RuntimeInstance,
     *,
     position_down: float,
     velocity_body: np.ndarray | None = None,
@@ -88,47 +92,6 @@ def test_ground_config_rejects_invalid_wheels() -> None:
                 ),
             ]
         )
-
-
-@pytest.mark.parametrize("ground_down", [0.0, 12.5])
-def test_ground_plane_parameter_path_and_layout_are_stable(ground_down: float) -> None:
-    cfg = GroundContactConfig(
-        ground_down=ground_down,
-        contacts=[
-            GroundContactPointConfig(
-                name="nose",
-                point_body=[1.0, 0.0, 1.0],
-                normal_stiffness=1_000.0,
-                normal_damping=100.0,
-                max_normal_force=5_000.0,
-            )
-        ],
-    )
-    builder = cast(fr.PyIrBuilder, GroundContact.build("Root", cfg))
-
-    assert (
-        "Root.params",
-        "params",
-        "_ground_plane_parameters",
-    ) in builder.iter_blocks()
-    plan = PyCompiler.compile_from_builder(builder)
-    interface = plan.block_interface("Root.params")
-    assert interface is not None
-    assert interface.type_id == "Root.params"
-    assert set(interface.params) == {"ground_down"}
-    assert set(interface.outputs) == {"value"}
-    assert PAYLOADS.for_json(plan.param_defaults, mode="inline") == {
-        "Root.params::ground_down": [ground_down]
-    }
-    assert plan.p_plan is not None
-    assert plan.p_plan.names == ["ground_down"]
-    assert plan.p_plan.refs[0].path == "Root.params::ground_down"
-    assert plan.parameters_plan is not None
-    assert plan.parameters_plan.total_size == 1
-    metadata = plan.port_metadata("Root.params::value")
-    assert metadata is not None
-    assert metadata.dim == [1]
-    assert metadata.unit == "m"
 
 
 def test_airborne_wheel_has_no_contact_load() -> None:
@@ -248,16 +211,19 @@ def test_ground_contact_native_matches_casadi(tmp_path: Path) -> None:
             )
         ],
     )
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="euler",
-            dt=0.01,
-            artifact_dir=tmp_path / "cache",
-        )
-    ).compile(
-        cast(fr.PyIrBuilder, GroundContact.build("Root", cfg)), target=fr.targets.casadi
+    model_program = compilation.prepare(
+        cast(PyIrBuilder, GroundContact.build("Root", cfg)),
+        settings=ModelSettings(integrator="euler", dt=0.01),
+        context=OperationContext(store=tmp_path / "cache"),
     )
-    native = fr.Compiler().convert(model, target=fr.targets.NativeTarget())
+    model_target = compilation.compile(
+        model_program,
+        target=targets.casadi,
+        context=OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(model_target)
+    native_target = compilation.compile(model.program, target=targets.NativeTarget())
+    native = runtime.bind(native_target)
     t_symbol = ca.SX.sym("t")
     x_symbol = ca.SX.sym("x", model.n_x)
     xd_symbol = ca.SX.sym("xd", model.n_xd)

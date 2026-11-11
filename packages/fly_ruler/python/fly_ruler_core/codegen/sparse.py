@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ..runtime.backend import JaxArray, TorchArray
+from fly_ruler_core.runtime.backend import JaxArray
 
 
 @dataclass(frozen=True)
@@ -30,8 +30,6 @@ def build_sparse_matrix(
     shape: Sequence[int],
     row_ptr: ArrayLike,
     columns: ArrayLike,
-    *,
-    device: str | None = None,
 ) -> SparseMatrixKernel | CscMatrixLayout:
     """支持二维矩阵、转置与多右端项，不向模型端口暴露稀疏对象。"""
     n_rows, n_cols = shape
@@ -119,37 +117,4 @@ def build_sparse_matrix(
             return result.T if transposed else result
 
         return SparseMatrixKernel(jax_multiply, jax_dense)
-    if backend == "torch":
-        import torch
-
-        trows = torch.as_tensor(rows, dtype=torch.long, device=device)
-        tcols = torch.as_tensor(cols, dtype=torch.long, device=device)
-
-        def torch_multiply(
-            values: TorchArray, x: TorchArray, transposed: bool = False
-        ) -> TorchArray:
-            dst, src = (tcols, trows) if transposed else (trows, tcols)
-            m, n = (n_cols, n_rows) if transposed else (n_rows, n_cols)
-            if x.ndim < 2:
-                products = values.reshape(-1) * x.reshape(-1)[src]
-                return torch.zeros(
-                    m, dtype=products.dtype, device=products.device
-                ).scatter_add(0, dst, products)
-            products = values.reshape(-1, 1) * x.reshape(n, -1)[src]
-            result = torch.zeros(
-                (m, products.shape[1]), dtype=products.dtype, device=products.device
-            )
-            result = result.scatter_add(0, dst[:, None].expand_as(products), products)
-            return result
-
-        def torch_dense(values: TorchArray, transposed: bool = False) -> TorchArray:
-            result = torch.zeros(
-                n_rows * n_cols, dtype=values.dtype, device=values.device
-            )
-            result = result.scatter(
-                0, trows * n_cols + tcols, values.reshape(-1)
-            ).reshape(n_rows, n_cols)
-            return result.T if transposed else result
-
-        return SparseMatrixKernel(torch_multiply, torch_dense)
     raise ValueError(f"Unsupported sparse matrix backend: {backend!r}")

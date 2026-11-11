@@ -1,56 +1,25 @@
 """
-Tests for CompiledModel VariableView using Signal-first API.
+Tests for RuntimeInstance VariableView using Signal-first API.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
 
 
-class _NumpyMiniBackend:
-    @staticmethod
-    def vector(data: Any) -> np.ndarray:
-        return np.asarray(data).flatten()
-
-    @staticmethod
-    def scalar(value: float) -> np.ndarray:
-        return np.asarray([value], dtype=float)
-
-    @staticmethod
-    def matrix(data: Any) -> np.ndarray:
-        return np.asarray(data)
-
-    @staticmethod
-    def zeros(shape: tuple[int, ...]) -> np.ndarray:
-        return np.zeros(shape)
-
-    @staticmethod
-    def ones(shape: tuple[int, ...]) -> np.ndarray:
-        return np.ones(shape)
-
-    @staticmethod
-    def eye(n: int) -> np.ndarray:
-        return np.eye(n)
-
-    @staticmethod
-    def reshape(x: Any, shape: tuple[int, ...]) -> np.ndarray:
-        return np.reshape(x, shape)
-
-    @staticmethod
-    def flatten(x: Any) -> np.ndarray:
-        return np.asarray(x).flatten()
-
-    @staticmethod
-    def concatenate(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:
-        return np.concatenate(arrays, axis=axis)
-
-
-def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, target=fr.targets.numpy)
+def _compile(ir: _core.PyIrBuilder) -> runtime.RuntimeInstance[Any]:
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(ir, settings=core.ModelSettings(dt=0.01)),
+            target=targets.numpy,
+        )
+    )
 
 
 # ---- Test components ----
@@ -170,7 +139,7 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
     np.testing.assert_allclose(p_flat.reshape(-1), np.array([1.0, 3.0]))
 
 
-def _matrix_io_system() -> fr.PyIrBuilder:
+def _matrix_io_system() -> _core.PyIrBuilder:
     @fr.system
     def Sys() -> None:
         fr.input("vector", (2,))
@@ -183,12 +152,15 @@ def _matrix_io_system() -> fr.PyIrBuilder:
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_reading_numpy_host_vector_preserves_numpy_values(backend_name: str) -> None:
     backend = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _matrix_io_system(), target=backend
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_matrix_io_system()),
+            target=backend,
+        )
     )
 
     flat = np.arange(model.n_u, dtype=np.float64)
@@ -206,8 +178,11 @@ def test_reading_numpy_host_vector_preserves_numpy_values(backend_name: str) -> 
 
 def test_casadi_build_and_read_preserve_symbolic_matrix_type() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _matrix_io_system(), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_matrix_io_system()),
+            target=targets.casadi,
+        )
     )
     vector = ca.SX.sym("vector", 2)
     matrix = ca.SX.sym("matrix", 2, 2)
@@ -237,12 +212,15 @@ def test_casadi_build_and_read_preserve_symbolic_matrix_type() -> None:
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_build_rejects_wrong_variable_size_with_path(backend_name: str) -> None:
     backend = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _matrix_io_system(), target=backend
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_matrix_io_system()),
+            target=backend,
+        )
     )
 
     with pytest.raises(ValueError, match="Root::matrix.*expected 4 values"):
@@ -252,12 +230,15 @@ def test_build_rejects_wrong_variable_size_with_path(backend_name: str) -> None:
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_read_rejects_wrong_flat_vector_size(backend_name: str) -> None:
     backend = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _matrix_io_system(), target=backend
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_matrix_io_system()),
+            target=backend,
+        )
     )
 
     with pytest.raises(ValueError, match=f"expected flat u vector with {model.n_u}"):
@@ -267,12 +248,15 @@ def test_read_rejects_wrong_flat_vector_size(backend_name: str) -> None:
 @pytest.mark.parametrize("backend_name", ["numpy", "casadi", "jax"])
 def test_to_numpy_returns_owned_c_order_float64_array(backend_name: str) -> None:
     backend = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "jax": fr.targets.jax,
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
     }[backend_name]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _matrix_io_system(), target=backend
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_matrix_io_system()),
+            target=backend,
+        )
     )
     backend_value = model.u.build(
         {
@@ -293,8 +277,11 @@ def test_to_numpy_returns_owned_c_order_float64_array(backend_name: str) -> None
 
 def test_to_numpy_rejects_symbolic_casadi_values() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _matrix_io_system(), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_matrix_io_system()),
+            target=targets.casadi,
+        )
     )
 
     with pytest.raises(TypeError, match="free variables"):

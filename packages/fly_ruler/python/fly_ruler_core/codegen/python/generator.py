@@ -14,9 +14,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
 from math import prod
-from typing import TYPE_CHECKING, Literal, TypeVar, cast
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, cast
 
-from ..._core import (
+from fly_ruler_core._core import (
     PyBlockContext,
     PyBlockExecutionSlice,
     PyCompiledPlan,
@@ -24,13 +25,36 @@ from ..._core import (
     PyManifoldSegment,
     PyVectorLayout,
 )
-from ...basic import SO3Integrator
-from ...casadi_options import CasadiOptions
-from ...integrator.tableau import get_tableau
-from ...ops import _bind_calls, _restore_requirements
-from ...payloads import PAYLOADS
-from ...runtime.backend import CasadiArray, CasadiDMArray
-from ...runtime.functions import (
+from fly_ruler_core.artifacts.casadi import CasadiGraph
+from fly_ruler_core.artifacts.types import ArtifactDraft
+from fly_ruler_core.codegen.assets import AssetManifest
+from fly_ruler_core.codegen.capabilities import PythonBackendName
+from fly_ruler_core.codegen.casadi.blocks import (
+    BlockCompilation,
+    initialize_block_functions,
+)
+from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis, analyze_plan
+from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
+from fly_ruler_core.codegen.python.expression_program import BlockPhase, BlockVariant
+from fly_ruler_core.codegen.python.numpy_lowering import NumPyLikeExpressionLowerer
+from fly_ruler_core.codegen.python.resources import (
+    render_resources,
+    sanitize_identifier,
+)
+from fly_ruler_core.codegen.python.templates import render
+from fly_ruler_core.codegen.resources import (
+    ResourceCatalog,
+    ResourceMap,
+    resource_map_from_plan,
+)
+from fly_ruler_core.compiler.options import CasadiOptions, CompileOptions
+from fly_ruler_core.integrator.tableau import get_tableau
+from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
+from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays
+from fly_ruler_core.model.program import ModelProgram
+from fly_ruler_core.model.types import SO3Integrator
+from fly_ruler_core.runtime.backend import CasadiArray, CasadiDMArray
+from fly_ruler_core.runtime.functions import (
     ConstrainFn,
     DefaultPFn,
     DiscreteFn,
@@ -40,34 +64,14 @@ from ...runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
-from ..assets import AssetManifest
-from ..capabilities import PythonBackendName
-from ..casadi.blocks import (
-    BlockCompilation,
-    initialize_block_functions,
-    restore_block_decisions,
-)
-from ..program import BackendProgram, ResourceMap
-from ..resources import ResourceCatalog, resource_map_from_plan
-from .analysis import _PythonPlanAnalysis, analyze_plan
-from .casadi_lowering import CasADiExpressionLowerer
-from .expression_program import BlockPhase, BlockVariant
-from .numpy_lowering import NumPyLikeExpressionLowerer
-from .resources import (
-    render_resources,
-    sanitize_identifier,
-)
-from .templates import render
 
 # _emit_* 方法所用的行输出回调的类型别名。
 _Emitter = Callable[[str], None]
 _TemplateItem = dict[str, object]
 _LayoutItem = tuple[str, int, int, list[int]]
-ArrayT = TypeVar("ArrayT")
 if TYPE_CHECKING:
-    from ...runtime.model import ModelDescription
-    from ..casadi.native_lowering import NativeBindings
-"""生成模块的数组类型参数，随后端绑定到具体的数组类型。"""
+    from fly_ruler_core.codegen.casadi.native_lowering import NativeBindings
+    from fly_ruler_core.model.description import ModelDescription
 
 
 class _PythonBackend(StrEnum):
@@ -79,29 +83,20 @@ class _PythonBackend(StrEnum):
     """以 CasADi 符号为运行时的后端，支持自动微分。"""
     JAX = "jax"
     """以 JAX 数组为运行时的后端，支持 JIT 与自动微分。"""
-    TORCH = "torch"
-    """以 PyTorch 张量为运行时的后端，支持自动微分、vmap 与二阶导。"""
 
 
-class _PythonModuleGenerator[ArrayT]:
-    """生成并恢复一个 NumPy、CasADi、JAX 或 Torch 的 Python 模块。
+class _PythonModuleGenerator:
+    """生成 NumPy/JAX 源码或 CasADi 符号图，不绑定数值执行。
 
-    生成器用显式枚举配置，不采用子类钩子。支持的方言只有四种，穷尽分支比一棵把行为
+    生成器用显式枚举配置，不采用子类钩子。支持的方言只有三种，穷尽分支比一棵把行为
     分散到多个 mixin 的继承树更容易审计。表达式树仍然交给专门的 lowering 器，因为源码
     表达式是整条流水线里唯一刻意基于字符串的部分；行主序展平、zeros、拼接与字面量构造
     这类结构性后端语法也归它所有，生成器不会把回调再注入回去。
     """
 
-    _TORCH_DTYPES: dict[str, str] = {
-        "float32": "torch.float32",
-        "float64": "torch.float64",
-    }
-
     def __init__(
         self,
         backend: _PythonBackend | str,
-        device: str = "cpu",
-        dtype: str = "float32",
         cubic_implementation: Literal["symbolic", "fused"] = "symbolic",
         casadi: CasadiOptions | None = None,
         block_paths: tuple[str, ...] | None = None,
@@ -111,19 +106,13 @@ class _PythonModuleGenerator[ArrayT]:
 
         Args:
             backend: 后端枚举成员或它的字符串值，取值 `numpy`、`casadi`、
-                `jax` 或 `torch`。
-            device: Torch 目标设备字符串，如 `"cpu"`、`"cuda"`、`"cuda:0"`；
-                非 Torch 方言忽略，默认 `"cpu"`。
-            dtype: Torch 目标精度 `"float32"` 或 `"float64"`；非 Torch 方言
-                忽略，默认 `"float32"`。
+                `jax`。
             cubic_implementation: CasADi cubic 构图方式，默认使用可持久化的
                 共享准备数学图；C/native 降低显式选用融合模块。
             casadi: Block 表示配置；省略时使用默认 auto 策略。
             block_paths: 原声明中的完整 Block 实例路径，用于验证精确覆盖；
                 保留被裁切的 Block，不包含 System 或通配符。
 
-        Raises:
-            ValueError: Torch 方言收到未知精度名时抛出。
         """
         self.backend = _PythonBackend(backend)
         """配置时选定的后端枚举成员。"""
@@ -132,37 +121,22 @@ class _PythonModuleGenerator[ArrayT]:
         self.casadi = CasadiOptions() if casadi is None else casadi
         if block_paths is not None:
             BlockCompilation(self.casadi).validate_paths(block_paths)
-        self.device = device
-        """Torch 目标设备字符串；非 Torch 方言不参与生成。"""
-        self.dtype = dtype
-        """Torch 目标精度名；非 Torch 方言不参与生成。"""
         self.lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer
         """与所选方言匹配的表达式降低器。"""
         if self.backend is _PythonBackend.CASADI:
             if native_bindings is None:
                 self.lowering = CasADiExpressionLowerer()
             else:
-                from ..casadi.native_lowering import NativeExpressionLowerer
+                from fly_ruler_core.codegen.casadi.native_lowering import (
+                    NativeExpressionLowerer,
+                )
 
                 native_lowerer = NativeExpressionLowerer()
                 native_lowerer.configure(native_bindings)
                 self.lowering = native_lowerer
-        elif self.backend is _PythonBackend.TORCH:
-            if dtype not in self._TORCH_DTYPES:
-                raise ValueError(
-                    f"torch dtype must be 'float32' or 'float64', got {dtype!r}"
-                )
-            self.lowering = NumPyLikeExpressionLowerer(
-                "torch", device=device, dtype=dtype
-            )
         else:
             alias = "np" if self.backend is _PythonBackend.NUMPY else "jnp"
             self.lowering = NumPyLikeExpressionLowerer(alias)
-
-    @property
-    def _torch_dtype_expr(self) -> str:
-        """返回配置精度对应的 `torch.*` 常量源码。"""
-        return self._TORCH_DTYPES.get(self.dtype, "torch.float32")
 
     @property
     def name(self) -> str:
@@ -188,6 +162,7 @@ class _PythonModuleGenerator[ArrayT]:
         prune_unused: bool = True,
         *,
         analysis: _PythonPlanAnalysis | None = None,
+        assets: AssetArrays | None = None,
     ) -> str:
         """生成完整的 Python 源码，但不执行。
 
@@ -222,6 +197,7 @@ class _PythonModuleGenerator[ArrayT]:
                 cast(PythonBackendName, self.name),
                 resource_map,
                 prune_unused=prune_unused,
+                assets=assets,
             )
         elif (
             analysis.plan is not plan
@@ -240,6 +216,7 @@ class _PythonModuleGenerator[ArrayT]:
         jacobian_plans = analysis.jacobian_plans
         operations = analysis.operations
         resource_map = analysis.resources.payloads
+        self.lowering.assets = analysis.assets.source_arrays
         self.lowering.literal_keys = frozenset(analysis.assets.literals)
         self.lowering.matrix_shapes = analysis.matrices.shapes
         self.lowering.sparse_shapes = analysis.matrices.sparse_shapes
@@ -393,8 +370,6 @@ class _PythonModuleGenerator[ArrayT]:
                 else ""
             ),
             block_initializers=block_initializers,
-            torch_device=repr(self.device),
-            torch_dtype=self._torch_dtype_expr,
             index_helpers=index_helpers,
             payload_loader=payload_loader,
             n_x=spaces["x"].total_size,
@@ -409,7 +384,9 @@ class _PythonModuleGenerator[ArrayT]:
                 {
                     "key": repr(key),
                     "expression": self.lowering.parameter_value(
-                        ref if PAYLOADS.is_external(ref) else PAYLOADS.resolve(ref)
+                        ref
+                        if PAYLOADS.is_external(ref)
+                        else PAYLOADS.resolve(ref, assets=analysis.assets.source_arrays)
                     ),
                 }
                 for key, ref in analysis.assets.literals.items()
@@ -428,7 +405,68 @@ class _PythonModuleGenerator[ArrayT]:
             discrete_function="\n".join(discrete_lines).rstrip(),
         )
 
-    def compile(
+    def emit(
+        self,
+        program: ModelProgram,
+        stage: Path,
+        *,
+        options: CompileOptions,
+    ) -> ArtifactDraft:
+        """Render files only; NumPy/JAX source is never executed here."""
+        from fly_ruler_core.artifacts.casadi import persist_graph
+        from fly_ruler_core.artifacts.types import ArtifactDraft, ArtifactFile
+
+        if self.backend is _PythonBackend.CASADI:
+            self.casadi = options.casadi
+            BlockCompilation(self.casadi).validate_paths(
+                tuple(program.plan.block_programs)
+            )
+        analysis = analyze_plan(
+            program.plan,
+            cast(PythonBackendName, self.name),
+            prune_unused=options.prune_unused,
+            assets=program.assets,
+        )
+        source = self._render_source(
+            program.plan,
+            program.description,
+            dt=program.settings.dt,
+            integrator=program.settings.integrator,
+            so3_integrator=program.settings.so3_integrator,
+            prune_unused=options.prune_unused,
+            analysis=analysis,
+            assets=program.assets,
+        )
+        path = stage / "runtime" / "generated.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+        files = {ArtifactFile.BACKEND_SOURCE: path}
+        decisions = (
+            ()
+            if analysis.casadi is None
+            else analysis.casadi.finish([q.block_path for q in analysis.jacobian_plans])
+        )
+        if self.backend is _PythonBackend.CASADI:
+            graph = self.build_graph(
+                program.plan,
+                program.description,
+                source_code=source,
+                analysis=analysis,
+                assets=program.assets,
+            )
+            files.update(persist_graph(graph, path.parent))
+        return ArtifactDraft(
+            files,
+            {
+                "observe_available": program.plan.has_output_slice,
+                "operators": [
+                    item.metadata() for item in analysis.operator_requirements
+                ],
+                "casadi_blocks": [decision.details() for decision in decisions],
+            },
+        )
+
+    def build_graph(
         self,
         plan: PyCompiledPlan,
         description: ModelDescription,
@@ -438,83 +476,29 @@ class _PythonModuleGenerator[ArrayT]:
         so3_integrator: SO3Integrator = "rkmk",
         prune_unused: bool = True,
         *,
+        source_code: str | None = None,
         analysis: _PythonPlanAnalysis | None = None,
-    ) -> BackendProgram[ArrayT]:
-        """由 plan 生成一个完整的 Python 模块。
-
-        渲染与执行分开，ArtifactStore 才能在不再降低 Rust plan 的前提下恢复已持久化的
-        后端。
-
-        Args:
-            plan: 已编译的 Rust plan，提供布局与调度信息。
-            resource_map: 资源路径到载荷的映射，默认 `None` 表示从 plan 收集。
-            dt: 离散步长，默认 0.01，写入生成模块的默认积分步长。
-            integrator: 离散积分器名称，默认 `"euler"`。
-            so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
-            prune_unused: 是否按活根依赖裁剪生成模块，默认 `True`。
-
-        Returns:
-            含源码与各运行入口的生成模块。
-        """
-        if so3_integrator not in ("rkmk", "projected"):
-            raise ValueError(
-                f"so3_integrator must be 'rkmk' or 'projected', got {so3_integrator!r}."
-            )
+        assets: AssetArrays | None = None,
+    ) -> CasadiGraph:
+        """Execute symbolic construction only, without numeric runtime adapters."""
+        if self.backend is not _PythonBackend.CASADI:
+            raise ValueError("build_graph requires the CasADi generation dialect")
         if analysis is None:
             analysis = analyze_plan(
-                plan,
-                cast(PythonBackendName, self.name),
-                resource_map,
-                prune_unused=prune_unused,
+                plan, "casadi", resource_map, prune_unused=prune_unused, assets=assets
             )
-        source_code = self._render_source(
-            plan,
-            description,
-            resource_map,
-            dt=dt,
-            integrator=integrator,
-            so3_integrator=so3_integrator,
-            prune_unused=prune_unused,
-            analysis=analysis,
-        )
-
-        return self.restore(
-            plan,
-            description,
-            source_code,
-            resource_map,
-            dt,
-            prune_unused=prune_unused,
-            analysis=analysis,
-        )
-
-    def restore(
-        self,
-        plan: PyCompiledPlan,
-        description: ModelDescription,
-        source_code: str,
-        resource_map: ResourceMap | None = None,
-        dt: float = 0.01,
-        build_casadi_functions: bool = True,
-        prune_unused: bool = True,
-        *,
-        analysis: _PythonPlanAnalysis | None = None,
-    ) -> BackendProgram[ArrayT]:
-        """直接执行持久化的生成源码，不再降低 plan。
-
-        Args:
-            plan: 生成该源码时使用的已编译 plan。
-            source_code: 之前生成的模块源码。
-            resource_map: 资源路径到载荷的映射，默认 `None` 表示从 plan 收集。
-            prune_unused: 是否按已生成模块对应的活根恢复资源，默认 `True`。
-
-        Returns:
-            含源码与各运行入口的生成模块。
-
-        Raises:
-            RuntimeError: 生成代码未定义 `continuous_fn`，或 plan 缺少布局元数据。
-        """
-
+        if source_code is None:
+            source_code = self._render_source(
+                plan,
+                description,
+                resource_map,
+                dt,
+                integrator,
+                so3_integrator,
+                prune_unused,
+                analysis=analysis,
+                assets=assets,
+            )
         # 执行生成的代码以取出可调用对象。
         resource_map = (
             resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
@@ -522,7 +506,7 @@ class _PythonModuleGenerator[ArrayT]:
         payload_arrays = (
             analysis.assets
             if analysis is not None
-            else AssetManifest.from_plan(plan, resources=resource_map)
+            else AssetManifest.from_plan(plan, resources=resource_map, assets=assets)
         ).arrays()
         namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": payload_arrays}
         if self.native_bindings is not None:
@@ -539,65 +523,47 @@ class _PythonModuleGenerator[ArrayT]:
         if continuous_fn is None:
             raise RuntimeError("Generated code did not define continuous_fn")
 
-        runtime_functions = RuntimeFunctions(
-            continuous_fn=cast(StepFn[ArrayT], continuous_fn),
-            discrete_fn=cast(DiscreteFn[ArrayT], namespace.get("discrete_fn")),
-            constrain_fn=cast(ConstrainFn[ArrayT], namespace.get("constrain_fn")),
-            default_p_fn=cast(DefaultPFn[ArrayT], namespace.get("default_p")),
-            flow_fn=cast(FlowFn[ArrayT] | None, namespace.get("flow_fn")),
+        symbolic_functions = RuntimeFunctions(
+            continuous_fn=cast(StepFn[CasadiDMArray], continuous_fn),
+            discrete_fn=cast(DiscreteFn[CasadiDMArray], namespace.get("discrete_fn")),
+            constrain_fn=cast(
+                ConstrainFn[CasadiDMArray], namespace.get("constrain_fn")
+            ),
+            default_p_fn=cast(DefaultPFn[CasadiDMArray], namespace.get("default_p")),
+            flow_fn=cast(FlowFn[CasadiDMArray] | None, namespace.get("flow_fn")),
             observe_fn=cast(
-                ObserveFn[ArrayT] | None,
+                ObserveFn[CasadiDMArray] | None,
                 namespace.get("observe_fn") if plan.has_output_slice else None,
             ),
         )
-        if self.backend is _PythonBackend.CASADI and build_casadi_functions:
-            from ..casadi.functions import CasadiTraceFunctions, casadi_function_set
+        from fly_ruler_core.codegen.casadi.functions import (
+            CasadiTraceFunctions,
+            build_graph,
+        )
 
-            casadi_functions = casadi_function_set(
-                cast(RuntimeFunctions[CasadiDMArray], runtime_functions),
-                description,
-                trace=CasadiTraceFunctions(
-                    dynamics=cast(ConstrainFn[CasadiArray], namespace["_dynamics_fn"]),
-                    integrate=cast(
-                        Callable[..., CasadiArray], namespace["_flow_nonzero"]
-                    ),
-                    discrete=cast(
-                        Callable[..., DiscreteResult[CasadiArray]],
-                        namespace["discrete_fn"],
-                    ),
+        graph = build_graph(
+            symbolic_functions,
+            description,
+            trace=CasadiTraceFunctions(
+                dynamics=cast(ConstrainFn[CasadiArray], namespace["_dynamics_fn"]),
+                integrate=cast(Callable[..., CasadiArray], namespace["_flow_nonzero"]),
+                discrete=cast(
+                    Callable[..., DiscreteResult[CasadiArray]],
+                    namespace["discrete_fn"],
                 ),
-                share_cubic_axes=(
-                    analysis.resources
-                    if analysis is not None
-                    else ResourceCatalog(resource_map)
-                ).has_cubic,
-                resource_input=(
-                    None
-                    if self.native_bindings is None
-                    else self.native_bindings.plan.symbol
-                ),
-            )
-            runtime_functions = cast(RuntimeFunctions[ArrayT], casadi_functions.numeric)
-        else:
-            casadi_functions = None
-        # 批量 Torch 模型对 `_flow_nonzero` 做 vmap：它没有零时长分支，
-        # 因此可以按样本映射；零时长由标量 flow_fn 在前置分流。
-        flow_nonzero_fn: FlowFn[ArrayT] | None = None
-        if self.backend is _PythonBackend.TORCH:
-            flow_nonzero_fn = cast(
-                FlowFn[ArrayT] | None, namespace.get("_flow_nonzero")
-            )
-        return BackendProgram(
-            source_code=source_code,
-            runtime_functions=runtime_functions,
-            casadi_functions=casadi_functions,
-            flow_nonzero_fn=flow_nonzero_fn,
-            _operator_requirements=requirements,
-            _analysis=analysis,
-            _casadi_block_plan=restore_block_decisions(
-                namespace.get("_CASADI_BLOCK_PLAN", ())
+            ),
+            share_cubic_axes=(
+                analysis.resources
+                if analysis is not None
+                else ResourceCatalog(resource_map, assets=assets)
+            ).has_cubic,
+            resource_input=(
+                None
+                if self.native_bindings is None
+                else self.native_bindings.plan.symbol
             ),
         )
+        return graph
 
     # =========================================================================
     # 结构性 emitter（各后端共用）

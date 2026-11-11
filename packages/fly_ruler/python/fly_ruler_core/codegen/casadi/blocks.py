@@ -8,15 +8,15 @@ from dataclasses import dataclass, field
 from math import prod
 from typing import TYPE_CHECKING, Callable, Literal, cast
 
-from ..._core import PyExprNode
-from ...casadi_options import CasadiOptions
-from ..errors import BackendCapabilityError
-from ..python.expression_program import (
+from fly_ruler_core._core import PyExprNode
+from fly_ruler_core.codegen.errors import BackendCapabilityError
+from fly_ruler_core.codegen.python.expression_program import (
     BlockVariant,
     ExpressionProgram,
     LoweredExpressionProgram,
 )
-from ..python.templates import render
+from fly_ruler_core.codegen.python.templates import render
+from fly_ruler_core.compiler.options import CasadiOptions
 
 if TYPE_CHECKING:
     import casadi as ca

@@ -1,10 +1,10 @@
 """跨测试共享的合成模型与独立数值参考；不含测试执行逻辑。"""
 
-from pathlib import Path
-
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from numpy.typing import NDArray
 
 MATRIX_GRIDS = [np.array([-1.0, 0.2, 2.0]), np.array([-2.0, 0.7, 1.5])]
@@ -97,8 +97,9 @@ def FlowSystem():
 
 
 def make_native_model(
-    *, cache_policy: fr.ArtifactCachePolicy = "reuse", artifact_dir: Path | None = None
-) -> fr.CasadiModel:
+    *,
+    context: core.OperationContext | None = None,
+) -> runtime.CasadiModel:
     @fr.block
     def Plant() -> None:
         u = fr.input("u", 1)
@@ -121,18 +122,18 @@ def make_native_model(
         u >> plant.u
         fr.export(y=plant.y)
 
-    return fr.Compiler(
-        fr.CompilerSpec(
-            integrator="rk4",
-            dt=0.01,
-            cache_policy=cache_policy,
-            artifact_dir=artifact_dir or fr.CompilerSpec().artifact_dir,
-        )
-    ).compile(Sys.build("Sys"), target=fr.targets.casadi)
+    program = core.compiler.prepare(
+        Sys.build("Sys"),
+        settings=core.ModelSettings(integrator="rk4", dt=0.01),
+        context=context,
+    )
+    return runtime.bind(
+        core.compiler.compile(program, target=targets.casadi, context=context)
+    )
 
 
 def native_vectors(
-    model: fr.CasadiModel,
+    model: runtime.CasadiModel,
 ) -> tuple[
     NDArray[np.float64],
     NDArray[np.float64],

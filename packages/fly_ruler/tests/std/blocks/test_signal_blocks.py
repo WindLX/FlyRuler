@@ -2,9 +2,13 @@ from __future__ import annotations
 
 from typing import Literal, cast
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous import StateSpace, StateSpaceConfig
 from fly_ruler_std.blocks.discrete import Delay, DelayConfig, Memory, MemoryConfig
@@ -14,7 +18,6 @@ from fly_ruler_std.blocks.physics import (
     RigidBody6DOFMatrix,
     RigidBody6DOFQuaternion,
     WGS84Gravity,
-    WGS84GravityConfig,
 )
 from fly_ruler_std.blocks.wind import (
     DrydenConfig,
@@ -26,43 +29,17 @@ from fly_ruler_std.blocks.wind import (
 )
 
 
-def _compile(builder) -> "fr.CompiledModel":
+def _compile(builder) -> "RuntimeInstance":
     """Compile a PyIrBuilder."""
-    compiler: "fr.Compiler" = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01))
-    return compiler.compile(builder)
-
-
-def test_gravity_definitions_are_signal_blocks() -> None:
-    @fr.system
-    def Sys():
-        gravity = ConstantGravity("gravity")
-        fr.export(g_ned=gravity.g_ned)
-
-    model = _compile(Sys.build("Sys"))
-    iface = model.inspect.raw_plan.block_interface("Root.gravity")
-    assert iface is not None
-    assert "g_ned" in iface.outputs
-    assert "g0" in iface.params
-    assert "mass" in iface.params
-    srcs = model.inspect.raw_plan.output_sources("Root.gravity")
-    assert srcs is not None
-    assert srcs["g_ned"] == "state"
-
-    @fr.system
-    def ExtSys():
-        lla = fr.input("lla", (3,))
-        mass = fr.input("mass", (1,))
-        cfg = WGS84GravityConfig(enable_external_mass=True)
-        gravity = WGS84Gravity("gravity", cfg)
-        lla >> gravity.lla
-        mass >> gravity.mass
-        fr.export(g_ned=gravity.g_ned)
-
-    ext_model = _compile(ExtSys.build("ExtSys"))
-    ext_iface = ext_model.inspect.raw_plan.block_interface("Root.gravity")
-    assert ext_iface is not None
-    assert "lla" in ext_iface.inputs
-    assert "mass" in ext_iface.inputs
+    compiler_settings = ModelSettings(integrator="euler", dt=0.01)
+    compiler_context = OperationContext()
+    model_program = compilation.prepare(
+        builder, settings=compiler_settings, context=compiler_context
+    )
+    model_target = compilation.compile(
+        model_program, target=targets.casadi, context=compiler_context
+    )
+    return runtime.bind(model_target)
 
 
 def test_constant_gravity_compiles() -> None:
@@ -101,9 +78,12 @@ def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
         moment >> matrix_body.moment_body
         fr.export(quat_dcm=quat_body.DCM, matrix_dcm=matrix_body.DCM)
 
-    model: fr.CompiledModel = fr.Compiler(
-        fr.CompilerSpec(integrator="rk4", dt=0.01, so3_integrator="rkmk")
-    ).compile(cast(fr.PyIrBuilder, Sys.build("Sys")))
+    model_program = compilation.prepare(
+        cast(PyIrBuilder, Sys.build("Sys")),
+        settings=ModelSettings(integrator="rk4", dt=0.01, so3_integrator="rkmk"),
+    )
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    model: RuntimeInstance = runtime.bind(model_target)
     x = model.x.build(
         {
             "Root.quat_body::pos_ned": np.zeros(3),
@@ -179,7 +159,7 @@ def test_state_space_compiles() -> None:
     np.testing.assert_allclose(model.to_numpy(model.y.read(y)["y"]).reshape(-1), [1.0])
 
 
-def _assert_discrete_defaults[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
+def _assert_discrete_defaults[ArrayT](model: RuntimeInstance[ArrayT]) -> None:
     """检查三种有状态 Block 的默认初值、显式覆盖与步序。"""
     x = model.x.build()
     xd = model.xd.build()
@@ -294,16 +274,47 @@ def test_discrete_and_actuator_state_defaults(backend: str) -> None:
             fixed_position=fixed.position_out,
         )
 
-    compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.1))
+    compiler_settings = ModelSettings(integrator="euler", dt=0.1)
+    compiler_context = OperationContext()
     builder = Sys.build("Sys")
     if backend == "casadi":
         pytest.importorskip("casadi")
-        _assert_discrete_defaults(compiler.compile(builder, target=fr.targets.casadi))
+        _assert_discrete_defaults(
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.casadi,
+                    context=compiler_context,
+                )
+            )
+        )
     elif backend == "jax":
         pytest.importorskip("jax")
-        _assert_discrete_defaults(compiler.compile(builder, target=fr.targets.jax))
+        _assert_discrete_defaults(
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.jax,
+                    context=compiler_context,
+                )
+            )
+        )
     else:
-        _assert_discrete_defaults(compiler.compile(builder, target=fr.targets.numpy))
+        _assert_discrete_defaults(
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.numpy,
+                    context=compiler_context,
+                )
+            )
+        )
 
 
 def test_delay_matrix_initial_value_repeats_all_rows() -> None:
@@ -550,9 +561,11 @@ def test_dryden_zero_airspeed_casadi_jacobian_is_finite() -> None:
         )
         fr.export(gust=dryden.gust_vel_body)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        cast(fr.PyIrBuilder, Sys.build("Root")), target=fr.targets.casadi
+    model_program = compilation.prepare(
+        cast(PyIrBuilder, Sys.build("Root")),
     )
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    model = runtime.bind(model_target)
     airspeed = ca.SX.sym("airspeed", 1)
     xdot, _, y, _ = model.continuous_fn(
         0.0,
@@ -595,9 +608,12 @@ def test_memory_sampling_phase_in_feedback(
         inner = Inner("inner")
         fr.export(position=inner.position)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(dt=1.0, integrator="rk4", cache_policy="off")
-    ).compile(System.build("Root"), target=fr.targets.numpy)
+    model_program = compilation.prepare(
+        System.build("Root"),
+        settings=ModelSettings(dt=1.0, integrator="rk4"),
+    )
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    model = runtime.bind(model_target)
     x, xd = model.x.build(), model.xd.build()
     trajectory = [float(x[0])]
     for step in range(3):

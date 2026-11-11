@@ -5,20 +5,22 @@
 ## 最小可运行
 
 ```python
-import fly_ruler_core as fr
-from fly_ruler_core import PyIrBuilder
+from fly_ruler_core import runtime
+
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+from fly_ruler_core.api.types import PyIrBuilder
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
-from fly_ruler_f16 import F16Config, F16System, build_initial_state, build_input
+from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 cfg = F16Config.default()
 builder = F16System.build("Root", cfg)
 if not isinstance(builder, PyIrBuilder):
     raise TypeError("expected top-level F-16 builder")
 
-model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    builder, target=fr.targets.casadi
-)
+program = compiler.prepare(builder, settings=ModelSettings(integrator="rk4", dt=0.01))
+target_program = compiler.compile(program, target=targets.casadi)
+model = runtime.bind(target_program)
 x0 = build_initial_state(model, cfg)
 u0 = build_input(model, cfg.initial.control)
 p0 = model.p.default()
@@ -127,11 +129,14 @@ print(linear.A.shape, linear.B.shape, linear.C.shape, linear.D.shape)
 NumPy、CasADi、Native 与 JAX 走同一份系统 IR，区别只在编译与运行方式：
 
 ```python
-from fly_ruler_core import NativeTarget
+from fly_ruler_core import runtime
 
-native_model = fr.Compiler(fr.CompilerSpec(target=NativeTarget(), dt=0.01)).compile(
-    builder
-)
+from fly_ruler_core import ModelSettings, artifacts, compiler
+from fly_ruler_core.targets import NativeTarget
+
+program = compiler.prepare(builder, settings=ModelSettings(dt=0.01))
+target_program = compiler.compile(program, target=NativeTarget())
+native_model = runtime.bind(target_program)
 ```
 
 `models/fr_f16/examples/backend_compare.py` 逐个后端编译并计一次求值，打印 `max|xdot|` 与 `max|y|` 的相对偏差。JAX 需要先安装可选依赖；该比较示例显式配置 CPU x64，以匹配高精度参考，未安装时脚本跳过该后端。一般 JAX 运行默认使用 float32，FlyRuler 不自动开启 x64。参考轨迹由 `tests/data/pyf16_backend_trajectory.npz` 冻结，`tests/test_backends.py` 覆盖四个后端。
@@ -161,7 +166,7 @@ native_model = fr.Compiler(fr.CompilerSpec(target=NativeTarget(), dt=0.01)).comp
 
 - [`TrimSolver`、`TrimSpec`、`TrimResult`](/api/std/runtime/trim/index)：配平
 - [`LinearizationSolver`、`LinearizationSpec`、`LinearizationResult`](/api/std/runtime/linearize/index)：线性化
-- [`Compiler`、`CompilerSpec`、`NativeTarget`](/api/core/compiler/index)：后端选择
+- [`compiler.prepare`、`compiler.compile`、`ModelSettings`、`NativeTarget`](/api/core/compiler/index)：后端选择
 - [`F16Config`](/api/f16/config)：配平所用的配置
 
 ## 相关页面

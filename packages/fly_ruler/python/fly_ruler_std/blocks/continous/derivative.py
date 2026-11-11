@@ -4,8 +4,8 @@
 `tau` 为滤波时间常数，越小微分越精确，但噪声放大越严重。
 """
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field
 
 

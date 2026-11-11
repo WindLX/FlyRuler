@@ -1,4 +1,4 @@
-"""生成 NumPy、CasADi、JAX 与 Torch 代码时各算子的能力声明。
+"""生成 NumPy、CasADi 与 JAX 代码时各算子的能力声明。
 
 元数据推断回答表达式在结构上是否有意义，本模块回答的是另一个问题：某个数值
 后端能否保持它的值与导数语义。校验发生在渲染源码之前，因此不支持的算子会带上
@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from .._core import PyCompiledPlan
-from .errors import BackendCapabilityError
-from .expressions import PlanExpressions
-from .matrices import MatrixAnalysis, matrix_view
-from .resources import ResourceCatalog, resource_map_from_plan
+from fly_ruler_core._core import PyCompiledPlan
+from fly_ruler_core.codegen.errors import BackendCapabilityError
+from fly_ruler_core.codegen.expressions import PlanExpressions
+from fly_ruler_core.codegen.matrices import MatrixAnalysis, matrix_view
+from fly_ruler_core.codegen.resources import ResourceCatalog, resource_map_from_plan
 
-type PythonBackendName = Literal["numpy", "casadi", "jax", "torch"]
+type PythonBackendName = Literal["numpy", "casadi", "jax"]
 
 # 这份列表刻意逐项重复书写，而不是由「全部已注册运算
 # 减去不支持的运算」推导得出。新增 Rust 运算却未确定其后端
@@ -119,7 +119,6 @@ _DECLARED_OPERATIONS = frozenset(
 _UNSUPPORTED: dict[PythonBackendName, dict[str, str]] = {
     "numpy": {},
     "jax": {},
-    "torch": {},
     "casadi": {
         "argmax": "CasADi SX has no argmax operation with NumPy semantics",
         "argmin": "CasADi SX has no argmin operation with NumPy semantics",

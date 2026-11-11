@@ -21,18 +21,29 @@ from time import perf_counter
 from typing import Literal, cast
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
+from fly_ruler_core import runtime as rt
+from fly_ruler_core._core import PyIrBuilder
 from fly_ruler_core.runtime.functions import DiscreteResult
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fr_gtm import GTMConfig, GTMSystem
 from fr_gtm.components.aero import Aero
 
 type JaxRolloutResult = tuple[
-    tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]
+    tuple[rt.JaxArray, rt.JaxArray], tuple[rt.JaxArray, rt.JaxArray]
 ]
 
 
-def table_system(method: str, dimension: int) -> fr.PyIrBuilder:
+def table_system(method: str, dimension: int) -> PyIrBuilder:
     """构造含表值及公开 Jacobian 的三输出测试系统。"""
     sizes = (32, 27, 4, 6)[:dimension]
     grids = [np.linspace(0.0, 1.0, n) ** 1.15 for n in sizes]
@@ -62,7 +73,7 @@ def table_system(method: str, dimension: int) -> fr.PyIrBuilder:
     return System.build("Root")
 
 
-def aero_system(cfg: GTMConfig) -> fr.PyIrBuilder:
+def aero_system(cfg: GTMConfig) -> PyIrBuilder:
     """用真实 Aero 组合求气动力/力矩对舵面的效能。"""
 
     @fr.system
@@ -88,12 +99,12 @@ def aero_system(cfg: GTMConfig) -> fr.PyIrBuilder:
 
 
 def measure[ArrayT](
-    model: fr.CompiledModel[ArrayT],
+    model: rt.RuntimeInstance[ArrayT],
     cfg: GTMConfig,
     case: str,
     iterations: int,
     steps: int,
-    query: fr.NumpyArray,
+    query: rt.NumpyArray,
 ) -> dict[str, object]:
     """固定输入热调用与实际连续轨迹分别计时，排除记录器 I/O。"""
     x = (
@@ -141,7 +152,10 @@ def measure[ArrayT](
 
 
 def measure_jax_rollout(
-    model: fr.CompiledModel[fr.JaxArray], cfg: GTMConfig, iterations: int, steps: int
+    model: rt.RuntimeInstance[rt.JaxArray],
+    cfg: GTMConfig,
+    iterations: int,
+    steps: int,
 ) -> dict[str, object]:
     """对照逐步主机同步与设备内 scan，保留每步全部输出与 effects。"""
     import jax
@@ -160,7 +174,7 @@ def measure_jax_rollout(
     p = model.p.default()
     step_fn = jax.jit(model.discrete_fn)
     wait_step = cast(
-        Callable[[DiscreteResult[fr.JaxArray]], DiscreteResult[fr.JaxArray]],
+        Callable[[DiscreteResult[rt.JaxArray]], DiscreteResult[rt.JaxArray]],
         jax.block_until_ready,
     )
     wait_rollout = cast(
@@ -169,17 +183,26 @@ def measure_jax_rollout(
 
     @jax.jit
     def rollout(
-        initial: tuple[fr.JaxArray, fr.JaxArray],
-    ) -> tuple[tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]]:
+        initial: tuple[rt.JaxArray, rt.JaxArray],
+    ) -> tuple[
+        tuple[rt.JaxArray, rt.JaxArray],
+        tuple[rt.JaxArray, rt.JaxArray],
+    ]:
         def advance(
-            carry: tuple[fr.JaxArray, fr.JaxArray], time: fr.JaxArray
-        ) -> tuple[tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]]:
+            carry: tuple[rt.JaxArray, rt.JaxArray], time: rt.JaxArray
+        ) -> tuple[
+            tuple[rt.JaxArray, rt.JaxArray],
+            tuple[rt.JaxArray, rt.JaxArray],
+        ]:
             state, discrete = carry
             result = step_fn(time, state, discrete, u, p)
             return (result.x_next, result.xd_next), (result.y, result.effects)
 
         return cast(
-            tuple[tuple[fr.JaxArray, fr.JaxArray], tuple[fr.JaxArray, fr.JaxArray]],
+            tuple[
+                tuple[rt.JaxArray, rt.JaxArray],
+                tuple[rt.JaxArray, rt.JaxArray],
+            ],
             jax.lax.scan(advance, initial, jnp.arange(steps, dtype=x.dtype) * 0.01),
         )
 
@@ -187,8 +210,8 @@ def measure_jax_rollout(
     device_result = wait_rollout(rollout((x, xd)))
     first = perf_counter() - started
     reference_x, reference_xd = x, xd
-    reference_y: list[fr.JaxArray] = []
-    reference_effects: list[fr.JaxArray] = []
+    reference_y: list[rt.JaxArray] = []
+    reference_effects: list[rt.JaxArray] = []
     for index in range(steps):
         result = wait_step(
             step_fn(
@@ -297,24 +320,21 @@ def main() -> None:
         "cpu_affinity": sorted(os.sched_getaffinity(0)),
         "casadi_version": importlib.metadata.version("casadi"),
     }
-    query: fr.NumpyArray = np.asarray(
+    query: rt.NumpyArray = np.asarray(
         np.array([99.0, 3.0, 8.0, 2.31, 0.4, 0.3])
         if args.case == "aero"
         else np.arange(int(args.dimension)) * 0.1 + 0.31,
         dtype=np.float64,
     )
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=output.parent / (output.stem + "-artifacts"),
-            cache_policy="rebuild",
-            integrator="rk4",
-            dt=0.01,
-        )
+    compiler_settings = ModelSettings(integrator="rk4", dt=0.01)
+    compiler_options = CompileOptions()
+    compiler_context = OperationContext(
+        store=output.parent / (output.stem + "-artifacts"), cache="refresh"
     )
     started = perf_counter()
     if args.target == "jax":
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(
+        configure_jax_runtime(
+            JaxRuntimePolicy(
                 platforms=("cpu",) if args.platform == "cpu" else None,
                 enable_x64=args.precision == "float64",
                 preallocate=False,
@@ -328,7 +348,16 @@ def main() -> None:
                 "jax_default_device", jax.devices("gpu")[0]
             )
 
-        model = compiler.compile(builder, target=fr.targets.jax)
+        program = compiler.prepare(
+            builder, settings=compiler_settings, context=compiler_context
+        )
+        model_program = compiler.compile(
+            program,
+            target=targets.jax,
+            options=compiler_options,
+            context=compiler_context,
+        )
+        model = execution.bind(model_program)
         result["cold_compile_s"] = perf_counter() - started
         if args.case == "gtm":
             result.update(
@@ -341,7 +370,7 @@ def main() -> None:
         e = jnp.zeros(0)
         parameters = model.p.default()
 
-        def evaluate(q: fr.JaxArray) -> fr.JaxArray:
+        def evaluate(q: rt.JaxArray) -> rt.JaxArray:
             named = model.y.read(
                 model.continuous_fn(0.0, e, e, q, parameters).y, by="path"
             )
@@ -374,7 +403,8 @@ def main() -> None:
         )
         wait_batch = cast(
             Callable[
-                [tuple[fr.JaxArray, fr.JaxArray]], tuple[fr.JaxArray, fr.JaxArray]
+                [tuple[rt.JaxArray, rt.JaxArray]],
+                tuple[rt.JaxArray, rt.JaxArray],
             ],
             jax.block_until_ready,
         )
@@ -428,8 +458,8 @@ def main() -> None:
             inverse = jnp.asarray(np.argsort(order))
 
             def restore_order(
-                batch: tuple[fr.JaxArray, fr.JaxArray],
-            ) -> tuple[fr.JaxArray, fr.JaxArray]:
+                batch: tuple[rt.JaxArray, rt.JaxArray],
+            ) -> tuple[rt.JaxArray, rt.JaxArray]:
                 return batch[0][inverse], batch[1][inverse]
 
             scatter = jax.jit(restore_order)
@@ -460,7 +490,7 @@ def main() -> None:
             jax.device_get(jax.jvp(evaluate, (jnp.asarray(query),), (direction,))[1])
         ).tolist()
 
-        def value(q: fr.JaxArray) -> fr.JaxArray:
+        def value(q: rt.JaxArray) -> rt.JaxArray:
             return model.y.read(
                 model.continuous_fn(0.0, e, e, q, parameters).y, by="path"
             )["Root::value"]
@@ -490,14 +520,30 @@ def main() -> None:
         if memory_stats is not None:
             result["device_memory_stats"] = memory_stats
     else:
-        symbolic = compiler.compile(builder, target=fr.targets.casadi)
+        program = compiler.prepare(
+            builder, settings=compiler_settings, context=compiler_context
+        )
+        symbolic_program = compiler.compile(
+            program,
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+        symbolic = execution.bind(symbolic_program)
         runtime = (
-            compiler.convert(symbolic, target=fr.targets.NativeTarget())
+            execution.bind(
+                compiler.compile(
+                    symbolic.program,
+                    target=targets.NativeTarget(),
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            )
             if args.target == "native"
             else symbolic
         )
         result["cold_compile_s"] = perf_counter() - started
-        if isinstance(runtime, fr.NativeModel):
+        if isinstance(runtime, rt.NativeModel):
             result.update(
                 measure(
                     runtime,
@@ -594,16 +640,21 @@ def main() -> None:
             result["value_only_hot_s"] = median(times)
             result["value_only_hot_samples_s"] = times
         started = perf_counter()
-        cached = fr.Compiler(
-            fr.CompilerSpec(
-                artifact_dir=compiler.spec.artifact_dir, integrator="rk4", dt=0.01
+        cached = execution.bind(
+            compiler.compile(
+                compiler.prepare(
+                    builder,
+                    settings=ModelSettings(integrator="rk4", dt=0.01),
+                    context=OperationContext(store=compiler_context.store),
+                ),
+                target=targets.NativeTarget()
+                if args.target == "native"
+                else targets.casadi,
+                options=CompileOptions(),
+                context=OperationContext(store=compiler_context.store),
             )
-        ).compile(
-            builder,
-            target=fr.targets.NativeTarget()
-            if args.target == "native"
-            else fr.targets.casadi,
         )
+        assert isinstance(cached, rt.CasadiModel | rt.NativeModel)
         result["cache_load_s"] = perf_counter() - started
         result["cache_hit"] = cached.artifact is not None and cached.artifact.cache_hit
         if runtime.artifact is not None:

@@ -8,25 +8,29 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import operator_call
+from fly_ruler_core.model import operators as ops
+from fly_ruler_core.model.operators import _restore_requirements
 
 
 def test_registered_numpy_call_round_trip(tmp_path: Path) -> None:
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         id="test.operator.square",
         version="1",
-        inputs=(fr.ops.TensorSpec((3,)),),
-        output=fr.ops.TensorSpec((3,)),
-        attributes={"scale": fr.ops.AttributeSpec("float", default=2.0)},
+        inputs=(ops.TensorSpec((3,)),),
+        output=ops.TensorSpec((3,)),
+        attributes={"scale": ops.AttributeSpec("float", default=2.0)},
         contract="y = scale * x**2",
     )
-    fr.ops.register(
+    ops.register(
         definition,
         {
-            "numpy": fr.ops.BackendImplementation(
+            "numpy": ops.BackendImplementation(
                 factory=lambda attributes: lambda x: float(attributes["scale"]) * x**2,
                 revision="1",
             )
@@ -45,8 +49,15 @@ def test_registered_numpy_call_round_trip(tmp_path: Path) -> None:
         x >> square.x
         fr.export(y=square.y)
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache")).compile(
-        Root.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"),
+                context=core.OperationContext(store=tmp_path / "cache"),
+            ),
+            target=targets.numpy,
+            context=core.OperationContext(store=tmp_path / "cache"),
+        )
     )
     args = (
         0.0,
@@ -56,8 +67,8 @@ def test_registered_numpy_call_round_trip(tmp_path: Path) -> None:
         model.p.default(),
     )
     np.testing.assert_allclose(model.continuous_fn(*args).y, [2.0, 8.0, 18.0])
-    artifact = fr.Compiler().save(model, output_dir=tmp_path / "saved")
-    restored = fr.Compiler.load(artifact.path, target=fr.targets.numpy)
+    artifact = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    restored = runtime.bind(artifact)
     np.testing.assert_allclose(restored.continuous_fn(*args).y, [2.0, 8.0, 18.0])
 
 
@@ -69,23 +80,35 @@ import operators as provider  # noqa: E402
 @pytest.fixture(autouse=True)
 def isolated_operator_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     # Only test isolation changes the registry; applications register explicitly.
-    monkeypatch.setattr(fr.ops, "_REGISTRY", {})
+    monkeypatch.setattr(ops, "_REGISTRY", {})
 
 
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch", "casadi"])
+@pytest.mark.parametrize("backend", ["numpy", "jax", "casadi"])
 def test_provider_compiles_caches_and_loads_each_backend(
     tmp_path: Path, backend: str
 ) -> None:
     pytest.importorskip(backend)
     provider.register_provider()
-    target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-        "casadi": fr.targets.casadi,
-    }[backend]
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(provider.SquareSystem.build("Root"), target=target)
+    target = {"numpy": targets.numpy, "jax": targets.jax, "casadi": targets.casadi}[
+        backend
+    ]
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     args = (
         0.0,
         model.x.build(),
@@ -96,16 +119,27 @@ def test_provider_compiles_caches_and_loads_each_backend(
     np.testing.assert_allclose(
         model.to_numpy(model.continuous_fn(*args).y).reshape(-1), [2.5, 8.5, 18.5]
     )
-    artifact = compiler.save(model, output_dir=tmp_path / "saved")
-    restored = compiler.load(artifact.path, target=target)
+    artifact = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    restored = runtime.bind(artifact)
     np.testing.assert_allclose(
         restored.to_numpy(restored.continuous_fn(*args).y).reshape(-1), [2.5, 8.5, 18.5]
     )
     with patch(
-        "fly_ruler_core.codegen.python.generator._PythonModuleGenerator.compile",
+        "fly_ruler_core.codegen.python.generator._PythonModuleGenerator.emit",
         side_effect=AssertionError("cache hit must not lower"),
     ):
-        cached = compiler.compile(provider.SquareSystem.build("Root"), target=target)
+        cached = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    provider.SquareSystem.build("Root"),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=target,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
     assert cached.artifact is not None and cached.artifact.cache_hit
     schema = json.loads(provider.SquareSystem.build("Root").to_json())
     graph = schema["blocks"]["Root.square"]["output_exprs"]["y"]
@@ -114,20 +148,23 @@ def test_provider_compiles_caches_and_loads_each_backend(
         for node in graph["nodes"]
     )
     assert "factory" not in json.dumps(schema)
-    assert artifact.metadata["operators"][0]["revision"] == "1"
+    assert core.artifacts.open(artifact).metadata["operators"][0]["revision"] == "1"
 
 
-@pytest.mark.parametrize("backend", ["jax", "torch", "casadi"])
+@pytest.mark.parametrize("backend", ["jax", "casadi"])
 def test_system_jacobian_uses_provider_derivative(tmp_path: Path, backend: str) -> None:
     pytest.importorskip(backend)
     provider.register_provider()
-    target = {
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-        "casadi": fr.targets.casadi,
-    }[backend]
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        provider.SquareJacobianSystem.build("Root"), target=target
+    target = {"jax": targets.jax, "casadi": targets.casadi}[backend]
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareJacobianSystem.build("Root"),
+                context=core.OperationContext(store=tmp_path),
+            ),
+            target=target,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     result = model.continuous_fn(
         0.0,
@@ -147,8 +184,15 @@ def test_jax_jit_linearize_four_directions_vmap_scan_and_restore(
     import jax.numpy as jnp
 
     provider.register_provider()
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        provider.SquareSystem.build("Root"), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareSystem.build("Root"),
+                context=core.OperationContext(store=tmp_path),
+            ),
+            target=targets.jax,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     args = (0.0, model.x.build(), model.xd.build(), model.p.default())
 
@@ -181,8 +225,8 @@ def test_jax_jit_linearize_four_directions_vmap_scan_and_restore(
     np.testing.assert_allclose(
         tangents[-1], np.asarray(seeds) * 4.0 * (np.asarray(primal) + 0.3)
     )
-    artifact = fr.Compiler().save(model, output_dir=tmp_path / "saved")
-    restored = fr.Compiler.load(artifact.path, target=fr.targets.jax)
+    artifact = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    restored = runtime.bind(artifact)
 
     def restored_fn(u):
         return restored.continuous_fn(0.0, args[1], args[2], u, args[3]).y
@@ -198,45 +242,197 @@ def test_jax_jit_linearize_four_directions_vmap_scan_and_restore(
 def test_new_process_explicit_registration_and_revision_failure(
     tmp_path: Path, backend: str
 ) -> None:
+    from fly_ruler_core.compiler.options import CasadiOptions
+
     provider.register_provider()
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.037, integrator="rk4")
+        if backend == "casadi"
+        else core.ModelSettings(),
+        core.CompileOptions(prune_unused=False, casadi=CasadiOptions(block_mode="mx"))
+        if backend == "casadi"
+        else core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
     target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "casadi": fr.targets.casadi,
-        "native": fr.targets.NativeTarget(
-            build=fr.targets.NativeBuildOptions(parallel_jobs=2)
-        ),
+        "numpy": targets.numpy,
+        "jax": targets.jax,
+        "casadi": targets.casadi,
+        "native": targets.NativeTarget(build=targets.NativeBuildOptions()),
     }[backend]
-    model = compiler.compile(provider.SquareSystem.build("Root"), target=target)
-    artifact = compiler.save(model, output_dir=tmp_path / "saved")
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    artifact = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
     code = """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+from fly_ruler_core.model import operators as ops
+
 import sys, json
-import fly_ruler_core as fr
-import operators
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
 import numpy as np
+
 mode, backend, path = sys.argv[1:]
-if mode != 'missing': operators.register_provider('2' if mode == 'revision' else '1')
-if mode == 'version':
+if mode == "missing":
+    import importlib.util
+    assert importlib.util.find_spec("operators") is None
+program = core.artifacts.read_program(path)
+if mode == "missing":
+    try:
+        core.compiler.compile(program, target=targets.numpy)
+    except ops.OperatorError:
+        pass
+    else:
+        raise AssertionError("recompilation accepted an absent operator provider")
+if mode != "missing":
+    import operators
+
+    operators.register_provider("2" if mode == "revision" else "1")
+if mode == "version":
     from dataclasses import replace
+
     # Only a different semantic version is available in this process.
-    fr.ops._REGISTRY.clear()
-    fr.ops.register(
-        replace(operators.DEFINITION, version='2'),
-        {'numpy':fr.ops.BackendImplementation(operators.numpy_factory,'1')})
-target={'numpy':fr.targets.numpy,'jax':fr.targets.jax,
-        'casadi':fr.targets.casadi,'native':fr.targets.NativeTarget()}[backend]
+    ops._REGISTRY.clear()
+    ops.register(
+        replace(operators.DEFINITION, version="2"),
+        {"numpy": ops.BackendImplementation(operators.numpy_factory, "1")},
+    )
+target = {
+    "numpy": targets.numpy,
+    "jax": targets.jax,
+    "casadi": targets.casadi,
+    "native": targets.NativeTarget(),
+}[backend]
 try:
-    model=fr.Compiler.load(path,target=target)
-except fr.ops.OperatorError as error:
-    print(json.dumps({'id':error.operator_id,'path':error.path,'capability':error.capability}));sys.exit(3)
-args=(0.,model.x.build(),model.xd.build(),model.u.build({'Root::x':[1.,2.,3.]}),model.p.default())
-np.testing.assert_allclose(model.to_numpy(model.continuous_fn(*args).y).reshape(-1),[2.5,8.5,18.5])
-if backend == 'jax':
- import jax,jax.numpy as jnp
- f=lambda u:model.continuous_fn(0.,args[1],args[2],u,args[4]).y
- np.testing.assert_allclose(jax.jvp(f,(jnp.array([1.,2.,3.]),),(jnp.ones(3),))[1],[4.,8.,12.])
-print('loaded')
+    model = runtime.bind(path)
+except ops.OperatorError as error:
+    print(
+        json.dumps(
+            {
+                "id": error.operator_id,
+                "path": error.path,
+                "capability": error.capability,
+            }
+        )
+    )
+    sys.exit(3)
+args = (
+    0.0,
+    model.x.build(),
+    model.xd.build(),
+    model.u.build({"Root::x": [1.0, 2.0, 3.0]}),
+    model.p.default(),
+)
+np.testing.assert_allclose(
+    model.to_numpy(model.continuous_fn(*args).y).reshape(-1), [2.5, 8.5, 18.5]
+)
+if backend == "jax":
+    import jax, jax.numpy as jnp
+
+    f = lambda u: model.continuous_fn(0.0, args[1], args[2], u, args[4]).y
+    np.testing.assert_allclose(
+        jax.jvp(f, (jnp.array([1.0, 2.0, 3.0]),), (jnp.ones(3),))[1], [4.0, 8.0, 12.0]
+    )
+if backend == "casadi" and mode == "missing":
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from fly_ruler_core.codegen.python.analysis import analyze_plan
+
+    saved_target = model.target_program
+    assert saved_target.options.prune_unused is False
+    assert saved_target.options.casadi.block_mode == "mx"
+    assert saved_target.program.settings == core.ModelSettings(
+        dt=0.037, integrator="rk4"
+    )
+    try:
+        analyze_plan(saved_target.program.plan, "casadi", prune_unused=False)
+    except ops.OperatorError:
+        pass
+    else:
+        raise AssertionError(
+            "the default analysis resolver accepted an absent provider"
+        )
+    requirements = ops._restore_requirements(
+        model.artifact.metadata.get("operators", [])
+    )
+    assert requirements
+    analysis = analyze_plan(
+        saved_target.program.plan, "casadi", prune_unused=False,
+        operator_requirements=requirements,
+    )
+    assert analysis.operator_requirements == requirements
+    directory = Path(path).parent
+    export_cache = directory / "export-cache"
+    first = core.projects.export(
+        saved_target, target=targets.CppTarget(project_name="operators"),
+        output_dir=directory / "exported",
+        context=core.OperationContext(store=export_cache),
+    )
+    # Damage an actual cached build input, not a removed upstream cache layout.
+    cached = next(
+        core.artifacts.open(manifest)
+        for manifest in export_cache.rglob("manifest.json")
+        if core.artifacts.open(manifest).kind == "source-project"
+    )
+    role = core.artifacts.ArtifactFile.CMAKE_PROJECT
+    cached.file(role).write_text("damaged project build input")
+    try:
+        cached.file(role)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("the damaged build input was accepted")
+    project = core.projects.export(
+        saved_target, target=targets.CppTarget(project_name="operators"),
+        output_dir=directory / "repaired",
+        context=core.OperationContext(store=export_cache, cache="refresh"),
+    )
+    relocated = directory / "relocated-project"
+    project.output_dir.rename(relocated)
+    shutil.rmtree(first.output_dir)
+    shutil.rmtree(export_cache)
+    shutil.rmtree(directory / "cache")
+    (relocated / "examples/smoke.cpp").write_text(r'''
+#include "flyruler_model.hpp"
+#include <array>
+#include <iostream>
+int main() {
+    FlyRulerModel model;
+    std::array<double, FlyRulerModel::N_X> x{}, dx{};
+    std::array<double, FlyRulerModel::N_XD> xd{}, nextd{};
+    std::array<double, FlyRulerModel::N_U> u{1., 2., 3.};
+    std::array<double, FlyRulerModel::N_P> p{};
+    std::array<double, FlyRulerModel::N_Y> y{};
+    std::array<double, FlyRulerModel::N_E> effects{};
+    model.continuous(0., x.data(), xd.data(), u.data(), p.data(),
+                     dx.data(), nextd.data(), y.data(), effects.data());
+    for (double value : y) std::cout << value << " ";
+}
+''')
+    build = relocated / "build"
+    subprocess.run(["cmake", "-S", str(relocated), "-B", str(build)], check=True)
+    subprocess.run(["cmake", "--build", str(build)], check=True)
+    executed = subprocess.run(
+        [str(build / "operators_smoke")], check=True, capture_output=True, text=True
+    )
+    np.testing.assert_allclose(
+        [float(value) for value in executed.stdout.split()], [2.5, 8.5, 18.5]
+    )
+    assert "operators" not in sys.modules
+
+print("loaded")
 """
     env = os.environ | {
         "PYTHONPATH": str(EXAMPLE_DIR),
@@ -250,20 +446,22 @@ print('loaded')
         ("version", "definition"),
     ]:
         run = subprocess.run(
-            [sys.executable, "-c", code, mode, backend, str(artifact.path)],
-            env=env,
+            [sys.executable, "-c", code, mode, backend, str(artifact)],
+            env=env | ({"PYTHONPATH": ""} if mode == "missing" else {}),
+            cwd=tmp_path,
             capture_output=True,
             text=True,
             timeout=60,
         )
-        assert run.returncode == (0 if capability is None else 3), (
+        effective_capability = None if backend in ("casadi", "native") else capability
+        assert run.returncode == (0 if effective_capability is None else 3), (
             run.stdout + run.stderr
         )
-        if capability:
+        if effective_capability:
             error = json.loads(run.stdout)
             assert error["id"] == provider.DEFINITION.id
             assert error["path"] == "Root.square::y"
-            assert error["capability"] == capability
+            assert error["capability"] == effective_capability
 
 
 def test_registration_conflicts_and_declaration_validation() -> None:
@@ -271,7 +469,7 @@ def test_registration_conflicts_and_declaration_validation() -> None:
     provider.register_provider()  # An identical explicit registration is idempotent.
     with pytest.raises(ValueError, match="Conflicting"):
         provider.register_provider("2")
-    with pytest.raises(fr.ops.OperatorError, match="declaration"):
+    with pytest.raises(ops.OperatorError, match="declaration"):
         fr.math.call(replace(provider.DEFINITION, id="missing"), np.ones(3))
     with pytest.raises(ValueError, match="input 0"):
         fr.math.call(provider.DEFINITION, np.ones(2))
@@ -285,13 +483,13 @@ def test_registration_conflicts_and_declaration_validation() -> None:
         fr.math.call(provider.DEFINITION, np.ones(3), scale=True)
     for shape in [(0,), (2, 2, 2)]:
         with pytest.raises(ValueError):
-            fr.ops.TensorSpec(shape)
+            ops.TensorSpec(shape)
     with pytest.raises(ValueError):
-        fr.ops.AttributeSpec("float", default=float("nan"))
+        ops.AttributeSpec("float", default=float("nan"))
     with pytest.raises(ValueError):
-        fr.ops.AttributeSpec("int", default=3, maximum=2)
+        ops.AttributeSpec("int", default=3, maximum=2)
     # Rust checks the same persisted attributes independently of the Python wrapper.
-    schema = fr.ops._call_schema(provider.DEFINITION, {})
+    schema = ops._call_schema(provider.DEFINITION, {})
     schema["attributes"]["scale"] = "not a number"
     with pytest.raises(ValueError, match="attribute scale"):
         operator_call(json.dumps(schema), np.ones(3))
@@ -301,45 +499,60 @@ def test_registration_conflicts_and_declaration_validation() -> None:
 
 def test_missing_backend_jvp_and_codegen_capabilities(tmp_path: Path) -> None:
     definition = provider.DEFINITION
-    fr.ops.register(
-        definition, {"numpy": fr.ops.BackendImplementation(provider.numpy_factory, "1")}
+    ops.register(
+        definition, {"numpy": ops.BackendImplementation(provider.numpy_factory, "1")}
     )
-    with pytest.raises(fr.ops.OperatorError, match="backend=casadi capability=value"):
-        fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            provider.SquareSystem.build("Root"), target=fr.targets.casadi
+    with pytest.raises(ops.OperatorError, match="backend=casadi capability=value"):
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(provider.SquareSystem.build("Root")),
+                target=targets.casadi,
+            )
         )
-    fr.ops._REGISTRY.clear()
-    fr.ops.register(
+    ops._REGISTRY.clear()
+    ops.register(
         definition,
         {
-            "jax": fr.ops.BackendImplementation(
+            "jax": ops.BackendImplementation(
                 provider.jax_factory, "1", frozenset({"value", "jit", "vjp"})
             )
         },
     )
-    with pytest.raises(fr.ops.OperatorError, match="capability=jvp"):
-        fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            provider.SquareJacobianSystem.build("Root"), target=fr.targets.jax
+    with pytest.raises(ops.OperatorError, match="capability=jvp"):
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(provider.SquareJacobianSystem.build("Root")),
+                target=targets.jax,
+            )
         )
-    fr.ops._REGISTRY.clear()
-    fr.ops.register(
+    ops._REGISTRY.clear()
+    ops.register(
         definition,
         {
-            "casadi": fr.ops.BackendImplementation(
+            "casadi": ops.BackendImplementation(
                 provider.casadi_factory, "1", frozenset({"value", "symbolic_ad"})
             )
         },
     )
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        provider.SquareSystem.build("Root"), target=fr.targets.casadi
-    )
-    with pytest.raises(fr.ops.OperatorError, match="capability=codegen"):
-        fr.Compiler(fr.CompilerSpec(cache_policy="off")).convert(
-            model, target=fr.targets.NativeTarget()
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(provider.SquareSystem.build("Root")),
+            target=targets.casadi,
         )
-    with pytest.raises(fr.ops.OperatorError, match="capability=codegen"):
-        fr.Compiler(fr.CompilerSpec(cache_policy="off")).export(
-            model, target=fr.targets.CppTarget(), output_dir=tmp_path / "project"
+    )
+    with pytest.raises(ops.OperatorError, match="capability=codegen"):
+        runtime.bind(
+            core.compiler.compile(
+                model.program,
+                target=targets.NativeTarget(),
+                options=model.target_program.options,
+            )
+        )
+    with pytest.raises(ops.OperatorError, match="capability=codegen"):
+        core.projects.export(
+            model.program,
+            target=targets.CppTarget(),
+            output_dir=tmp_path / "project",
         )
 
 
@@ -355,8 +568,8 @@ def test_call_identity_preserved_in_synthetic_outputs_and_cse(tmp_path: Path) ->
 
         return evaluate
 
-    fr.ops.register(
-        provider.DEFINITION, {"numpy": fr.ops.BackendImplementation(factory, "1")}
+    ops.register(
+        provider.DEFINITION, {"numpy": ops.BackendImplementation(factory, "1")}
     )
 
     @fr.system
@@ -366,8 +579,14 @@ def test_call_identity_preserved_in_synthetic_outputs_and_cse(tmp_path: Path) ->
         b = fr.math.call(provider.DEFINITION, x, scale=3.0)
         fr.export(y=a + b + a)
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        Direct.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Direct.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=targets.numpy,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     args = (
         0.0,
@@ -382,33 +601,30 @@ def test_call_identity_preserved_in_synthetic_outputs_and_cse(tmp_path: Path) ->
     assert (
         len(evaluations) == 2
     )  # Identical calls are evaluated once; attributes distinguish calls.
-    assert json.loads(model.inspect.raw_plan._operator_calls_json())
+    assert json.loads(model.program.plan._operator_calls_json())
 
 
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch", "casadi", "native"])
+@pytest.mark.parametrize("backend", ["numpy", "jax", "casadi", "native"])
 def test_matrix_multi_input_row_major_values(tmp_path: Path, backend: str) -> None:
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         "test.affine_matrix",
         "1",
-        (fr.ops.TensorSpec((2, 3)), fr.ops.TensorSpec((3,)), fr.ops.TensorSpec((2,))),
-        fr.ops.TensorSpec((2,)),
+        (ops.TensorSpec((2, 3)), ops.TensorSpec((3,)), ops.TensorSpec((2,))),
+        ops.TensorSpec((2,)),
         "y = A @ x + b; every input is differentiable",
     )
-    fr.ops.register(
+    ops.register(
         definition,
         {
-            "numpy": fr.ops.BackendImplementation(
+            "numpy": ops.BackendImplementation(
                 lambda _: lambda A, x, b: A @ x + b, "1"
             ),
-            "jax": fr.ops.BackendImplementation(
+            "jax": ops.BackendImplementation(
                 lambda _: lambda A, x, b: A @ x + b,
                 "1",
                 frozenset({"value", "jit", "jvp", "vjp", "vmap"}),
             ),
-            "torch": fr.ops.BackendImplementation(
-                lambda _: lambda A, x, b: A @ x + b, "1", frozenset({"value", "vjp"})
-            ),
-            "casadi": fr.ops.BackendImplementation(
+            "casadi": ops.BackendImplementation(
                 lambda _: lambda A, x, b: A @ x + b,
                 "1",
                 frozenset({"value", "symbolic_ad", "codegen"}),
@@ -424,14 +640,28 @@ def test_matrix_multi_input_row_major_values(tmp_path: Path, backend: str) -> No
         fr.export(y=fr.math.call(definition, A, x, b))
 
     target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-        "casadi": fr.targets.casadi,
-        "native": fr.targets.NativeTarget(),
+        "numpy": targets.numpy,
+        "jax": targets.jax,
+        "casadi": targets.casadi,
+        "native": targets.NativeTarget(),
     }[backend]
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    model = compiler.compile(Matrix.build("Root"), target=target)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Matrix.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     inputs = {
         "Root::A": [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]],
         "Root::x": [2.0, -1.0, 3.0],
@@ -457,11 +687,11 @@ def test_four_direction_linearization_reuses_one_user_factorization(
     import jax.scipy.linalg as jl
     from jax.extend.core import ClosedJaxpr, Jaxpr
 
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         "test.spd_solve",
         "1",
-        (fr.ops.TensorSpec((3, 3)), fr.ops.TensorSpec((3,))),
-        fr.ops.TensorSpec((3,)),
+        (ops.TensorSpec((3, 3)), ops.TensorSpec((3,))),
+        ops.TensorSpec((3,)),
         "A is symmetric positive definite; z=A^-1 b; dz=A^-1(db-dA z)",
     )
 
@@ -480,10 +710,10 @@ def test_four_direction_linearization_reuses_one_user_factorization(
 
         return solve
 
-    fr.ops.register(
+    ops.register(
         definition,
         {
-            "jax": fr.ops.BackendImplementation(
+            "jax": ops.BackendImplementation(
                 factory, "1", frozenset({"value", "jvp", "vjp", "jit", "vmap"})
             )
         },
@@ -495,8 +725,14 @@ def test_four_direction_linearization_reuses_one_user_factorization(
         b = fr.input("b", (3,))
         fr.export(z=fr.math.call(definition, A, b))
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        Solve.build("Root"), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Solve.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=targets.jax,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     A = np.array([[4.0, 0.3, 0.2], [0.3, 3.0, -0.1], [0.2, -0.1, 2.0]])
     b = np.array([1.0, 2.0, -1.0])
@@ -576,19 +812,45 @@ def test_revision_invalidates_program_and_native_but_not_ir_or_plan(
     tmp_path: Path, backend: str
 ) -> None:
     provider.register_provider("1")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
     target = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "native": fr.targets.NativeTarget(),
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "native": targets.NativeTarget(),
     }[backend]
-    old = compiler.compile(provider.SquareSystem.build("Root"), target=target)
-    saved = compiler.save(old, output_dir=tmp_path / "old")
+    old = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(old.target_program, output_dir=tmp_path / "old")
     old_identity = old.artifact.key
     # Simulates the registry in a newly started process, without a public overwrite API.
-    fr.ops._REGISTRY.clear()
+    ops._REGISTRY.clear()
     provider.register_provider("2")
-    new = compiler.compile(provider.SquareSystem.build("Root"), target=target)
+    new = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert new.artifact.key != old_identity
     for dependency in ["system", "plan"]:
 
@@ -602,8 +864,15 @@ def test_revision_invalidates_program_and_native_but_not_ir_or_plan(
             return None
 
         assert find(old.artifact, dependency) == find(new.artifact, dependency)
-    with pytest.raises(fr.ops.OperatorError, match="capability=revision"):
-        fr.Compiler.load(saved.path, target=target)
+    if backend == "numpy":
+        with pytest.raises(ops.OperatorError, match="capability=revision"):
+            runtime.bind(saved)
+    else:
+        persisted = runtime.bind(saved)
+        result = persisted.continuous_fn(0.0, [], [], [1.0, 2.0, 3.0], [])
+        np.testing.assert_allclose(
+            persisted.to_numpy(result.y).reshape(-1), [2.5, 8.5, 18.5]
+        )
     # Bound old functions and persisted requirements remain the old snapshot.
     args = (
         0.0,
@@ -615,22 +884,32 @@ def test_revision_invalidates_program_and_native_but_not_ir_or_plan(
     np.testing.assert_allclose(
         old.to_numpy(old.continuous_fn(*args).y).reshape(-1), [2.5, 8.5, 18.5]
     )
-    again = compiler.save(old, output_dir=tmp_path / "old-again")
-    assert again.metadata["operators"][0]["revision"] == "1"
+    again = core.artifacts.save(old.target_program, output_dir=tmp_path / "old-again")
+    assert core.artifacts.open(again).metadata["operators"][0]["revision"] == "1"
     unrelated = replace(provider.DEFINITION, id="test.unrelated")
-    fr.ops.register(
-        unrelated, {"numpy": fr.ops.BackendImplementation(provider.numpy_factory, "5")}
+    ops.register(
+        unrelated, {"numpy": ops.BackendImplementation(provider.numpy_factory, "5")}
     )
-    warm = compiler.compile(provider.SquareSystem.build("Root"), target=target)
+    warm = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert warm.artifact.key == new.artifact.key and warm.artifact.cache_hit
 
 
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch", "casadi"])
+@pytest.mark.parametrize("backend", ["numpy", "jax", "casadi"])
 def test_output_shape_contract_is_checked(tmp_path: Path, backend: str) -> None:
     factory = {
         "numpy": provider.numpy_factory,
         "jax": provider.jax_factory,
-        "torch": provider.torch_factory,
         "casadi": provider.casadi_factory,
     }[backend]
 
@@ -638,23 +917,27 @@ def test_output_shape_contract_is_checked(tmp_path: Path, backend: str) -> None:
         function = factory(attributes)
         return lambda x: function(x)[:2]
 
-    fr.ops.register(
+    ops.register(
         provider.DEFINITION,
         {
-            backend: fr.ops.BackendImplementation(
+            backend: ops.BackendImplementation(
                 bad_factory, "bad", frozenset({"value", "jit"})
             )
         },
     )
-    target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-        "casadi": fr.targets.casadi,
-    }[backend]
+    target = {"numpy": targets.numpy, "jax": targets.jax, "casadi": targets.casadi}[
+        backend
+    ]
     with pytest.raises(ValueError, match="Operator.*(shape|expected)"):
-        model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-            provider.SquareSystem.build("Root"), target=target
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    provider.SquareSystem.build("Root"),
+                    context=core.OperationContext(store=tmp_path),
+                ),
+                target=target,
+                context=core.OperationContext(store=tmp_path),
+            )
         )
         model.continuous_fn(
             0.0,
@@ -667,27 +950,48 @@ def test_output_shape_contract_is_checked(tmp_path: Path, backend: str) -> None:
 
 def test_symbolic_provider_exports_projects_and_native_batch(tmp_path: Path) -> None:
     provider.register_provider()
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
     source = provider.SquareSystem.build("Root")
-    model = compiler.compile(source, target=fr.targets.casadi)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                source, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     for target, name in [
-        (fr.targets.CppTarget(project_name="operators"), "cpp"),
+        (targets.CppTarget(project_name="operators"), "cpp"),
         (
-            fr.targets.Px4Target(project_name="operators", module_name="operators"),
+            targets.Px4Target(project_name="operators", module_name="operators"),
             "px4",
         ),
     ]:
-        project = compiler.export(model, target=target, output_dir=tmp_path / name)
+        project = core.projects.export(
+            model.target_program,
+            target=target,
+            output_dir=tmp_path / name,
+            context=compiler_context,
+        )
         assert project.artifact is not None
         assert project.artifact.file(
-            fr.artifacts.ArtifactFile.GENERATED_C_SOURCE
+            core.artifacts.ArtifactFile.GENERATED_C_SOURCE
         ).is_file()
-        assert project.artifact.metadata["operators"][0]["revision"] == "1"
-    batch = compiler.convert(
-        model,
-        target=fr.targets.NativeBatchTarget(
-            batch_size=4, build=fr.targets.NativeBuildOptions(parallel_jobs=2)
-        ),
+    batch = runtime.bind(
+        core.compiler.compile(
+            model.program,
+            target=targets.NativeBatchTarget(
+                batch_size=4, build=targets.NativeBuildOptions()
+            ),
+            context=compiler_context,
+            options=model.target_program.options,
+        )
     )
     args = (
         0.0,
@@ -699,19 +1003,17 @@ def test_symbolic_provider_exports_projects_and_native_batch(tmp_path: Path) -> 
     np.testing.assert_allclose(
         batch.continuous_fn(*args).y, np.tile([2.5, 8.5, 18.5], (4, 1))
     )
-    bundle = compiler.save(batch, output_dir=tmp_path / "batch")
-    restored = compiler.load(
-        bundle.path, target=fr.targets.NativeBatchTarget(batch_size=4)
-    )
+    bundle = core.artifacts.save(batch.target_program, output_dir=tmp_path / "batch")
+    restored = runtime.bind(bundle)
     np.testing.assert_allclose(
         restored.continuous_fn(*args).y, batch.continuous_fn(*args).y
     )
 
 
 def test_pruned_call_does_not_require_dead_backend(tmp_path: Path) -> None:
-    fr.ops.register(
+    ops.register(
         provider.DEFINITION,
-        {"numpy": fr.ops.BackendImplementation(provider.numpy_factory, "1")},
+        {"numpy": ops.BackendImplementation(provider.numpy_factory, "1")},
     )
 
     @fr.block
@@ -727,15 +1029,24 @@ def test_pruned_call_does_not_require_dead_backend(tmp_path: Path) -> None:
         x >> block.x
         fr.export(y=block.live)
 
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "cache", prune_unused=True)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(prune_unused=True),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    model = compiler.compile(Root.build("Root"), target=fr.targets.casadi)
-    assert json.loads(model.inspect.raw_plan._operator_calls_json()) == []
-    bundle = compiler.save(model, output_dir=tmp_path / "saved")
-    assert "operators" not in bundle.metadata
-    fr.ops._REGISTRY.clear()
-    restored = compiler.load(bundle.path, target=fr.targets.casadi)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"), settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    bundle = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    ops._REGISTRY.clear()
+    restored = runtime.bind(bundle)
     np.testing.assert_allclose(
         restored.to_numpy(
             restored.continuous_fn(
@@ -748,13 +1059,17 @@ def test_pruned_call_does_not_require_dead_backend(tmp_path: Path) -> None:
         ).reshape(-1),
         [2.0, 3.0, 4.0],
     )
-    fr.ops.register(
+    ops.register(
         provider.DEFINITION,
-        {"numpy": fr.ops.BackendImplementation(provider.numpy_factory, "1")},
+        {"numpy": ops.BackendImplementation(provider.numpy_factory, "1")},
     )
-    with pytest.raises(fr.ops.OperatorError, match="Root.mixed::dead"):
-        fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=False)).compile(
-            Root.build("Root"), target=fr.targets.casadi
+    with pytest.raises(ops.OperatorError, match="Root.mixed::dead"):
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(Root.build("Root")),
+                target=targets.casadi,
+                options=core.CompileOptions(prune_unused=False),
+            )
         )
 
 
@@ -774,16 +1089,31 @@ def test_jax_vjp_only_provider_is_not_forward_derivative_capability(
         square.defvjp(lambda x: (square(x), x), lambda x, dy: (2 * scale * x * dy,))
         return square
 
-    fr.ops.register(
+    ops.register(
         provider.DEFINITION,
         {
-            "jax": fr.ops.BackendImplementation(
+            "jax": ops.BackendImplementation(
                 factory, "1", frozenset({"value", "jit", "vjp", "vmap"})
             )
         },
     )
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    model = compiler.compile(provider.SquareSystem.build("Root"), target=fr.targets.jax)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                provider.SquareSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.jax,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
 
     def evaluate(u):
         return model.continuous_fn(
@@ -794,27 +1124,36 @@ def test_jax_vjp_only_provider_is_not_forward_derivative_capability(
         jax.jit(jax.grad(lambda u: jnp.sum(evaluate(u))))(jnp.array([1.0, 2.0, 3.0])),
         [4.0, 8.0, 12.0],
     )
-    with pytest.raises(fr.ops.OperatorError, match="capability=jvp"):
-        compiler.compile(
-            provider.SquareJacobianSystem.build("Root"), target=fr.targets.jax
+    with pytest.raises(ops.OperatorError, match="capability=jvp"):
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    provider.SquareJacobianSystem.build("Root"),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=targets.jax,
+                options=compiler_options,
+                context=compiler_context,
+            )
         )
 
 
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "jax"])
 def test_output_dtype_contract_and_boolean_outputs(
     tmp_path: Path, backend: str
 ) -> None:
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         "test.positive",
         "1",
-        (fr.ops.TensorSpec((3,)),),
-        fr.ops.TensorSpec((3,), "Bool"),
+        (ops.TensorSpec((3,)),),
+        ops.TensorSpec((3,), "Bool"),
         "elementwise x > 0",
     )
-    fr.ops.register(
+    ops.register(
         definition,
         {
-            backend: fr.ops.BackendImplementation(
+            backend: ops.BackendImplementation(
                 lambda _: lambda x: x > 0, "1", frozenset({"value", "jit"})
             )
         },
@@ -825,13 +1164,15 @@ def test_output_dtype_contract_and_boolean_outputs(
         x = fr.input("x", (3,))
         fr.export(y=fr.math.call(definition, x))
 
-    target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-    }[backend]
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        Root.build("Root"), target=target
+    target = {"numpy": targets.numpy, "jax": targets.jax}[backend]
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=target,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     args = (
         0.0,
@@ -843,36 +1184,39 @@ def test_output_dtype_contract_and_boolean_outputs(
     np.testing.assert_allclose(
         model.to_numpy(model.continuous_fn(*args).y), [0.0, 0.0, 1.0]
     )
-    fr.ops._REGISTRY.clear()
-    fr.ops.register(
+    ops._REGISTRY.clear()
+    ops.register(
         definition,
         {
-            backend: fr.ops.BackendImplementation(
+            backend: ops.BackendImplementation(
                 lambda _: lambda x: x, "wrong", frozenset({"value", "jit"})
             )
         },
     )
     with pytest.raises(ValueError, match="incorrect shape/dtype"):
-        wrong = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            Root.build("Root"), target=target
+        wrong = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(Root.build("Root")),
+                target=target,
+            )
         )
         wrong.continuous_fn(*args)
 
 
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch", "casadi"])
+@pytest.mark.parametrize("backend", ["numpy", "jax", "casadi"])
 def test_scalar_call_and_all_static_attribute_types(
     tmp_path: Path, backend: str
 ) -> None:
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         "test.scalar",
         "1",
-        (fr.ops.TensorSpec(()),),
-        fr.ops.TensorSpec(()),
+        (ops.TensorSpec(()),),
+        ops.TensorSpec(()),
         "y = (-1 if negate else 1)*count*x; label has no numeric meaning",
         attributes={
-            "count": fr.ops.AttributeSpec("int", minimum=1, maximum=3),
-            "negate": fr.ops.AttributeSpec("bool", default=False),
-            "label": fr.ops.AttributeSpec("str"),
+            "count": ops.AttributeSpec("int", minimum=1, maximum=3),
+            "negate": ops.AttributeSpec("bool", default=False),
+            "label": ops.AttributeSpec("str"),
         },
     )
 
@@ -880,13 +1224,9 @@ def test_scalar_call_and_all_static_attribute_types(
         factor = int(attributes["count"]) * (-1 if attributes["negate"] else 1)
         return lambda x: factor * x
 
-    fr.ops.register(
+    ops.register(
         definition,
-        {
-            backend: fr.ops.BackendImplementation(
-                factory, "1", frozenset({"value", "jit"})
-            )
-        },
+        {backend: ops.BackendImplementation(factory, "1", frozenset({"value", "jit"}))},
     )
     with pytest.raises(ValueError, match="Missing attribute"):
         fr.math.call(definition, 2.0)
@@ -900,14 +1240,17 @@ def test_scalar_call_and_all_static_attribute_types(
         x = fr.input("x", (1,))
         fr.export(y=fr.math.call(definition, x, count=2, negate=True, label="named"))
 
-    target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-        "casadi": fr.targets.casadi,
-    }[backend]
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        Root.build("Root"), target=target
+    target = {"numpy": targets.numpy, "jax": targets.jax, "casadi": targets.casadi}[
+        backend
+    ]
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=target,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     result = model.continuous_fn(
         0.0,
@@ -920,10 +1263,10 @@ def test_scalar_call_and_all_static_attribute_types(
 
 
 def test_requested_derivative_order_is_checked(tmp_path: Path) -> None:
-    fr.ops.register(
+    ops.register(
         provider.DEFINITION,
         {
-            "casadi": fr.ops.BackendImplementation(
+            "casadi": ops.BackendImplementation(
                 provider.casadi_factory,
                 "1",
                 frozenset({"value", "symbolic_ad"}),
@@ -931,27 +1274,34 @@ def test_requested_derivative_order_is_checked(tmp_path: Path) -> None:
             )
         },
     )
-    with pytest.raises(fr.ops.OperatorError, match="capability=derivative_order"):
-        fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-            provider.SquareJacobianSystem.build("Root"), target=fr.targets.casadi
+    with pytest.raises(ops.OperatorError, match="capability=derivative_order"):
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    provider.SquareJacobianSystem.build("Root"),
+                    context=core.OperationContext(store=tmp_path),
+                ),
+                target=targets.casadi,
+                context=core.OperationContext(store=tmp_path),
+            )
         )
 
 
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "jax"])
 def test_call_restores_boolean_inputs_from_flat_abi(
     tmp_path: Path, backend: str
 ) -> None:
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         "test.boolean_input",
         "1",
-        (fr.ops.TensorSpec((3,), "Bool"),),
-        fr.ops.TensorSpec((3,), "Bool"),
+        (ops.TensorSpec((3,), "Bool"),),
+        ops.TensorSpec((3,), "Bool"),
         "elementwise logical negation of a boolean input",
     )
-    fr.ops.register(
+    ops.register(
         definition,
         {
-            backend: fr.ops.BackendImplementation(
+            backend: ops.BackendImplementation(
                 lambda _: lambda mask: ~mask, "1", frozenset({"value", "jit"})
             )
         },
@@ -962,13 +1312,15 @@ def test_call_restores_boolean_inputs_from_flat_abi(
         mask = fr.input("mask", (3,), dtype="Bool")
         fr.export(y=fr.math.call(definition, mask))
 
-    target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-    }[backend]
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        Root.build("Root"), target=target
+    target = {"numpy": targets.numpy, "jax": targets.jax}[backend]
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=target,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     result = model.continuous_fn(
         0.0,
@@ -980,21 +1332,21 @@ def test_call_restores_boolean_inputs_from_flat_abi(
     np.testing.assert_allclose(model.to_numpy(result.y), [0.0, 1.0, 0.0])
 
 
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "jax"])
 def test_scalar_literal_call_has_backend_float_input(
     tmp_path: Path, backend: str
 ) -> None:
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         "test.literal",
         "1",
-        (fr.ops.TensorSpec(()),),
-        fr.ops.TensorSpec(()),
+        (ops.TensorSpec(()),),
+        ops.TensorSpec(()),
         "y=2*x, including numeric literal inputs",
     )
-    fr.ops.register(
+    ops.register(
         definition,
         {
-            backend: fr.ops.BackendImplementation(
+            backend: ops.BackendImplementation(
                 lambda _: lambda x: 2 * x, "1", frozenset({"value", "jit"})
             )
         },
@@ -1004,13 +1356,15 @@ def test_scalar_literal_call_has_backend_float_input(
     def Root() -> None:
         fr.export(y=fr.math.call(definition, 3))
 
-    target = {
-        "numpy": fr.targets.numpy,
-        "jax": fr.targets.jax,
-        "torch": fr.targets.TorchTarget(dtype="float64"),
-    }[backend]
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        Root.build("Root"), target=target
+    target = {"numpy": targets.numpy, "jax": targets.jax}[backend]
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=target,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     result = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.default()
@@ -1035,14 +1389,236 @@ def test_pruned_operator_revision_does_not_invalidate_program(
         x >> calculation.x
         fr.export(y=calculation.active)
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    target = fr.targets.numpy if backend == "numpy" else fr.targets.casadi
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    target = targets.numpy if backend == "numpy" else targets.casadi
     provider.register_provider("1")
-    first = compiler.compile(Root.build("Root"), target=target)
-    fr.ops._REGISTRY.clear()
+    first = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"), settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    ops._REGISTRY.clear()
     provider.register_provider("2")
-    second = compiler.compile(Root.build("Root"), target=target)
+    second = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                Root.build("Root"), settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert first.artifact.key == second.artifact.key
     assert second.artifact.cache_hit
-    assert not first.inspect._operator_requirements
-    assert not second.inspect._operator_requirements
+    assert not _restore_requirements(first.artifact.metadata.get("operators", ()))
+    assert not _restore_requirements(second.artifact.metadata.get("operators", ()))
+
+
+@pytest.mark.parametrize("kind", ["resource", "literal"])
+def test_saved_operator_graph_requires_provider_when_project_must_lower_again(
+    tmp_path: Path, kind: str
+) -> None:
+    from fly_ruler_core.codegen.python.analysis import analyze_plan
+
+    provider.register_provider()
+
+    @fr.block
+    def Calculation() -> None:
+        x = fr.input("x", (3,))
+        value = fr.math.call(provider.DEFINITION, x)
+        if kind == "resource":
+            offset = fr.resource.interpolator("offset", [[0.0, 1.0]], [0.0, 1.0])(x[0])
+        else:
+            offset = x + np.array([0.25, 0.5, 0.75])
+        fr.output("y", value + offset)
+
+    @fr.system
+    def System() -> None:
+        x = fr.input("x", (3,))
+        calculation = Calculation("calculation")
+        x >> calculation.x
+        fr.export(y=calculation.y)
+
+    program = core.compiler.prepare(System.build("NeedsLowering"))
+    analysis = analyze_plan(program.plan, "casadi")
+    if kind == "resource":
+        assert analysis.resources.specs
+    else:
+        assert not analysis.resources.specs
+        assert any(value["size"] for value in analysis.assets.literals.values())
+    generated = core.compiler.compile(program, target=targets.casadi)
+    saved = core.artifacts.save(generated, output_dir=tmp_path / "saved")
+    ops._REGISTRY.clear()
+    closed = runtime.bind(saved).target_program
+    with pytest.raises(ops.OperatorError, match="capability=definition"):
+        core.projects.export(
+            closed, target=targets.CppTarget(), output_dir=tmp_path / "missing-provider"
+        )
+    provider.register_provider()
+    project = core.projects.export(
+        closed, target=targets.CppTarget(), output_dir=tmp_path / "with-provider"
+    )
+    assert project.artifact.file(
+        core.artifacts.ArtifactFile.GENERATED_C_SOURCE
+    ).is_file()
+    assert project.artifact.file(
+        core.artifacts.ArtifactFile.NATIVE_RESOURCE_DESCRIPTION
+    ).is_file()
+
+
+def _state_equation_call_program(backend: str, phase: str):
+    definition = ops.OperatorDefinition(
+        "regression.dynamics.double",
+        "1",
+        (ops.TensorSpec(()),),
+        ops.TensorSpec(()),
+        "y=2*x",
+    )
+    dead = ops.OperatorDefinition(
+        "regression.dynamics.dead",
+        "1",
+        (ops.TensorSpec(()),),
+        ops.TensorSpec(()),
+        "unused output",
+    )
+    ops.register(
+        definition,
+        {
+            backend: ops.BackendImplementation(
+                lambda _: lambda x: 2 * x,
+                "1",
+                frozenset({"value", "symbolic_ad", "codegen"})
+                if backend == "casadi"
+                else frozenset({"value", "jit"})
+                if backend == "jax"
+                else frozenset({"value"}),
+            )
+        },
+    )
+    # The discarded output has no implementation for the selected backend.
+    other = "casadi" if backend == "numpy" else "numpy"
+    ops.register(dead, {other: ops.BackendImplementation(lambda _: lambda x: x, "1")})
+
+    @fr.block
+    def Plant() -> None:
+        u = fr.input("u", 1)
+        value = fr.math.call(definition, u)
+        if phase == "next_step":
+            state = fr.dstate("state", 1)
+            fr.next_step({state: value})
+        else:
+            state = fr.state("state", 1)
+            fr.dynamics({state: value if phase == "dynamics" else 0.0 * u})
+            if phase == "constraint":
+                fr.constrain({state: value})
+        fr.output("y", state)
+        fr.output("unused", fr.math.call(dead, u))
+
+    @fr.system
+    def System() -> None:
+        u = fr.input("u", 1)
+        plant = Plant("plant")
+        u >> plant.u
+        fr.export(y=plant.y)
+
+    return core.compiler.prepare(
+        System.build("Root"), settings=core.ModelSettings(dt=0.125)
+    )
+
+
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
+@pytest.mark.parametrize("phase", ["dynamics", "next_step", "constraint"])
+def test_state_equation_call_survives_pruning_without_dead_provider(
+    tmp_path: Path, backend: str, phase: str
+) -> None:
+    target = {"numpy": targets.numpy, "casadi": targets.casadi, "jax": targets.jax}[
+        backend
+    ]
+    generated = core.compiler.compile(
+        _state_equation_call_program(backend, phase), target=target
+    )
+    saved = core.artifacts.save(generated, output_dir=tmp_path / "saved")
+    for model in (runtime.bind(generated), runtime.bind(saved)):
+        args = (
+            0.0,
+            model.x.build(),
+            model.xd.build(),
+            model.u.build({"Root::u": [3.0]}),
+            model.p.default(),
+        )
+        continuous = model.continuous_fn(*args)
+        result = model.discrete_fn(*args)
+        if phase == "dynamics":
+            np.testing.assert_allclose(model.to_numpy(continuous.xdot).ravel(), [6.0])
+            np.testing.assert_allclose(model.to_numpy(result.x_next).ravel(), [0.75])
+            np.testing.assert_allclose(model.to_numpy(result.y).ravel(), [0.75])
+        elif phase == "next_step":
+            np.testing.assert_allclose(
+                model.to_numpy(continuous.xd_next).ravel(), [6.0]
+            )
+            np.testing.assert_allclose(model.to_numpy(result.xd_next).ravel(), [6.0])
+            np.testing.assert_allclose(model.to_numpy(result.y).ravel(), [0.0])
+        else:
+            np.testing.assert_allclose(
+                model.to_numpy(model.constrain_fn(*args)).ravel(), [6.0]
+            )
+            np.testing.assert_allclose(model.to_numpy(result.x_next).ravel(), [6.0])
+            np.testing.assert_allclose(model.to_numpy(result.y).ravel(), [6.0])
+
+
+def test_dynamics_call_native_and_cpp_execute_without_dead_provider(
+    tmp_path: Path,
+) -> None:
+    from fly_ruler_core import projects
+
+    program = _state_equation_call_program("casadi", "dynamics")
+    model = runtime.bind(core.compiler.compile(program, target=targets.NativeTarget()))
+    args = (
+        0.0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::u": [3.0]}),
+        model.p.default(),
+    )
+    np.testing.assert_allclose(model.continuous_fn(*args).xdot, [6.0])
+    np.testing.assert_allclose(model.discrete_fn(*args).x_next, [0.75])
+    project = projects.export(
+        program, target=targets.CppTarget(), output_dir=tmp_path / "project"
+    )
+    (project.output_dir / "examples" / "smoke.cpp").write_text("""
+#include "flyruler_model.hpp"
+#include <iostream>
+int main() {
+    FlyRulerModel model;
+    double x[1]={0}, xd[1]={0}, u[1]={3}, p[1]={0};
+    double xn[1]={0}, xdn[1]={0}, y[1]={0}, effects[1]={0};
+    model.discrete(0, x, xd, u, p, xn, xdn, y, effects);
+    std::cout << xn[0] << " " << y[0];
+}
+""")
+    build = tmp_path / "build"
+    subprocess.run(
+        ["cmake", "-S", str(project.output_dir), "-B", str(build)],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(["cmake", "--build", str(build)], check=True, capture_output=True)
+    result = subprocess.run(
+        [str(build / "flyruler_model_smoke")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    np.testing.assert_allclose(
+        [float(value) for value in result.stdout.split()], [0.75, 0.75]
+    )

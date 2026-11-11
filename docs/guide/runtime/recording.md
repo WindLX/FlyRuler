@@ -24,7 +24,7 @@ recorder.record(step=step + 1, time=(step + 1) * DT, x=x, xd=xd, y=y, u=u)
 | `x`、`xd`、`y`、`u`、`p`、`effect` | `None` | 对应类别的数据，可以传 NumPy 数组、数值序列或"路径 → 值"的映射 |
 | `batch_idx` | `0` | 批次号，用于在同一文件里区分多次运行 |
 
-只有你显式传入的类别会被记录：没传 `p` 的文件里就没有参数列，不存在"替你补零"的情况。后端数组可以直接记录：CasADi `DM`、JAX 设备数组与 PyTorch 张量都能原样传入，记录器会自行转成宿主数组；记录 PyTorch 张量不会保留自动微分图。
+只有你显式传入的类别会被记录：没传 `p` 的文件里就没有参数列，不存在"替你补零"的情况。后端数组可以直接记录：CasADi `DM`、JAX 设备数组都能原样传入，记录器会自行转成宿主数组。
 
 `Recorder`、`AsyncRecorder` 与 `Loader` 也可直接绑定 `BatchModel`。批量时间序列用 `record_batch(...)` 写入，数组形状为 `(B,T,D)`；一次 native batch 求值的 `(B,D)` 结果应先沿时间堆叠，或按轨迹逐次调用 `record`。具体写法见[批量与异步](/guide/components/std/03-record#批量与异步)。
 
@@ -56,7 +56,7 @@ frame = loader.get_dataframe()
 `get_x`、`get_xd`、`get_y`、`get_u`、`get_p`、`get_effect` 的参数完全一致：
 
 ```python
-get_x(path=None, index=None, time_range=None, *, batch_id=None)
+samples = loader.get_x(path="Root.plant::x", time_range=(0.0, 1.0))
 ```
 
 | 参数 | 语义与返回形状 |

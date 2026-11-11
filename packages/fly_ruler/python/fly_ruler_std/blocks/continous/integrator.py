@@ -3,8 +3,8 @@
 把状态导数积分成状态，并在积分后按上下限裁剪状态取值。
 """
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field
 
 _NO_LIMIT = 1.0e12

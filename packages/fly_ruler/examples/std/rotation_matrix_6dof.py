@@ -12,8 +12,11 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.instance import CasadiModel
 from fly_ruler_std.blocks.physics import (
     GroundContactPoint,
     GroundContactPointConfig,
@@ -98,15 +101,17 @@ def main() -> None:
     with TemporaryDirectory(prefix="flyruler-rigid-body-") as temporary:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        model: fr.CasadiModel = fr.Compiler(
-            fr.CompilerSpec(
-                integrator="rk4",
-                so3_integrator="rkmk",
-                dt=0.01,
-                artifact_dir=artifact_dir,
-                cache_policy="rebuild",
-            )
-        ).compile(RigidBodySystem.build("RigidBodySystem"), target=fr.targets.casadi)
+        model_program = compilation.prepare(
+            RigidBodySystem.build("RigidBodySystem"),
+            settings=ModelSettings(integrator="rk4", so3_integrator="rkmk", dt=0.01),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model_target = compilation.compile(
+            model_program,
+            target=targets.casadi,
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model: CasadiModel = runtime.bind(model_target)
         x = model.x.build(
             {
                 "Root.body::rotation_matrix": np.eye(3),

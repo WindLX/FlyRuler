@@ -5,15 +5,18 @@
 ## 最小可运行
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import runtime
 
+from fly_ruler_core import ModelSettings, artifacts, compiler
 from fr_evtol.config import eVTOLConfig
 from fr_evtol.system import eVTOLSystem
 
 cfg = eVTOLConfig.default()
-model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    eVTOLSystem.build("Root", cfg)
+program = compiler.prepare(
+    eVTOLSystem.build("Root", cfg), settings=ModelSettings(integrator="rk4", dt=0.01)
 )
+target_program = compiler.compile(program)
+model = runtime.bind(target_program)
 ```
 
 `eVTOLSystem` 是 `@fr.system` 装饰的装配函数，`build` 的第一个位置参数是顶层实例名，它决定所有完整路径的根：
@@ -68,8 +71,8 @@ flowchart LR
 | `integrator` | `"rk4"` 或 `"euler"`，示例与测试用 `"rk4"` |
 | `dt` | 步长，测试用 `0.01` |
 | `target` | 默认 CasADi；其它后端见[代码生成与后端](/guide/components/core/05-codegen) |
-| `artifact_dir` | 指定产物目录；不指定则不落盘 |
-| `cache_policy` | 产物复用策略，改配置后重建 |
+| `OperationContext.store` | 显式持久缓存目录；不指定时使用临时产物 |
+| `OperationContext.cache` | 产物复用策略；声明内容参与身份 |
 
 ## 边界与常见坑
 
@@ -85,7 +88,7 @@ flowchart LR
 
 - [`eVTOLSystem`](/api/evtol/system)：系统装配
 - [`eVTOLConfig`](/api/evtol/config)：顶层配置
-- [`Compiler`、`CompilerSpec`](/api/core/compiler/index)：编译入口
+- [`compiler.prepare`、`compiler.compile`、`ModelSettings`](/api/core/compiler/index)：编译入口
 
 ## 相关页面
 

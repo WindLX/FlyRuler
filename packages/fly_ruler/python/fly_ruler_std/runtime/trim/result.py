@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from fly_ruler_core import NumpyArray
+from fly_ruler_core.runtime.backend import NumpyArray
 
 
 class TrimResult(NamedTuple):

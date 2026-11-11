@@ -12,9 +12,12 @@ import argparse
 from pathlib import Path
 from typing import TypedDict
 
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core.runtime.backend import CasadiDMArray
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.backend import CasadiArray, CasadiDMArray, NumpyArray
+from fly_ruler_core.runtime.instance import CasadiModel
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.libs.atmosphere import atmos76
 from fly_ruler_std.runtime.loop import (
@@ -29,17 +32,17 @@ from fly_ruler_std.runtime.record import (
 )
 
 # 循环状态打包成 (x, xd, u, p)，便于在函数之间整体传递。
-type ModelState = tuple[fr.CasadiArray, fr.CasadiArray, fr.CasadiArray, fr.CasadiArray]
+type ModelState = tuple[CasadiArray, CasadiArray, CasadiArray, CasadiArray]
 
 
 # 回读结果用一个 TypedDict 承载，键与 Loader 提供的列一一对应。
 class RecordingData(TypedDict):
     """回读得到的 NumPy 数组及样本数。"""
 
-    x: fr.NumpyArray
-    y: fr.NumpyArray
-    density: fr.NumpyArray
-    time: fr.NumpyArray
+    x: NumpyArray
+    y: NumpyArray
+    density: NumpyArray
+    time: NumpyArray
     total: int
 
 
@@ -89,21 +92,24 @@ def PlantSystem() -> None:
 # #endregion
 
 
-def compile_model(artifact_dir: Path) -> fr.CasadiModel:
+def compile_model(artifact_dir: Path) -> CasadiModel:
     """编译 PlantSystem，返回可在该后端上执行的模型。"""
 
     builder = PlantSystem.build("Root")
 
     # #region compile
     # euler 积分、步长为 DT；reuse 按声明与编译规格的身份复用产物。
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="euler",
-            dt=DT,
-            artifact_dir=artifact_dir,
-            cache_policy="reuse",
-        )
-    ).compile(builder)
+    model_program = compilation.prepare(
+        builder,
+        settings=ModelSettings(integrator="euler", dt=DT),
+        context=OperationContext(store=artifact_dir),
+    )
+    model_target = compilation.compile(
+        model_program,
+        target=targets.casadi,
+        context=OperationContext(store=artifact_dir),
+    )
+    model = runtime.bind(model_target)
 
     # #endregion
     if model.artifact is None:
@@ -111,7 +117,7 @@ def compile_model(artifact_dir: Path) -> fr.CasadiModel:
     return model
 
 
-def build_initial_state(model: fr.CasadiModel) -> ModelState:
+def build_initial_state(model: CasadiModel) -> ModelState:
     """给出完整路径上的初值与参数覆盖。"""
 
     # #region params
@@ -133,8 +139,8 @@ def build_initial_state(model: fr.CasadiModel) -> ModelState:
 
 
 def run_loop(
-    model: fr.CasadiModel, state: ModelState, recording_dir: Path
-) -> tuple[fr.NumpyArray, fr.NumpyArray, Recorder[CasadiDMArray]]:
+    model: CasadiModel, state: ModelState, recording_dir: Path
+) -> tuple[NumpyArray, NumpyArray, Recorder[CasadiDMArray]]:
     """用固定步长循环推进模型，边推进边记录。"""
 
     x, xd, u, p = state
@@ -186,7 +192,7 @@ def save_recording(recorder: Recorder[CasadiDMArray], recording_dir: Path) -> No
     print(f"记录样本数：{len(recorder.samples)}，落盘目录：{recording_dir}")
 
 
-def read_recording(model: fr.CasadiModel, recording_dir: Path) -> RecordingData:
+def read_recording(model: CasadiModel, recording_dir: Path) -> RecordingData:
     """按完整路径读回记录，并给出时间列。"""
 
     # #region load

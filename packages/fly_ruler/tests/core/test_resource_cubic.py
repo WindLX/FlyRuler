@@ -4,9 +4,11 @@ from itertools import permutations, product
 from math import prod
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from scipy.interpolate import CubicSpline
 
 
@@ -107,8 +109,10 @@ def casadi_evaluator(model, d, symbol="SX"):
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_analytic_polynomial_public_nested_ad(d, symbol):
     grids = grids_for(d)
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, values_for(grids))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(definition(grids, values_for(grids)))
+        )
     )
     evaluate = casadi_evaluator(model, d, symbol)
     points = [
@@ -127,23 +131,25 @@ def test_analytic_polynomial_public_nested_ad(d, symbol):
         )
 
 
-@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
 def test_four_node_quadratic_all_backends(backend):
-    if backend in ("jax", "torch"):
+    if backend in ("jax",):
         pytest.importorskip(backend)
     grids = [np.arange(4, dtype=float)]
-    target = (
-        fr.targets.TorchTarget(dtype="float64")
-        if backend == "torch"
-        else {
-            "numpy": fr.targets.numpy,
-            "casadi": fr.targets.casadi,
-            "jax": fr.targets.jax,
-        }[backend]
-    )
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, np.arange(4, dtype=float) ** 2, gain=backend != "numpy"),
-        target=target,
+    target = {
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
+    }[backend]
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(
+                    grids, np.arange(4, dtype=float) ** 2, gain=backend != "numpy"
+                )
+            ),
+            target=target,
+        )
     )
     if backend == "jax":
         import jax
@@ -154,20 +160,6 @@ def test_four_node_quadratic_all_backends(backend):
             return model.y.read(y, by="path")["Root::gain"]
 
         np.testing.assert_allclose(jax.jit(jax.jacfwd(evaluate))(jnp.array([0.5])), 2.0)
-    elif backend == "torch":
-        import torch
-
-        def evaluate(z):
-            e = torch.zeros(0, dtype=torch.float64)
-            y = model.continuous_fn(0.0, e, e, z, e).y
-            return model.y.read(y, by="path")["Root::gain"]
-
-        np.testing.assert_allclose(
-            torch.func.jacrev(evaluate)(
-                torch.tensor([0.5], dtype=torch.float64)
-            ).detach(),
-            2.0,
-        )
     elif backend == "casadi":
         z = ca.SX.sym("z")
         gain = model.y.read(model.continuous_fn(0.0, [], [], z, []).y, by="path")[
@@ -190,27 +182,22 @@ def test_four_node_quadratic_all_backends(backend):
 
 
 @pytest.mark.parametrize("d", [2, 3, 4])
-@pytest.mark.parametrize("backend", ["numpy", "jax", "torch", "torch_cuda"])
+@pytest.mark.parametrize("backend", ["numpy", "jax"])
 def test_array_backends_multioutput_and_nested_ad(d, backend):
     if backend == "jax":
         pytest.importorskip("jax")
-    elif backend.startswith("torch"):
-        torch = pytest.importorskip("torch")
-        if backend == "torch_cuda" and not torch.cuda.is_available():
-            pytest.skip("CUDA is not available")
     grids = grids_for(d)
-    target = (
-        fr.targets.TorchTarget(
-            dtype="float64", device="cuda" if backend == "torch_cuda" else "cpu"
+    target = {
+        "numpy": targets.numpy,
+        "jax": targets.jax,
+    }[backend]
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(grids, values_for(grids), gain=backend != "numpy")
+            ),
+            target=target,
         )
-        if backend.startswith("torch")
-        else {
-            "numpy": fr.targets.numpy,
-            "jax": fr.targets.jax,
-        }[backend]
-    )
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, values_for(grids), gain=backend != "numpy"), target=target
     )
     point = np.arange(d) * 0.13 + 0.3
     v, j, h = analytic(point)
@@ -237,27 +224,6 @@ def test_array_backends_multioutput_and_nested_ad(d, backend):
         cotangent = jnp.ones((2, d))
         np.testing.assert_allclose(
             jax.vjp(evaluate, z)[1](cotangent)[0], h.sum(axis=(0, 1)), atol=1e-9
-        )
-    elif backend.startswith("torch"):
-        import torch
-
-        def evaluate(z):
-            e = torch.zeros(
-                0,
-                dtype=torch.float64,
-                device="cuda" if backend == "torch_cuda" else "cpu",
-            )
-            y = model.continuous_fn(0.0, e, e, z, e).y
-            return model.y.read(y, by="path")["Root::gain"]
-
-        np.testing.assert_allclose(
-            torch.func.jacrev(evaluate)(
-                torch.tensor(point, device="cuda" if backend == "torch_cuda" else "cpu")
-            )
-            .detach()
-            .cpu(),
-            h,
-            atol=1e-9,
         )
     result = model.continuous_fn(
         0.0,
@@ -292,8 +258,8 @@ def test_nonpolynomial_reference_c2_faces_intersections_and_boundaries(d):
         ],
         axis=-1,
     )
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, values)
+    model = runtime.bind(
+        core.compiler.compile(core.compiler.prepare(definition(grids, values)))
     )
     evaluate = casadi_evaluator(model, d)
     # 全部原节点核对插值；胞内及多轴域外另核对独立 PPoly 参考的导数。
@@ -387,8 +353,12 @@ def test_axis_permutation_and_matrix_output(order):
     values = values_for(grids)
     matrix = np.stack([values, 2 * values], axis=-1)
     permuted = [grids[a] for a in order]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(permuted, np.transpose(matrix, (*order, 3, 4)))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                definition(permuted, np.transpose(matrix, (*order, 3, 4)))
+            )
+        )
     )
     point = np.arange(3) * 0.13 + 0.3
     result = model.continuous_fn(0.0, [], [], point[list(order)], [])
@@ -401,8 +371,10 @@ def test_axis_permutation_and_matrix_output(order):
 def test_public_cubic_keeps_third_and_fourth_mixed_derivatives(symbol):
     # 在胞内验证高阶 AD 可继续组合；这里不要求三阶导数跨 knot 连续。
     grids = grids_for(4)
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, values_for(grids))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(definition(grids, values_for(grids)))
+        )
     )
     z = ca.SX.sym("z", 4) if symbol == "SX" else ca.MX.sym("z", 4)
     view = model if symbol == "SX" else model.mx
@@ -441,8 +413,11 @@ def test_jax_nonpolynomial_nested_ad_at_knots_and_extrapolation(d):
     values = np.stack(
         [np.sin(mesh.sum(axis=-1)), np.cos(np.prod(mesh, axis=-1))], axis=-1
     )
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, values), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(definition(grids, values)),
+            target=targets.jax,
+        )
     )
 
     def evaluate(q):
@@ -508,8 +483,11 @@ def test_jax_public_fourth_mixed_derivative_and_pullback():
     import jax.numpy as jnp
 
     grids = grids_for(4)
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, values_for(grids)), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(definition(grids, values_for(grids))),
+            target=targets.jax,
+        )
     )
 
     def value(q):
@@ -541,8 +519,10 @@ def test_nonfour_node_axes_and_shifted_support_keep_nested_ad(sizes, symbol):
         -0.9 + 2.1 * np.linspace(0.0, 1.0, n) ** 1.15 + i * 0.13
         for i, n in enumerate(sizes)
     ]
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        definition(grids, values_for(grids))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(definition(grids, values_for(grids)))
+        )
     )
     evaluator = casadi_evaluator(model, 4, symbol)
     for point in (

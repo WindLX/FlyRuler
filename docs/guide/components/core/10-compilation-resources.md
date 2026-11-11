@@ -1,20 +1,25 @@
 # 编译资源：声明预算与阶段诊断
 
-大量表达式的声明可能在 `System.build()` 中就耗尽内存，还没进入 `Compiler.compile()`。共享表达式按实际 DAG 计量，重复使用中间结果不会按虚拟展开树误拦。用声明预算提前拒绝过大的表达式，利用阶段诊断定位编译开销；进程内存限额由应用的运行环境管理。
+大量表达式的声明可能在 `System.build()` 中就耗尽内存，还没进入 `compiler.prepare()`。共享表达式按实际 DAG 计量，重复使用中间结果不会按虚拟展开树误拦。用声明预算提前拒绝过大的表达式，利用阶段诊断定位编译开销；进程内存限额由应用的运行环境管理。
 
 ## 给现有声明加预算
 
 不需要修改模型回调、端口或配置，只在调用现有 `System.build()` 时增加上下文：
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import runtime
 
-with fr.build_limits(fr.BuildLimits(max_expression_nodes=200_000)):
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+from fly_ruler_core.api.build_limits import BuildLimits, build_limits
+
+with build_limits(BuildLimits(max_expression_nodes=200_000)):
     source = Aircraft.build("Root", cfg)
-model = fr.Compiler().compile(source, target=fr.targets.numpy)
+program = compiler.prepare(source, settings=ModelSettings())
+target_program = compiler.compile(program, target=targets.numpy)
+model = runtime.bind(target_program)
 ```
 
-预算超过上限时抛出 `fr.BuildBudgetError`，错误包含 `stage=declaration`、完整块路径、算子、指标、实际规模和上限。新节点创建前检查累计量与深度；方程、输出和连接登记时检查单根可达节点数，不会自动减少迭代次数、修改容差、降低精度或更换后端。声明失败后应重新调用 `build()`，不能继续使用半成品 IR。
+预算超过上限时抛出 `BuildBudgetError`，错误包含 `stage=declaration`、完整块路径、算子、指标、实际规模和上限。新节点创建前检查累计量与深度；方程、输出和连接登记时检查单根可达节点数，不会自动减少迭代次数、修改容差、降低精度或更换后端。声明失败后应重新调用 `build()`，不能继续使用半成品 IR。
 
 默认预算如下，三项都必须是正整数，可以显式提高：
 
@@ -42,15 +47,15 @@ python packages/fly_ruler/examples/core/compilation_resources.py --output result
 
 ## 查看阶段与规模
 
-`source.build_stats` 提供声明规模；`model.compilation_report` 保留既有编译事件和耗时，并补充声明规模与生成源码字节数。设置 `CompilerSpec(verbosity="detailed")` 可以在终端看到缓存定位、Rust 编译、后端生成与产物发布等阶段的开始与完成。诊断不进入缓存键。
+`source.build_stats` 提供声明规模；`model.compilation_report` 记录目标生成、产物发布及 native 工具链的事件和耗时，并包含生成源码字节数。设置 `OperationContext(verbosity="detailed")` 可以在终端查看这些事件。报告不包含之前的 `System.build()` 与 `compiler.prepare()`；需要总耗时时，应分别测量声明、准备、编译和绑定。诊断不进入缓存键。
 
 FlyRuler 不创建受限进程或管理系统服务。需要内存隔离时由调用方配置容器、作业调度器或系统资源限制。
 
 ## 导出与加载不会恢复成展开树
 
-`source.to_json()` 和 `Signal.to_expr_dict()` 中的表达式使用局部节点表：`kind="dag"`、`version=1`、`nodes` 与 `root`。表内整数引用表达式子节点，避免 JSON 重复嵌套同一子图。保存的 artifact、缓存定位和 inspection 使用相同的紧凑表示；加载后恢复共享表达式。
+`source.to_json()` 和 `Signal.to_expr_dict()` 中的表达式使用局部节点表：`kind="dag"`、`version=1`、`nodes` 与 `root`。表内整数引用表达式子节点，避免 JSON 重复嵌套同一子图。保存的 artifact、缓存定位和 `program.system_ir` 使用相同的紧凑表示；加载后恢复共享表达式。
 
-正常使用 `Compiler.compile/save/load` 不需要手工解析节点表。已有模型的端口、配置和数值行为不变。旧版本编译计划不能混用；遇到计划版本错误时，从模型声明重新 compile 生成缓存和搬迁包。
+正常使用 `compiler.prepare`、`compiler.compile`、`artifacts.save` 与 `runtime.bind` 不需要手工解析节点表。已有模型的端口、配置和数值行为不变。旧版本编译计划不能混用；遇到计划版本错误时，从模型声明重新 `prepare`、`compile`，再保存产物。
 
 ## 区分构建期循环与模型循环
 
@@ -58,4 +63,4 @@ FlyRuler 不创建受限进程或管理系统服务。需要内存隔离时由�
 
 模型运行时的迭代是另一种数学操作，需要明确迭代状态、停止条件和导数语义。已有 [`fr.math.call`](08-operators.md) 允许用户在 provider 内用后端循环实现这样的算子，并声明各后端能力。不需要为了构建期循环引入通用循环算子；只有真实运行时模型需求出现时，再设计相应控制流接口。
 
-实现原理见[开发者章节](../../../dev/components/core/15-compilation-resources.md)，精确接口见[编译资源 API](../../../api/core/compilation.md)。
+实现原理见[开发者章节](../../../dev/components/core/15-compilation-resources.md)，精确接口见[编译资源 API](../../../api/core/api/build_limits.md)。

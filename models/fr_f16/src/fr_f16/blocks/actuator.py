@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
+from fly_ruler_core.api.types import BlockHandle
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 
 from fr_f16.config import F16ControlLimits
 
 
-def F16Actuator(limits: F16ControlLimits, name: str = "actuator") -> fr.BlockHandle:
+def F16Actuator(limits: F16ControlLimits, name: str = "actuator") -> BlockHandle:
     """创建一阶推力/升降舵/副翼/方向舵执行机构动力学。
 
     通道顺序固定为 ``[thrust_N, elevator_rad, aileron_rad, rudder_rad]``。

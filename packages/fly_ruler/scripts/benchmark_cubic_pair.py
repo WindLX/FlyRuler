@@ -1,6 +1,8 @@
 """在同进程中交替测量优化前后的固定 native 产物。
 
-先用 benchmark_cubic.py 保存两版产物，再传入各自 targets/native 下的目录。
+先用 benchmark_cubic.py 保存两版产物，再传入各自已保存的 native 目标目录。
+使用 --jvp 时，--before/--after 改为对应的已保存 CasADi 目标目录；
+不从缓存布局猜测另一目标的位置，也不在计时前重新生成目标。
 运行：在包目录使用 uv run --no-sync python scripts/benchmark_cubic_pair.py
 指定 --case aero、--before <旧native产物>、--after <新native产物>，
 再用 --output <JSON文件> 保存结果；外层用 taskset -c 8 固定核。
@@ -16,8 +18,9 @@ from statistics import median
 from time import perf_counter
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import runtime as execution
+from fly_ruler_core.runtime import CasadiModel, NativeModel, NumpyArray
 from fr_gtm import GTMConfig
 
 
@@ -29,7 +32,11 @@ def main() -> None:
     parser.add_argument("--after", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--iterations", type=int, default=1000)
-    parser.add_argument("--jvp", action="store_true")
+    parser.add_argument(
+        "--jvp",
+        action="store_true",
+        help="对比CasADi目标的gain/JVP；before/after需指向已保存CasADi目标",
+    )
     args = parser.parse_args()
     if args.iterations < 1:
         parser.error("iterations must be positive")
@@ -39,12 +46,9 @@ def main() -> None:
     if args.jvp:
         evaluators: list[ca.Function] = []
         for index, path in enumerate((args.before, args.after)):
-            programs = list(path.glob("../../../programs/casadi/*/manifest.json"))
-            if len(programs) != 1:
-                raise ValueError(
-                    "JVP comparison requires exactly one frozen CasADi program"
-                )
-            symbolic = fr.Compiler.load(programs[0].parent, target=fr.targets.casadi)
+            symbolic = execution.bind(path)
+            if not isinstance(symbolic, CasadiModel):
+                raise TypeError(f"--jvp requires a saved CasADi target: {path}")
             q = ca.SX.sym("q", symbolic.n_u)
             empty = ca.SX.zeros(0, 1)
             named = symbolic.sx.y.read(
@@ -98,14 +102,14 @@ def main() -> None:
         args.output.write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result), flush=True)
         return
-    models = [
-        fr.Compiler.load(path, target=fr.targets.NativeTarget())
-        for path in (args.before, args.after)
-    ]
+    models: list[NativeModel] = []
+    for path in (args.before, args.after):
+        loaded = execution.bind(path)
+        if not isinstance(loaded, NativeModel):
+            raise TypeError(f"Native timing requires a saved native target: {path}")
+        models.append(loaded)
     cfg = GTMConfig.fullscale()
-    vectors: list[
-        tuple[fr.NumpyArray, fr.NumpyArray, fr.NumpyArray, fr.NumpyArray]
-    ] = []
+    vectors: list[tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]] = []
     for model in models:
         x = (
             model.x.build(

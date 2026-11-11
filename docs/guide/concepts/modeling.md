@@ -12,8 +12,9 @@ flowchart TB
   end
   block --> builder["Rust builder<br/>模型 IR"]
   system --> builder
-  builder --> compile["Compiler<br/>按后端 lowering"]
-  compile --> model["CompiledModel<br/>discrete_fn 逐步执行"]
+  builder --> compile["compiler.prepare / compile<br/>按后端 lowering"]
+  compile --> bind["runtime.bind<br/>RuntimeInstance"]
+  bind --> model["discrete_fn<br/>逐步执行"]
 ```
 
 声明函数没有返回值可用：`fr.state(...)` 返回的信号只在声明期有意义，`fr.dynamics(...)`、`fr.next_step(...)`、`fr.export(...)` 都是直接写入构建器的动作，所以块函数体不需要 `return`。[首个完整任务](../quickstart.md)里的两个函数就是完整的声明期代码。

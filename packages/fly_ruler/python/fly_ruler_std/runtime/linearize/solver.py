@@ -9,10 +9,11 @@ from __future__ import annotations
 from typing import cast
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CasadiModel, NumpyArray, VariableInfo
-from fly_ruler_core.runtime.backend import BuildValue, CasadiDMArray
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime import providers
+from fly_ruler_core.runtime.backend import BuildValue, CasadiDMArray, NumpyArray
+from fly_ruler_core.runtime.instance import CasadiModel
 
 from fly_ruler_std.runtime.trim.solver import _build_slices
 
@@ -37,7 +38,7 @@ class LinearizationSolver:
         """保存模型与规格并校验后端、键名与变量尺寸。
 
         Args:
-            model: 以 `fr.backends.casadi` 后端编译的模型。
+            model: 以 `providers.casadi` 后端编译的模型。
             spec: 线性化规格，定义操作点、变量子集与可选状态映射。
 
         Raises:
@@ -56,12 +57,13 @@ class LinearizationSolver:
     def _validate_casadi_backend(self) -> None:
         """确认模型由 CasADi 代码生成后端编译。"""
         if (
-            self.model.backend is not fr.backends.casadi
+            self.model.backend is not providers.casadi
             and self.model.backend.name != "casadi"
         ):
             raise TypeError(
                 "LinearizationSolver requires a model compiled with "
-                "Compiler.compile(ir, target=fr.targets.casadi)."
+                "compiler.compile(program, target=targets.casadi), "
+                "then runtime.bind()."
             )
 
     def _validate_keys(self) -> None:

@@ -14,11 +14,11 @@
 | `record/loader.py` | 读取文件、按模型解析名称、路径/时间/batch 筛选 |
 | `record/types.py` | `RecordKind`、`RecordValue` 与 JSON 类型 |
 
-`record` 将各类别数组展平成宿主向量，追加一条 `RecordSample(batch_idx, step, time, values)`。路径映射通过模型变量空间组装；`y` 与 `effect` 映射中未给出的变量补零。整个类别传 `None` 表示该样本不记录该类别。后端数组（CasADi `DM`、JAX 设备数组、PyTorch 张量）由记录边界经 `model.to_numpy(...)` 转成宿主数组，调用方不需要先转换；Torch 的 `to_numpy` 先 `detach()`，因此记录不会保留自动微分图。
+`record` 将各类别数组展平成宿主向量，追加一条 `RecordSample(batch_idx, step, time, values)`。路径映射通过模型变量空间组装；`y` 与 `effect` 映射中未给出的变量补零。整个类别传 `None` 表示该样本不记录该类别。后端数组（CasADi `DM`、JAX 设备数组 张量）由记录边界经 `model.to_numpy(...)` 转成宿主数组，调用方不需要先转换。
 
 `save` 一次性构造整张表并调用 Polars 的 `write_parquet`。这是内存累积后的整体写入，不是按采样追加 Parquet，也不是流式分区存储。长运行的内存开销随样本数与记录维度增长，异步队列不会消除底层样本的内存占用。
 
-`Recorder`、`AsyncRecorder` 和 `Loader` 接受标量 `CompiledModel` 或固定批大小 `BatchModel`。批量模型直接提供摘要、NumPy 转换和路径索引；记录器按相同单实例布局生成列名。对 `record` 的状态/输入/参数路径映射，`layout.py` 使用单行变量视图组装并保留默认值，不将单条样本解释成整个 `(B,D)` 调用。`record_batch` 仍接收时间堆叠后的 `(B,T,D)` 数组。
+`Recorder`、`AsyncRecorder` 和 `Loader` 接受标量 `RuntimeInstance` 或固定批大小 `BatchModel`。批量模型直接提供摘要、NumPy 转换和路径索引；记录器按相同单实例布局生成列名。对 `record` 的状态/输入/参数路径映射，`layout.py` 使用单行变量视图组装并保留默认值，不将单条样本解释成整个 `(B,D)` 调用。`record_batch` 仍接收时间堆叠后的 `(B,T,D)` 数组。
 
 ## 输出目录与生命周期
 
@@ -109,9 +109,9 @@ results/takeoff/
 | `n_x`、`n_u`、`n_y`、`n_e` | 连续状态、输入、输出和效果空间大小 |
 | `execution_order` | 模型执行顺序 |
 | `artifact_key` | 已关联产物的键，无产物时为 null |
-| `batch_size` | 仅批量模型包含，表示该批量视图的固定实例数（native batch 或 Torch `batched` 视图） |
+| `batch_size` | 仅批量模型包含，表示该批量视图的固定实例数（native batch） |
 
-这个摘要不是模型归档：不包含完整的变量路径映射、类型、单位、描述或默认值，也没有记录格式版本字段。列名的分量后缀不足以恢复全部形状，例如单列不能区分 `()` 和 `(1,)`，高阶张量只保留展平索引。不要把 `compiled_model` 当作可独立重建 `CompiledModel` 的序列化结果。
+这个摘要不是模型归档：不包含完整的变量路径映射、类型、单位、描述或默认值，也没有记录格式版本字段。列名的分量后缀不足以恢复全部形状，例如单列不能区分 `()` 和 `(1,)`，高阶张量只保留展平索引。不要把 `compiled_model` 当作可独立重建 `RuntimeInstance` 的序列化结果。
 
 Plot 可以读数值列；展示完整端口信息时还需要能够关联模型产物中的描述。仅复制 Parquet 与 JSON 可以携带记录数据，但不保证携带完整的模型说明。
 

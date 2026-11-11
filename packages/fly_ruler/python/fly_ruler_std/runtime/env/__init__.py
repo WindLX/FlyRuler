@@ -15,15 +15,12 @@ from .base import FlyRulerEnv, FlyRulerVectorizedEnv, State
 from .casadi import CasADiEnv, CasADiVectorizedEnv
 from .jax import JaxEnv, JaxVectorizedEnv
 from .numpy import NumpyEnv
-from .torch import TorchEnv, TorchVectorizedEnv
 
 __all__ = [
     "State",
     "FlyRulerEnv",
     "FlyRulerVectorizedEnv",
     "NumpyEnv",
-    "TorchEnv",
-    "TorchVectorizedEnv",
     "JaxEnv",
     "JaxVectorizedEnv",
     "CasADiEnv",

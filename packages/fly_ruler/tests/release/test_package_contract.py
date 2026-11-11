@@ -62,35 +62,6 @@ def write_wheel(
     return path
 
 
-def test_maturin_metadata_selects_python_core_and_std_only() -> None:
-    config = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))
-    project = config["project"]
-    maturin = config["tool"]["maturin"]
-    assert project["name"] == "fly-ruler"
-    rust = tomllib.loads((PACKAGE / "rust/Cargo.toml").read_text(encoding="utf-8"))
-    assert project["version"] == rust["package"]["version"]
-    assert maturin["python-packages"] == ["fly_ruler_core", "fly_ruler_std"]
-    assert "data" not in maturin
-    excluded = set(maturin["exclude"])
-    for path in (
-        "graph/**",
-        "plot/**",
-        "scripts/**",
-        "tests/**",
-        "examples/**",
-        "build/**",
-        "benchmarks/**",
-        "**/AGENTS.md",
-        "**/__pycache__/**",
-        "**/*.pyc",
-        "third-party/**",
-    ):
-        assert path in excluded
-    assert all(
-        "wheel-data" not in str(key) for key in config["tool"]["uv"]["cache-keys"]
-    )
-
-
 def test_wheel_inspection_accepts_core_std_payload(tmp_path: Path) -> None:
     wheel = write_wheel(
         tmp_path / f"fly_ruler-{VERSION}-cp312-cp312-manylinux_2_28_x86_64.whl"

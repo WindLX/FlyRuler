@@ -45,11 +45,11 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 ## 第三步：编译
 
-编译把声明变成某个目标上的可执行函数。`CompilerSpec` 决定积分器、步长、产物目录和缓存策略；后端通过 `Compiler.compile(builder, target=...)` 选择，省略时使用 CasADi，显式指定时用 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 或可选的 `fr.targets.torch`。
+编译把声明变成某个目标上的可执行函数。`ModelSettings` 决定积分器与步长，`OperationContext` 决定缓存与输出。先 `compiler.prepare(builder, settings=...)`，再通过 `compiler.compile(program, target=...)` 选择目标，最后用 `runtime.bind` 绑定运行实例。编译目标省略时使用 CasADi，显式指定时用 `targets.numpy`、`targets.casadi`、`targets.jax`。
 
 <<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#compile
 
-`cache_policy="rebuild"` 让每次运行都重新生成产物，避免旧缓存掩盖声明改动；日常迭代可以用默认的 `"reuse"`。Graph 可直接读取编译模型的 `model.inspect.system_ir`；持久化来源由 `model.artifact` 描述，无缓存模型也能直接查看。参数含义与可选值见[编译与后端](concepts/compilation.md)。
+`OperationContext(cache="refresh")` 强制重新生成；日常迭代可以用默认的 `"reuse"`，缓存身份会区分声明内容。Graph 可直接读取编译模型的 `model.program.system_ir`；持久化来源由 `model.artifact` 描述，无缓存模型也能直接查看。参数含义与可选值见[编译与后端](concepts/compilation.md)。
 
 ## 第四步：构造初值与输入
 
@@ -136,13 +136,13 @@ fr-graph serve --artifact build/flyruler
 | 轨迹与严格解析值不一致 | 此示例用 `1e-12` 容差，检查 JAX 是否在首次导入前配置为 CPU 与 x64；同时确认 `dt`、积分器未改 |
 | `KeyError` 或路径歧义 | 键是否写成 `Root.plant::x` 这样的完整路径 |
 | `Loader` 找不到文件 | `filename` 是不带扩展名的 stem；metadata 与 Parquet 是否同目录 |
-| 记录时类型报错 | 传入的数组与模型后端不匹配；CasADi `DM`、JAX 数组与 PyTorch 张量本身都可以直接记录 |
+| 记录时类型报错 | 传入的数组与模型后端不匹配；CasADi `DM`、JAX 数组本身都可以直接记录 |
 | Graph 读不到数据 | Graph 读 artifacts，Plot 读 recording，目录不能互换 |
 
 ## 相关页面
 
 - [声明式建模](concepts/modeling.md)：`@fr.block`、`@fr.system` 与信号语义
-- [编译与后端](concepts/compilation.md)：`CompilerSpec` 每个字段的含义与取值
+- [编译与后端](concepts/compilation.md)：模型设置、生成选项与操作环境的含义和取值
 - [混合状态与输出时序](concepts/state-timing.md)：解释 `xd=10` 而 `sample_sum=9`
 - [记录与回读](runtime/recording.md)：`Recorder` 与 `Loader` 的完整参数
 - [安装](installation.md)：PyPI、源码工作区与两个图工具三条路径

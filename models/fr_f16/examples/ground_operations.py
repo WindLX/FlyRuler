@@ -22,9 +22,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, TypeVar
 
-import fly_ruler_core as fr
 import numpy as np
 import typer
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.runtime.record import Recorder
 
 from fr_f16 import F16Config, F16System, build_ground_initial_state, build_input
@@ -33,7 +35,7 @@ ArrayT = TypeVar("ArrayT")
 
 
 def _run(
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     cfg: F16Config,
     scenario: str,
     duration: float,
@@ -129,8 +131,13 @@ def main(
     # 四个后端共享同一个 _run，区别只在编译目标。
     if backend == "numpy":
         _run(
-            fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt)).compile(
-                builder, target=fr.targets.numpy
+            runtime.bind(
+                compiler.compile(
+                    compiler.prepare(
+                        builder, settings=ModelSettings(integrator="rk4", dt=dt)
+                    ),
+                    target=targets.numpy,
+                )
             ),
             cfg,
             scenario,
@@ -141,8 +148,13 @@ def main(
     # CasADi 目标直接交给 _run 使用。
     elif backend == "casadi":
         _run(
-            fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt)).compile(
-                builder, target=fr.targets.casadi
+            runtime.bind(
+                compiler.compile(
+                    compiler.prepare(
+                        builder, settings=ModelSettings(integrator="rk4", dt=dt)
+                    ),
+                    target=targets.casadi,
+                )
             ),
             cfg,
             scenario,
@@ -152,16 +164,21 @@ def main(
         )
     # JAX 需要先配置运行时并打开 x64。
     elif backend == "jax":
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(
+        configure_jax_runtime(
+            JaxRuntimePolicy(
                 platforms=("cpu",),
                 preallocate=False,
                 enable_x64=True,
             )
         )
         _run(
-            fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt)).compile(
-                builder, target=fr.targets.jax
+            runtime.bind(
+                compiler.compile(
+                    compiler.prepare(
+                        builder, settings=ModelSettings(integrator="rk4", dt=dt)
+                    ),
+                    target=targets.jax,
+                )
             ),
             cfg,
             scenario,
@@ -169,12 +186,12 @@ def main(
             dt,
             output_dir,
         )
-    # native 先编 CasADi 符号模型，再转换成带缓存的 C++ 扩展。
+    # native 从同一份模型程序生成 C++ 扩展，不加载中间运行时。
     elif backend == "native":
-        compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=dt))
-        symbolic = compiler.compile(builder, target=fr.targets.casadi)
+        compiler_settings = ModelSettings(integrator="rk4", dt=dt)
+        program = compiler.prepare(builder, settings=compiler_settings)
         _run(
-            compiler.convert(symbolic, target=fr.targets.NativeTarget()),
+            runtime.bind(compiler.compile(program, target=targets.NativeTarget())),
             cfg,
             scenario,
             duration,

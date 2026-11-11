@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal, TypeVar
 
-from .backend_spec import Backend
+from fly_ruler_core.backend_spec import Backend
 
 type DenormalMode = Literal["inherit", "flush_to_zero"]
 """subnormal执行策略：继承线程环境，或在支持的目标上作用域内清零。"""
@@ -41,56 +41,15 @@ class PythonTarget[ArrayT]:
 
 
 @dataclass(frozen=True)
-class TorchTarget:
-    """生成可反向传播的 PyTorch 模型，设备和精度仅作用于该模型。
-
-    Args:
-        device: PyTorch 设备，例如 `"cpu"`、`"cuda"` 或 `"cuda:1"`。
-        dtype: 计算精度，默认 `"float32"`，也可使用 `"float64"`。
-    """
-
-    device: str = "cpu"
-    """该模型的张量设备。"""
-    dtype: Literal["float32", "float64"] = "float32"
-    """该模型的计算精度。"""
-
-    def __post_init__(self) -> None:
-        if self.dtype not in ("float32", "float64"):
-            raise ValueError("TorchTarget.dtype must be 'float32' or 'float64'.")
-
-
-@dataclass(frozen=True)
 class NativeBuildOptions:
-    """控制 native 的 CMake 配置与构建。
+    """Native构建内容契约；调度与输出由OperationContext控制。"""
 
-    Args:
-        parallel_jobs: 构建并发数；None 沿用 CMake 环境或默认值。
-        generator: CMake 生成器；None 沿用环境或 CMake 默认值。
-        verbose: 是否记录实际编译和链接命令，默认 False。
-        stream_output: 是否将 CMake 合并输出逐行同步到 stdout，默认 True；仍保存日志。
-        cmake_defines: CMake 变量名到字符串值的映射，逐项传为 `-D` 参数。
-            可设置编译器、flags、LTO 与 toolchain 文件；构建类型由 target 控制。
-
-    Note:
-        generator 与 cmake_defines 参与 native 缓存身份；parallel_jobs、verbose
-        与 stream_output 只控制构建执行，不改变产物内容身份。
-        构建并发不作用于 Python 模型分析。
-    """
-
-    parallel_jobs: int | None = None
-    """CMake 构建并发数；不影响模型分析或批量运行线程数。"""
     generator: str | None = None
     """CMake 生成器，例如 Ninja 或 Unix Makefiles。"""
-    verbose: bool = False
-    """在构建日志中记录实际编译与链接命令。"""
     cmake_defines: Mapping[str, str] = field(default_factory=dict)
     """CMake 配置变量；编译器与 flags 等设置参与 native 缓存键。"""
-    stream_output: bool = True
-    """逐行同步 CMake stdout/stderr 到 stdout，同时保存完整日志。"""
 
     def __post_init__(self) -> None:
-        if self.parallel_jobs is not None and self.parallel_jobs < 1:
-            raise ValueError("NativeBuildOptions.parallel_jobs must be at least 1.")
         if self.generator is not None and not self.generator.strip():
             raise ValueError("NativeBuildOptions.generator must not be empty.")
         reserved = {"CMAKE_BUILD_TYPE", "CMAKE_GENERATOR", "Python_EXECUTABLE"}
@@ -106,10 +65,7 @@ class NativeBuildOptions:
     def __hash__(self) -> int:
         return hash(
             (
-                self.parallel_jobs,
                 self.generator,
-                self.verbose,
-                self.stream_output,
                 tuple(sorted(self.cmake_defines.items())),
             )
         )
@@ -247,12 +203,8 @@ jax: _BuiltinTarget[Literal["jax"]] = _BuiltinTarget("jax")
 casadi: _BuiltinTarget[Literal["casadi"]] = _BuiltinTarget("casadi")
 """使用 CasADi 后端编译 Python 模型的目标。"""
 
-torch = TorchTarget()
-"""使用 CPU、float32 的 PyTorch 目标；需要安装 torch extra。"""
 
 __all__ = [
-    "torch",
-    "TorchTarget",
     "numpy",
     "jax",
     "casadi",

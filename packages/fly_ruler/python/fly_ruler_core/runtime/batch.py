@@ -3,11 +3,11 @@
 `BatchModel` 把任意后端的标量运行函数组织成定长批量调用：每个模型实例占一行，
 `x`、`xd` 是逐行状态，`u`、`p` 可以共享一行或逐行给出，`t0` 可以共享标量或
 `(B, 1)`，可变时长流的时长同样接受标量或 `(B, 1)`。视图本身不认识具体后端，
-构造、切片、拼接与宿主转换全部委托给 `RuntimeOps`，因此 native NumPy 与 PyTorch
-张量共用同一套路径与形状契约；native 目标的 C ABI 保持逐行缓冲不变。
+构造、切片、拼接与宿主转换全部委托给 `RuntimeOps`，
+native NumPy 使用同一套路径与形状契约；
+native 目标的 C ABI 保持逐行缓冲不变。
 
-`to_numpy` 是记录器与宿主求解器使用的所有权边界；数值执行保持后端原生张量，
-PyTorch 视图上继续保留自动微分依赖。
+`to_numpy` 是记录器与宿主求解器使用的所有权边界；数值执行保持 native NumPy 数组。
 """
 
 from __future__ import annotations
@@ -15,17 +15,27 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from math import prod
-from tempfile import TemporaryDirectory
-from typing import Generic, Protocol, TypeVar, cast
+from typing import Generic, Protocol, Self, TypeVar, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ..artifacts import Artifact
-from ..backend_spec import Backend, RuntimeOps
-from ..progress import CompilationReport
-from .backend import NumpyArray, NumPyRuntime, RuntimeInput
-from .functions import (
+from fly_ruler_core.artifacts import Artifact
+from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
+from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.model.description import (
+    ModelDescription,
+    StatePairInfo,
+    VariableInfo,
+)
+from fly_ruler_core.model.initial import resolve_defaults
+from fly_ruler_core.model.program import ModelProgram, TargetProgram
+from fly_ruler_core.model.settings import ModelSettings
+from fly_ruler_core.model.target import TargetKind
+from fly_ruler_core.operation import CompilationReport
+from fly_ruler_core.runtime.backend import NumpyArray, NumPyRuntime, RuntimeInput
+from fly_ruler_core.runtime.bound import BoundProgram
+from fly_ruler_core.runtime.functions import (
     ConstrainFn,
     ContinuousResult,
     DiscreteFn,
@@ -35,17 +45,7 @@ from .functions import (
     RuntimeFunctions,
     StepFn,
 )
-from .model import (
-    ModelDescription,
-    ModelInspection,
-    NumericalSettings,
-    StatePairInfo,
-    TargetKind,
-    TargetProvenance,
-    _resolve_state_defaults,
-)
-from .optimization import OptimizationReport, optimization_report
-from .variable import VariableInfo
+from fly_ruler_core.runtime.optimization import OptimizationReport, optimization_report
 
 ArrayT = TypeVar("ArrayT")
 """批量视图使用的后端数组类型。"""
@@ -756,28 +756,64 @@ class BatchModel(Generic[ArrayT]):
 
     每次函数调用都接收批量矩阵，首维必须等于 `batch_size`；`x`、`xd` 逐行，
     `u`、`p` 可共享或逐行，`t0` 与流时长可共享标量或逐行 `(B, 1)`。native
-    目标保持逐行 C ABI，PyTorch 目标在逐行张量上保留自动微分依赖。
+    目标保持逐行 C ABI。
     """
 
-    functions: RuntimeFunctions[ArrayT]
-    """批量模块的运行函数。"""
-    description: ModelDescription
-    """模型路径、执行顺序与变量空间描述。"""
-    inspect: ModelInspection
-    """IR、生成源码、资源与运行文件的检查视图。"""
-    provenance: TargetProvenance
-    """批量目标和批量大小来源。"""
-    settings: NumericalSettings
-    """积分方法与时间步长。"""
-    backend: Backend[ArrayT]
-    """批量视图使用的数组运行时。"""
-    batch_size: int
-    """每次函数调用中的模型实例数。"""
-    artifact: Artifact | None = None
-    """批量 artifact 来源；关闭缓存时为 `None`。"""
-    compilation_report: CompilationReport | None = None
-    """编译过程报告；未收集时为 `None`。"""
-    _runtime_owner: TemporaryDirectory[str] | None = None
+    _target_program: TargetProgram[object] = field(repr=False)
+    """The immutable generated target retained for this instance's lifetime."""
+    bound: BoundProgram[ArrayT] = field(repr=False)
+    """本实例拥有的执行函数与资源。"""
+    backend: BackendRuntime[ArrayT]
+    """提供绑定和数组操作的运行期后端。"""
+
+    @property
+    def target_program(self) -> TargetProgram[Self]:
+        """返回已关联的目标程序，不触发生成或文件写入。"""
+        return cast("TargetProgram[Self]", self._target_program)
+
+    @property
+    def program(self) -> ModelProgram:
+        """返回目标所引用的模型程序。"""
+        return self._target_program.program
+
+    @property
+    def description(self) -> ModelDescription:
+        """返回模型的规范变量空间描述。"""
+        return self.program.description
+
+    @property
+    def settings(self) -> ModelSettings:
+        """返回模型的数值设置。"""
+        return self.program.settings
+
+    @property
+    def options(self) -> CompileOptions:
+        """返回随目标保存的生成选项。"""
+        return self._target_program.options
+
+    @property
+    def artifact(self) -> Artifact:
+        """返回目标的生成文件闭包及其生命周期所有者。"""
+        return self._target_program.artifact
+
+    @property
+    def compilation_report(self) -> CompilationReport | None:
+        """返回生成诊断或从保存目标恢复的表示决策。"""
+        return self._target_program.compilation_report
+
+    @property
+    def functions(self) -> RuntimeFunctions[ArrayT]:
+        """返回本实例已绑定的执行函数集。"""
+        return self.bound.functions
+
+    @property
+    def batch_size(self) -> int:
+        """返回 native 目标中固定的批量大小。"""
+        size = self.target_program.description.batch_size
+        if size is None:
+            raise ValueError("Batch target has no batch size")
+        return size
+
     x: BatchVariableView[ArrayT] = field(init=False)
     """连续状态的批量变量视图。"""
     xdot: BatchVariableView[ArrayT] = field(init=False)
@@ -794,34 +830,30 @@ class BatchModel(Generic[ArrayT]):
     """效应量的批量变量视图。"""
 
     def __post_init__(self) -> None:
-        if not isinstance(self.backend, Backend):
+        if not isinstance(self.backend, BackendRuntime):
             raise TypeError("BatchModel requires a Backend instance")
         if self.batch_size < 1:
             raise ValueError("BatchModel.batch_size must be at least 1")
-        kind = self.provenance.kind
-        if kind not in (TargetKind.NATIVE_BATCH, TargetKind.PYTHON_BATCH):
-            raise ValueError(
-                "BatchModel requires native batch or python batch provenance"
-            )
-        if self.provenance.batch_size != self.batch_size:
+        kind = self.target_program.description.kind
+        if kind not in (TargetKind.NATIVE_BATCH,):
+            raise ValueError("BatchModel requires native batch provenance")
+        if self.target_program.description.batch_size != self.batch_size:
             raise ValueError(
                 "BatchModel provenance batch_size must match the view batch_size"
             )
         if kind is TargetKind.NATIVE_BATCH and self.backend.name != "numpy":
             raise ValueError("native BatchModel requires the NumPy runtime backend")
-        if kind is TargetKind.PYTHON_BATCH and self.backend.name == "numpy":
-            raise ValueError("python BatchModel requires a batched Python backend")
         ops = self.backend.runtime_factory()
         default_p = (
             self.functions.default_p_fn()
             if self.functions.default_p_fn is not None
             else None
         )
-        state_defaults = _resolve_state_defaults(
-            self.inspect.raw_plan.state_defaults, self.inspect.assets
+        state_defaults = resolve_defaults(
+            self.program.plan.state_defaults, self.program.assets
         )
-        discrete_state_defaults = _resolve_state_defaults(
-            self.inspect.raw_plan.discrete_state_defaults, self.inspect.assets
+        discrete_state_defaults = resolve_defaults(
+            self.program.plan.discrete_state_defaults, self.program.assets
         )
         for name in ("x", "xdot", "xd", "u", "p", "y", "effects"):
             space = self.description.spaces.get(name)
@@ -853,9 +885,7 @@ class BatchModel(Generic[ArrayT]):
     @property
     def optimization(self) -> OptimizationReport:
         """返回与单样本布局相同的只读依赖裁切报告。"""
-        return optimization_report(
-            self.inspect.raw_plan, enabled=self.settings.prune_unused
-        )
+        return optimization_report(self.program.plan, enabled=self.options.prune_unused)
 
     @property
     def dt(self) -> float:
@@ -923,7 +953,7 @@ class BatchModel(Generic[ArrayT]):
         return {
             "backend": self.backend.name,
             "backend_options": dict(self.backend.options),
-            "target": self.provenance.kind.value,
+            "target": self.target_program.description.kind.value,
             "dt": self.dt,
             "n_x": self.n_x,
             "n_u": self.n_u,

@@ -1,8 +1,10 @@
 """四个状态空间 Block 的 x_out、单位、提交时序及外部状态反馈调度。"""
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.blocks import continous as ct
 from fly_ruler_std.blocks import discrete as dt
 
@@ -70,15 +72,18 @@ def source(discrete, lpv, feedback=False):
 @pytest.mark.parametrize("lpv", [False, True])
 @pytest.mark.parametrize(
     "target",
-    [fr.targets.numpy, fr.targets.casadi, fr.targets.jax, fr.targets.NativeTarget()],
+    [targets.numpy, targets.casadi, targets.jax, targets.NativeTarget()],
 )
 def test_x_out_values_units_and_timing(tmp_path, discrete, lpv, target):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path, cache_policy="reuse", dt=0.1, integrator="euler"
-        )
+    compiler_settings = ModelSettings(dt=0.1, integrator="euler")
+    compiler_context = OperationContext(store=tmp_path)
+    model_program = compilation.prepare(
+        source(discrete, lpv), settings=compiler_settings, context=compiler_context
     )
-    model = compiler.compile(source(discrete, lpv), target=target)
+    model_target = compilation.compile(
+        model_program, target=target, context=compiler_context
+    )
+    model = runtime.bind(model_target)
     state = {"Root.plant::position": [0.3]}
     x = model.x.build({} if discrete else state)
     xd = model.xd.build(state if discrete else {})
@@ -102,16 +107,19 @@ def test_x_out_values_units_and_timing(tmp_path, discrete, lpv, target):
 
 
 @pytest.mark.parametrize("discrete", [False, True])
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.casadi, targets.jax])
 def test_external_rho_from_own_x_out(tmp_path, discrete, target):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path, cache_policy="reuse", dt=0.1, integrator="euler"
-        )
+    compiler_settings = ModelSettings(dt=0.1, integrator="euler")
+    compiler_context = OperationContext(store=tmp_path)
+    model_program = compilation.prepare(
+        source(discrete, True, True),
+        settings=compiler_settings,
+        context=compiler_context,
     )
-    model = compiler.compile(source(discrete, True, True), target=target)
+    model_target = compilation.compile(
+        model_program, target=target, context=compiler_context
+    )
+    model = runtime.bind(model_target)
     state = {"Root.plant::position": [0.3]}
     x = model.x.build({} if discrete else state)
     xd = model.xd.build(state if discrete else {})

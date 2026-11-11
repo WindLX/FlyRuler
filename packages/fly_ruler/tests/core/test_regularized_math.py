@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 
 
 @fr.block
@@ -35,8 +37,11 @@ def RegularizedMathSystem() -> None:
 
 
 def test_regularized_math_numpy_values() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        RegularizedMathSystem.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(RegularizedMathSystem.build("Root")),
+            target=targets.numpy,
+        )
     )
     x_value = np.array([0.0, 0.3])
     u = model.u.build({"Root::x": x_value})
@@ -73,8 +78,11 @@ def test_regularized_math_rejects_invalid_epsilon(epsilon: float) -> None:
 
 def test_regularized_math_casadi_derivatives_are_finite() -> None:
     ca = pytest.importorskip("casadi")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        RegularizedMathSystem.build("Root"), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(RegularizedMathSystem.build("Root")),
+            target=targets.casadi,
+        )
     )
     u = ca.SX.sym("u", model.n_u)
     _, _, y, _ = model.continuous_fn(
@@ -91,8 +99,11 @@ def test_regularized_math_casadi_derivatives_are_finite() -> None:
 def test_regularized_math_jax_derivatives_are_finite() -> None:
     jax = pytest.importorskip("jax")
     jnp = pytest.importorskip("jax.numpy")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        RegularizedMathSystem.build("Root"), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(RegularizedMathSystem.build("Root")),
+            target=targets.jax,
+        )
     )
 
     def output(u):
@@ -116,11 +127,17 @@ def test_regularized_math_casadi_and_jax_derivatives_match() -> None:
     jax = pytest.importorskip("jax")
     jax.config.update("jax_enable_x64", True)
     jnp = pytest.importorskip("jax.numpy")
-    casadi_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        RegularizedMathSystem.build("Root"), target=fr.targets.casadi
+    casadi_model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(RegularizedMathSystem.build("Root")),
+            target=targets.casadi,
+        )
     )
-    jax_model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        RegularizedMathSystem.build("Root"), target=fr.targets.jax
+    jax_model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(RegularizedMathSystem.build("Root")),
+            target=targets.jax,
+        )
     )
     u_symbol = ca.SX.sym("u", casadi_model.n_u)
     casadi_output = casadi_model.continuous_fn(

@@ -18,8 +18,8 @@ flowchart TB
 | 分区 | 目录 | 形态 | 依赖 |
 | --- | --- | --- | --- |
 | 标准块 | `python/fly_ruler_std/blocks/` | `@fr.block(config=...)` 装饰的函数 + Pydantic 配置 | core 的 `fr.state`/`fr.input`/`fr.param`/`fr.dynamics`/`fr.next_step`/Signal 运算 |
-| 工程函数 | `python/fly_ruler_std/libs/` | 接收并返回 `fr.Signal` 的函数，或接收数组的数值工具 | core 的数学命名空间；数值工具只用数组运算 |
-| 运行设施 | `python/fly_ruler_std/runtime/` | 已编译模型的环境包装、循环、记录、配平、线性化与拓扑查看 | `CompiledModel`、`VariableView`、拓扑读取，以及 CasADi（求解器）、Starlette/Uvicorn（Graph） |
+| 工程函数 | `python/fly_ruler_std/libs/` | 接收并返回 `Signal` 的函数，或接收数组的数值工具 | core 的数学命名空间；数值工具只用数组运算 |
+| 运行设施 | `python/fly_ruler_std/runtime/` | 已编译模型的环境包装、循环、记录、配平、线性化与拓扑查看 | `RuntimeInstance`、`VariableView`、拓扑读取，以及 CasADi（求解器）、Starlette/Uvicorn（Graph） |
 
 目录分布：
 
@@ -51,8 +51,8 @@ std 使用的 core 能力集中在几处：
 | --- | --- |
 | 声明块 | `fr.block`、`fr.state`、`fr.input`、`fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.effects` |
 | 信号运算 | `fr.math.*`（含 `stack`、`clip`、`norm` 等），`fr.constrain` |
-| 编译与执行 | `fr.Compiler`、`fr.targets`、`CompiledModel`、`VariableView`、`to_numpy` |
-| 拓扑查看 | `model.inspect.system_ir`、`fly_ruler_core.artifacts.read_topology` |
+| 编译与执行 | `compiler`、`targets`、`RuntimeInstance`、`VariableView`、`to_numpy` |
+| 拓扑查看 | `model.program.system_ir`、`fly_ruler_core.artifacts.open(...).topology()` |
 | 符号视图 | `model.sx`、`model.mx` 与 `model.function_set`（配平与线性化用） |
 
 core 的分层见 [core 架构](../core/01-architecture.md)。

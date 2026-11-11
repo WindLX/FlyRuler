@@ -16,8 +16,12 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.libs.atmosphere import AtmResult, atmos76
 
 # 国际标准大气 1976 的海平面基准与空气常数。
@@ -71,7 +75,7 @@ def AtmosphereSystem() -> None:
 
 
 def evaluate[ArrayT](
-    model: fr.CompiledModel[ArrayT], altitude_m: float
+    model: RuntimeInstance[ArrayT], altitude_m: float
 ) -> dict[str, np.ndarray]:
     # continuous_fn 求某一时刻的导数与输出；大气是纯代数环节，没有状态，
     # 因此 x 与 xd 都取空默认值，结果只从返回值的 y 里读取。
@@ -98,7 +102,7 @@ def evaluate[ArrayT](
 
 def run_backend[ArrayT](
     backend: str,
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     output: Path,
 ) -> None:
     # 取海平面与 5000 m 两个高度点；后者仍在对流层内，便于核对递减规律。
@@ -172,32 +176,47 @@ def run(backend: str, output: Path) -> None:
     if backend in ("numpy", "all"):
         # numpy 后端无额外依赖，因此是默认后端。
         numpy_output = output / "numpy"
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                artifact_dir=numpy_output / "artifacts", cache_policy="rebuild"
-            )
+        compiler_settings = ModelSettings()
+        compiler_context = OperationContext(
+            store=numpy_output / "artifacts", cache="refresh"
         )
-        numpy_model = compiler.compile(source, target=fr.targets.numpy)
+        numpy_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        numpy_model_target = compilation.compile(
+            numpy_model_program, target=targets.numpy, context=compiler_context
+        )
+        numpy_model = runtime.bind(numpy_model_target)
         run_backend("numpy", numpy_model, numpy_output)
     if backend in ("casadi", "all"):
         # casadi 后端用于符号求导与外部求解器对接，需要可选依赖 CasADi。
         casadi_output = output / "casadi"
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                artifact_dir=casadi_output / "artifacts", cache_policy="rebuild"
-            )
+        compiler_settings = ModelSettings()
+        compiler_context = OperationContext(
+            store=casadi_output / "artifacts", cache="refresh"
         )
-        casadi_model = compiler.compile(source, target=fr.targets.casadi)
+        casadi_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        casadi_model_target = compilation.compile(
+            casadi_model_program, target=targets.casadi, context=compiler_context
+        )
+        casadi_model = runtime.bind(casadi_model_target)
         run_backend("casadi", casadi_model, casadi_output)
     if backend in ("jax", "all"):
         # jax 后端需要可选依赖 JAX，并要求在 main 中先配置运行策略。
         jax_output = output / "jax"
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                artifact_dir=jax_output / "artifacts", cache_policy="rebuild"
-            )
+        compiler_settings = ModelSettings()
+        compiler_context = OperationContext(
+            store=jax_output / "artifacts", cache="refresh"
         )
-        jax_model = compiler.compile(source, target=fr.targets.jax)
+        jax_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        jax_model_target = compilation.compile(
+            jax_model_program, target=targets.jax, context=compiler_context
+        )
+        jax_model = runtime.bind(jax_model_target)
         run_backend("jax", jax_model, jax_output)
 
 
@@ -215,8 +234,8 @@ def main() -> None:
     args = parser.parse_args()
     # JAX 默认关闭 64 位整数与浮点；开启 enable_x64 才能与 NumPy 的双精度结果一致。
     if args.backend == "jax" or args.backend == "all":
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
+        configure_jax_runtime(
+            JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
         )
     # 未指定 --output 时用临时目录承接编译产物，进程退出后自动清理。
     if args.output is not None:

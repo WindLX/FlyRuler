@@ -1,16 +1,16 @@
 # 代码生成与产物
 
-除了在 Python 进程里直接跑的 NumPy / CasADi / JAX / PyTorch 后端，core 还能把同一个模型变成别的形态：编译成本机 native 扩展在 Python 里按批调用，或者导出成一个能独立构建的 C++ 工程与 PX4 模块。这一章讲这三条出口，以及生成器在导出时读到的那些元数据。
+除了在 Python 进程里直接跑的 NumPy / CasADi / JAX 后端，core 还能把同一个模型变成别的形态：编译成本机 native 扩展在 Python 里按批调用，或者导出成一个能独立构建的 C++ 工程与 PX4 模块。这一章讲这三条出口，以及生成器在导出时读到的那些元数据。
 
 对应示例：`packages/fly_ruler/examples/core/native.py`（native 与固定批量）与 `packages/fly_ruler/examples/core/artifacts.py`（C++ / PX4 导出、能力错误），以及 `packages/fly_ruler/examples/core/subnormal.py`（浮点策略、归档恢复与后端对照）。
 
 ## 最小可运行：native 扩展
 
-先用 CasADi 后端编出一个基准模型，再把它转换成标量 native 产物：
+从同一份模型程序生成标量 native 目标，再绑定可执行实例：
 
 <<< @/../packages/fly_ruler/examples/core/native.py#05-codegen-1
 
-`fr.targets.NativeTarget(build_type="Release")` 描述产物形态，`compiler.convert(model, target=...)` 从已有模型派生新形态；返回的 `NativeModel` 用起来和普通模型一样——`discrete_fn(t, x, xd, u, p)` 的入参已经是宿主 NumPy 数组（先用 `model.to_numpy(...)` 转过去），`scalar.provenance.kind` 是 `TargetKind.NATIVE`。这一步会调用本机 C++ 工具链，示例因此把它放在 `--native` 开关后面。
+`targets.NativeTarget(build_type="Release")` 描述产物形态，`compiler.compile(model.program, target=...)` 生成目标程序，`runtime.bind(...)` 绑定得到 `NativeModel`。它用起来和普通模型一样——`discrete_fn(t, x, xd, u, p)` 的入参已经是宿主 NumPy 数组（先用 `model.to_numpy(...)` 转过去），`scalar.target_program.description.kind` 是 `TargetKind.NATIVE`。这一步会调用本机 C++ 工具链，示例因此把它放在 `--native` 开关后面。
 
 ### 各平台的编译与运行依赖
 
@@ -29,7 +29,11 @@ Linux 的 Debian/Ubuntu 环境通常使用 `build-essential`、`python3-dev`、`
 Windows 安装 [C++ Build Tools](https://learn.microsoft.com/en-us/cpp/overview/acquire-msvc?view=msvc-170) 的 C++ 桌面开发组件和 Windows SDK，然后从 **x64 Native Tools Command Prompt** 运行 Python，或先调用安装目录下的 `Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64`。仅把 `cl.exe` 放到 PATH 不够：编译还需要正确的 INCLUDE、LIB 与 SDK 环境。使用 Ninja 时可显式指定：
 
 ```python
-build = fr.targets.NativeBuildOptions(
+from fly_ruler_core import runtime
+
+from fly_ruler_core import artifacts, compiler, targets
+
+build = targets.NativeBuildOptions(
     generator="Ninja",
     cmake_defines={
         "CMAKE_C_COMPILER": "cl",
@@ -37,18 +41,20 @@ build = fr.targets.NativeBuildOptions(
         "CMAKE_OBJCOPY": "C:/binutils/w64devkit/bin/objcopy.exe",
     },
 )
-native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
+native = runtime.bind(
+    compiler.compile(model.program, target=targets.NativeTarget(build=build))
+)
 ```
 
 Windows 编译使用独立的短临时工作区，完成后将扩展直接发布到正式 native artifact，再加载；`src/` 只保存生成源码，不额外保留一份扩展。完整缓存路径不会叠加到 MSVC 的 PDB 探测路径。源码和 `configure.log`、`build.log` 保留在 artifact。
 
 `CMAKE_OBJCOPY` 仅在 embedded 资源打包时需要。当前 Windows 资源构建使用 GNU binary→COFF 路径；不能仅凭名称将 llvm-objcopy 当作等价替代。w64devkit 可单独提供 objcopy，不要把其 GCC 目录加入 MSVC 的 PATH。external_npz 的 ZIP reader 随生成工程提供，不要求另装系统 zlib。
 
-缓存与归档只支持当前 schema 6 / layout_version 2；升级前生成的产物须从模型声明重新编译，不提供旧布局迁移或兼容加载。新归档仍可通过 `Compiler.save` 保存并搬迁。
+缓存与归档只支持当前 schema 7 / layout_version 2；升级前生成的产物须从模型声明重新编译，不提供旧布局迁移或兼容加载。新归档仍可通过 `artifacts.save` 保存并搬迁。
 
 Windows 下仍传普通 `Path` 或字符串；FlyRuler 自动规范化相对段，在文件读写、复制、锁和扩展/NPZ 装载处处理 extended 路径，不要求开启系统 `LongPathsEnabled`。CMake/MSVC 继续使用短工作区，不能据此推断任意外部工具也支持长路径。单个文件名或目录名仍须满足文件系统限制。
 
-遇到构建错误，先检查 `model.artifact` 所指目录中的 `configure.log` 与 `build.log`；构建失败时报告会给出保留的 staging 目录。复制失败还保留阶段、源/目标绝对路径及长度、父目录状态和原始系统错误。可临时仅将 `artifact_dir` 改为短绝对路径，判断是否与路径相关；这只是定位方法，不是正常使用的前提。
+遇到构建错误，先检查 `model.artifact` 所指目录中的 `configure.log` 与 `build.log`；构建失败时报告会给出保留的 staging 目录。复制失败还保留阶段、源/目标绝对路径及长度、父目录状态和原始系统错误。可临时仅将 `OperationContext.store` 改为短绝对路径，判断是否与路径相关；这只是定位方法，不是正常使用的前提。
 
 **构建 FlyRuler 自身**与**编译一个模型**不同：从源码构建 FlyRuler wheel 还需要 Rust/Cargo 和 maturin；安装已有 wheel 后，模型 native 编译不调用 Rust。执行已编译的模型则不再需要 CMake、编译器或 objcopy，但仍需要匹配的 Python ABI、平台/CPU 架构和编译器运行库；Windows 使用匹配的 MSVC 运行库，启用 OpenMP 的模型还需对应运行库。external_npz 必须与扩展一起保留资源文件，embedded 不依赖旁路运行资源。运行环境仍按 FlyRuler 的包依赖安装，不能只复制单个 `.pyd` 或 `.so` 代替模型归档。
 
@@ -56,7 +62,7 @@ Windows 下仍传普通 `Path` 或字符串；FlyRuler 自动规范化相对段�
 
 ### 在一个进程中运行多个实例
 
-新编译的 native 产物支持“实例间并行、实例内串行”。从同一 artifact 再次 `Compiler.load(..., target=...)` 会创建新的执行上下文，不重复编译；两个实例共享扩展代码和固定只读资源，各自拥有可变工作区。`b = a` 只是同一对象的别名，不会创建第二个实例。
+新编译的 native 产物支持“实例间并行、实例内串行”。从同一目标产物再次 `runtime.bind(...)` 会创建新的执行上下文，不重复编译；两个实例共享扩展代码和固定只读资源，各自拥有可变工作区。`b = a` 只是同一对象的别名，不会创建第二个实例。
 
 <<< @/../packages/fly_ruler/examples/core/native.py#native-concurrency
 
@@ -71,16 +77,25 @@ NativeBatchTarget 同样按实例隔离，实例内使用自己的 OpenMP worker
 让生成 C 与 C++ 包装代码以两个任务并行构建：
 
 ```python
-build = fr.targets.NativeBuildOptions(parallel_jobs=2, verbose=True, stream_output=True)
-native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
+from fly_ruler_core import runtime
+
+from fly_ruler_core import OperationContext, artifacts, compiler, targets
+
+context = OperationContext(parallel_jobs=2, build_verbose=True, stream_output=True)
+native = runtime.bind(
+    compiler.compile(
+        model.program, target=targets.NativeTarget(),
+        options=model.target_program.options, context=context,
+    )
+)
 ```
 
-`NativeBatchTarget(batch_size=4, build=build)` 使用相同的构建选项。`parallel_jobs` 控制编译调度，批量目标的 `num_threads` 控制运行期 OpenMP 线程；模型分析与 native 资源构图发生在 CMake 之前。
+`NativeBatchTarget(batch_size=4)` 使用相同的操作环境；需要指定生成器或 flags 时，通过 target 的 `build=NativeBuildOptions(...)` 传入内容配置。`parallel_jobs` 控制编译调度，批量目标的 `num_threads` 控制运行期 OpenMP 线程；模型分析与 native 资源构图发生在 CMake 之前。
 
 | 设置 | Python 入口 | 环境入口 |
 | --- | --- | --- |
 | 构建类型 | target 的 `build_type`：Debug、Release、RelWithDebInfo、MinSizeRel | target 显式控制 |
-| 编译并发数 | `NativeBuildOptions(parallel_jobs=2)` | `CMAKE_BUILD_PARALLEL_LEVEL` |
+| 编译并发数 | `OperationContext(parallel_jobs=2)` | `CMAKE_BUILD_PARALLEL_LEVEL` |
 | 构建生成器 | `NativeBuildOptions(generator="Ninja")` | `CMAKE_GENERATOR` |
 | C / C++ 编译器 | `cmake_defines={"CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++"}` | `CC` / `CXX` |
 | Release 优化 flags | `cmake_defines={"CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG", "CMAKE_CXX_FLAGS_RELEASE": "-O1 -DNDEBUG"}` | `CFLAGS` / `CXXFLAGS` 初始化通用 flags |
@@ -92,9 +107,9 @@ native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 
 需要指定优化等级时，修改对应构建类型的 `CMAKE_C_FLAGS_RELEASE` / `CMAKE_CXX_FLAGS_RELEASE`，因为通用 `CFLAGS="-O1"` 之后还可能叠加 Release 的优化 flags。native 扩展是 CMake MODULE 库，链接 flags 对应 `CMAKE_MODULE_LINKER_FLAGS`。FlyRuler 使用 pybind11 `NO_EXTRAS`，默认不启用跨单元 LTO/IPO；显式的 CMake IPO 配置仍会传入。[CMake flags](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_FLAGS_CONFIG.html)、[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
 
-`verbose=True` 让构建日志包含实际编译与链接命令。`stream_output=True` 将 CMake configure/build 的 stdout 与 stderr 合并后逐行同步到 Python stdout，同时完整保存 `CONFIGURE_LOG` / `BUILD_LOG`；它不依赖 `CompilerSpec.verbosity`，也不影响缓存身份。默认 `True`；设置 `stream_output=False` 可关闭 stdout 转发。原有 `verbosity="debug"` 仍会转发到调试终端。两者同时启用时，CMake 原始输出只转发到 stdout，不重复写入调试终端。缓存命中不执行 CMake，也不重放旧日志。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
+`verbose=True` 让构建日志包含实际编译与链接命令。`stream_output=True` 将 CMake configure/build 的 stdout 与 stderr 合并后逐行同步到 Python stdout，同时完整保存 `CONFIGURE_LOG` / `BUILD_LOG`；它不依赖 `OperationContext.verbosity`，也不影响缓存身份。默认 `True`；设置 `stream_output=False` 可关闭 stdout 转发。原有 `verbosity="debug"` 仍会转发到调试终端。两者同时启用时，CMake 原始输出只转发到 stdout，不重复写入调试终端。缓存命中不执行 CMake，也不重放旧日志。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
 
-显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache_policy="rebuild"`。`Compiler.load()` 恢复已有二进制，不根据构建选项重编译。
+显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache="refresh"`。`runtime.bind()` 恢复已有二进制，不根据构建选项重编译。
 
 `CMAKE_ARGS`、preset 和任意 build-tool 命令参数没有公开入口。
 
@@ -106,20 +121,20 @@ native = compiler.convert(model, target=fr.targets.NativeTarget(build=build))
 
 <<< @/../packages/fly_ruler/examples/core/subnormal.py#denormal-mode
 
-独立工程使用 `CppTarget(denormal_mode="flush_to_zero")`。首版适配 x86_64 的 SSE2/MXCSR，要求 CPU 同时支持 FTZ 与 DAZ；不支持的显式策略报错，不静默降级。`Px4Target` 当前只接受 `"inherit"`。模式与 `resource_mode` 独立，进入缓存身份和产物元数据；加载非默认归档时须传入相同模式的 target。缺失该字段的 native 归档拒绝加载。
+独立工程使用 `CppTarget(denormal_mode="flush_to_zero")`。首版适配 x86_64 的 SSE2/MXCSR，要求 CPU 同时支持 FTZ 与 DAZ；不支持的显式策略报错，不静默降级。`Px4Target` 当前只接受 `"inherit"`。模式与 `resource_mode` 独立，进入缓存身份和产物元数据；加载时从目标产物恢复相同模式。缺失该字段的 native 归档拒绝加载。
 
 **flush 会改变数值结果。** 例如 `1e-310 * 1e308` 在保留 subnormal 的环境中约为 `0.01`，启用 DAZ 后为零。它不修改 ODE、积分器或状态存储，不用阈值清洗数组，也不开启 fast-math。AD 仍对应声明的数学表达式；普通数值域的导数不变，但不能将截断边界附近的机器执行当作光滑实数函数。
 
-NumPy、CasADi、JAX 和 Torch 不提供这个作用域配置；它们受当前 CPU 线程、编译器或设备自己的浮点规则影响，不能把 `inherit` 理解成跨后端强制保留 subnormal。用同一合成探针检查实际环境：
+NumPy、CasADi、JAX 不提供这个作用域配置；它们受当前 CPU 线程、编译器或设备自己的浮点规则影响，不能把 `inherit` 理解成跨后端强制保留 subnormal。用同一合成探针检查实际环境：
 
 ```bash
 uv run python packages/fly_ruler/examples/core/subnormal.py --backend numpy --output /tmp/subnormal-numpy
 uv run python packages/fly_ruler/examples/core/subnormal.py --backend native --denormal-mode flush_to_zero --benchmark --output /tmp/subnormal-native
 ```
 
-native 模式的示例还会保存归档，并用同一 target 加载、对拍结果。
+native 模式的示例还会保存归档，并从目标产物恢复运行、对拍结果。
 
-`--backend` 还接受 `casadi`、`jax`、`torch` 和 `native-batch`。报告保存五个数值入口的结果及位表示；基准交替测量同一核的普通与晚期 subnormal 快照，保存完整时间系列。先用代表性的模型与精度指标判断是否启用，再测实际应用性能，不以合成速度比代替服务验收。
+`--backend` 还接受 `casadi`、`jax` 和 `native-batch`。报告保存五个数值入口的结果及位表示；基准交替测量同一核的普通与晚期 subnormal 快照，保存完整时间系列。先用代表性的模型与精度指标判断是否启用，再测实际应用性能，不以合成速度比代替服务验收。
 
 ## 多编译单元与源码归档
 
@@ -143,7 +158,7 @@ native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力�
 
 两者都按原来的 `continuous_fn`、`discrete_fn` 和 `flow_fn` 调用，不需要传入资源数组。`external_npz` 由 C++ 初始化时一次性读取、解压并校验模型绑定的 NPZ，之后只读计算；Python 不加载并转交运行表。`embedded` 在构建时把原始对齐数据转换为目标对象，链接进只读数据段，最终运行不依赖旁路 NPZ/BIN。构建输入和可恢复的系统归档仍会保留。
 
-`NativeTarget`、`NativeBatchTarget` 和 `CppTarget` 默认 `external_npz`，`Px4Target` 默认 `embedded`。模式只影响这些 CasADi 派生目标，普通 CasADi、NumPy、JAX、Torch 不变。模式改变会产生不同缓存身份；资源不是可任意替换或热更新的用户参数，`p` 仍保持可变。
+`NativeTarget`、`NativeBatchTarget` 和 `CppTarget` 默认 `external_npz`，`Px4Target` 默认 `embedded`。模式只影响这些 CasADi 派生目标，普通 CasADi、NumPy、JAX 不变。模式改变会产生不同缓存身份；资源不是可任意替换或热更新的用户参数，`p` 仍保持可变。
 
 外置 C++ 工程的无参构造从可执行文件所在目录寻找 `native_resources.npz`，生成的 CMake 会复制该文件到构建产物目录；也可用 `FlyRulerModel(resource_path)` 显式指定。搬迁时同时带上对应 NPZ，或直接保存/搬迁完整模型 bundle。缺失、损坏或与模型不匹配的资源会在初始化时报错。
 
@@ -156,12 +171,18 @@ native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力�
 数值字面量、默认值和资源数组使用同一载荷入口。需要改变外置阈值时，在创建常量及构建模型的上下文中配置：
 
 ```python
-with fr.payload_policy(fr.PayloadPolicy(externalize_threshold=256)):
+from fly_ruler_core import runtime
+
+from fly_ruler_core import artifacts, compiler
+from fly_ruler_core.model.payloads import PayloadPolicy, payload_policy
+
+with payload_policy(PayloadPolicy(externalize_threshold=256)):
     builder = System.build("Root")
-model = compiler.compile(builder)
+program = compiler.prepare(builder)
+model = runtime.bind(compiler.compile(program))
 ```
 
-默认阈值为 1024，严格超过才外置；恰好达到阈值仍内联。阈值按每个准备后的物理数组的元素数计算，不是字节数、逻辑矩阵面积或模型总数；稀疏矩阵系数和各索引数组分别判断。上下文退出后恢复外层策略，并发构建互不改变策略。作用域外预先创建的常量在创建时选择编码，随后仍可被模型消费；策略不属于 `CompilerSpec` 或部署 target。
+默认阈值为 1024，严格超过才外置；恰好达到阈值仍内联。阈值按每个准备后的物理数组的元素数计算，不是字节数、逻辑矩阵面积或模型总数；稀疏矩阵系数和各索引数组分别判断。上下文退出后恢复外层策略，并发构建互不改变策略。作用域外预先创建的常量在创建时选择编码，随后仍可被模型消费；策略属于声明载荷编码，不属于模型数值设置或部署 target。
 
 每个数组先获得包含 dtype、shape、用途和内容身份的引用，再选择 inline 或 external 编码。声明时保存数值快照，之后修改调用者数组不改变模型。阈值不改变数学语义、稀疏结构或 native 资源绑定。
 
@@ -177,7 +198,7 @@ model = compiler.compile(builder)
 
 归档与运行包从同一资产清单选择数据，但用途不同：
 
-- **系统源资产 `assets.npz`**：系统 artifact 发布或 `compiler.save()` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
+- **系统源资产 `assets.npz`**：系统 artifact 发布或 `artifacts.save(program)` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
 - **native 运行资源 `resources/native_resources.npz`**：native/native_batch 转换及 C++/PX4 工程导出时，选择活的固定资源和字面量，派生内核消费布局。这里没有大小阈值：linear 网格/节点、cubic 几何/系数、固定矩阵值及必要索引、固定字面量统一绑定资源。用户参数、默认值和状态初值不进入此只读区。embedded 使用同一布局生成 BIN，再转换成只读对象，不生成运行 NPZ。
 
 cubic 原始采样表保留在系统源资产，不重复打包为运行节点表。默认裁剪不带入未使用表达式和资源；关闭裁剪则保留计划资源。查询坐标、动态矩阵系数及右端项继续走原有运行输入。
@@ -191,7 +212,7 @@ cubic 原始采样表保留在系统源资产，不重复打包为运行节点�
 
 相邻的 `native_resources.json` 描述 ABI/layout/adapter 版本、模型身份、总长度及每个视图的 path、role、shape、offset/count、dtype、顺序、对齐及源资产身份 `source_assets`。offset/count 以 float64 元素为单位；稀疏索引也按可精确表示的 float64 整数存储，内核读取后转成索引。生成的 C++ adapter 校验包身份、精确 NPY 头、长度和 CRC，不能用另一份同 shape 数据替换。Python 扩展只传入 artifact 定位的路径，由 C++ 一次性加载。
 
-字面量在进入模型表达式时登记，不扫描无关 Python 对象，也不从生成 C 中反向提取数组。可用 `model.artifact.file(fr.ArtifactFile.NATIVE_RESOURCES)` 定位外置运行包；源资产沿系统 artifact 的 `ArtifactFile.ASSETS` 定位。
+字面量在进入模型表达式时登记，不扫描无关 Python 对象，也不从生成 C 中反向提取数组。可用 `model.artifact.file(ArtifactFile.NATIVE_RESOURCES)` 定位外置运行包；源资产沿系统 artifact 的 `ArtifactFile.ASSETS` 定位。
 
 ## 固定批量扩展
 
@@ -199,11 +220,9 @@ cubic 原始采样表保留在系统源资产，不重复打包为运行节点�
 
 <<< @/../packages/fly_ruler/examples/core/native.py#05-codegen-2
 
-`fr.targets.NativeBatchTarget(batch_size=4, num_threads=2, build_type="Release")` 给出批次大小与线程数，`compiler.convert(...)` 得到 `BatchModel`（provenance 为 `TargetKind.NATIVE_BATCH`）。批量模型的变量视图多一个维度：`batch.x.build({"Root.plant::state": np.array([[1.0], [0.5], [0.0], [-0.5]])})`，返回值形状是 `(batch_size, dim)`；`batch.x.batch_size`、`batch.x.kind`、`batch.x.read(...)` 与 `slice_for(...)` 的语义和标量视图一致。
+`targets.NativeBatchTarget(batch_size=4, num_threads=2, build_type="Release")` 给出批次大小与线程数，`runtime.bind(compiler.compile(program, target=...))` 得到 `BatchModel`（`target_program.description.kind` 为 `TargetKind.NATIVE_BATCH`）。批量模型的变量视图多一个维度：`batch.x.build({"Root.plant::state": np.array([[1.0], [0.5], [0.0], [-0.5]])})`，返回值形状是 `(batch_size, dim)`；`batch.x.batch_size`、`batch.x.kind`、`batch.x.read(...)` 与 `slice_for(...)` 的语义和标量视图一致。
 
-native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置区分转换产物缓存键。该选项只控制 FlyRuler 在生成阶段保留哪些依赖分支；C++ 编译器仍可执行自己的优化。
-
-同一套批量视图也服务于 PyTorch 后端：`TorchModel.batched(batch_size=B)` 复用标量编译函数得到可微的固定批视图，换 `B` 不重新编译，也不需要 C++ 工具链；两条路径的调用形状约定一致，见[运行与变量视图](04-run.md#pytorch-模型的求导与批量视图)。
+native 目标生成沿用明确的生成选项，并以该设置区分转换产物缓存键。该选项只控制 FlyRuler 在生成阶段保留哪些依赖分支；C++ 编译器仍可执行自己的优化。
 
 ## 导出 C++ 工程与 PX4 模块
 
@@ -213,13 +232,32 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 
 <<< @/../packages/fly_ruler/examples/core/artifacts.py#05-codegen-2
 
-`fr.targets.CppTarget(project_name=...)` 与 `fr.targets.Px4Target(project_name=..., module_name=...)` 分别描述两种工程形态；`compiler.export(model, target=..., output_dir=...)` 的结果里，`output_dir` 是工程目录，`artifact.files` 列出生成的文件，`artifact.cache_hit` 说明是否复用了已有产物，`build_hint` 给出构建命令，`compilation_report` 与普通编译一样按阶段记账。C++ 工程用 CMake 构建（示例 `--build-cpp` 走 `cmake -S … -B …` 加 `cmake --build …`），PX4 模块用 `make px4_sitl EXTERNAL_MODULES_LOCATION=<工程目录>` 在 PX4 checkout 里构建（示例 `--px4-root`）。
+`targets.CppTarget(project_name=...)` 与 `targets.Px4Target(project_name=..., module_name=...)` 分别描述两种工程形态；`projects.export(model.program, target=..., output_dir=...)` 的结果里，`output_dir` 是工程目录，`artifact.files` 列出生成的文件，`artifact.cache_hit` 说明是否复用了已有产物，`build_hint` 给出构建命令，`compilation_report` 与普通编译一样按阶段记账。C++ 工程用 CMake 构建（示例 `--build-cpp` 走 `cmake -S … -B …` 加 `cmake --build …`），PX4 模块用 `make px4_sitl EXTERNAL_MODULES_LOCATION=<工程目录>` 在 PX4 checkout 里构建（示例 `--px4-root`）。
+
+### 从保存的 CasADi 目标继续导出
+
+要复用保存图，传入目标程序，而不是先取回模型程序再重新生成：
+
+```python
+from fly_ruler_core import runtime
+
+from fly_ruler_core import artifacts, projects, targets
+
+model = runtime.bind("saved-casadi")
+project = projects.export(
+    model.target_program,
+    target=targets.CppTarget(project_name="plant"),
+    output_dir="build/plant",
+)
+```
+
+仅 CasADi `TargetProgram` 可以直接复用保存函数图。选中图没有活资源，且没有元素数大于零的固定 literal 载荷时，导出不重新解析表达式，也不要求原算子提供者。存在这些载荷时，native 资源绑定需要重新 lowering，仍须注册匹配提供者并满足 `codegen` 能力。native `TargetProgram` 不属于这条图复用入口。图复用保留原生成选项和模型闭包；不能生成 C 的实际外部函数仍由 CasADi 发射器报错。
 
 同一模型、工程名和目标选项导出到新目录时可以命中原工程缓存；改变交付目录不会重新生成 C。返回的 `output_dir` 和 PX4 README/构建提示仍指向本次目的目录。目录已有内容时，显式用 `overwrite=True` 替换；不要为了避开旧文件而随意更改工程名。
 
 ## 生成器读什么
 
-导出与转换都建立在一份「后端程序」描述上：`BackendProgram(source_code=..., runtime_functions=..., casadi_functions=...)` 把生成的源码、运行期函数对象与 CasADi 函数集放在一起，`model.inspect.program_sources["casadi"]` 能取到源码文本；`ResourceMap` 则将完整资源路径映射到固定 payload 数据（网格、表值、矩阵结构与系数），不是 Block 名到源码文件的索引。此处一阶模型没有查表资源，映射为空。
+生成从 `ModelProgram` 读取计划、模型设置、规范布局与独立资产；已有 CasADi 目标可提供保存图。生成器只交付文件草稿，产物层发布为 `TargetProgram` 或 `SourceProject`。只有 `runtime.bind` 创建执行函数与工作区；`model.target_program` 和 `model.program` 只是返回已有引用，不反向保存或重新编译。生成源码通过 `model.artifact.file(ArtifactFile.BACKEND_SOURCE)` 定位，`ResourceMap` 是固定资源映射，不承载运行对象。
 
 并非所有内建操作都适用于每个后端。例如 CasADi SX 不支持 `stop_gradient`；能力错误带有 `code`、`backend`、`operation`、`path` 与 `reason`：
 
@@ -227,7 +265,7 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 
 ## 将用户算子导出为 C
 
-包含 `fr.math.call` 的模型沿用上述 native、C++ 与 PX4 出口。先注册等价的 CasADi 符号实现，并声明 `codegen` 能力；生成 C 时展开该符号实现，不保留 Python 回调。JAX 的自定义导数规则由 JAX 提供者执行，不自动转换为 CasADi 导数。定义、注册与加载的完整流程见[用户算子与自定义导数](08-operators.md)。
+包含 `fr.math.call` 的模型沿用上述 native、C++ 与 PX4 出口。首次从模型程序生成时，先注册等价的 CasADi 符号实现并声明 `codegen` 能力；生成 C 时展开该符号实现，不保留 Python 回调。保存的 CasADi 目标可按上面的图复用条件继续导出；需要资源或 literal 重新 lowering 时仍检查原提供者。JAX 的自定义导数规则由 JAX 提供者执行，不自动转换为 CasADi 导数。定义、注册与加载的完整流程见[用户算子与自定义导数](08-operators.md)。
 
 ## 边界与常见坑
 
@@ -246,8 +284,8 @@ native 转换沿用 CasADi 模型的 `settings.prune_unused`，并以该设置�
 ## 这一章用到的 API
 
 - [后端与目标](/api/core/targets)：`DenormalMode`、`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget`、`CppTarget`、`Px4Target`
-- [编译产物](/api/core/artifacts/index)：`save`、`inspect`、`load`、`export` 与 artifact 元数据
-- [代码生成接口](/api/core/codegen/index)：`BackendProgram`、`ResourceMap`、`BackendCapabilityError`
+- [编译产物](/api/core/artifacts/index)：`save`、`open`、`read_program`、`read_target` 与 artifact 元数据
+- [代码生成接口](/api/core/codegen/index)：`ResourceMap`、`BackendCapabilityError`
 - [运行期与变量视图](/api/core/runtime/index)：`NativeModel`、`BatchModel`、`BatchVariableView`
-- [用户算子](/api/core/ops)：`OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、`register`
+- [用户算子](/api/core/model/operators)：`OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、`register`
 - [后端实现](/api/core/backends)与[后端协议](/api/core/backend_spec)：内建后端与自定义后端边界

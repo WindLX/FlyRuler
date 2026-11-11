@@ -13,9 +13,9 @@ from typing import Literal
 
 from numpy.typing import ArrayLike
 
-from .._core import PyResource, _fr_resource, _get_current_builder
-from ..codegen.resources import prepare_interpolator
-from .matrices import declare_matrix_table
+from fly_ruler_core._core import PyResource, _fr_resource, _get_current_builder
+from fly_ruler_core.api.matrices import declare_matrix_table
+from fly_ruler_core.codegen.resources import prepare_interpolator
 
 
 class _ResourceNamespace:
@@ -84,7 +84,7 @@ class _ResourceNamespace:
 
         Note:
             多维 ``linear`` 使用多线性插值。内部节点选择右侧胞，表外沿端胞
-            外推。CasADi、JAX 与 PyTorch 保留胞内的混合导数；同一轴的二阶
+            外推。CasADi 与 JAX 保留胞内的混合导数；同一轴的二阶
             导数在胞内为零，跨轴混合导数可以非零。节点处的 AD 对应所选胞，
             不表示跨节点光滑。Native 生成代码沿用 CasADi 的表值与导数图，
             NumPy 只提供数值求值。

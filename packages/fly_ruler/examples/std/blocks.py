@@ -14,8 +14,10 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous import StateSpace, StateSpaceConfig
 from fly_ruler_std.blocks.discrete import Delay, DelayConfig, Memory, MemoryConfig
@@ -72,9 +74,17 @@ def main() -> None:
         artifact_dir.mkdir(parents=True, exist_ok=True)
         # #region 01-blocks-2
         # dt=0.1 s；reuse 按声明与编译规格的身份复用产物。
-        model = fr.Compiler(
-            fr.CompilerSpec(dt=0.1, artifact_dir=artifact_dir, cache_policy="reuse")
-        ).compile(StandardBlocks.build("Root"), target=fr.targets.casadi)
+        model_program = compilation.prepare(
+            StandardBlocks.build("Root"),
+            settings=ModelSettings(dt=0.1),
+            context=OperationContext(store=artifact_dir),
+        )
+        model_target = compilation.compile(
+            model_program,
+            target=targets.casadi,
+            context=OperationContext(store=artifact_dir),
+        )
+        model = runtime.bind(model_target)
         # StateSpace 的四个矩阵：A 系统矩阵、B 输入矩阵、C 输出矩阵、D 直通矩阵。
         params = model.p.build(
             {

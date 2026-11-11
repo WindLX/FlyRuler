@@ -3,9 +3,12 @@
 import re
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant
 
 
@@ -43,10 +46,15 @@ def test_many_output_payload_has_one_load_not_one_per_channel():
         q >> b.q
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(System.build("Root")),
+            target=targets.casadi,
+        )
     )
-    source = model.inspect.program_sources["casadi"]
+    source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     assert len(source) < 20000
     assert source.count(".reshape((-1, 2000), order='F').T") == 1
 

@@ -5,13 +5,15 @@ from __future__ import annotations
 import importlib.util
 import shutil
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any, Literal, TypeVar, cast, overload
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core import VariableInfo
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
+from fly_ruler_core.runtime.instance import CasadiModel, NativeModel, RuntimeInstance
 
 from fr_quad.config import QuadRotorConfig
 from fr_quad.system import QuadSystem, build_initial_state
@@ -21,44 +23,58 @@ ArrayT = TypeVar("ArrayT")
 
 
 @overload
-def compile_model(config: QuadRotorConfig) -> fr.CompiledModel[fr.NumpyArray]: ...
+def compile_model(config: QuadRotorConfig) -> RuntimeInstance[NumpyArray]: ...
 
 
 @overload
 def compile_model(
     config: QuadRotorConfig, backend: Literal["numpy"]
-) -> fr.CompiledModel[fr.NumpyArray]: ...
+) -> RuntimeInstance[NumpyArray]: ...
 
 
 @overload
 def compile_model(
     config: QuadRotorConfig, backend: Literal["casadi"]
-) -> fr.CasadiModel: ...
+) -> CasadiModel: ...
 
 
 @overload
 def compile_model(
     config: QuadRotorConfig, backend: Literal["jax"]
-) -> fr.CompiledModel[fr.JaxArray]: ...
+) -> RuntimeInstance[JaxArray]: ...
 
 
 def compile_model(
     config: QuadRotorConfig,
     backend: Literal["numpy", "casadi", "jax"] = "numpy",
-) -> fr.CompiledModel[fr.NumpyArray] | fr.CasadiModel | fr.CompiledModel[fr.JaxArray]:
+) -> RuntimeInstance[NumpyArray] | CasadiModel | RuntimeInstance[JaxArray]:
     builder = QuadSystem.build("Root", config)
-    if not isinstance(builder, fr.PyIrBuilder):
+    if not isinstance(builder, PyIrBuilder):
         raise TypeError("expected top-level QuadSystem builder")
-    compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=DT))
+    compiler_settings = ModelSettings(integrator="rk4", dt=DT)
     if backend == "numpy":
-        return compiler.compile(builder, target=fr.targets.numpy)
+        return runtime.bind(
+            compiler.compile(
+                compiler.prepare(builder, settings=compiler_settings),
+                target=targets.numpy,
+            )
+        )
     if backend == "casadi":
-        return compiler.compile(builder, target=fr.targets.casadi)
-    return compiler.compile(builder, target=fr.targets.jax)
+        return runtime.bind(
+            compiler.compile(
+                compiler.prepare(builder, settings=compiler_settings),
+                target=targets.casadi,
+            )
+        )
+    return runtime.bind(
+        compiler.compile(
+            compiler.prepare(builder, settings=compiler_settings), target=targets.jax
+        )
+    )
 
 
 def model_input(
-    model: fr.CompiledModel[Any],
+    model: RuntimeInstance[Any],
     *,
     motor: np.ndarray | None = None,
     wind: np.ndarray | None = None,
@@ -77,7 +93,7 @@ def model_input(
 
 
 def with_parameter(
-    model: fr.CompiledModel[Any], path: str, value: np.ndarray
+    model: RuntimeInstance[Any], path: str, value: np.ndarray
 ) -> np.ndarray:
     values = model.p.read(model.p.default(), by="path")
     values[path] = value
@@ -86,7 +102,7 @@ def with_parameter(
 
 
 def outputs(
-    model: fr.CompiledModel[Any],
+    model: RuntimeInstance[Any],
     x: np.ndarray,
     u: np.ndarray,
     p: np.ndarray | None = None,
@@ -107,11 +123,11 @@ def config() -> QuadRotorConfig:
 
 
 @pytest.fixture(scope="module")
-def model(config: QuadRotorConfig) -> fr.CompiledModel[Any]:
+def model(config: QuadRotorConfig) -> RuntimeInstance[Any]:
     return compile_model(config)
 
 
-def test_extended_layout_uses_complete_paths(model: fr.CompiledModel[Any]) -> None:
+def test_extended_layout_uses_complete_paths(model: RuntimeInstance[Any]) -> None:
     assert model.u.keys == [
         "Root::motor_cmds",
         "Root::sensor_noise",
@@ -128,7 +144,7 @@ def test_extended_layout_uses_complete_paths(model: fr.CompiledModel[Any]) -> No
 
 
 def test_static_ground_preload_balances_weight(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, motor_rpm=0.0)
     xdot, output = outputs(model, x, model_input(model))
@@ -142,7 +158,7 @@ def test_static_ground_preload_balances_weight(
 
 
 def test_airborne_vehicle_has_no_ground_force(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, altitude_agl_m=1.0, motor_rpm=0.0)
     _xdot, output = outputs(model, x, model_input(model))
@@ -151,7 +167,7 @@ def test_airborne_vehicle_has_no_ground_force(
 
 
 def test_ground_friction_opposes_horizontal_motion(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, motor_rpm=0.0)
     values = model.x.read(x, by="path")
@@ -164,7 +180,7 @@ def test_ground_friction_opposes_horizontal_motion(
 
 
 def test_tilted_contact_produces_restoring_roll_moment(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     roll = 0.05
     x = build_initial_state(model, config, motor_rpm=0.0)
@@ -180,7 +196,7 @@ def test_tilted_contact_produces_restoring_roll_moment(
 
 
 def test_mass_and_aero_uncertainty_are_runtime_parameters(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, altitude_agl_m=1.0)
     u = model_input(model, motor=np.zeros(4))
@@ -214,7 +230,7 @@ def test_mass_and_aero_uncertainty_are_runtime_parameters(
 
 
 def test_inertia_and_drag_uncertainty_change_expected_dynamics(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, altitude_agl_m=1.0, motor_rpm=0.0)
     values = model.x.read(x, by="path")
@@ -245,7 +261,7 @@ def test_inertia_and_drag_uncertainty_change_expected_dynamics(
 
 
 def test_external_wind_uses_air_relative_velocity(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, altitude_agl_m=1.0, motor_rpm=0.0)
     values = model.x.read(x, by="path")
@@ -260,7 +276,7 @@ def test_external_wind_uses_air_relative_velocity(
 
 
 def test_ned_wind_rotates_with_vehicle_yaw(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, altitude_agl_m=1.0, motor_rpm=0.0)
     values = model.x.read(x, by="path")
@@ -276,7 +292,7 @@ def test_ned_wind_rotates_with_vehicle_yaw(
 
 
 def test_sensor_noise_uses_fixed_19_channel_layout(
-    model: fr.CompiledModel[Any], config: QuadRotorConfig
+    model: RuntimeInstance[Any], config: QuadRotorConfig
 ) -> None:
     x = build_initial_state(model, config, altitude_agl_m=1.0)
     standard_deviations = np.asarray(config.sensor_noise.flat_std())
@@ -338,30 +354,22 @@ def test_short_drop_contacts_and_remains_bounded(config: QuadRotorConfig) -> Non
 
 @pytest.mark.parametrize("backend_name", ["casadi", "jax", "native"])
 def test_numpy_casadi_jax_native_match_extended_dynamics(
-    config: QuadRotorConfig, backend_name: str, tmp_path: Path
+    config: QuadRotorConfig, backend_name: str
 ) -> None:
     if backend_name != "native" and importlib.util.find_spec(backend_name) is None:
         pytest.skip(f"{backend_name} is not installed")
     reference = compile_model(config)
     candidate: (
-        fr.CompiledModel[fr.NumpyArray]
-        | fr.NativeModel
-        | fr.CasadiModel
-        | fr.CompiledModel[fr.JaxArray]
+        RuntimeInstance[NumpyArray]
+        | NativeModel
+        | CasadiModel
+        | RuntimeInstance[JaxArray]
     )
     if backend_name == "native":
         if shutil.which("cmake") is None:
             pytest.skip("cmake is not installed")
-        builder = QuadSystem.build("Root", config)
-        casadi_model = fr.Compiler(
-            fr.CompilerSpec(
-                integrator="rk4",
-                dt=DT,
-                artifact_dir=tmp_path / "cache",
-            )
-        ).compile(builder, target=fr.targets.casadi)
-        candidate = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=DT)).convert(
-            casadi_model, target=fr.targets.NativeTarget()
+        candidate = runtime.bind(
+            compiler.compile(reference.program, target=targets.NativeTarget())
         )
     elif backend_name == "casadi":
         candidate = compile_model(config, "casadi")
@@ -373,7 +381,7 @@ def test_numpy_casadi_jax_native_match_extended_dynamics(
     wind = np.array([2.0, -1.0, 0.5])
 
     def evaluate(
-        current: fr.CompiledModel[ArrayT],
+        current: RuntimeInstance[ArrayT],
     ) -> tuple[np.ndarray, np.ndarray]:
         x = build_initial_state(current, config, motor_rpm=0.0)
         u = model_input(current, wind=wind, noise=noise)

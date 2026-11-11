@@ -2,9 +2,11 @@
 
 import inspect
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, OperationContext, artifacts, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.blocks import continous as ct
 from fly_ruler_std.blocks import discrete as dt
 
@@ -54,19 +56,17 @@ def source(lpv=False, sparse=False):
 
 @pytest.mark.parametrize("lpv", [False, True])
 @pytest.mark.parametrize("sparse", [False, True])
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.casadi, targets.jax])
 def test_discrete_maps_and_persistence(tmp_path, lpv, sparse, target):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path / "artifacts",
-            cache_policy="reuse",
-            dt=0.2,
-            integrator="rk4",
-        )
+    compiler_settings = ModelSettings(dt=0.2, integrator="rk4")
+    compiler_context = OperationContext(store=tmp_path / "artifacts")
+    model_program = compilation.prepare(
+        source(lpv, sparse), settings=compiler_settings, context=compiler_context
     )
-    model = compiler.compile(source(lpv, sparse), target=target)
+    model_target = compilation.compile(
+        model_program, target=target, context=compiler_context
+    )
+    model = runtime.bind(model_target)
     assert (
         model.x.total_size == 0 and model.xd.total_size == 2 and model.p.total_size == 0
     )
@@ -94,11 +94,17 @@ def test_discrete_maps_and_persistence(tmp_path, lpv, sparse, target):
         factor * np.array([[1.0, 2.0]]) @ expected + 2.1,
         atol=1e-12,
     )
-    warm = compiler.compile(source(lpv, sparse), target=target)
+    warm_program = compilation.prepare(
+        source(lpv, sparse), settings=compiler_settings, context=compiler_context
+    )
+    warm_target = compilation.compile(
+        warm_program, target=target, context=compiler_context
+    )
+    warm = runtime.bind(warm_target)
     assert warm.artifact is not None and warm.artifact.cache_hit
     bundle = tmp_path / "bundle"
-    compiler.save(model, output_dir=bundle)
-    restored = compiler.load(bundle, target=target)
+    artifacts.save(model.target_program, output_dir=bundle)
+    restored = runtime.bind(bundle)
     repeated = restored.discrete_fn(
         0.0, restored.x.build(), xd, restored.u.build(inputs), restored.p.build()
     )
@@ -116,9 +122,17 @@ def test_discrete_param_contract_and_dt_does_not_rescale(tmp_path):
         fr.export(y=block.y)
 
     for h in [0.01, 0.2]:
-        model = fr.Compiler(
-            fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="reuse", dt=h)
-        ).compile(System.build("Root"), target=fr.targets.numpy)
+        model_program = compilation.prepare(
+            System.build("Root"),
+            settings=ModelSettings(dt=h),
+            context=OperationContext(store=tmp_path),
+        )
+        model_target = compilation.compile(
+            model_program,
+            target=targets.numpy,
+            context=OperationContext(store=tmp_path),
+        )
+        model = runtime.bind(model_target)
         assert set(model.p.keys) == {f"Root.plant::{name}" for name in "ABCD"}
         result = model.discrete_fn(
             0.0,
@@ -160,11 +174,15 @@ def test_discrete_lpv_step_start_and_mixed_state_names(tmp_path):
         u >> continuous.u
         fr.export(y=plant.y, plain=plain.y, continuous=continuous.y)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path, cache_policy="reuse", dt=1.0, integrator="rk4"
-        )
-    ).compile(System.build("Root"), target=fr.targets.numpy)
+    model_program = compilation.prepare(
+        System.build("Root"),
+        settings=ModelSettings(dt=1.0, integrator="rk4"),
+        context=OperationContext(store=tmp_path),
+    )
+    model_target = compilation.compile(
+        model_program, target=targets.numpy, context=OperationContext(store=tmp_path)
+    )
+    model = runtime.bind(model_target)
     result = model.discrete_fn(
         0.0,
         model.x.build(),
@@ -188,11 +206,21 @@ def test_discrete_lpv_step_start_and_mixed_state_names(tmp_path):
 @pytest.mark.parametrize("lpv", [False, True])
 @pytest.mark.parametrize("sparse", [False, True])
 def test_discrete_native_batch(tmp_path, lpv, sparse):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "artifacts", cache_policy="reuse")
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=tmp_path / "artifacts")
+    model_program = compilation.prepare(
+        source(lpv, sparse), settings=compiler_settings, context=compiler_context
     )
-    model = compiler.compile(source(lpv, sparse), target=fr.targets.casadi)
-    batch = compiler.convert(model, target=fr.targets.NativeBatchTarget(batch_size=2))
+    model_target = compilation.compile(
+        model_program, target=targets.casadi, context=compiler_context
+    )
+    model = runtime.bind(model_target)
+    batch_target = compilation.compile(
+        model.program,
+        target=targets.NativeBatchTarget(batch_size=2),
+        context=compiler_context,
+    )
+    batch = runtime.bind(batch_target)
     xd = batch.xd.build({"Root.plant::x": [[0.3, -0.4], [0.1, 0.2]]})
     values = {
         "Root::u": [[0.7], [0.2]],
@@ -215,10 +243,8 @@ def test_discrete_native_batch(tmp_path, lpv, sparse):
         np.testing.assert_allclose(
             result.y[i], model.to_numpy(ref.y).ravel(), atol=1e-12
         )
-    compiler.save(batch, output_dir=tmp_path / "bundle")
-    loaded = compiler.load(
-        tmp_path / "bundle", target=fr.targets.NativeBatchTarget(batch_size=2)
-    )
+    artifacts.save(batch.target_program, output_dir=tmp_path / "bundle")
+    loaded = runtime.bind(tmp_path / "bundle")
     repeat = loaded.discrete_fn(
         0.0, loaded.x.build(), xd, loaded.u.build(values), loaded.p.build()
     )
@@ -230,10 +256,23 @@ def test_discrete_lpv_ad(tmp_path):
     import jax
     import jax.numpy as jnp
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="reuse"))
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=tmp_path)
     ir = source(True, True)
-    model = compiler.compile(ir, target=fr.targets.casadi)
-    jm = compiler.compile(ir, target=fr.targets.jax)
+    model_program = compilation.prepare(
+        ir, settings=compiler_settings, context=compiler_context
+    )
+    model_target = compilation.compile(
+        model_program, target=targets.casadi, context=compiler_context
+    )
+    model = runtime.bind(model_target)
+    jm_program = compilation.prepare(
+        ir, settings=compiler_settings, context=compiler_context
+    )
+    jm_target = compilation.compile(
+        jm_program, target=targets.jax, context=compiler_context
+    )
+    jm = runtime.bind(jm_target)
     z = ca.MX.sym("z", 4)
     v = model.mx
     result = v.discrete_fn(

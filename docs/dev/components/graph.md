@@ -4,7 +4,7 @@ Graph 属于 `fly_ruler_std.runtime.graph`，使用 Starlette 路由与静态文
 
 ## 架构原理
 
-`core.artifacts.manifest` 定义当前 schema 6 / layout 2 的共用清单读取规则；完整运行产物加载继续递归校验全部文件，`core.artifacts.read_topology(path)` 则只沿依赖找到唯一系统拓扑并校验声明的大小与 SHA-256，不读取其它资产。构建搜索目录的自动发现位于 std Graph，而不进入 core 格式解释层。
+`core.artifacts.manifest` 定义当前 schema 7 / layout 2 的共用清单读取规则；完整运行产物加载继续递归校验全部文件，`core.artifacts.open(path).topology()` 则只沿依赖找到唯一系统拓扑并校验声明的大小与 SHA-256，不读取其它资产。构建搜索目录的自动发现位于 std Graph，而不进入 core 格式解释层。
 
 `fly_ruler_std/runtime/graph/` 的模块分工：
 
@@ -25,7 +25,7 @@ Graph 属于 `fly_ruler_std.runtime.graph`，使用 Starlette 路由与静态文
 
 `GraphServer.url` 给出实际访问地址，`close()` 等待服务退出并释放监听，可重复调用；上下文退出也调用 close。`serve` 使用同一套启动与关闭能力，默认端口 18001，阻塞等待并在 Ctrl+C 后返回，不执行 `sys.exit()`。后台线程随 Python 进程结束，不形成外部守护服务；浏览器打开失败保留服务并输出可访问 URL。
 
-模型输入只在启动时访问 `model.inspect.system_ir` 并序列化，随后不再持有整个模型；磁盘输入同样固定为启动时快照，不监视文件变化。缺少网页时明确失败，不从网络下载或使用其它目录的旧构建。
+模型输入只在启动时访问 `model.program.system_ir` 并序列化，随后不再持有整个模型；磁盘输入同样固定为启动时快照，不监视文件变化。缺少网页时明确失败，不从网络下载或使用其它目录的旧构建。
 
 前端在 `packages/fly_ruler/graph/src/`：
 

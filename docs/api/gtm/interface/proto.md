@@ -19,7 +19,7 @@ GTM 真值状态与选定 effects 到 fly_ruler_proto 的显式转换边界。
 ### `to_aircraft_state`
 
 ```python
-def to_aircraft_state(model: fr.CompiledModel[T], cfg: GTMConfig, *, x: T, y: T, effects: T, origin: tuple[float, float, float], paths: GTMPaths = ROOT_PATHS) -> AircraftState
+def to_aircraft_state(model: RuntimeInstance[T], cfg: GTMConfig, *, x: T, y: T, effects: T, origin: tuple[float, float, float], paths: GTMPaths = ROOT_PATHS) -> AircraftState
 ```
 
 由状态、clean_y 与 effects 构造协议真值；不读取带噪观测。
@@ -28,7 +28,7 @@ def to_aircraft_state(model: fr.CompiledModel[T], cfg: GTMConfig, *, x: T, y: T,
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[T]</code> | <code>—</code> | 数据所属的编译模型，后端数值在此转为主机标量。 |
+| <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 数据所属的编译模型，后端数值在此转为主机标量。 |
 | <code>cfg</code> | <code>GTMConfig</code> | <code>—</code> | 对应飞机配置，用于襟翼构型。 |
 | <code>x</code> | <code>T</code> | <code>—</code> | 完整连续状态。 |
 | <code>y</code> | <code>T</code> | <code>—</code> | 完整打包输出，始终从中选择 clean_y。 |
@@ -59,7 +59,7 @@ def to_aircraft_state(model: fr.CompiledModel[T], cfg: GTMConfig, *, x: T, y: T,
 ### `EffectsTelemetry`
 
 ```python
-class EffectsTelemetry(model: fr.CompiledModel[T], *, paths: Sequence[str], stream_id: str = 'gtm.effects', nominal_rate_hz: float | None = None)
+class EffectsTelemetry(model: RuntimeInstance[T], *, paths: Sequence[str], stream_id: str = 'gtm.effects', nominal_rate_hz: float | None = None)
 ```
 
 绑定诊断布局，保证连接前声明与逐帧取值使用完全相同的字段顺序。
@@ -81,7 +81,7 @@ schema: TelemetryStreamSchema = TelemetryStreamSchema(stream_id, fields=fields, 
 #### `__init__`
 
 ```python
-def __init__(model: fr.CompiledModel[T], *, paths: Sequence[str], stream_id: str = 'gtm.effects', nominal_rate_hz: float | None = None) -> None
+def __init__(model: RuntimeInstance[T], *, paths: Sequence[str], stream_id: str = 'gtm.effects', nominal_rate_hz: float | None = None) -> None
 ```
 
 按显式路径选择诊断；向量/矩阵以 C 顺序逐标量展开。
@@ -90,7 +90,7 @@ def __init__(model: fr.CompiledModel[T], *, paths: Sequence[str], stream_id: str
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[T]</code> | <code>—</code> | 诊断向量所属模型。 |
+| <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 诊断向量所属模型。 |
 | <code>paths</code> | <code>Sequence[str]</code> | <code>—</code> | 有序且不重复的完整 effects 路径；不自动发送所有诊断。 |
 | <code>stream_id</code> | <code>str</code> | <code>'gtm.effects'</code> | Proto 遥测流名称。 |
 | <code>nominal_rate_hz</code> | <code>float \| None</code> | <code>None</code> | 标称发送频率，实际调度由调用方负责。 |

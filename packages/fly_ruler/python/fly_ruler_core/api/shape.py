@@ -10,8 +10,8 @@ from typing import Any
 
 import numpy as np
 
-from .._core import PySignal, expr
-from ..basic import Dimension, DType
+from fly_ruler_core._core import PySignal, expr
+from fly_ruler_core.model.types import Dimension, DType
 
 type ScalarLike = int | float | bool
 type ArrayLike = list[object] | tuple[object, ...]

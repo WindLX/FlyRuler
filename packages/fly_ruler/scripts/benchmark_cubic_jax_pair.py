@@ -17,9 +17,9 @@ from statistics import median
 from time import perf_counter
 from typing import TYPE_CHECKING, Protocol, cast
 
-import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core.codegen.resources import prepare_cubic
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 if TYPE_CHECKING:
     import jax
@@ -65,8 +65,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.batch < 1 or args.iterations < 1:
         parser.error("batch and iterations must be positive")
-    fr.configure_jax_runtime(
-        fr.JaxRuntimePolicy(
+    configure_jax_runtime(
+        JaxRuntimePolicy(
             platforms=("cpu",) if args.platform == "cpu" else None,
             enable_x64=args.precision == "float64",
             preallocate=False,

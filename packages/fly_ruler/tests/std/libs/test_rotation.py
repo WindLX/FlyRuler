@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.targets import _BuiltinTarget
 from fly_ruler_std.libs.rotation import Quaternion, RotationMatrix
 from scipy.spatial.transform import Rotation
@@ -49,10 +51,10 @@ def RotationOps() -> None:
     )
 
 
-def _compiled(backend: BuiltinTarget = fr.targets.numpy):
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        RotationOps.build("Root"), target=backend
-    )
+def _compiled(backend: BuiltinTarget = targets.numpy):
+    model_program = compilation.prepare(RotationOps.build("Root"))
+    model_target = compilation.compile(model_program, target=backend)
+    return runtime.bind(model_target)
 
 
 def _evaluate(model, **inputs: np.ndarray) -> dict[str, np.ndarray]:
@@ -215,9 +217,7 @@ def test_normalize_and_inverse_support_nonunit_quaternions(model) -> None:
         np.array([0.0, 0.0, -1.0, 2.0]) / np.sqrt(5.0),
     ],
 )
-@pytest.mark.parametrize(
-    "backend", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("backend", [targets.numpy, targets.casadi, targets.jax])
 def test_exact_half_turn_quaternion_sign_is_lexicographically_canonical(
     q: np.ndarray, backend: BuiltinTarget
 ) -> None:
@@ -242,9 +242,7 @@ def test_exact_half_turn_quaternion_sign_is_lexicographically_canonical(
     assert abs(np.dot(actual.reshape(-1), q)) == pytest.approx(1.0, abs=2e-8)
 
 
-@pytest.mark.parametrize(
-    "backend", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("backend", [targets.numpy, targets.casadi, targets.jax])
 def test_matrix_conversion_and_euler_jacobians_are_finite(
     backend: BuiltinTarget,
 ) -> None:

@@ -1,8 +1,9 @@
 """初值与运行时 LEF 调度通过同一物理接口验收。"""
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core import api as fr
 
 from fr_f16 import F16Config, F16System
 from fr_f16.blocks import LeadingEdgeFlap
@@ -26,8 +27,11 @@ def test_initial_lef_is_a_dynamic_equilibrium(atmosphere: str) -> None:
         data[2:] >> lef.alpha
         fr.export(command=lef.lef_command)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        Plant.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(Plant.build("Root"), settings=ModelSettings()),
+            target=targets.numpy,
+        )
     )
     for altitude, speed, alpha in (
         (0.0, 0.0, 0.0),

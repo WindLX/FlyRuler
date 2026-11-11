@@ -2,11 +2,7 @@
 
 > 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
-把一种代码生成方言与一种运行时数组 ABI 连接的强类型边界。
-
-本模块刻意保持轻依赖：既不导入可选的数值库，也不导入具体的生成器实现。 `backends.py` 用两个惰性工厂构造 `Backend`，Compiler 向它索取生成器，VariableView 把扁平向量打包委托给它的运行时代理。把两个工厂放在一起可以避免 CasADi 生成的模块被错误地配上 NumPy 的矩阵转换规则。
-
-当可选依赖缺失时，`MissingBackend` 仍保证公开命名空间可导入，但它不是回退后端：任何操作都会立刻抛出安装错误，FlyRuler 不会靠静默切换后端来改变数值语义。
+定义相互独立的生成协议与执行提供者协议。
 
 ## 公开成员
 
@@ -14,6 +10,7 @@
 | --------------------------------------- | ---- | -------- |
 | [`Backend`](#backend)                   | 类   | 本页     |
 | [`BackendGenerator`](#backendgenerator) | 类   | 本页     |
+| [`BackendRuntime`](#backendruntime)     | 类   | 本页     |
 | [`RuntimeOps`](#runtimeops)             | 类   | 本页     |
 
 ## 定义
@@ -23,18 +20,10 @@
 ### `Backend`
 
 ```python
-class Backend(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]], runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]], options: Mapping[str, str] = dict())
+class Backend(name: str, codegen_factory: Callable[[], BackendGenerator], runtime_factory: Callable[[], BackendRuntime[ArrayT]], options: Mapping[str, str] = dict())
 ```
 
-配对好的代码生成后端与运行时后端。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>name</code> | <code>str</code> | <code>—</code> | 后端名称，如 "numpy"、"jax"、"casadi"。 |
-| <code>codegen_factory</code> | <code>Callable[[], BackendGenerator[ArrayT]]</code> | <code>—</code> | 惰性返回模块生成器的工厂。 |
-| <code>runtime_factory</code> | <code>Callable[[], type[RuntimeOps[ArrayT]]]</code> | <code>—</code> | 惰性返回运行时操作类的工厂。 |
+将生成器工厂与同名的执行提供者工厂配对。
 
 <a id="backend-name"></a>
 
@@ -44,33 +33,33 @@ class Backend(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]]
 name: str
 ```
 
-后端名称。
+参与目标身份的稳定后端名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:214`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:277`
 
 <a id="backend-codegen_factory"></a>
 
 #### `codegen_factory`
 
 ```python
-codegen_factory: Callable[[], BackendGenerator[ArrayT]]
+codegen_factory: Callable[[], BackendGenerator]
 ```
 
-返回模块生成器的惰性工厂。
+创建只写生成文件的新生成器。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:216`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:279`
 
 <a id="backend-runtime_factory"></a>
 
 #### `runtime_factory`
 
 ```python
-runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
+runtime_factory: Callable[[], BackendRuntime[ArrayT]]
 ```
 
-返回运行时操作类的惰性工厂。
+取得可独立使用的执行提供者。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:218`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:281`
 
 <a id="backend-options"></a>
 
@@ -80,11 +69,137 @@ runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
 options: Mapping[str, str] = field(default_factory=dict)
 ```
 
-参与编译身份的模型级后端配置，如设备和精度。
+后端数值选项；绑定时须与保存目标一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:220`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:283`
 
-<a id="backend-runtime"></a>
+<a id="backend-create_codegen"></a>
+
+#### `create_codegen`
+
+```python
+def create_codegen() -> BackendGenerator
+```
+
+创建新的文件生成器。
+
+**返回**
+
+| 类型                          | 说明                           |
+| ----------------------------- | ------------------------------ |
+| <code>BackendGenerator</code> | 实现文件生成协议的后端生成器。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:286`
+
+<a id="backend-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(name: str, codegen_factory: Callable[[], BackendGenerator], runtime_factory: Callable[[], BackendRuntime[ArrayT]], options: Mapping[str, str] = dict()) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:273`
+
+<a id="backendgenerator"></a>
+
+### `BackendGenerator`
+
+```python
+class BackendGenerator(Protocol)
+```
+
+从模型事实生成尚未提交的文件草稿。
+
+<a id="backendgenerator-emit"></a>
+
+#### `emit`
+
+```python
+def emit(program: ModelProgram, stage: Path, *, options: CompileOptions) -> ArtifactDraft
+```
+
+在指定暂存目录中生成目标文件。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>program</code> | <code>ModelProgram</code> | <code>—</code> | 已准备的模型事实与模型拥有的源资产。 |
+| <code>stage</code> | <code>Path</code> | <code>—</code> | 由产物发布层提供的暂存目录。 |
+| <code>options</code> | <code>CompileOptions</code> | <code>—</code> | 生成选项，包含依赖裁切策略。 |
+
+**返回**
+
+| 类型                       | 说明                                       |
+| -------------------------- | ------------------------------------------ |
+| <code>ArtifactDraft</code> | 文件角色、生成元数据和可选诊断组成的草稿。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:23`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:20`
+
+<a id="backendruntime"></a>
+
+### `BackendRuntime`
+
+```python
+class BackendRuntime(name: str, runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]], bind: Callable[[TargetProgram[object]], BoundProgram[ArrayT]], options: Mapping[str, str] = dict())
+```
+
+绑定已有目标文件并提供运行期数组操作。
+
+<a id="backendruntime-name"></a>
+
+#### `name`
+
+```python
+name: str
+```
+
+参与目标身份的稳定后端名称。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:155`
+
+<a id="backendruntime-runtime_factory"></a>
+
+#### `runtime_factory`
+
+```python
+runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
+```
+
+取得用于数组构造与转换的操作类。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:157`
+
+<a id="backendruntime-bind"></a>
+
+#### `bind`
+
+```python
+bind: Callable[[TargetProgram[object]], BoundProgram[ArrayT]]
+```
+
+将保存文件绑定为本实例拥有的执行函数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:159`
+
+<a id="backendruntime-options"></a>
+
+#### `options`
+
+```python
+options: Mapping[str, str] = field(default_factory=dict)
+```
+
+后端数值选项；绑定时须与保存目标一致。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:161`
+
+<a id="backendruntime-runtime"></a>
 
 #### `runtime`
 
@@ -100,9 +215,9 @@ runtime: RuntimeOps[ArrayT]
 | ------------------------------- | ---------------- |
 | <code>RuntimeOps[ArrayT]</code> | 运行时操作实例。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:225`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:166`
 
-<a id="backend-array"></a>
+<a id="backendruntime-array"></a>
 
 #### `array`
 
@@ -125,9 +240,9 @@ def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 后端原生数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:237`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:178`
 
-<a id="backend-zeros"></a>
+<a id="backendruntime-zeros"></a>
 
 #### `zeros`
 
@@ -149,9 +264,9 @@ def zeros(shape: tuple[int, ...]) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 全零数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:249`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:190`
 
-<a id="backend-flatten"></a>
+<a id="backendruntime-flatten"></a>
 
 #### `flatten`
 
@@ -173,9 +288,9 @@ def flatten(x: ArrayT) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 一维数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:260`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:201`
 
-<a id="backend-reshape"></a>
+<a id="backendruntime-reshape"></a>
 
 #### `reshape`
 
@@ -198,9 +313,9 @@ def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 重排后的数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:271`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:212`
 
-<a id="backend-slice"></a>
+<a id="backendruntime-slice"></a>
 
 #### `slice`
 
@@ -224,9 +339,9 @@ def slice(x: ArrayT, start: int, stop: int) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 切片结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:283`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:224`
 
-<a id="backend-size"></a>
+<a id="backendruntime-size"></a>
 
 #### `size`
 
@@ -248,9 +363,9 @@ def size(x: ArrayT) -> int
 | ---------------- | ---------- |
 | <code>int</code> | 元素个数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:296`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:237`
 
-<a id="backend-concatenate"></a>
+<a id="backendruntime-concatenate"></a>
 
 #### `concatenate`
 
@@ -273,9 +388,9 @@ def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 拼接结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:307`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:248`
 
-<a id="backend-to_numpy"></a>
+<a id="backendruntime-to_numpy"></a>
 
 #### `to_numpy`
 
@@ -298,113 +413,19 @@ def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 | ----------------------- | ------------ |
 | <code>NumpyArray</code> | NumPy 数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:319`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:260`
 
-<a id="backend-create_codegen"></a>
-
-#### `create_codegen`
-
-```python
-def create_codegen() -> BackendGenerator[ArrayT]
-```
-
-构造该后端的模块生成器。
-
-**返回**
-
-| 类型                                  | 说明                 |
-| ------------------------------------- | -------------------- |
-| <code>BackendGenerator[ArrayT]</code> | 新的模块生成器实例。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:331`
-
-<a id="backend-__init__"></a>
+<a id="backendruntime-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(name: str, codegen_factory: Callable[[], BackendGenerator[ArrayT]], runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]], options: Mapping[str, str] = dict()) -> None
+def __init__(name: str, runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]], bind: Callable[[TargetProgram[object]], BoundProgram[ArrayT]], options: Mapping[str, str] = dict()) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:204`
-
-<a id="backendgenerator"></a>
-
-### `BackendGenerator`
-
-```python
-class BackendGenerator(Protocol[ArrayT])
-```
-
-Python 目标的代码生成与恢复协议。
-
-> [!NOTE]
->
-> 实现必须遵守 `prune_unused`：关闭时禁用全部 FlyRuler 依赖切片。无法支持指定策略时明确抛出能力错误，不静默忽略选项。
-
-<a id="backendgenerator-compile"></a>
-
-#### `compile`
-
-```python
-def compile(plan: PyCompiledPlan, description: ModelDescription, resource_map: ResourceMap | None = None, dt: float = 0.01, integrator: str = 'euler', so3_integrator: SO3Integrator = 'rkmk', prune_unused: bool = True) -> BackendProgram[ArrayT]
-```
-
-把编译计划降级为指定后端方言的生成模块。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>plan</code> | <code>PyCompiledPlan</code> | <code>—</code> | Rust 产出的编译计划。 |
-| <code>description</code> | <code>ModelDescription</code> | <code>—</code> | 与计划对应的模型路径与空间描述。 |
-| <code>resource_map</code> | <code>ResourceMap \| None</code> | <code>None</code> | 资源名到实现的映射，默认 None。 |
-| <code>dt</code> | <code>float</code> | <code>0.01</code> | 离散化步长（秒），默认 0.01。 |
-| <code>integrator</code> | <code>str</code> | <code>'euler'</code> | 连续系统积分方法，默认 "euler"。 |
-| <code>so3_integrator</code> | <code>SO3Integrator</code> | <code>'rkmk'</code> | SO(3) 流形积分方式，默认 "rkmk"。 |
-| <code>prune_unused</code> | <code>bool</code> | <code>True</code> | 是否仅生成被连续、约束、转移、观测根使用的计算，默认 True。 |
-
-**返回**
-
-| 类型                                | 说明                                 |
-| ----------------------------------- | ------------------------------------ |
-| <code>BackendProgram[ArrayT]</code> | 生成的后端模块，含源码与各函数句柄。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:39`
-
-<a id="backendgenerator-restore"></a>
-
-#### `restore`
-
-```python
-def restore(plan: PyCompiledPlan, description: ModelDescription, source_code: str, resource_map: ResourceMap | None = None, dt: float = 0.01, build_casadi_functions: bool = True, prune_unused: bool = True) -> BackendProgram[ArrayT]
-```
-
-用已有源码恢复生成模块，而不重新生成代码。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>plan</code> | <code>PyCompiledPlan</code> | <code>—</code> | Rust 产出的编译计划。 |
-| <code>description</code> | <code>ModelDescription</code> | <code>—</code> | 与计划对应的模型路径与空间描述。 |
-| <code>source_code</code> | <code>str</code> | <code>—</code> | 之前生成的模块源码。 |
-| <code>resource_map</code> | <code>ResourceMap \| None</code> | <code>None</code> | 资源名到实现的映射，默认 None。 |
-| <code>dt</code> | <code>float</code> | <code>0.01</code> | 离散化步长（秒），默认 0.01。 |
-| <code>build_casadi_functions</code> | <code>bool</code> | <code>True</code> | 是否同时构建 CasADi 函数句柄，默认 <code>True</code>。 |
-| <code>prune_unused</code> | <code>bool</code> | <code>True</code> | 与调用方编译设置一致的策略标记，默认 <code>True</code>；不改写给定源码。 |
-
-**返回**
-
-| 类型                                | 说明               |
-| ----------------------------------- | ------------------ |
-| <code>BackendProgram[ArrayT]</code> | 恢复出的后端模块。 |
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:65`
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:151`
 
 <a id="runtimeops"></a>
 
@@ -443,7 +464,7 @@ def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 后端原生数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:101`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:48`
 
 <a id="runtimeops-zeros"></a>
 
@@ -467,7 +488,7 @@ def zeros(shape: tuple[int, ...]) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 全零数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:114`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:61`
 
 <a id="runtimeops-flatten"></a>
 
@@ -491,7 +512,7 @@ def flatten(x: ArrayT) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 一维数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:73`
 
 <a id="runtimeops-reshape"></a>
 
@@ -516,7 +537,7 @@ def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT
 | ------------------- | -------------- |
 | <code>ArrayT</code> | 重排后的数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:138`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:85`
 
 <a id="runtimeops-slice"></a>
 
@@ -542,7 +563,7 @@ def slice(x: ArrayT, start: int, stop: int) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 切片结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:151`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:98`
 
 <a id="runtimeops-size"></a>
 
@@ -566,7 +587,7 @@ def size(x: ArrayT) -> int
 | ---------------- | ---------- |
 | <code>int</code> | 元素个数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:165`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:112`
 
 <a id="runtimeops-concatenate"></a>
 
@@ -591,7 +612,7 @@ def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT
 | ------------------- | ---------- |
 | <code>ArrayT</code> | 拼接结果。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:177`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:124`
 
 <a id="runtimeops-to_numpy"></a>
 
@@ -616,6 +637,6 @@ def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray
 | ----------------------- | ------------ |
 | <code>NumpyArray</code> | NumPy 数组。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:190`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:137`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:92`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backend_spec.py:39`

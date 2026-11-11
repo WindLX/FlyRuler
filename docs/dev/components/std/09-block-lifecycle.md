@@ -10,8 +10,8 @@
 | 2 | `python/fly_ruler_std/blocks/discrete/memory.py`、`blocks/discrete/delay.py` | 离散状态默认值、离散更新和任意受限形状 |
 | 3 | `python/fly_ruler_std/blocks/actuator/simple.py`、`blocks/continous/integrator.py` | 条件参数声明、状态与 effects 的不同用途 |
 | 4 | `python/fly_ruler_std/blocks/physics/rigid_body_6dof.py`、`blocks/physics/ground_contact.py` | 真实物理块的结构开关、子块组合和端口路径 |
-| 5 | `python/fly_ruler_core/api/declarations.py`、`api/definitions.py`、`compiler/compiler.py` | 声明原语与编译后的变量布局 |
-| 6 | `python/fly_ruler_core/runtime/model.py`、`runtime/variable.py` | 编译模型向量、完整路径、构建和调用边界 |
+| 5 | `python/fly_ruler_core/api/declarations.py`、`api/definitions.py`、`compiler/generation.py` | 声明原语与编译后的变量布局 |
+| 6 | `python/fly_ruler_core/runtime/instance.py`、`runtime/variable.py` | 编译模型向量、完整路径、构建和调用边界 |
 
 ## 从配置到运行值
 

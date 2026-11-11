@@ -22,7 +22,7 @@ def create_mock_model(
     parameters_plan=None,
     probe_layout=None,
 ):
-    """Create a mock CompiledModel for Loader testing."""
+    """Create a mock RuntimeInstance for Loader testing."""
     mock_model = MagicMock()
 
     mock_backend = MagicMock()

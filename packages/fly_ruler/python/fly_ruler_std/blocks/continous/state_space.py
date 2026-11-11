@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Self
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import Signal
 from numpy.typing import NDArray
 from pydantic import BaseModel, Field, model_validator
 
@@ -102,7 +103,7 @@ _DEFAULT_STATE_SPACE_CONFIG = StateSpaceConfig()
 
 def _state_space_matrices(
     cfg: StateSpaceConfig,
-) -> tuple[fr.Signal, fr.Signal, fr.Signal, fr.Signal]:
+) -> tuple[Signal, Signal, Signal, Signal]:
     """在当前 Block 内声明一次固定矩阵资源或原运行参数。"""
     if cfg.A is not None:
         assert cfg.B is not None and cfg.C is not None and cfg.D is not None

@@ -9,7 +9,7 @@ from typing import TextIO, cast
 
 import pytest
 from fly_ruler_core.codegen.casadi import builder
-from fly_ruler_core.progress import _CompilationReporter
+from fly_ruler_core.operation import OperationContext, _CompilationReporter
 from fly_ruler_core.targets import NativeBuildOptions, NativeTarget
 
 
@@ -69,8 +69,9 @@ def test_build_native_module_uses_current_python(
     result = builder.build_native_module(
         source_dir,
         build_dir,
-        NativeTarget(build=NativeBuildOptions(stream_output=False)),
+        NativeTarget(build=NativeBuildOptions()),
         reporter=_CompilationReporter("compile", "test", "native", "quiet"),
+        context=OperationContext(stream_output=False),
     )
 
     assert result == artifact
@@ -108,10 +109,11 @@ def test_build_failure_reports_log_tail(
         builder.build_native_module(
             source_dir,
             build_dir,
-            NativeTarget(build=NativeBuildOptions(stream_output=False)),
+            NativeTarget(build=NativeBuildOptions()),
             reporter=_CompilationReporter(
                 "compile", "test", "native", "summary", color=False
             ),
+            context=OperationContext(stream_output=False),
         )
 
     output = capsys.readouterr().err
@@ -148,10 +150,7 @@ def test_build_options_forward_cmake_arguments(
     monkeypatch.setattr(builder.platform, "system", lambda: host)
     monkeypatch.setenv("CMAKE_BUILD_PARALLEL_LEVEL", "8")
     options = NativeBuildOptions(
-        parallel_jobs=2,
         generator="Ninja",
-        verbose=True,
-        stream_output=False,
         cmake_defines={
             "CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG",
             "CMAKE_C_COMPILER": "compiler with spaces/cc",
@@ -165,6 +164,9 @@ def test_build_options_forward_cmake_arguments(
         tmp_path / "build",
         config,
         reporter=_CompilationReporter("compile", "test", "native", "quiet"),
+        context=OperationContext(
+            parallel_jobs=2, build_verbose=True, stream_output=False
+        ),
     )
     assert calls[0][calls[0].index("-G") + 1] == "Ninja"
     assert "-A" not in calls[0]
@@ -187,7 +189,7 @@ def test_native_options_copy_defines_and_validate() -> None:
     )
     for jobs in (0, -1):
         with pytest.raises(ValueError, match="parallel_jobs"):
-            NativeBuildOptions(parallel_jobs=jobs)
+            OperationContext(parallel_jobs=jobs)
     with pytest.raises(ValueError, match="generator"):
         NativeBuildOptions(generator=" ")
     for key in ("CMAKE_BUILD_TYPE", "Python_EXECUTABLE", "CMAKE_GENERATOR", "-DFOO"):
@@ -226,9 +228,10 @@ def test_windows_stages_long_artifact_path_and_keeps_logs(monkeypatch, tmp_path)
     result = builder.build_native_module(
         source,
         source.parent / "build",
-        NativeTarget(build=NativeBuildOptions(stream_output=False)),
+        NativeTarget(build=NativeBuildOptions()),
         output_dir=source.parent,
         reporter=_CompilationReporter("compile", "test", "native", "quiet"),
+        context=OperationContext(stream_output=False),
     )
     assert result == source.parent / "_fly_ruler_native_test.pyd"
     assert not list(source.glob("*.pyd"))
@@ -283,12 +286,7 @@ def test_native_identity_excludes_scheduling_and_tracks_toolchain_content(
     monkeypatch.setenv("CMAKE_BUILD_PARALLEL_LEVEL", "8")
     assert (
         builder.native_toolchain_info(
-            NativeBuildOptions(
-                parallel_jobs=2,
-                verbose=True,
-                stream_output=False,
-                cmake_defines=options.cmake_defines,
-            )
+            NativeBuildOptions(cmake_defines=options.cmake_defines)
         )
         == original
     )
@@ -338,12 +336,7 @@ endif()
 def test_real_cmake_output_streaming(
     cmake_output_source, tmp_path, capsys, stream_output, verbosity
 ):
-    options = (
-        NativeBuildOptions()
-        if stream_output
-        else NativeBuildOptions(stream_output=False)
-    )
-    assert options.stream_output is stream_output
+    options = NativeBuildOptions()
     builder.build_native_module(
         cmake_output_source,
         tmp_path / "build",
@@ -351,6 +344,7 @@ def test_real_cmake_output_streaming(
         reporter=_CompilationReporter(
             "compile", "test", "native", verbosity, color=False
         ),
+        context=OperationContext(stream_output=stream_output),
     )
     captured = capsys.readouterr()
     for stage in ("configure", "build"):

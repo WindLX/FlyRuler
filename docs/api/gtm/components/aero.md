@@ -294,7 +294,7 @@ def aerodynamic_loads(cfg: AeroConfig, *, altitude: Signal, mach: Signal, qbar: 
 >
 > 力系数占前三个通道，力矩系数使用参考长度 `[b, Cbar, b]`；最后的 `arm x force` 把载荷从气动参考点平移到配置的重心。
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:572`
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:571`
 
 <a id="aero"></a>
 
@@ -316,4 +316,4 @@ def Aero(cfg: AeroConfig) -> None
 >
 > 高度使用正向上的 m；速度、角速率和风均在机体 FRD 中。气动查表坐标保留 deg，因此 alpha/beta 在本块边界处换算；动导分解前先扣除突风角速率。位置、姿态变换与 NED 航迹角由系统/刚体负责。
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:638`
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:637`

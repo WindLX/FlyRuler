@@ -6,13 +6,13 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
+from fly_ruler_core.api.types import BlockHandle
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 
 from fr_evtol.config import eVTOLControlLimits
 
 
-def eVTOLActuator(limits: eVTOLControlLimits, name: str = "actuator") -> fr.BlockHandle:
+def eVTOLActuator(limits: eVTOLControlLimits, name: str = "actuator") -> BlockHandle:
     """创建四通道 SI 执行机构块。
 
     Args:

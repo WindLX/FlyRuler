@@ -15,8 +15,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 
 
 def io_path(path):
@@ -107,15 +109,15 @@ def worker(args):
     sys.addaudithook(audit)
     batch = args.case == "batch"
     mode = "embedded" if args.case == "embedded" else "external_npz"
-    build = fr.targets.NativeBuildOptions(
+    build = targets.NativeBuildOptions(
         cmake_defines={"CMAKE_OBJCOPY": os.environ["FLYRULER_COFF_OBJCOPY"]}
         if mode == "embedded"
         else {}
     )
     target = (
-        fr.targets.NativeBatchTarget(2, resource_mode=mode, build=build)
+        targets.NativeBatchTarget(2, resource_mode=mode, build=build)
         if batch
-        else fr.targets.NativeTarget(resource_mode=mode, build=build)
+        else targets.NativeTarget(resource_mode=mode, build=build)
     )
     report = {
         "python": sys.version,
@@ -126,21 +128,35 @@ def worker(args):
     }
     try:
         if args.worker == "load":
-            model = fr.Compiler.load(args.bundle, target=target)
+            model = runtime.bind(args.bundle)
         else:
-            compiler = fr.Compiler(
-                fr.CompilerSpec(
-                    artifact_dir=args.cache,
-                    dt=0.01,
-                    integrator="euler",
-                    cache_policy="reuse" if args.worker == "cold" else args.worker,
+            compiler_settings, compiler_options, compiler_context = (
+                core.ModelSettings(dt=0.01, integrator="euler"),
+                core.CompileOptions(),
+                core.OperationContext(
+                    store=args.cache,
+                    cache="reuse" if args.worker == "cold" else args.worker,
+                ),
+            )
+            model = runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        system(), settings=compiler_settings, context=compiler_context
+                    ),
+                    target=target,
+                    options=compiler_options,
+                    context=compiler_context,
                 )
             )
-            model = compiler.compile(system(), target=target)
         actual = values(model, batch)
-        reference = fr.Compiler(
-            fr.CompilerSpec(cache_policy="off", dt=0.01, integrator="euler")
-        ).compile(system(), target=fr.targets.casadi)
+        reference = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    system(), settings=core.ModelSettings(dt=0.01, integrator="euler")
+                ),
+                target=targets.casadi,
+            )
+        )
         expected = values(reference, False)
         if batch:
             for got, want in zip(actual, expected, strict=True):
@@ -153,7 +169,7 @@ def worker(args):
                     )
         else:
             np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
-        module = model.artifact.file(fr.ArtifactFile.NATIVE_MODULE)
+        module = model.artifact.file(artifacts.ArtifactFile.NATIVE_MODULE)
         report.update(
             status="running",
             module=str(module),
@@ -164,16 +180,16 @@ def worker(args):
         if args.worker == "cold":
             assert not list(io_path(module.parent / "src").glob("*.pyd"))
             assert (
-                fr.ArtifactFile.NATIVE_RESOURCES in model.artifact.files
+                artifacts.ArtifactFile.NATIVE_RESOURCES in model.artifact.files
                 if mode == "external_npz"
-                else fr.ArtifactFile.NATIVE_RESOURCES not in model.artifact.files
+                else artifacts.ArtifactFile.NATIVE_RESOURCES not in model.artifact.files
             )
-            fr.Compiler().save(model, output_dir=args.bundle)
+            core.artifacts.save(model.target_program, output_dir=args.bundle)
             report["configure_log"] = io_path(
-                model.artifact.file(fr.ArtifactFile.CONFIGURE_LOG)
+                model.artifact.file(artifacts.ArtifactFile.CONFIGURE_LOG)
             ).read_text(encoding="utf-8")
             report["build_log"] = io_path(
-                model.artifact.file(fr.ArtifactFile.BUILD_LOG)
+                model.artifact.file(artifacts.ArtifactFile.BUILD_LOG)
             ).read_text(encoding="utf-8")
             for language in ("C", "CXX"):
                 assert (

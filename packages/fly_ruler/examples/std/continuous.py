@@ -16,8 +16,12 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.blocks.continous import (
     BoundedIntegrator,
     BoundedIntegratorConfig,
@@ -77,19 +81,9 @@ def ContinuousBlocks() -> None:
     )
 
 
-def _spec(output: Path) -> fr.CompilerSpec:
-    # 三个后端共用同一份编译规格：显式欧拉、dt = 0.1 s、复用完整编译产物。
-    return fr.CompilerSpec(
-        integrator="euler",
-        dt=DT,
-        artifact_dir=output / "artifacts",
-        cache_policy="reuse",
-    )
-
-
 def run_backend[ArrayT](
     backend: str,
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     output: Path,
 ) -> None:
     """断言编译前后的导数、输出和有界状态约束。"""
@@ -208,20 +202,41 @@ def run(backend: str, output: Path) -> None:
     if backend in ("numpy", "all"):
         # numpy 后端无额外依赖，因此是默认后端。
         numpy_output = output / "numpy"
-        compiler = fr.Compiler(_spec(numpy_output))
-        numpy_model = compiler.compile(source, target=fr.targets.numpy)
+        compiler_settings = ModelSettings(integrator="euler", dt=DT)
+        compiler_context = OperationContext(store=numpy_output / "artifacts")
+        numpy_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        numpy_model_target = compilation.compile(
+            numpy_model_program, target=targets.numpy, context=compiler_context
+        )
+        numpy_model = runtime.bind(numpy_model_target)
         run_backend("numpy", numpy_model, numpy_output)
     if backend in ("casadi", "all"):
         # casadi 后端需要可选依赖 CasADi。
         casadi_output = output / "casadi"
-        compiler = fr.Compiler(_spec(casadi_output))
-        casadi_model = compiler.compile(source, target=fr.targets.casadi)
+        compiler_settings = ModelSettings(integrator="euler", dt=DT)
+        compiler_context = OperationContext(store=casadi_output / "artifacts")
+        casadi_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        casadi_model_target = compilation.compile(
+            casadi_model_program, target=targets.casadi, context=compiler_context
+        )
+        casadi_model = runtime.bind(casadi_model_target)
         run_backend("casadi", casadi_model, casadi_output)
     if backend in ("jax", "all"):
         # jax 后端需要可选依赖 JAX，并要求在 main 中先配置运行策略。
         jax_output = output / "jax"
-        compiler = fr.Compiler(_spec(jax_output))
-        jax_model = compiler.compile(source, target=fr.targets.jax)
+        compiler_settings = ModelSettings(integrator="euler", dt=DT)
+        compiler_context = OperationContext(store=jax_output / "artifacts")
+        jax_model_program = compilation.prepare(
+            source, settings=compiler_settings, context=compiler_context
+        )
+        jax_model_target = compilation.compile(
+            jax_model_program, target=targets.jax, context=compiler_context
+        )
+        jax_model = runtime.bind(jax_model_target)
         run_backend("jax", jax_model, jax_output)
 
 
@@ -285,10 +300,23 @@ def DataBlocks() -> None:
 
 def run_data(output: Path) -> None:
     """用第二次真实构建验证缓存和响应，矩阵数据不进入运行参数。"""
-    compiler = fr.Compiler(_spec(output / "data"))
+    compiler_settings = ModelSettings(integrator="euler", dt=DT)
+    compiler_context = OperationContext(store=output / "data" / "artifacts")
     # build 每次重新执行声明；第二次 compile 从统一 artifact 恢复程序。
-    first = compiler.compile(DataBlocks.build("Root"), target=fr.targets.numpy)
-    second = compiler.compile(DataBlocks.build("Root"), target=fr.targets.numpy)
+    first_program = compilation.prepare(
+        DataBlocks.build("Root"), settings=compiler_settings, context=compiler_context
+    )
+    first_target = compilation.compile(
+        first_program, target=targets.numpy, context=compiler_context
+    )
+    first = runtime.bind(first_target)
+    second_program = compilation.prepare(
+        DataBlocks.build("Root"), settings=compiler_settings, context=compiler_context
+    )
+    second_target = compilation.compile(
+        second_program, target=targets.numpy, context=compiler_context
+    )
+    second = runtime.bind(second_target)
     assert second.artifact is not None and second.artifact.cache_hit
     for model in (first, second):
         assert model.p.keys == ["Root.schedule::reference_velocity"]
@@ -328,8 +356,8 @@ def main() -> None:
     args = parser.parse_args()
     # JAX 默认关闭 64 位；开启 enable_x64 才能与 NumPy 的双精度结果一致。
     if args.backend == "jax" or args.backend == "all":
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
+        configure_jax_runtime(
+            JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
         )
     # 未指定 --output 时用临时目录承接编译产物，进程退出后自动清理。
     if args.output is not None:

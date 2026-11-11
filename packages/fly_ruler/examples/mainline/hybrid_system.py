@@ -11,8 +11,12 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.runtime.record import Loader, Recorder
 
 DT = 0.1
@@ -52,7 +56,7 @@ def System() -> None:
 
 
 def run_model[ArrayT](
-    name: str, model: fr.CompiledModel[ArrayT], recording_dir: Path
+    name: str, model: RuntimeInstance[ArrayT], recording_dir: Path
 ) -> None:
     """用相同初值执行已编译模型，逐点验证轨迹和记录回读。"""
     # #region state
@@ -172,36 +176,32 @@ def run_model[ArrayT](
 
 
 def run(backend: str, output: Path) -> None:
-    """使用公开目标入口编译同一 IR；每个目标保留精确模型类型。"""
+    """准备一次模型程序，再分别生成各执行目标并加载运行时。"""
     # #region compile
-    ir = System.build("Root")
+    program = compilation.prepare(
+        System.build("Root"), settings=ModelSettings(integrator="euler", dt=DT)
+    )
     for name in ("numpy", "casadi", "jax"):
         if backend not in (name, "all"):
             continue
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                integrator="euler",
-                dt=DT,
-                artifact_dir=output / name / "artifacts",
-                cache_policy="rebuild",
-            )
-        )
+        context = OperationContext(store=output / name / "artifacts", cache="refresh")
         recording_dir = output / name / "recording"
         if name == "numpy":
-            run_model(name, compiler.compile(ir), recording_dir)
+            target = compilation.compile(program, target=targets.numpy, context=context)
+            run_model(name, runtime.bind(target), recording_dir)
         elif name == "casadi":
-            run_model(
-                name, compiler.compile(ir, target=fr.targets.casadi), recording_dir
+            casadi_target = compilation.compile(
+                program, target=targets.casadi, context=context
             )
+            run_model(name, runtime.bind(casadi_target), recording_dir)
         else:
-            fr.configure_jax_runtime(
-                fr.JaxRuntimePolicy(
-                    platforms=("cpu",),
-                    enable_x64=True,
-                    preallocate=False,
-                )
+            configure_jax_runtime(
+                JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
             )
-            run_model(name, compiler.compile(ir, target=fr.targets.jax), recording_dir)
+            jax_target = compilation.compile(
+                program, target=targets.jax, context=context
+            )
+            run_model(name, runtime.bind(jax_target), recording_dir)
     # #endregion
 
 

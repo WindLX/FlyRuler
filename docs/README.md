@@ -19,7 +19,7 @@
 | `guide/` | 用户手册正文 | 能 |
 | `dev/` | 开发者手册正文 | 能 |
 | `api/` | API 参考（`fr-docs gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
-| `examples/` | 教学脚本，也是页面片段的唯一来源 | 能 |
+| `../packages/fly_ruler/examples/` | core/std 教学脚本与页面片段来源 | 能 |
 | `scripts/` | Deno 文档门禁 | 能 |
 | `src/fly_ruler_docs/` | Python 工具包，入口 `fr-docs` | 能 |
 | `.vitepress/` | 站点配置、主题；`config.mts` 同时是页面导航登记处 | 能 |
@@ -27,15 +27,15 @@
 | `pyproject.toml`、`uv.lock` | Python 工具的独立 uv 项目与锁文件 | 能 |
 | `package.json`、`pnpm-lock.yaml` | 站点与 npm 依赖 | 能 |
 | `deno.jsonc`、`deno.lock` | Deno 门禁的配置与锁文件 | 能，但见「常见问题」 |
-| `../packages/fly_stick/docs/`、`../packages/fly_ruler_proto/docs/` | 子模块的文档事实源，经 `<!--@include-->` 转发到本站壳页 | 能 |
+| `../models/fr_gtm/docs/`、`../packages/fly_stick/docs/`、`../packages/fly_ruler_proto/docs/` | 子模块的文档事实源，经 `<!--@include-->` 转发到本站壳页 | 能 |
 
-`check_links.ts` 与 `check_prose.ts` 除了扫 `docs/`，还会扫 `../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/` 下的 `guide/`、`dev/`（分别挂到 `guide/components/<组件>/` 与 `dev/components/<组件>/`），并要求每个事实源文件在根站存在同名壳页；缺目录时只提示、不报错，方便在子模块单独检出时使用。
+`check_links.ts` 与 `check_prose.ts` 除了扫 `docs/`，还会扫 `../models/fr_gtm/docs/`、`../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/` 下的 `guide/`、`dev/`（分别挂到 `guide/components/<组件或模型>/` 与 `dev/components/<组件或模型>/`），并要求每个事实源文件在根站存在同名壳页；缺目录时只提示、不报错，方便在子模块单独检出时使用。
 
 子模块正文用相对路径引用同级 `assets/*.png`，图片事实源在 `../packages/fly_ruler_proto/docs/guide/assets/`。`pnpm docs:build` 先运行 `scripts/prepare_assets.mjs`，把这些图片复制到 `guide/components/proto/assets/` 与 `dev/components/proto/assets/`，复制目录已进 `.gitignore`；`just _build`、`just check` 与 `just test` 共用此构建入口。`just _assets` 可单独同步截图。
 
 壳页与事实源的目录层级一一对应（`guide/components/proto/` ↔ `packages/fly_ruler_proto/docs/guide/`，`dev/components/proto/advanced/` ↔ `packages/fly_ruler_proto/docs/dev/advanced/`），所以 `config.mts` 关掉了 include 的 URL 重写（`markdown.include.rebaseRelativeUrls: false`）。这样正文里的 `../01-architecture.md`、`advanced/udp-session.md`、`assets/*.png` 都按壳页位置解析，既不会被指到 `docs/` 之外判成死链，也不会让截图变成站外资源；新增壳页时保持同一套层级即可，不要依赖 VitePress 的自动重写。
 
-`fr-docs` 有五个子命令：`gen-api`（生成参考）、`check-api`（公开面 docstring 覆盖）、`check-docstrings`（全仓 docstring 风格）、`api-drift`（比对签入的生成结果）、`snippets`（执行 `examples/` 下的脚本）。
+`fr-docs` 有五个子命令：`gen-api`（生成参考）、`check-api`（公开面 docstring 覆盖）、`check-docstrings`（全仓 docstring 风格）、`api-drift`（比对签入的生成结果）、`snippets`（执行正式页面引用的包内教学脚本）。
 
 ## 快速开始
 

@@ -12,8 +12,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 
 
 def system():
@@ -72,14 +74,14 @@ def evaluate(model, arguments):
 
 def target(mode, batch_size, build=None):
     if batch_size is None:
-        return fr.targets.NativeTarget(
-            resource_mode=mode, build=build or fr.targets.NativeBuildOptions()
+        return targets.NativeTarget(
+            resource_mode=mode, build=build or targets.NativeBuildOptions()
         )
-    return fr.targets.NativeBatchTarget(
+    return targets.NativeBatchTarget(
         batch_size,
         num_threads=2,
         resource_mode=mode,
-        build=build or fr.targets.NativeBuildOptions(),
+        build=build or targets.NativeBuildOptions(),
     )
 
 
@@ -95,15 +97,26 @@ def prepare_case(output, reference, mode, batch_size, build, *, require_msvc=Tru
     directory = output / label
     directory.mkdir()
     cache = directory / "cache"
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=cache))
-    model = compiler.convert(reference, target=target(mode, batch_size, build))
+    compiler_context = core.OperationContext(
+        store=cache, parallel_jobs=2, build_verbose=True
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            reference.program,
+            target=target(mode, batch_size, build),
+            context=compiler_context,
+            options=reference.target_program.options,
+        )
+    )
     assert model.artifact is not None
-    log = model.artifact.file(fr.ArtifactFile.CONFIGURE_LOG).read_text(encoding="utf-8")
+    log = model.artifact.file(artifacts.ArtifactFile.CONFIGURE_LOG).read_text(
+        encoding="utf-8"
+    )
     if require_msvc:
         assert_msvc(log)
     (directory / "configure.log").write_text(log, encoding="utf-8")
     shutil.copy2(
-        model.artifact.file(fr.ArtifactFile.BUILD_LOG), directory / "build.log"
+        model.artifact.file(artifacts.ArtifactFile.BUILD_LOG), directory / "build.log"
     )
     cases = []
     for gain in (0.7, 1.3):
@@ -137,9 +150,11 @@ def prepare_case(output, reference, mode, batch_size, build, *, require_msvc=Tru
                 "expected": {key: value.tolist() for key, value in expected.items()},
             }
         )
-    saved = compiler.save(model, output_dir=directory / "original-bundle")
+    saved = core.artifacts.save(
+        model.target_program, output_dir=directory / "original-bundle"
+    )
     moved = directory / "relocated bundle"
-    shutil.move(saved.path, moved)
+    shutil.move(saved, moved)
     expectation = directory / "expected.json"
     expectation.write_text(
         json.dumps({"mode": mode, "batch_size": batch_size, "cases": cases})
@@ -164,7 +179,9 @@ def verify_relocated(directory, mode):
     ]
     subprocess.run(command, cwd=directory, check=True)
     if mode == "external_npz":
-        package = next((moved / "runtime").glob("native_resources.npz"))
+        package = core.artifacts.open(moved).file(
+            artifacts.ArtifactFile.NATIVE_RESOURCES
+        )
         package.rename(package.with_suffix(".missing"))
         missing = subprocess.run(command, cwd=directory, capture_output=True, text=True)
         if missing.returncode == 0:
@@ -172,8 +189,9 @@ def verify_relocated(directory, mode):
         (directory / "missing-resource.log").write_text(missing.stdout + missing.stderr)
         package.with_suffix(".missing").rename(package)
     else:
-        assert not list((moved / "runtime").glob("native_resources.npz"))
-        assert not list((moved / "runtime").glob("*.bin"))
+        assert not core.artifacts.open(moved).has_file(
+            artifacts.ArtifactFile.NATIVE_RESOURCES
+        )
 
 
 def verify_case(output, reference, mode, batch_size, build, *, require_msvc=True):
@@ -188,9 +206,7 @@ def verify_case(output, reference, mode, batch_size, build, *, require_msvc=True
 
 def probe(bundle, expected_path):
     expected = json.loads(expected_path.read_text())
-    model = fr.Compiler().load(
-        bundle, target=target(expected["mode"], expected["batch_size"])
-    )
+    model = runtime.bind(bundle)
     for case in expected["cases"]:
         arguments = tuple(np.asarray(a, dtype=float) for a in case["arguments"])
         actual = evaluate(model, arguments)
@@ -222,9 +238,7 @@ def main():
         objcopy = Path(os.environ["FLYRULER_COFF_OBJCOPY"])
         if not objcopy.is_file():
             raise FileNotFoundError(objcopy)
-        build = fr.targets.NativeBuildOptions(
-            parallel_jobs=2,
-            verbose=True,
+        build = targets.NativeBuildOptions(
             generator="Ninja",
             cmake_defines={
                 "CMAKE_C_COMPILER": "cl",
@@ -232,8 +246,11 @@ def main():
                 "CMAKE_OBJCOPY": objcopy.as_posix(),
             },
         )
-        reference = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            system(), target=fr.targets.casadi
+        reference = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(system()),
+                target=targets.casadi,
+            )
         )
         prepare_case(args.output, reference, args.prepare_mode, args.batch_size, build)
         return

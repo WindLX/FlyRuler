@@ -18,16 +18,19 @@ import numpy as np
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from numpy.typing import ArrayLike
 
-from .resources import build_cubic_interpolant as symbolic_interpolant
+from fly_ruler_core.codegen.casadi.resources import (
+    build_cubic_interpolant as symbolic_interpolant,
+)
+from fly_ruler_core.compiler.options import CompileOptions
 
 if TYPE_CHECKING:
     from casadi.casadi import _GenericType
 
-    from ..._core import PyCompiledPlan
-    from ...runtime.backend import CasadiDMArray
-    from ...runtime.functions import CasadiFunctionSet
-    from ...runtime.model import ModelDescription, NumericalSettings
-    from ..python.analysis import _PythonPlanAnalysis
+    from fly_ruler_core._core import PyCompiledPlan
+    from fly_ruler_core.artifacts.casadi import CasadiGraph
+    from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
+    from fly_ruler_core.model.description import ModelDescription
+    from fly_ruler_core.model.settings import ModelSettings
 
 type KernelLoad = Literal[
     "value",
@@ -276,37 +279,36 @@ def build_cubic_interpolant(
 def lower_cubic_program(
     plan: PyCompiledPlan,
     description: ModelDescription,
-    settings: NumericalSettings,
-    canonical: CasadiFunctionSet,
+    settings: ModelSettings,
+    canonical: CasadiGraph,
     *,
     analysis: _PythonPlanAnalysis | None = None,
-) -> CasadiFunctionSet:
+    options: CompileOptions,
+) -> CasadiGraph:
     """将持久化的数学图降低为自包含的融合 C 图。
 
     canonical 保留可序列化的标准 CasADi 算子。仅 C/native 冷构建消费
     融合外部节点，CodeGenerator 内联其模板运算体；生成产物无 DLL 依赖。
     exact forward 规则保留任意阶符号 AD，有限差分始终关闭。
     """
-    from ..python.analysis import analyze_plan
-    from ..python.generator import _PythonModuleGenerator
+    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 
     if analysis is None:
-        analysis = analyze_plan(plan, "casadi", prune_unused=settings.prune_unused)
+        analysis = analyze_plan(plan, "casadi", prune_unused=options.prune_unused)
     if not analysis.resources.has_cubic:
         return canonical
-    generator: _PythonModuleGenerator[CasadiDMArray] = _PythonModuleGenerator(
-        "casadi", cubic_implementation="fused", casadi=settings.casadi
+    generator: _PythonModuleGenerator = _PythonModuleGenerator(
+        "casadi", cubic_implementation="fused", casadi=options.casadi
     )
-    program = generator.compile(
+    graph = generator.build_graph(
         plan,
         description,
         analysis.resources.payloads,
         dt=settings.dt,
         integrator=settings.integrator,
         so3_integrator=settings.so3_integrator,
-        prune_unused=settings.prune_unused,
+        prune_unused=options.prune_unused,
         analysis=analysis,
     )
-    if program.casadi_functions is None:
-        raise RuntimeError("Cubic lowering returned no CasADi functions")
-    return program.casadi_functions
+    return graph

@@ -13,8 +13,18 @@ import json
 from pathlib import Path
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    artifacts,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core.runtime import CasadiModel
 
 
 # #region matrix-table
@@ -49,10 +59,20 @@ def MatrixTableSystem() -> None:
 
 def run(output: Path) -> dict[str, list[float]]:
     """比较 NumPy/CasADi 的值，检查可组合 AD 与持久化恢复。"""
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=output / "cache"))
+    settings = ModelSettings()
+    options = CompileOptions()
+    context = OperationContext(store=output / "cache")
     source = MatrixTableSystem.build("Root")
-    numpy_model = compiler.compile(source, target=fr.targets.numpy)
-    model = compiler.compile(source, target=fr.targets.casadi)
+    program = compiler.prepare(source, settings=settings, context=context)
+    numpy_model_program = compiler.compile(
+        program, target=targets.numpy, options=options, context=context
+    )
+    numpy_model = runtime.bind(numpy_model_program)
+    program = compiler.prepare(source, settings=settings, context=context)
+    model_program = compiler.compile(
+        program, target=targets.casadi, options=options, context=context
+    )
+    model = runtime.bind(model_program)
     u = model.u.build({"Root::query": [0.5], "Root::x": [2.0, 3.0, -1.0]})
     y = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), u, model.p.default()
@@ -95,8 +115,9 @@ def run(output: Path) -> dict[str, list[float]]:
     hessian = model.to_numpy(second(0.5)).reshape(-1)
     np.testing.assert_allclose(hessian, [2.0, 4.0])
     # #endregion sparse-internal-query
-    saved = compiler.save(model, output_dir=output / "saved")
-    restored = compiler.load(saved.path, target=fr.targets.casadi)
+    saved = artifacts.save(model.target_program, output_dir=output / "saved")
+    restored = runtime.bind(saved)
+    assert isinstance(restored, CasadiModel)
     restored_y = restored.continuous_fn(
         0.0, restored.x.build(), restored.xd.build(), u, restored.p.default()
     ).y

@@ -1,6 +1,6 @@
 # 标准块与配置
 
-对应主题：`std.continuous`、`std.discrete`。对应示例：`packages/fly_ruler/examples/std/blocks.py`。
+`fly_ruler_std.blocks.continous` 与 `blocks.discrete` 提供连续与离散标准块；可执行示例为 `packages/fly_ruler/examples/std/blocks.py`。
 
 标准块是写好了方程的普通块：声明方式和自定义块一样，但方程、状态与参数由配置决定。配置项是 Pydantic 模型，字段在实例化时校验，写错了在编译之前就会报错。
 
@@ -27,7 +27,7 @@ plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价
 
 所有接收配置的标准 Block 和 `GroundContact` 子系统都提供精确的 `.Config` 类型。原有默认配置和显式导入的配置类仍可使用；例如 `StateSpace("plant")` 使用默认配置，`StateSpace.Config(xdim=2)` 只覆盖状态维数。
 
-实例名进路径，所以同名块要起不同实例名；块内信号路径形如 `Root.plant::x`。`.Config` 属于定义对象，不属于调用后返回的端口句柄。Block 调用返回 `fr.BlockHandle`，子系统调用返回 `fr.SubsystemHandle`；即使使用 `config=`，实例名仍不能省略。
+实例名进路径，所以同名块要起不同实例名；块内信号路径形如 `Root.plant::x`。`.Config` 属于定义对象，不属于调用后返回的端口句柄。Block 调用返回 `BlockHandle`，子系统调用返回 `SubsystemHandle`；即使使用 `config=`，实例名仍不能省略。
 
 ## 固定 SS 与 LPV 分开使用
 
@@ -41,7 +41,7 @@ plant = StateSpace("plant", StateSpace.Config(xdim=2, udim=1, ydim=1))  # 等价
 
 四个状态空间 Block 都提供 `x_out:(n,)`，单位与状态相同。连续版本输出当前连续状态，`discrete_fn` 返回的 x_out 是积分后的状态；离散版本的返回输出读取提交前旧离散状态，下一状态以 `xd_next` 为准。
 
-LPV 配置用于 Python 声明：float64 数组保留原存储，不转成大列表，配置完成后不要原地修改。它不是将大表展开到 TOML/JSON 的格式；持久化使用 `Compiler.save/load`，从最终 IR 与资源恢复。
+LPV 配置用于 Python 声明：float64 数组保留原存储，不转成大列表，配置完成后不要原地修改。它不是将大表展开到 TOML/JSON 的格式；持久化使用 `artifacts.save/load`，从最终 IR 与资源恢复。
 
 `method="linear"` 默认在内部节点选择右胞，表外沿端胞外推；`method="cubic"` 每轴至少四点，采用 not-a-knot 三次样条并延续端多项式。设置 `boundary="clamp"` 会先将查询坐标裁切到网格范围，范围外对查询的导数为零。节点处导数服从底层插值所选分片。`state_name` 和各 `*_unit` 配置状态路径及端口元数据，不做单位换算。
 
@@ -59,9 +59,9 @@ LPV 配置用于 Python 声明：float64 数组保留原存储，不转成大列
 
 离散方程为 $x_{k+1}=A_dx_k+B_du_k$，LPV 则在步初的 rho 查询 Ad/Bd。离散 Block 使用 `sample_at="start"`，一次 `discrete_fn` 提交一次更新，不乘 dt，也不随 RK 子阶段重复提交。返回的 y 和 x_out 仍读取旧离散状态，下一状态从 `xd_next` 获取；若混合模型中的 rho/u 随连续状态变化，返回 y 会用积分端点 rho/u，但仍用旧离散状态。
 
-需要零阶保持离散化时，在模型外显式调用 [`c2d(A, B, C, D, dt)`](05-linear)，再把 Ad/Bd 放入离散配置；CompilerSpec 的 dt 应与准备矩阵的采样周期一致。不要把离散矩阵传入连续 Block 充当导数。LPV 节点离散化后再插值、以及步内冻结调度，都是调用者明确选择的近似。
+需要零阶保持离散化时，在模型外显式调用 [`c2d(A, B, C, D, dt)`](05-linear)，再把 Ad/Bd 放入离散配置；ModelSettings 的 dt 应与准备矩阵的采样周期一致。不要把离散矩阵传入连续 Block 充当导数。LPV 节点离散化后再插值、以及步内冻结调度，都是调用者明确选择的近似。
 
-`continuous.py` 保留原参数例子，并验证固定 SS、外部 LPV 和 x_out 反馈调度；`discrete_state_space.py` 验证离散参数 SS、固定 SS、LPV 的旧状态输出与下一状态。两份教学源均检查第二次真实构建的缓存命中，使用 `cache_policy="reuse"`。
+`continuous.py` 保留原参数例子，并验证固定 SS、外部 LPV 和 x_out 反馈调度；`discrete_state_space.py` 验证离散参数 SS、固定 SS、LPV 的旧状态输出与下一状态。两份教学源均检查第二次真实构建的缓存命中，使用 `cache="reuse"`。
 
 ## 块一览
 

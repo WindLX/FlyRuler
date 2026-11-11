@@ -1,7 +1,7 @@
 """编译变量视图、返回 NamedTuple 与 CasADi DM/SX/MX 的类型和执行契约。
 
 运行：``python runtime.py [--output 目录]``；需要本机可用的 CasADi。
-预期：依次打印 runtime 导出类型、x 的键与逐状态布局行、build/read 结果、
+预期：依次打印 x 的键与逐状态布局行、build/read 结果、
 维度与 settings、description 重建信息、inspect 来源、dump，
 以及 DM/SX/MX 三种数组下的 x_next 与 y。
 """
@@ -13,40 +13,27 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
-
-# 下面这组带 RuntimeExport 后缀的别名，用来断言子模块入口与顶层入口是同一对象。
-from fly_ruler_core.runtime import (
-    BatchModel as BatchModelRuntimeExport,
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
 )
-from fly_ruler_core.runtime import (
-    BatchVariableView,
-    CasadiFunctionSet,
-    CasadiFunctionView,
+from fly_ruler_core import api as fr
+from fly_ruler_core.model.description import (
     ModelDescription,
-    ObserveFn,
     StatePairInfo,
-    TargetKind,
-    TargetProvenance,
+    VariableInfo,
     VariableSpaceDescription,
-    VariableView,
 )
-from fly_ruler_core.runtime import (
-    CasadiModel as CasadiModelRuntimeExport,
-)
-from fly_ruler_core.runtime import (
-    CompiledModel as CompiledModelRuntimeExport,
-)
-from fly_ruler_core.runtime import (
-    NativeModel as NativeModelRuntimeExport,
-)
-from fly_ruler_core.runtime import (
-    VariableInfo as VariableInfoRuntimeExport,
-)
+from fly_ruler_core.model.target import TargetDescription, TargetKind
+
+# 具体运行类型来自 runtime，而 DSL 声明单独从 api 导入。
+from fly_ruler_core.runtime import CasadiFunctionSet, CasadiFunctionView, ObserveFn
 from fly_ruler_core.runtime.backend import (
-    # #region 04-run-1
-    # 这批类型定义运行时数组契约：DM 是数值数组，SX/MX 是符号数组。
     BuildValue,
     CasadiArray,
     CasadiDMArray,
@@ -57,6 +44,7 @@ from fly_ruler_core.runtime.backend import (
 from fly_ruler_core.runtime.functions import ContinuousResult, DiscreteResult
 
 
+# #region 04-run-1
 @fr.block
 def SpringMass() -> None:
     """用向量状态与具名默认参数展示变量元数据和向量打包。"""
@@ -69,11 +57,13 @@ def SpringMass() -> None:
     # 输出只取位置分量；effects 记录能量，用于旁路观测。
     fr.output("position", state[0], unit="m", description="位置")
     fr.effects(energy=state[0] ** 2 + state[1] ** 2)
-    # #endregion 04-run-1
     # 弹簧-质量动力学：position' = velocity，velocity' = force - 阻尼*velocity。
     fr.dynamics({state: fr.math.stack([state[1], force[0] - damping * state[1]])})
     # 这里的状态约束是恒等映射，示例重点在展示 constrain 通道的存在。
     fr.constrain({state: state})
+
+
+# #endregion 04-run-1
 
 
 @fr.system
@@ -87,25 +77,19 @@ def SpringMassSystem() -> None:
 
 def run(output: Path) -> None:
     """编译 CasADi 模型，并逐一展示变量视图与执行契约。"""
-    model = fr.Compiler(
-        fr.CompilerSpec(integrator="rk4", dt=0.01, artifact_dir=output / "cache")
-    ).compile(SpringMassSystem.build("Root"), target=fr.targets.casadi)
-    # 这些断言固定「具体模型类型必须是公开导出别名」这一契约。
-    assert isinstance(model, CasadiModelRuntimeExport)
-    assert isinstance(model, CompiledModelRuntimeExport)
-    assert fr.CompiledModel is CompiledModelRuntimeExport
-    assert fr.BatchModel is BatchModelRuntimeExport
-    assert fr.NativeModel is NativeModelRuntimeExport
-    assert fr.CasadiModel is CasadiModelRuntimeExport
-    assert fr.VariableInfo is VariableInfoRuntimeExport
-    print(
-        f"runtime exports: CompiledModel={CompiledModelRuntimeExport}; "
-        f"BatchModel={BatchModelRuntimeExport}; "
-        f"NativeModel={NativeModelRuntimeExport}; "
-        f"VariableView={VariableView}; BatchVariableView={BatchVariableView}; "
-        f"CasadiModel={CasadiModelRuntimeExport}"
+    # #region 04-run-2
+    program = compiler.prepare(
+        SpringMassSystem.build("Root"),
+        settings=ModelSettings(integrator="rk4", dt=0.01),
+        context=OperationContext(store=output / "cache"),
     )
-
+    model_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=CompileOptions(),
+        context=OperationContext(store=output / "cache"),
+    )
+    model = runtime.bind(model_program)
     # 变量视图把「命名空间」和「扁平缓冲」两套寻址方式同时暴露出来。
     print(
         f"x keys={model.x.keys}; names={model.x.names}; total_size={model.x.total_size}"
@@ -119,7 +103,7 @@ def run(output: Path) -> None:
             f"manifold={info.manifold}; representation={info.representation}"
         )
     # 三种寻址方式应当指向同一个状态：路径、名字解析、切片。
-    state_info: VariableInfoRuntimeExport = model.x.info("Root.plant::state")
+    state_info: VariableInfo = model.x.info("Root.plant::state")
     # 不传覆盖值时采用声明的默认初态；它独立于运行参数和每次推进。
     assert state_info.has_default
     np.testing.assert_allclose(model.to_numpy(model.x.build()).reshape(-1), [1.0, 0.0])
@@ -132,7 +116,7 @@ def run(output: Path) -> None:
     casadi_value: CasadiArray = dm_value
     runtime_input: RuntimeInput[CasadiDMArray] = dm_value
     build_value: BuildValue[CasadiDMArray] = [2.0, -0.5]
-    numpy_value: fr.NumpyArray = model.to_numpy(dm_value)
+    numpy_value: runtime.NumpyArray = model.to_numpy(dm_value)
     # read 把扁平的 DM 还原成按路径索引的字典，大小应与声明一致。
     x_values = model.x.read(x, by="path")
     assert np.asarray(x_values[state_info.path]).size == state_info.size
@@ -155,17 +139,17 @@ def run(output: Path) -> None:
         f"{model.description.execution_order}; state_pairs={model.state_pairs}; "
         f"settings=(dt={model.settings.dt}, integrator={model.settings.integrator}, "
         f"SO3 integrator={model.settings.so3_integrator}); "
-        f"provenance={model.provenance}; "
+        f"provenance={model.target_program.description}; "
         f"artifact={model.artifact}"
     )
-    # 从 inspect.raw_plan 可以重建一份等价的 ModelDescription，用于离线分析。
+    # 从 program.plan 可以重建一份等价的 ModelDescription，用于离线分析。
     state_pair: StatePairInfo = model.state_pairs[0]
     space_description: VariableSpaceDescription = model.description.spaces["x"]
     reconstructed_description = ModelDescription.from_plan(
-        model.inspect.raw_plan,
+        model.program.plan,
         name=model.description.name,
     )
-    provenance: TargetProvenance = model.provenance
+    provenance: TargetDescription = model.target_program.description
     target_kind: TargetKind = provenance.kind
     # 纯 Python/CasADi 路径的 provenance 类型为 PYTHON。
     assert target_kind is TargetKind.PYTHON
@@ -175,15 +159,13 @@ def run(output: Path) -> None:
         f"infos={space_description.infos}; state storage={state_pair.storage}; "
         f"state tangent={state_pair.tangent}; "
         f"target={target_kind}/{provenance.backend}; "
-        # #region 04-run-2
         f"artifact key={provenance.key}; batch size={provenance.batch_size}"
     )
     # inspect 汇总编译期的源码、IR 与资源信息，dump 给出完整的模型快照。
     print(
-        f"inspection sources={model.inspect.sources}; "
-        f"program_sources={model.inspect.program_sources}; "
-        f"system_ir={model.inspect.system_ir}; raw_plan={model.inspect.raw_plan}; "
-        f"runtime_files={model.inspect.runtime_files}; assets={model.inspect.assets}"
+        f"target files={model.artifact.files}; "
+        f"system_ir={model.program.system_ir}; raw_plan={model.program.plan}; "
+        f"runtime_files={model.artifact.files}; assets={model.program.assets}"
     )
     print(f"dump={model.dump()}")
 

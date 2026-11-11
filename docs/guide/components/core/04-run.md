@@ -1,6 +1,6 @@
 # 运行与变量视图
 
-编译出来的 `CompiledModel` 是一组打包好的数值函数，加上一层按名字和路径寻址的变量视图。运行期的工作基本就是这三件事：把初值、参数和输入装进平坦向量，调用函数推进模型，再把结果按路径读回来。
+编译出来的 `RuntimeInstance` 是一组打包好的数值函数，加上一层按名字和路径寻址的变量视图。运行期的工作基本就是这三件事：把初值、参数和输入装进平坦向量，调用函数推进模型，再把结果按路径读回来。
 
 对应示例：`packages/fly_ruler/examples/core/runtime.py`（对应当前示例目录里的 `core.runtime` 主题）。
 
@@ -36,7 +36,7 @@
 
 观测严格使用传入的时间、状态、离散状态、输入和参数，不自动积分、约束投影或提交 Memory。调用方需要新端点输出时，先完成推进，再传入新状态、正确的端点时间和该端点所需输入；由状态计算的查询也会随新状态重新求值。输出自身依赖的数学表达式（包括显式声明的 Jacobian）仍会计算。
 
-普通 NumPy/CasADi/JAX/Torch 模型及 native/batch 使用同一契约；CasADi 的 `model.sx.observe_fn`、`model.mx.observe_fn` 可继续组合求导，Torch 批量入口保留梯度。归档保存此入口；缺少纯观测能力时访问 `observe_fn` 明确报错，应从声明重新编译，不会退回完整连续函数。独立 C++ 和 PX4 导出类对应 `FlyRulerModel::observe(..., y)`。
+普通 NumPy/CasADi/JAX 模型及 native/batch 使用同一契约；CasADi 的 `model.sx.observe_fn`、`model.mx.observe_fn` 可继续组合求导。归档保存此入口；缺少纯观测能力时访问 `observe_fn` 明确报错，应从声明重新编译，不会退回完整连续函数。独立 C++ 和 PX4 导出类对应 `FlyRulerModel::observe(..., y)`。
 
 ## 可变时长物理流
 
@@ -89,34 +89,13 @@ python packages/fly_ruler/examples/core/discrete_sampling.py --backend all
 | `resolve(name)`、`slice_for(path)` | 由变量名查路径列表、由路径查切片 |
 | `layout_rows()` | 遍历全部变量的元数据 |
 
-`VariableInfo` 上带着 `name`、`path`、`dim`、`unit`、`description`、`start`、`stop`、`size`、`slice`、`has_default`、`manifold`、`representation`——声明时写的单位与描述会一路保留到这里，界面与记录文件直接复用它们。模型层面还有一批直接的读数：`model.backend.name`、`model.dt`、`model.n_x` / `n_xd` / `n_xdot` / `n_u` / `n_p` / `n_y` / `n_e`，以及 `model.param_defaults`、`model.state_pairs`、`model.settings`、`model.optimization`、`model.artifact`。`model.settings.prune_unused` 与只读的 `model.optimization` 报告说明这份生成代码保留了多少计算，详见[编译与后端](03-compile.md#依赖裁切与优化报告)。
+`VariableInfo` 上带着 `name`、`path`、`dim`、`unit`、`description`、`start`、`stop`、`size`、`slice`、`has_default`、`manifold`、`representation`——声明时写的单位与描述会一路保留到这里，界面与记录文件直接复用它们。模型层面还有一批直接的读数：`model.backend.name`、`model.dt`、`model.n_x` / `n_xd` / `n_xdot` / `n_u` / `n_p` / `n_y` / `n_e`，以及 `model.param_defaults`、`model.state_pairs`、`model.settings`、`model.optimization`、`model.artifact`。`model.target_program.options.prune_unused` 与只读的 `model.optimization` 报告说明这份生成代码保留了多少计算，详见[编译与后端](03-compile.md#依赖裁切与优化报告)。
 
 ## 模型自省与 CasADi 符号视图
 
-`model.description` 给出模型名、执行顺序与各变量空间的描述，`ModelDescription.from_plan(model.inspect.raw_plan, name=...)` 能从计划重建同一份描述；`model.provenance` 说明这个模型是哪个后端、哪份 artifact 键产出的，`model.inspect` 暴露 sources、program_sources、system_ir、raw_plan、runtime_files 与 assets，`model.dump()` 打出一份完整快照。排查「跑的是不是我以为的那份东西」时先看这些。
+`model.description` 给出规范模型名、执行顺序与变量空间，来自 `model.program.description`；`model.target_program.description` 给出确定目标、后端、ABI 与内容身份。源码和运行文件从 `model.artifact.files` 定位，计划与独立资产从 `model.program.plan/assets` 读取，`model.dump()` 返回摘要。`.program` 与 `.target_program` 都只返回已有引用，不隐式编译或保存。
 
 CasADi 后端额外提供 `model.sx` 与 `model.mx` 两个符号视图：它们的 `x` / `u` / `p` 视图可以 build 出 `ca.SX.sym(...)` / `ca.MX.sym(...)` 符号量，再调用同一套 `discrete_fn` / `continuous_fn` / `constrain_fn` / `flow_fn`，用来做线性化、求解器集成或把它嵌进更大的 CasADi 图。`model.functions` 与 `model.function_set` 则给出更底层的函数对象（`numeric`、`sx`、`mx`、`continuous`、`constrain`、`discrete`、`flow`）。
-
-## PyTorch 模型的求导与批量视图
-
-PyTorch 后端（`fr.targets.torch` 或 `fr.targets.TorchTarget(device=..., dtype=...)`）的返回值是普通 `torch.Tensor`，保留自动微分依赖。连续多步推进、`fr.jacobian` 声明的系统 Jacobian 与插值表都参与计算图，因此可以在模型外面直接接 PyTorch 自己的求导工具，不需要 `torch.compile`。`fr.targets.torch` 默认 CPU、float32；下面的例子要拿 float64 梯度，所以显式用 `TorchTarget(dtype="float64")` 编译，而不是沿用本章开头的 CasADi 模型：
-
-```python
-import torch
-import fly_ruler_core as fr
-
-model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    SpringMassSystem.build("Root"), target=fr.targets.TorchTarget(dtype="float64")
-)
-force = torch.tensor([1.5], dtype=torch.float64, requires_grad=True)
-result = model.discrete_fn(0.0, model.x.build(), model.xd.build(), force, model.p.default())
-torch.autograd.backward(result.y.sum())  # 多分量输出先聚合成标量
-print(force.grad)  # 输出对 `Root::force` 的梯度
-```
-
-`model.to_numpy(...)` 会先断开计算图再同步到主机，所以记录与断言不会意外持有梯度；需要梯度时继续使用后端原生张量。
-
-需要一次推进多份样本时，用 `model.batched(batch_size=B)` 得到固定批大小的批量视图：它复用同一份编译函数，每个模型实例占一行。`x`、`xd` 按 `(B, *dim)` 逐行给出；`u`、`p` 可以给共享的一行 `(D,)`，也可以逐行 `(B, D)`；`t0` 接受共享标量或逐行 `(B, 1)`。批大小只是视图参数，换 `B` 不重新编译；PyTorch 视图保持自动微分依赖，整批结果可以一起对外层参数求导。native 批量扩展（`NativeBatchTarget`）是另一条路：批大小固定在编译产物里，执行在 C++ 扩展上，按需要选择。
 
 ## 边界与常见坑
 
@@ -127,14 +106,13 @@ print(force.grad)  # 输出对 `Root::force` 的梯度
 | 参数没生效 | 参数要用 `model.p.build({...})` 覆盖默认值；直接传 `model.p.default()` 就是全默认 |
 | 想按变量名取值 | `read(x)` 不带 `by="path"` 时按名字索引；两种索引方式不要混用 |
 | 返回的数组类型不对 | 各后端数组类型不同，用 `model.to_numpy(...)` 转成宿主 NumPy 再断言或画图 |
-| 不知道跑的是哪份产物 | 看 `model.provenance`（kind/backend/key）与 `model.artifact`、`model.inspect` |
+| 不知道跑的是哪份产物 | 看 `model.target_program.description`（kind/backend/key）与 `model.artifact`、`model.inspect` |
 | 需要符号量 | 用 CasADi 后端的 `model.sx` / `model.mx` 视图，不要对数值数组做符号运算 |
-| PyTorch 梯度丢失 | 中间经过 `to_numpy(...)` 会断开计算图；求导路径上保持原生张量 |
 | 批量视图形状报错 | `x` / `xd` 逐行 `(B, D)`，`u` / `p` 可共享一行或逐行，`t0` 是标量或 `(B, 1)`；换 `B` 用 `batched(batch_size=...)` 重新取视图即可 |
 
 ## 这一章用到的 API
 
-- [运行期与变量视图](/api/core/runtime/index)：`CompiledModel`、`VariableView`、`VariableInfo`、`ModelDescription`
+- [运行期与变量视图](/api/core/runtime/index)：`RuntimeInstance`、`VariableView`、`VariableInfo`、`ModelDescription`
 - [批量运行](/api/core/runtime/index)：`BatchModel`、`BatchVariableView`
 - [运行期返回值](/api/core/runtime/index)：`DiscreteResult`、`ContinuousResult`
 - [API 参考总览](/api/core/index)：模块级导出与别名

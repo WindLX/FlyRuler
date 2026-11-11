@@ -4,6 +4,24 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
+## 0.2.0 发行内容
+
+### 编译、产物与执行按阶段分离
+
+- `compiler.prepare` 将声明与 `ModelSettings` 固定为后端无关的 `ModelProgram`；`compiler.compile` 接收目标与 `CompileOptions`，生成闭合的 `TargetProgram`；`runtime.bind` 独立加载目标并创建执行实例。删除 `Compiler`、`CompilerSpec` 及旧根导出，不提供兼容转发。
+- `artifacts.open` 轻量读取描述与拓扑，`read_program` 恢复模型供再次生成，`read_target` 恢复既有目标；`save` 原子保存完整依赖闭包。接收方可以从保存路径恢复，不依赖原声明脚本或编译器对象；保存物不是仿真状态 checkpoint。
+- `projects.export` 独立导出 C++/PX4 工程，统一提供模型设置、变量布局、初始化数据与生成/运行需求描述。已有 CasADi 目标在满足图复用条件时无需历史算子提供者即可导出。
+- 模型事实归 `model/`，准备与生成归 `compiler/`，闭包、缓存和发布归 `artifacts/`，数值绑定与工作区归 `runtime/`。`OperationContext` 管理本次操作的存储、诊断和构建调度，不作为模型设置恢复。
+
+### 支持范围与修复
+
+- 撤回 Torch 的目标、适配器、生成分支、可选依赖与示例；保留 NumPy、CasADi、JAX、native/native batch 和 C++/PX4。受支持清单版本中的旧 Torch 保存物可纯读检查，执行明确拒绝。
+- 修复用户算子仅出现在连续导数、离散更新或约束时的活调用发现遗漏；真正的死分支仍可裁去，不要求无关提供者。
+- 同步 std、Graph/Plot、三个共享模型、GTM 与 ROS2 的阶段接口，清理仅检查配置文本的测试，保留数值、保存恢复和真实工程构建验收。GTM 和 ROS2 仍是独立仓，不随 fly-ruler wheel 分发。
+- Graph/Plot 网页、类型声明和 codegen 模板继续随同一个 wheel/sdist 交付；外层 manifest 为 schema 7 / layout 2，计划 metadata 为 9，Rust plan envelope 为 11。旧公共产物须从声明重新生成，不迁移或删除用户旧缓存。
+
+迁移入口见[编译与后端](docs/guide/concepts/compilation.md)、[产物生命周期](docs/dev/components/core/11-artifact-lifecycle.md)与[阶段化架构](docs/dev/components/core/17-stage-pipeline-design.md)。独立模型仓在 fly-ruler 0.2.0 正式发布后更新其发行依赖和锁文件。
+
 ## 0.1.7 发行内容
 
 - 单位换算支持 Python 标量、规则数值 Sequence、NumPy/JAX/CasADi 原生数组及 Signal；普通序列转为 float64 NumPy 数组，原生对象保持后端、形状与微分语义。核心接口使用明确类型，第三方边界集中转换，禁止符号值或混合后端藏在普通数值序列中。
@@ -43,7 +61,7 @@
 - native、native_batch、C++ 支持显式 `denormal_mode="flush_to_zero"`：支持的 x86_64 目标在实际计算线程临时启用 FTZ/DAZ，返回时恢复调用方控制位。默认 `inherit` 保持原行为；归档恢复非默认策略时使用相同 target。
 - Python 包与工具统一为 0.1.5。本次只发布 Linux x86_64（manylinux 2.28）与 Windows x86_64 的 Python 包和 Graph/Plot 独立程序，不含 ROS2、Studio、FLEXOP 或两个安装脚本。
 
-Windows 显式 `cache_policy="off"` 的 DLL 临时目录清理告警仍按 IM-224 跟踪；默认持久缓存不受此项影响。路径和缓存迁移说明见[代码生成与资源部署](docs/guide/components/core/05-codegen.md)，浮点策略见[编译策略](docs/guide/components/core/03-compile.md)。
+Windows 显式 `store=None` 的 DLL 临时目录清理告警仍按 IM-224 跟踪；显式持久缓存不受此项影响。路径和缓存迁移说明见[代码生成与资源部署](docs/guide/components/core/05-codegen.md)，浮点策略见[编译策略](docs/guide/components/core/03-compile.md)。
 
 ## 0.1.4 发行内容
 
@@ -56,7 +74,7 @@ Windows 显式 `cache_policy="off"` 的 DLL 临时目录清理告警仍按 IM-22
 - std 将固定 `StateSpace` 与调度 `LPVStateSpace` 分开，连续与离散组件均输出状态，并统一固定矩阵声明。
 - Python 包与统一工具版本源为 0.1.4。本次本地发布覆盖 Linux x86_64（manylinux 2.28）与 Windows x86_64；ROS2、Studio、FLEXOP 和两个安装脚本不进入发行资产。
 
-Windows 显式使用 `cache_policy="off"` 时，退出可能因 `.pyd` 仍被加载而输出临时目录清理告警，模型计算不受影响；默认持久缓存不走该清理路径。
+Windows 显式使用 `store=None` 时，退出可能因 `.pyd` 仍被加载而输出临时目录清理告警，模型计算不受影响；显式持久缓存不走该清理路径。
 
 使用与迁移见[矩阵与表达式](docs/guide/components/core/02-expressions.md)、[编译策略](docs/guide/components/core/03-compile.md)、[代码生成与资源部署](docs/guide/components/core/05-codegen.md)和[状态空间](docs/guide/components/std/05-linear.md)。
 
@@ -83,7 +101,7 @@ Windows 显式使用 `cache_policy="off"` 时，退出可能因 `.pyd` 仍被加
 
 ```bash
 cd packages/fly_ruler
-just set-version 0.1.7
+just set-version 0.2.0
 ```
 
 `scripts/version.py set` 同步 Python 包元数据、Rust crate、Rust/uv 锁文件和 Graph/Plot 的 package.json。可用 `--dry-run` 只列文件，`--no-locks` 跳过两个锁文件。

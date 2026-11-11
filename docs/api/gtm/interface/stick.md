@@ -188,7 +188,7 @@ def __init__(roll_axis: str = 'ABS_X', pitch_axis: str = 'ABS_Y', yaw_axis: str 
 ### `to_command`
 
 ```python
-def to_command(state: _StickSnapshot, description: DeviceDescription, cfg: GTMConfig, *, config: StickConfig = _DEFAULT_CONFIG) -> fr.NumpyArray
+def to_command(state: _StickSnapshot, description: DeviceDescription, cfg: GTMConfig, *, config: StickConfig = _DEFAULT_CONFIG) -> NumpyArray
 ```
 
 读取必需操纵轴并映射为 [升降舵deg,副翼deg,方向舵deg,油门%]。
@@ -206,7 +206,7 @@ def to_command(state: _StickSnapshot, description: DeviceDescription, cfg: GTMCo
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>fr.NumpyArray</code> | 形状 (4,) 的 float64 命令，按配置限幅；不构造模型 u 向量。 |
+| <code>NumpyArray</code> | 形状 (4,) 的 float64 命令，按配置限幅；不构造模型 u 向量。 |
 
 **异常**
 

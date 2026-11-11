@@ -3,10 +3,11 @@ from __future__ import annotations
 import inspect
 import json
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import pytest
-from fly_ruler_core import PyIrBuilder
-from fly_ruler_core._core import _get_current_builder
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime
+from fly_ruler_core._core import PyIrBuilder, _get_current_builder
 from pydantic import BaseModel
 
 
@@ -81,7 +82,7 @@ def test_caught_nested_failure_invalidates_root_and_releases_builder() -> None:
         catches.build("failed-root")
 
     with pytest.raises(ValueError, match="cannot be compiled"):
-        fr.Compiler().compile(captured_builders[0])
+        runtime.bind(core.compiler.compile(core.compiler.prepare(captured_builders[0])))
 
     @fr.system
     def healthy() -> None:

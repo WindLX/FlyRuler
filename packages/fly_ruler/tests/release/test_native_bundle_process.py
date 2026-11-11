@@ -28,10 +28,17 @@ def test_bundle_producer_exits_before_source_cache_removal(tmp_path):
         [
             sys.executable,
             "-c",
-            "import fly_ruler_core as fr,numpy as np,sys; "
-            "m=fr.Compiler.load(sys.argv[1],target=fr.targets.NativeTarget()); "
-            "y=m.observe_fn(0.,m.x.build(),m.xd.build(),m.u.build(),m.p.default()); "
-            "np.testing.assert_allclose(y,[-.25,1.])",
+            """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
+import numpy as np, sys
+
+m = runtime.bind(sys.argv[1])
+y = m.observe_fn(0.0, m.x.build(), m.xd.build(), m.u.build(), m.p.default())
+np.testing.assert_allclose(y, [-0.25, 1.0])
+""",
             str(bundle),
         ],
         check=True,

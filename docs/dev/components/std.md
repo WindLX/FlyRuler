@@ -41,7 +41,7 @@ flowchart TB
         runtime["runtime：环境包装、记录、回读、循环<br/>配平与线性化"]
     end
     core["fly_ruler_core：声明 DSL、编译、后端 lowering"]
-    backend["NumPy / CasADi / JAX / Torch 上的可执行函数"]
+    backend["NumPy / CasADi / JAX 上的可执行函数"]
     std --> core
     core --> backend
 ```
@@ -52,14 +52,14 @@ flowchart TB
 
 **libs** 分两类。`rotation`、`coordinates`、`atmosphere` 里接受 `Signal` 并返回 `Signal` 的函数是表达式函数，用来在块内构造符号表达式；`units` 与 `linear_system` 接受数组或标量，是离线计算用的数值工具，供你在设计阶段算 LQR、标准型或稳定性判据。
 
-**runtime** 与编译结果打交道，不参与声明。它接收 `CompiledModel` 或后端数组，负责把每一步写进内存、再落盘成 Parquet、按完整路径读回，也提供固定频率的同步与实时循环、配平求解与线性化求解。`runtime.graph` 读取模型或产物的拓扑快照，提供 Python 服务与随包网页，不推进模型状态。
+**runtime** 与编译结果打交道，不参与声明。它接收 `RuntimeInstance` 或后端数组，负责把每一步写进内存、再落盘成 Parquet、按完整路径读回，也提供固定频率的同步与实时循环、配平求解与线性化求解。`runtime.graph` 读取模型或产物的拓扑快照，提供 Python 服务与随包网页，不推进模型状态。
 
 ### 语义边界
 
 - **单位与坐标系不外推**：std 不推断 SI 单位、不替你转换坐标系，模型必须显式声明自己用的约定；`units` 里的换算是显式调用。
 - **标准块不包含具体飞机**：气动系数、推进模型、布局与控制映射留在模型包里；只有确实被多个模型共用的公式才下沉为 std 的块或函数。
 - **块与函数保持后端中立**：不直接绑定某个后端实现，符号路径里不做 Python 真值分支，JAX 路径里避免数据相关分支与动态形状。
-- **记录格式由模型布局决定**：`Recorder` 按 `CompiledModel` 的变量布局解释数组，列名写作 `类别:布局名称[分量]`，布局名称可能是路径简写；`Loader` 必须拿到同一个模型才能把列还原成路径。
+- **记录格式由模型布局决定**：`Recorder` 按 `RuntimeInstance` 的变量布局解释数组，列名写作 `类别:布局名称[分量]`，布局名称可能是路径简写；`Loader` 必须拿到同一个模型才能把列还原成路径。
 - **运行时公共 API 是下游契约**：改动 `fly_ruler_std.runtime` 的公共签名要同步示例、下游模型与文档。
 - **配平与线性化只依赖编译产物**：两个求解器读的是编译后的函数与布局，不重新解析你的声明。
 
@@ -83,7 +83,7 @@ flowchart TB
 | `Loader` | `get_x`、`get_y`、`get_dataframe`、`columns`、`batches`、`time_range` | 按完整路径、下标或时间区间读回记录 |
 | `SimulationContext`、`LoopTask`、`SyncLoop`、`AsyncRealtimeLoop` | `run`、`stats`、`make_discrete_model_task` | 固定频率推进、阶段排序与超限统计 |
 | `TrimSolver`、`LinearizationSolver` | `solve` | 求配平工作点与状态空间线性化 |
-| `State`、`NumpyEnv`、`JaxEnv`、`JaxVectorizedEnv`、`CasADiEnv`、`CasADiVectorizedEnv`、`TorchEnv`、`TorchVectorizedEnv` | `reset`、`step` | 将已编译模型接成单环境或定长批量环境 |
+| `State`、`NumpyEnv`、`JaxEnv`、`JaxVectorizedEnv`、`CasADiEnv`、`CasADiVectorizedEnv` | `reset`、`step` | 将已编译模型接成单环境或定长批量环境 |
 
 `TrimSpec` 与 `LinearizationSpec` 是两者的配置模型，`TaskMode`、`OverrunPolicy`、`LoopStats` 是循环的配置与结果类型。逐模块的签名与示例见[API 参考](../../api/std/index.md)。
 

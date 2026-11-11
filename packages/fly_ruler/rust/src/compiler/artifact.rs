@@ -88,42 +88,66 @@ impl CompiledPlan {
                 continue;
             }
             let mut seen = std::collections::HashSet::new();
-            for (expressions, names) in [
+            for (expressions, names, state_path) in [
                 (
                     &block.state_outputs,
                     selected
                         .iter()
-                        .flat_map(|b| b.state_outputs.iter())
+                        .flat_map(|b| b.state_outputs.iter().map(String::as_str))
                         .collect::<std::collections::BTreeSet<_>>(),
+                    false,
                 ),
                 (
                     &block.input_outputs,
                     selected
                         .iter()
-                        .flat_map(|b| b.input_outputs.iter())
+                        .flat_map(|b| b.input_outputs.iter().map(String::as_str))
                         .collect(),
+                    false,
                 ),
                 (
                     &block.dynamics,
-                    selected.iter().flat_map(|b| b.dynamics.iter()).collect(),
+                    selected
+                        .iter()
+                        .flat_map(|b| b.dynamics.iter().map(String::as_str))
+                        .collect(),
+                    true,
                 ),
                 (
                     &block.next_step,
-                    selected.iter().flat_map(|b| b.next_step.iter()).collect(),
+                    selected
+                        .iter()
+                        .flat_map(|b| b.next_step.iter().map(String::as_str))
+                        .collect(),
+                    true,
                 ),
                 (
                     &block.constraints,
-                    selected.iter().flat_map(|b| b.constraints.iter()).collect(),
+                    selected
+                        .iter()
+                        .flat_map(|b| b.constraints.iter().map(String::as_str))
+                        .collect(),
+                    true,
                 ),
                 (
                     &block.effects,
-                    selected.iter().flat_map(|b| b.effects.iter()).collect(),
+                    selected
+                        .iter()
+                        .flat_map(|b| b.effects.iter().map(String::as_str))
+                        .collect(),
+                    false,
                 ),
             ] {
                 let mut roots: Vec<_> = expressions.iter().collect();
                 roots.sort_by_key(|(name, _)| *name);
                 for (name, expr) in roots {
-                    if !prune_unused || names.contains(name) {
+                    // 状态方程按完整路径存储，执行切片按块内名称选择；输出/效应保持原名。
+                    let selected_name = if state_path {
+                        name.rsplit("::").next().unwrap_or(name)
+                    } else {
+                        name.as_str()
+                    };
+                    if !prune_unused || names.contains(selected_name) {
                         collect_calls(expr, &format!("{path}::{name}"), 0, &mut seen, &mut result);
                     }
                 }

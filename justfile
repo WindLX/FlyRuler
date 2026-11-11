@@ -9,8 +9,8 @@ default:
     @just --list
 
 # 安装 core/std 及开发工具到根 .venv，不初始化 SDK，也不装模型/前端依赖。
-# extra 可省略；setup torch 装 PyTorch，setup jax 装 CPU JAX。
-# 安装基础 Python 环境，可选 PyTorch 或 JAX extra。
+# extra 可省略；setup jax 装 CPU JAX。
+# 安装基础 Python 环境，可选 JAX extra。
 setup extra="":
     cd packages/fly_ruler && just setup {{quote(extra)}}
 

@@ -1,90 +1,37 @@
-"""把一种代码生成方言与一种运行时数组 ABI 连接的强类型边界。
-
-本模块刻意保持轻依赖：既不导入可选的数值库，也不导入具体的生成器实现。
-`backends.py` 用两个惰性工厂构造 `Backend`，Compiler 向它索取生成器，
-VariableView 把扁平向量打包委托给它的运行时代理。把两个工厂放在一起可以
-避免 CasADi 生成的模块被错误地配上 NumPy 的矩阵转换规则。
-
-当可选依赖缺失时，`MissingBackend` 仍保证公开命名空间可导入，但它不是
-回退后端：任何操作都会立刻抛出安装错误，FlyRuler 不会靠静默切换后端来
-改变数值语义。
-"""
+"""定义相互独立的生成协议与执行提供者协议。"""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
-from ._core import PyCompiledPlan
-from .basic import SO3Integrator
-from .codegen import BackendProgram, ResourceMap
+if TYPE_CHECKING:
+    from fly_ruler_core.artifacts.types import ArtifactDraft
+    from fly_ruler_core.compiler.options import CompileOptions
+    from fly_ruler_core.model.program import ModelProgram, TargetProgram
+    from fly_ruler_core.runtime.backend import BuildValue, NumpyArray
+    from fly_ruler_core.runtime.bound import BoundProgram
 
 ArrayT = TypeVar("ArrayT")
-"""后端数组类型变量，由具体后端绑定到对应的数组实现。"""
-
-if TYPE_CHECKING:
-    from .runtime.backend import BuildValue, NumpyArray
-    from .runtime.model import ModelDescription
 
 
-class BackendGenerator(Protocol[ArrayT]):
-    """Python 目标的代码生成与恢复协议。
+class BackendGenerator(Protocol):
+    """从模型事实生成尚未提交的文件草稿。"""
 
-    Note:
-        实现必须遵守 `prune_unused`：关闭时禁用全部 FlyRuler 依赖切片。
-        无法支持指定策略时明确抛出能力错误，不静默忽略选项。
-    """
-
-    def compile(
-        self,
-        plan: PyCompiledPlan,
-        description: ModelDescription,
-        resource_map: ResourceMap | None = None,
-        dt: float = 0.01,
-        integrator: str = "euler",
-        so3_integrator: SO3Integrator = "rkmk",
-        prune_unused: bool = True,
-    ) -> BackendProgram[ArrayT]:
-        """把编译计划降级为指定后端方言的生成模块。
+    def emit(
+        self, program: ModelProgram, stage: Path, *, options: CompileOptions
+    ) -> ArtifactDraft:
+        """在指定暂存目录中生成目标文件。
 
         Args:
-            plan: Rust 产出的编译计划。
-            description: 与计划对应的模型路径与空间描述。
-            resource_map: 资源名到实现的映射，默认 None。
-            dt: 离散化步长（秒），默认 0.01。
-            integrator: 连续系统积分方法，默认 "euler"。
-            so3_integrator: SO(3) 流形积分方式，默认 "rkmk"。
-            prune_unused: 是否仅生成被连续、约束、转移、观测根使用的计算，默认 True。
+            program: 已准备的模型事实与模型拥有的源资产。
+            stage: 由产物发布层提供的暂存目录。
+            options: 生成选项，包含依赖裁切策略。
 
         Returns:
-            生成的后端模块，含源码与各函数句柄。
-        """
-        ...
-
-    def restore(
-        self,
-        plan: PyCompiledPlan,
-        description: ModelDescription,
-        source_code: str,
-        resource_map: ResourceMap | None = None,
-        dt: float = 0.01,
-        build_casadi_functions: bool = True,
-        prune_unused: bool = True,
-    ) -> BackendProgram[ArrayT]:
-        """用已有源码恢复生成模块，而不重新生成代码。
-
-        Args:
-            plan: Rust 产出的编译计划。
-            description: 与计划对应的模型路径与空间描述。
-            source_code: 之前生成的模块源码。
-            resource_map: 资源名到实现的映射，默认 None。
-            dt: 离散化步长（秒），默认 0.01。
-            build_casadi_functions: 是否同时构建 CasADi 函数句柄，默认 `True`。
-            prune_unused: 与调用方编译设置一致的策略标记，默认 `True`；不改写给定源码。
-
-        Returns:
-            恢复出的后端模块。
+            文件角色、生成元数据和可选诊断组成的草稿。
         """
         ...
 
@@ -202,23 +149,17 @@ class RuntimeOps(Protocol[ArrayT]):
 
 
 @dataclass(frozen=True)
-class Backend(Generic[ArrayT]):
-    """配对好的代码生成后端与运行时后端。
-
-    Args:
-        name: 后端名称，如 "numpy"、"jax"、"casadi"。
-        codegen_factory: 惰性返回模块生成器的工厂。
-        runtime_factory: 惰性返回运行时操作类的工厂。
-    """
+class BackendRuntime(Generic[ArrayT]):
+    """绑定已有目标文件并提供运行期数组操作。"""
 
     name: str
-    """后端名称。"""
-    codegen_factory: Callable[[], BackendGenerator[ArrayT]]
-    """返回模块生成器的惰性工厂。"""
+    """参与目标身份的稳定后端名称。"""
     runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
-    """返回运行时操作类的惰性工厂。"""
+    """取得用于数组构造与转换的操作类。"""
+    bind: Callable[[TargetProgram[object]], BoundProgram[ArrayT]]
+    """将保存文件绑定为本实例拥有的执行函数。"""
     options: Mapping[str, str] = field(default_factory=dict)
-    """参与编译身份的模型级后端配置，如设备和精度。"""
+    """后端数值选项；绑定时须与保存目标一致。"""
     _runtime: RuntimeOps[ArrayT] | None = field(default=None, init=False, repr=False)
 
     @property
@@ -328,13 +269,27 @@ class Backend(Generic[ArrayT]):
         """
         return self.runtime.to_numpy(data, copy=copy)
 
-    def create_codegen(self) -> BackendGenerator[ArrayT]:
-        """构造该后端的模块生成器。
+
+@dataclass(frozen=True)
+class Backend(Generic[ArrayT]):
+    """将生成器工厂与同名的执行提供者工厂配对。"""
+
+    name: str
+    """参与目标身份的稳定后端名称。"""
+    codegen_factory: Callable[[], BackendGenerator]
+    """创建只写生成文件的新生成器。"""
+    runtime_factory: Callable[[], BackendRuntime[ArrayT]]
+    """取得可独立使用的执行提供者。"""
+    options: Mapping[str, str] = field(default_factory=dict)
+    """后端数值选项；绑定时须与保存目标一致。"""
+
+    def create_codegen(self) -> BackendGenerator:
+        """创建新的文件生成器。
 
         Returns:
-            新的模块生成器实例。
+            实现文件生成协议的后端生成器。
         """
         return self.codegen_factory()
 
 
-__all__ = ["Backend", "BackendGenerator", "RuntimeOps"]
+__all__ = ["Backend", "BackendGenerator", "BackendRuntime", "RuntimeOps"]

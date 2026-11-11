@@ -34,7 +34,7 @@
 
 以接入重力与推力闭环为例，改动集中在三处：
 
-1. 新增块模块，例如 `src/fr_evtol/blocks/propulsion.py`，用 `fr.BlockHandle` 返回 std 块或自定义块，并在 `src/fr_evtol/blocks/__init__.py` 的导出里加名字。
+1. 新增块模块，例如 `src/fr_evtol/blocks/propulsion.py`，用 `BlockHandle` 返回 std 块或自定义块，并在 `src/fr_evtol/blocks/__init__.py` 的导出里加名字。
 2. 在 `src/fr_evtol/system.py` 的 `eVTOLSystem` 里创建块、接线，把合力与合力矩接到 `eom.force_body` 与 `eom.moment_body`。多个载荷来源要先求和再接入。
 3. 如果替换了根输入（例如把 `Root::force_body` 换成推力指令），同步更新 `tests/test_system.py` 里 `model.u.keys` 与 `model.n_x` 的断言，以及 `docs/dev/components/evtol/` 下的接口表。
 

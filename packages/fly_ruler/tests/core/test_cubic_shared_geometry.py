@@ -4,8 +4,10 @@ import ast
 import re
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 
 
 def test_shared_axes_distinguish_coordinates_and_geometry(tmp_path):
@@ -43,10 +45,15 @@ def test_shared_axes_distinguish_coordinates_and_geometry(tmp_path):
             value=lookup.value, gain=fr.jacobian(output=lookup.value, wrt=lookup.q)
         )
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        System.build("Root")
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            context=core.OperationContext(store=tmp_path),
+        )
     )
-    source = model.artifact.file(fr.ArtifactFile.BACKEND_SOURCE).read_text()
+    source = model.artifact.file(artifacts.ArtifactFile.BACKEND_SOURCE).read_text()
     tree = ast.parse(source)
     block = next(
         node
@@ -112,9 +119,16 @@ def test_shared_geometry_rk4_recomputes_each_stage(tmp_path):
         fr.export(value=lookup.value)
 
     dt = 0.02
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path, dt=dt, integrator="rk4")
-    ).compile(System.build("Root"))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"),
+                settings=core.ModelSettings(dt=dt, integrator="rk4"),
+                context=core.OperationContext(store=tmp_path),
+            ),
+            context=core.OperationContext(store=tmp_path),
+        )
+    )
 
     def rhs(z):
         return 0.1 + z * z + 1 + 0.01 * (z**3 - z)
@@ -164,8 +178,14 @@ def test_jax_geometry_buffers_share_constant_identity(tmp_path):
         q >> lookup.q
         fr.export(value=lookup.value)
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        System.build("Root"), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=targets.jax,
+            context=core.OperationContext(store=tmp_path),
+        )
     )
 
     def evaluate(q):

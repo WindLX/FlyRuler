@@ -1,8 +1,13 @@
 """两种刚体姿态表示的 NED 航迹角/航向角回归。"""
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     RigidBody6DOFConfig,
     RigidBody6DOFMatrix,
@@ -25,10 +30,11 @@ def test_flight_path_uses_ned_velocity(matrix: bool, backend: str) -> None:
         fr.math.zeros(3) >> body.moment_body
         fr.export(gamma=body.gamma, chi=body.chi, velocity_ned=body.velocity_ned)
 
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext()
     builder = Aircraft.build("Root")
 
-    def verify[T](model: fr.CompiledModel[T]) -> None:
+    def verify[T](model: RuntimeInstance[T]) -> None:
         for pitch, yaw, velocity in [
             (0.2, 0.4, [100.0, 0.0, 0.0]),
             (-0.3, -1.0, [80.0, 0.0, 0.0]),
@@ -39,7 +45,7 @@ def test_flight_path_uses_ned_velocity(matrix: bool, backend: str) -> None:
             dcm = np.array(
                 [[cp * cy, -sy, sp * cy], [cp * sy, cy, sp * sy], [-sp, 0.0, cp]]
             )
-            states: dict[str | fr.VariableInfo, fr.NumpyArray] = {
+            states: dict[str | VariableInfo, NumpyArray] = {
                 "Root.body::vel_body": np.array(velocity)
             }
             if matrix:
@@ -75,6 +81,26 @@ def test_flight_path_uses_ned_velocity(matrix: bool, backend: str) -> None:
             )
 
     if backend == "numpy":
-        verify(compiler.compile(builder, target=fr.targets.numpy))
+        verify(
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.numpy,
+                    context=compiler_context,
+                )
+            )
+        )
     else:
-        verify(compiler.compile(builder, target=fr.targets.casadi))
+        verify(
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.casadi,
+                    context=compiler_context,
+                )
+            )
+        )

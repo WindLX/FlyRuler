@@ -11,7 +11,7 @@ NumPy 与 JAX 本身使用行主序语义；CasADi 矩阵按列主序存储，�
 
 CasADi 与 JAX 的导入保持惰性，基础 NumPy 安装无需可选依赖即可导入本模块。
 JAX 数组不可变，`np.asarray(jax_array)` 可能是只读的零拷贝视图；
-`CompiledModel.to_numpy(copy=True)` 是需要可写宿主存储时的所有权边界。
+`RuntimeInstance.to_numpy(copy=True)` 是需要可写宿主存储时的所有权边界。
 """
 
 from __future__ import annotations
@@ -36,16 +36,13 @@ SymbolArrayT = TypeVar("SymbolArrayT")
 if TYPE_CHECKING:
     import casadi as ca
     import jax
-    import torch
 
-    type TorchArray = torch.Tensor
     type JaxArray = jax.Array
     type CasadiArray = ca.SX | ca.DM | ca.MX
     type CasadiDMArray = ca.DM
     type CasadiSXArray = ca.SX
     type CasadiMXArray = ca.MX
 else:
-    type TorchArray = Any
     type JaxArray = Any
     type CasadiArray = Any
     type CasadiDMArray = Any

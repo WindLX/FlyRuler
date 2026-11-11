@@ -26,7 +26,7 @@ $$
 
 表局部于表达式根；不同输出根各有自己的表。单根文档的时间和空间随存储节点与边数增长，多个根的成本是各根可达子图之和。加载以共享节点池重建表达式体，不重新展开为树。编号由结构遍历生成，关键字按名称排序，内存地址与声明会话的 `expr_id` 不参与规范内容键。
 
-同一编码用于声明 JSON、完整 artifact schema、inspection、`PyExprNode.to_dict()` 与压缩 CBOR plan；Graph 使用的无表达式拓扑摘要保持原有结构。读取既有树形声明 IR 仍受支持，构建器与规范化 artifact 导出使用 DAG。计划缓存 schema 为 v9，Rust plan envelope 为 v11；旧计划按版本边界拒绝，使用原模型重新 compile。Manifest 为 schema v6，布局版本为 v2。
+同一编码用于声明 JSON、完整 artifact schema、`ModelProgram.system_ir`、`PyExprNode.to_dict()` 与压缩 CBOR plan；Graph 使用的无表达式拓扑摘要保持原有结构。读取既有树形声明 IR 仍受支持，构建器与规范化 artifact 导出使用 DAG。计划缓存 schema 为 v9，Rust plan envelope 为 v11；旧计划按版本边界拒绝，从原声明重新 `prepare`，再 `compile`。Manifest 为 schema v7，布局版本为 v2。
 
 ## 分析和 lowering 不能重新遍历虚拟树
 
@@ -36,7 +36,9 @@ $$
 
 ## 诊断沿用编译报告
 
-既有 `_CompilationReporter` 在 `cache_lookup`、Rust、`program_identity`、后端生成、发布及 native 阶段工作前发出进入事件，并记录完成耗时。`cache_lookup` 计系统/计划身份准备，`program_identity` 计取得 plan 后的活算子绑定与程序身份；Rust 和后端生成单独计时，不重叠计入这两个阶段。声明统计和生成源码字节数补充到相应事件中，默认安静。FlyRuler 不另建诊断文件通道，不创建进程，也不管理系统服务。SIGKILL 无法在被杀进程内捕获，未完成的阶段只能定位中断位置，不能独立证明 OOM。
+`_CompilationReporter` 在目标生成时记录 `program` 的缓存命中或生成、`artifact` 的发布，以及 native 的 lowering、C 生成和工具链阶段。`compiler.prepare` 的 IR 规范化、计划缓存与 Rust 规划先于这份报告，不应把 `compilation_report.total_seconds` 当作声明到运行的总耗时；需要端到端测量时，调用方分别测量 `build`、`prepare`、`compile` 和 `runtime.bind`。生成源码字节数附在相应生成事件中，默认不输出终端日志。
+
+耗时和日志不参与内容身份。FlyRuler 不另建诊断文件通道，不创建受限进程，也不管理系统服务。SIGKILL 无法在被杀进程内捕获；最后一条进入事件只能定位中断阶段，不能独立证明 OOM。
 
 ## 修改入口与回归
 
@@ -46,7 +48,7 @@ $$
 | `rust/src/ir/budget.rs` | 实际可达节点数与最长依赖路径 |
 | `rust/src/ffi/budget.rs` | 当前声明预算、路径、累计预留与错误 |
 | `rust/src/ffi/authoring.rs`、`builder.rs` | 新节点预留、根登记检查、作用域生命周期与统计 |
-| `python/fly_ruler_core/compilation.py` | Python 声明策略上下文 |
+| `python/fly_ruler_core/api/build_limits.py` | Python 声明策略上下文 |
 
 回归覆盖小型共享递推不被虚拟展开量误拦、实际根节点超限拒绝、深度/累计预算、嵌套上下文与失败清理、call/容器输入、相同模型的缓存和数值，以及编译报告的阶段进入与完成。`test_expression_dag.py` 覆盖重复引用规模、五后端值、缓存命中、保存/加载与新进程加载；Rust DAG 测试核对共享指针恢复和无效引用拒绝。
 

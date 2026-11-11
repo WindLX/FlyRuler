@@ -5,11 +5,14 @@ from __future__ import annotations
 import warnings
 from typing import Literal, cast
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
-from fly_ruler_core.runtime.model import CasadiModel, CompiledModel
+from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = (
@@ -18,7 +21,9 @@ type BuiltinTarget = (
     | _BuiltinTarget[Literal["jax"]]
 )
 type RuntimeModel = (
-    CompiledModel[fr.NumpyArray] | CasadiModel | CompiledModel[fr.JaxArray]
+    RuntimeInstance[runtime.NumpyArray]
+    | CasadiModel
+    | RuntimeInstance[runtime.JaxArray]
 )
 
 
@@ -92,14 +97,28 @@ def InvalidStructureSystem() -> None:
 
 
 def _compile_with_pruning(
-    builder: fr.PyIrBuilder, target: BuiltinTarget, prune_unused: bool
+    builder: _core.PyIrBuilder, target: BuiltinTarget, prune_unused: bool
 ) -> RuntimeModel:
-    compiler = fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", prune_unused=prune_unused, dt=0.1)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.1),
+        core.CompileOptions(prune_unused=prune_unused),
+        core.OperationContext(),
     )
     with warnings.catch_warnings(record=True) as captured:
         warnings.simplefilter("always")
-        model = cast(RuntimeModel, compiler.compile(builder, target=target))
+        model = cast(
+            RuntimeModel,
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=target,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            ),
+        )
     should_warn = prune_unused and any(
         entry.retained < entry.total for entry in model.optimization.entries
     )
@@ -115,13 +134,13 @@ def _compile_with_pruning(
 
 @pytest.mark.parametrize(
     "target",
-    (fr.targets.numpy, fr.targets.casadi, fr.targets.jax),
+    (targets.numpy, targets.casadi, targets.jax),
     ids=("numpy", "casadi", "jax"),
 )
 def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
     target: BuiltinTarget,
 ) -> None:
-    source = cast(fr.PyIrBuilder, RootedSystem.build("Root"))
+    source = cast(_core.PyIrBuilder, RootedSystem.build("Root"))
     full = _compile_with_pruning(source, target, prune_unused=False)
     pruned = _compile_with_pruning(source, target, prune_unused=True)
 
@@ -151,7 +170,9 @@ def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
         for entry in full.optimization.entries
         if entry.entry != "observe"
     )
-    assert "dead_branch" in full.inspect.sources[full.backend.name]
+    assert "dead_branch" in full.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
 
     def run(model: RuntimeModel) -> tuple[np.ndarray, ...]:
         x = model.x.build({"Root.plant::position": [1.0], "Root.plant::hidden": [-0.5]})
@@ -183,7 +204,9 @@ def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
     for full_value, pruned_value in zip(run(full), run(pruned), strict=True):
         np.testing.assert_allclose(pruned_value, full_value, rtol=1.0e-6, atol=1.0e-7)
 
-    backend_source = pruned.inspect.sources[pruned.backend.name]
+    backend_source = pruned.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     assert "dead_branch" not in backend_source
     # Function scaffolding and policy diagnostics are not arithmetic work.
     assert sum(e.retained for e in pruned.optimization.entries) < sum(
@@ -197,14 +220,19 @@ def test_dead_backend_unsupported_branch_is_skipped_but_live_branch_errors() -> 
     # The entire IR is checked before capability pruning; an invalid disconnected
     # component remains a structural compiler error while pruning is enabled.
     with pytest.raises(ValueError, match="Dynamics.*tangent"):
-        fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=True)).compile(
-            cast(fr.PyIrBuilder, InvalidStructureSystem.build("Root")),
-            target=fr.targets.casadi,
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    cast(_core.PyIrBuilder, InvalidStructureSystem.build("Root"))
+                ),
+                target=targets.casadi,
+                options=core.CompileOptions(prune_unused=True),
+            )
         )
 
     pruned = _compile_with_pruning(
-        cast(fr.PyIrBuilder, DeadUnsupportedSystem.build("Root")),
-        fr.targets.casadi,
+        cast(_core.PyIrBuilder, DeadUnsupportedSystem.build("Root")),
+        targets.casadi,
         prune_unused=True,
     )
     assert any(
@@ -213,16 +241,26 @@ def test_dead_backend_unsupported_branch_is_skipped_but_live_branch_errors() -> 
     )
 
     with pytest.raises(BackendCapabilityError) as full_captured:
-        fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=False)).compile(
-            cast(fr.PyIrBuilder, DeadUnsupportedSystem.build("Root")),
-            target=fr.targets.casadi,
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    cast(_core.PyIrBuilder, DeadUnsupportedSystem.build("Root"))
+                ),
+                target=targets.casadi,
+                options=core.CompileOptions(prune_unused=False),
+            )
         )
     assert full_captured.value.operation == "argmax"
 
     with pytest.raises(BackendCapabilityError) as captured:
-        fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=True)).compile(
-            cast(fr.PyIrBuilder, LiveUnsupportedSystem.build("Root")),
-            target=fr.targets.casadi,
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    cast(_core.PyIrBuilder, LiveUnsupportedSystem.build("Root"))
+                ),
+                target=targets.casadi,
+                options=core.CompileOptions(prune_unused=True),
+            )
         )
     assert captured.value.operation == "argmax"
     assert captured.value.path == "Root.plant::unsupported_dead"
@@ -253,18 +291,20 @@ def test_unused_jacobian_is_pruned_but_live_jacobian_remains_a_root() -> None:
         fr.export(response=plant.response, derivative=derivative)
 
     unused = _compile_with_pruning(
-        cast(fr.PyIrBuilder, UnusedQuery.build("Root")),
-        fr.targets.casadi,
+        cast(_core.PyIrBuilder, UnusedQuery.build("Root")),
+        targets.casadi,
         prune_unused=True,
     )
-    assert len(unused.inspect.raw_plan.jacobian_plans) == 1
+    assert len(unused.program.plan.jacobian_plans) == 1
     assert any(
         "unused_query" in item.path for item in unused.optimization.removed_branches
     )
-    assert "_block_Root_unused_query" not in unused.inspect.sources[unused.backend.name]
+    assert "_block_Root_unused_query" not in unused.artifact.file(
+        ArtifactFile.BACKEND_SOURCE
+    ).read_text(encoding="utf-8")
     unused_full = _compile_with_pruning(
-        cast(fr.PyIrBuilder, UnusedQuery.build("Root")),
-        fr.targets.casadi,
+        cast(_core.PyIrBuilder, UnusedQuery.build("Root")),
+        targets.casadi,
         prune_unused=False,
     )
     assert unused_full.optimization.entries
@@ -273,16 +313,15 @@ def test_unused_jacobian_is_pruned_but_live_jacobian_remains_a_root() -> None:
         for entry in unused_full.optimization.entries
         if entry.entry != "observe"
     )
-    assert (
-        "_block_Root_unused_query"
-        in unused_full.inspect.sources[unused_full.backend.name]
-    )
+    assert "_block_Root_unused_query" in unused_full.artifact.file(
+        ArtifactFile.BACKEND_SOURCE
+    ).read_text(encoding="utf-8")
     used = _compile_with_pruning(
-        cast(fr.PyIrBuilder, UsedQuery.build("Root")),
-        fr.targets.casadi,
+        cast(_core.PyIrBuilder, UsedQuery.build("Root")),
+        targets.casadi,
         prune_unused=True,
     )
-    assert len(used.inspect.raw_plan.jacobian_plans) == 1
+    assert len(used.program.plan.jacobian_plans) == 1
     assert "Root::derivative" in used.y.keys
     values = used.y.read(
         used.continuous_fn(

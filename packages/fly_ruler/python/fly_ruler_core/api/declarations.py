@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Literal
 
-from .._core import (
+from fly_ruler_core._core import (
     PySignal,
     _fr_connect,
     _fr_constrain,
@@ -31,9 +31,15 @@ from .._core import (
     _get_current_builder,
     expr,
 )
-from ..basic import Dimension, DType, ManifoldType
-from ..payloads import PAYLOADS, normalize_default
-from .shape import DeclValue, as_signal, infer_dim, infer_dtype, normalize_dim
+from fly_ruler_core.api.shape import (
+    DeclValue,
+    as_signal,
+    infer_dim,
+    infer_dtype,
+    normalize_dim,
+)
+from fly_ruler_core.model.payloads import PAYLOADS, normalize_default
+from fly_ruler_core.model.types import Dimension, DType, ManifoldType
 
 # ---------------------------------------------------------------------------
 # 端口声明

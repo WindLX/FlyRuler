@@ -2,8 +2,9 @@
 
 from typing import Literal, Self
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import Signal
 from numpy.typing import NDArray
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -24,7 +25,7 @@ class LPVStateSpaceConfig(BaseModel, arbitrary_types_allowed=True, extra="forbid
     Note:
         grids 和 A/B/C/D 是必填静态 NumPy 数组，float64 输入不复制为列表。
         配置用于 Python 声明，不把数组或函数展开到 TOML/JSON；保存模型使用
-        Compiler.save/load，从最终 IR 和资源恢复，不要求保留配置对象。
+        artifacts.save 与 runtime.bind，从最终 IR 和资源恢复，不要求保留配置对象。
         数组按只读数据使用，配置完成后不要原地修改。
     """
 
@@ -91,8 +92,8 @@ class LPVStateSpaceConfig(BaseModel, arbitrary_types_allowed=True, extra="forbid
 
 def _lpv_matrices(
     cfg: LPVStateSpaceConfig,
-    rho: fr.Signal,
-) -> tuple[fr.Signal, fr.Signal, fr.Signal, fr.Signal]:
+    rho: Signal,
+) -> tuple[Signal, Signal, Signal, Signal]:
     """为连续/离散 Block 在当前作用域声明同一套固定查表资源。"""
     queries = tuple(rho[i] for i in range(len(cfg.grids)))
     if cfg.boundary == "clamp":

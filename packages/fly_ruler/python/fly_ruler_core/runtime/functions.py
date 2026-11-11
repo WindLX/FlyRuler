@@ -3,7 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, TypeVar
 
-from .backend import CasadiDMArray, CasadiMXArray, CasadiSXArray, RuntimeInput
+from fly_ruler_core.artifacts.casadi import CasadiGraph
+from fly_ruler_core.runtime.backend import (
+    CasadiDMArray,
+    CasadiMXArray,
+    CasadiSXArray,
+    RuntimeInput,
+)
 
 if TYPE_CHECKING:
     import casadi as ca
@@ -130,13 +136,30 @@ class CasadiFunctionSet:
     """接收 CasADi SX 符号输入的函数集合。"""
     mx: RuntimeFunctions[CasadiMXArray]
     """接收 CasADi MX 符号输入的函数集合。"""
-    continuous: ca.Function
-    """生成的连续动力学 CasADi Function。"""
-    constrain: ca.Function
-    """生成的约束 CasADi Function。"""
-    discrete: ca.Function
-    """生成的一步离散更新 CasADi Function。"""
-    flow: ca.Function | None = None
-    """可选的可变时长连续流 CasADi Function。"""
-    observe: ca.Function | None = None
-    """可选的纯观测 CasADi Function；旧归档可缺省。"""
+    graph: CasadiGraph
+    """供运行适配共用的符号函数图。"""
+
+    @property
+    def continuous(self) -> ca.Function:
+        """返回连续求值的符号入口。"""
+        return self.graph.continuous
+
+    @property
+    def constrain(self) -> ca.Function:
+        """返回约束投影的符号入口。"""
+        return self.graph.constrain
+
+    @property
+    def discrete(self) -> ca.Function:
+        """返回离散推进的符号入口。"""
+        return self.graph.discrete
+
+    @property
+    def flow(self) -> ca.Function | None:
+        """返回可选的物理时间段流符号入口。"""
+        return self.graph.flow
+
+    @property
+    def observe(self) -> ca.Function | None:
+        """返回可选的当前输出观测符号入口。"""
+        return self.graph.observe

@@ -13,8 +13,18 @@ import argparse
 from pathlib import Path
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    artifacts,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core.compiler.options import CasadiOptions
 
 
 @fr.block
@@ -46,13 +56,17 @@ def run(output: Path) -> None:
     models = []
     # #region block-policy
     # auto 是默认值：保留矩阵/资源结构，只把预算内的纯计算编成 SX。
-    options = fr.CasadiOptions()
-    overridden = fr.CasadiOptions(overrides={"Root.matrix": "sx"})
-    for config in (options, overridden):
-        compiler = fr.Compiler(
-            fr.CompilerSpec(casadi=config, artifact_dir=output / "cache")
+    default_policy = CasadiOptions()
+    overridden = CasadiOptions(overrides={"Root.matrix": "sx"})
+    for config in (default_policy, overridden):
+        settings = ModelSettings()
+        options = CompileOptions(casadi=config)
+        context = OperationContext(store=output / "cache")
+        program = compiler.prepare(source, settings=settings, context=context)
+        model_program = compiler.compile(
+            program, target=targets.casadi, options=options, context=context
         )
-        model = compiler.compile(source, target=fr.targets.casadi)
+        model = runtime.bind(model_program)
         assert model.compilation_report is not None
         for event in model.compilation_report.events:
             if event.stage == "casadi_block":
@@ -72,10 +86,11 @@ def run(output: Path) -> None:
         value, jac = evaluate(u)
         np.testing.assert_allclose(value, np.sin([0.1, 0.2, 0.3])[:, None])
         np.testing.assert_allclose(jac, np.diag(np.cos([0.1, 0.2, 0.3])))
-    saver = fr.Compiler()
-    saved = saver.save(models[-1], output_dir=output / "saved", overwrite=True)
-    restored = fr.Compiler.load(saved.path, target=fr.targets.casadi)
-    assert restored.settings.casadi == overridden
+    saved = artifacts.save(
+        models[-1].target_program, output_dir=output / "saved", overwrite=True
+    )
+    restored = runtime.bind(saved)
+    assert restored.target_program.options.casadi == overridden
     assert restored.compilation_report is not None
     assert any(e.stage == "casadi_block" for e in restored.compilation_report.events)
 

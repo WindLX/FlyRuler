@@ -1,6 +1,6 @@
 """由标准 FlyRuler 风块组合而成的 F-16 风子系统。"""
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.blocks.wind import (
     DrydenConfig,
     DrydenTurbulence,

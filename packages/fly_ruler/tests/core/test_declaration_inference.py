@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
 from fly_ruler_core.api.shape import infer_dim, infer_dtype, normalize_dim
 
 

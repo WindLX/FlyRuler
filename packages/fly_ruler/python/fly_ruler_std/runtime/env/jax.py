@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
-from fly_ruler_core import CompiledModel, JaxArray
+from fly_ruler_core.runtime import providers
+from fly_ruler_core.runtime.backend import JaxArray
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
 from .base import (
     EnvironmentRuntime,
@@ -17,11 +18,11 @@ from .base import (
 class JaxEnv(FlyRulerEnv[JaxArray]):
     """在 JAX backend 上执行单个模型环境，并注册 State PyTree。"""
 
-    def __init__(self, model: CompiledModel[JaxArray]):
+    def __init__(self, model: RuntimeInstance[JaxArray]):
         """封装 JAX 编译模型。
 
         Args:
-            model: 以 `fr.targets.jax` 编译的模型。
+            model: 以 `targets.jax` 编译的模型。
 
         Raises:
             ImportError: 未安装 JAX 时提示安装 `fly-ruler[jax]`。
@@ -34,7 +35,7 @@ class JaxEnv(FlyRulerEnv[JaxArray]):
             raise ImportError(
                 "JaxEnv requires JAX; install it with 'pip install fly-ruler[jax]'."
             ) from error
-        if model.backend is not fr.backends.jax:
+        if model.backend is not providers.jax:
             raise TypeError(f"JaxEnv requires jax backend, got {model.backend.name}")
         _register_state_pytree()
         super().__init__(
@@ -46,11 +47,11 @@ class JaxEnv(FlyRulerEnv[JaxArray]):
 class JaxVectorizedEnv(FlyRulerVectorizedEnv[JaxArray]):
     """使用 `jax.vmap` 并行执行固定数量的 JAX 环境。"""
 
-    def __init__(self, model: CompiledModel[JaxArray], num_envs: int):
+    def __init__(self, model: RuntimeInstance[JaxArray], num_envs: int):
         """封装 JAX 模型并按 `num_envs` 向量化函数。
 
         Args:
-            model: 以 `fr.targets.jax` 编译的单环境模型。
+            model: 以 `targets.jax` 编译的单环境模型。
             num_envs: 并行环境数，必须大于零；值一仍使用批量二维布局。
 
         Raises:
@@ -66,7 +67,7 @@ class JaxVectorizedEnv(FlyRulerVectorizedEnv[JaxArray]):
                 "JaxVectorizedEnv requires JAX; "
                 "install it with 'pip install fly-ruler[jax]'."
             ) from error
-        if model.backend is not fr.backends.jax:
+        if model.backend is not providers.jax:
             raise TypeError(
                 f"JaxVectorizedEnv requires jax backend, got {model.backend.name}"
             )
@@ -77,7 +78,7 @@ class JaxVectorizedEnv(FlyRulerVectorizedEnv[JaxArray]):
             description=model.description,
             continuous_fn=continuous_fn,
             discrete_fn=discrete_fn,
-            backend=fr.backends.jax,
+            backend=providers.jax,
             default_parameters=lambda: jnp.broadcast_to(
                 model.p.default(), (num_envs, model.n_p)
             ),
@@ -90,5 +91,6 @@ class JaxVectorizedEnv(FlyRulerVectorizedEnv[JaxArray]):
             scalar=lambda value: jnp.asarray(value),
             dt=model.dt,
             batch_size=num_envs,
+            owner=model.artifact,
         )
         super().__init__(runtime, num_envs=num_envs, array_type=jax.Array)

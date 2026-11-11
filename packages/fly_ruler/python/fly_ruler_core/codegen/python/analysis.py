@@ -5,17 +5,27 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from ..._core import PyCompiledPlan, PyExprNode, PyJacobianPlan
-from ...ops import _CallRequirement, _requirements
-from ..assets import AssetManifest
-from ..capabilities import PythonBackendName, validate_backend_capabilities
-from ..casadi.blocks import BlockCompilation
-from ..errors import BackendCapabilityError
-from ..expressions import PlanExpressions
-from ..matrices import MatrixAnalysis
-from ..program import ResourceMap
-from ..resources import ResourceCatalog, resource_map_from_plan
-from .expression_program import ExpressionProgram, build_expression_program
+from fly_ruler_core._core import PyCompiledPlan, PyExprNode, PyJacobianPlan
+from fly_ruler_core.codegen.assets import AssetManifest
+from fly_ruler_core.codegen.capabilities import (
+    PythonBackendName,
+    validate_backend_capabilities,
+)
+from fly_ruler_core.codegen.casadi.blocks import BlockCompilation
+from fly_ruler_core.codegen.errors import BackendCapabilityError
+from fly_ruler_core.codegen.expressions import PlanExpressions
+from fly_ruler_core.codegen.matrices import MatrixAnalysis
+from fly_ruler_core.codegen.python.expression_program import (
+    ExpressionProgram,
+    build_expression_program,
+)
+from fly_ruler_core.codegen.resources import (
+    ResourceCatalog,
+    ResourceMap,
+    resource_map_from_plan,
+)
+from fly_ruler_core.model.operators import _CallRequirement, _requirements
+from fly_ruler_core.model.payloads import AssetArrays
 
 
 @dataclass
@@ -51,7 +61,15 @@ def analyze_plan(
     resource_map: ResourceMap | None = None,
     *,
     prune_unused: bool = True,
+    operator_requirements: tuple[_CallRequirement, ...] | None = None,
+    assets: AssetArrays | None = None,
 ) -> _PythonPlanAnalysis:
+    """Analyze plan structure, optionally using already-bound operator declarations.
+
+    None resolves the current generation providers as usual. A supplied tuple is
+    for consumers of an existing lowered graph; generation callers still validate
+    providers if they rebuild that graph.
+    """
     expressions = PlanExpressions(plan, prune_unused=prune_unused)
     jacobian_plans = list(expressions.jacobian_plans)
 
@@ -65,7 +83,7 @@ def analyze_plan(
             if path in expressions.resource_paths
         }
 
-    resources = ResourceCatalog(resource_map)
+    resources = ResourceCatalog(resource_map, assets=assets)
     matrices = MatrixAnalysis(resources, expressions)
     operations = validate_backend_capabilities(
         plan, backend, expressions=expressions, matrices=matrices
@@ -90,8 +108,12 @@ def analyze_plan(
         expressions,
         operations,
         resources,
-        AssetManifest.from_plan(plan, expressions=expressions, resources=resource_map),
+        AssetManifest.from_plan(
+            plan, expressions=expressions, resources=resource_map, assets=assets
+        ),
         matrices,
         jacobian_plans,
-        _requirements(plan._operator_calls_json(prune_unused=prune_unused), backend),
+        _requirements(plan._operator_calls_json(prune_unused=prune_unused), backend)
+        if operator_requirements is None
+        else operator_requirements,
     )

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from fly_ruler_core.model.description import VariableInfo
 from fly_ruler_core.runtime.batch import BatchVariableView, shared_time_scalar
 from fly_ruler_core.runtime.native import normalize_native_output, shared_time_buffer
-from fly_ruler_core.runtime.variable import VariableInfo
 
 
 def _info(

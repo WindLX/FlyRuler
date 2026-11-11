@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core import api as fr
 
 from __MODEL_PACKAGE__.blocks import Propulsion, PropulsionConfig
 
@@ -17,7 +18,10 @@ def test_propulsion_accelerates_toward_throttle_command() -> None:
         fr.export(force_body=propulsion.force_body)
 
     builder = System.build("Root")
-    model = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(builder)
+    program = compiler.prepare(
+        builder, settings=ModelSettings(integrator="euler", dt=0.01)
+    )
+    model = runtime.bind(compiler.compile(program, target=targets.numpy))
     x0 = model.x.build({"Root.propulsion::thrust_fraction": np.zeros(1)})
     x1, _xd, y, _effects = model.discrete_fn(
         0.0,

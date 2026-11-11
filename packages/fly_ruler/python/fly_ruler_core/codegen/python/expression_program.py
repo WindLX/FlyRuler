@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from ..._core import PyExprNode
+from fly_ruler_core._core import PyExprNode
 
 
 @dataclass(frozen=True)

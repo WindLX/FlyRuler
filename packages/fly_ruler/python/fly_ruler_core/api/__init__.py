@@ -1,10 +1,10 @@
 """`fly_ruler_core` 公开声明 API 的汇总导出。
 
 集中导出 block/system 装饰器、声明函数以及 `fr.math`、`fr.resource`
-两个命名空间，供 `import fly_ruler_core as fr` 使用。
+两个命名空间，供 `from fly_ruler_core import api as fr` 使用。
 """
 
-from .declarations import (
+from fly_ruler_core.api.declarations import (
     connect,
     constrain,
     dstate,
@@ -19,7 +19,7 @@ from .declarations import (
     state,
     time,
 )
-from .definitions import (
+from fly_ruler_core.api.definitions import (
     BlockDefinition,
     ConfiguredBlockDefinition,
     ConfiguredSystemDefinition,
@@ -27,8 +27,8 @@ from .definitions import (
     block,
     system,
 )
-from .math_namespace import math
-from .resource_namespace import resource
+from fly_ruler_core.api.math_namespace import math
+from fly_ruler_core.api.resource_namespace import resource
 
 __all__ = [
     "BlockDefinition",

@@ -6,8 +6,8 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, compiler, runtime, targets
 from fly_ruler_std.runtime.record import Recorder
 
 from __MODEL_PACKAGE__ import AircraftConfig, AircraftSystem, build_initial_state
@@ -15,14 +15,16 @@ from __MODEL_PACKAGE__ import AircraftConfig, AircraftSystem, build_initial_stat
 
 def run(output: Path) -> None:
     cfg = AircraftConfig()
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="rk4",
-            dt=0.01,
-            artifact_dir=output / "artifacts",
-            cache_policy="rebuild",
-        )
-    ).compile(AircraftSystem.build("Root", cfg), target=fr.targets.numpy)
+    program = compiler.prepare(
+        AircraftSystem.build("Root", cfg),
+        settings=ModelSettings(integrator="rk4", dt=0.01),
+    )
+    target = compiler.compile(
+        program,
+        target=targets.numpy,
+        context=OperationContext(store=output / "artifacts", cache="refresh"),
+    )
+    model = runtime.bind(target)
     x = build_initial_state(model)
     xd = model.xd.build()
     u = model.u.build({"Root::throttle": np.array([0.5])})

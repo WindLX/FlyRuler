@@ -6,8 +6,8 @@
 决定滚转/俯仰力臂符号与偏航反扭矩符号，必须与 HITL 执行机构映射保持一致。
 """
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
 
 from fr_quad.config import QuadRotorConfig
 

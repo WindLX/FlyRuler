@@ -16,7 +16,7 @@
 
 `BlockDefinition` 与 `SystemDefinition` 在包装声明函数时保留原始 `__doc__`，并用 `inspect.cleandoc(fn.__doc__ or "")` 生成完整的 `description`。实例化 Block、构建根 System 和实例化嵌套 System 时，分别通过 `begin_block(..., description=...)`、`begin_system(..., description=...)` 和 `begin_subsystem(..., description=...)` 把说明写入 Rust IR。带配置的定义继承同一机制，无需重复声明描述参数。
 
-`BlockIr` 和 `SystemIr` 的 `description` 使用 serde 默认值：旧 IR 未提供时为空串，合成计算块也使用空说明。`ffi/utils.rs` 的 `system_ir_to_artifact_schema` 显式导出块和每层系统的描述，因而 `model.inspect.system_ir`、缓存、保存/加载和 `system_ir.json` 都保留说明。Python 与 Rust 保存原始 Markdown/TeX 字符串，不做 HTML 预转义；[Graph](../graph.md) 统一完成格式解析、数学渲染与折叠。
+`BlockIr` 和 `SystemIr` 的 `description` 使用 serde 默认值：旧 IR 未提供时为空串，合成计算块也使用空说明。`ffi/utils.rs` 的 `system_ir_to_artifact_schema` 显式导出块和每层系统的描述，因而 `model.program.system_ir`、缓存、保存/加载和 `system_ir.json` 都保留说明。Python 与 Rust 保存原始 Markdown/TeX 字符串，不做 HTML 预转义；[Graph](../graph.md) 统一完成格式解析、数学渲染与折叠。
 
 描述属于系统 artifact 的规范内容，修改说明会改变系统及下游内容键；数值执行方程与向量布局不受影响。
 
@@ -66,7 +66,7 @@ Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，�
 
 ## 资源与载荷
 
-`fr.resource.*` 的值不进 IR，只留引用。`payloads.py` 的 `PAYLOADS`（`PayloadRegistry`）在 `externalize` 时把大于阈值（`DEFAULT_EXTERNALIZE_THRESHOLD = 1024`）的数组替换成 `PayloadRef`，真正的数组由 `collect` 收集、`save`/`load` 持久化，lowering 时用 `resolve` 还原。这样跨 FFI 传递的只有元数据。
+`fr.resource.*` 的值不进 IR，只留引用。`model/payloads.py` 的 `PAYLOADS`（`PayloadRegistry`）在 `externalize` 时把大于阈值（`DEFAULT_EXTERNALIZE_THRESHOLD = 1024`）的数组替换成 `PayloadRef`，真正的数组由 `collect` 收集、`save`/`load` 持久化，lowering 时用 `resolve` 还原。这样跨 FFI 传递的只有元数据。
 
 ## 改这一层要注意什么
 

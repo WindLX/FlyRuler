@@ -16,8 +16,8 @@
 
 from pathlib import Path
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_std.runtime.record import Recorder
 
 from fr_quad import QuadSystem, build_initial_state, load_config
@@ -30,8 +30,14 @@ def main() -> None:
     root = Path(__file__).resolve().parent.parent
     cfg = load_config(root / "config.toml")
     # 用 RK4、dt=0.01 s 编译 CasADi 后端。
-    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        QuadSystem.build("Root", cfg), target=fr.targets.casadi
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(
+                QuadSystem.build("Root", cfg),
+                settings=ModelSettings(integrator="rk4", dt=0.01),
+            ),
+            target=targets.casadi,
+        )
     )
     # altitude_agl_m 是最低接地点到地面的间隙，1.0 m 表示略微离地起算。
     x = build_initial_state(model, cfg, altitude_agl_m=1.0)

@@ -18,7 +18,7 @@ RT 从工作区构建、SDK 分组和正式文档移除，源码与实验结果�
 
 ## 当前下一步
 
-12个切片已经用户确认并录入 IM-137 至 IM-148，状态均为 todo，原生 parent/depends_on 关系已设置。下一实现入口 IM-137：让现有真实 colcon 识别、构建、安装验收进入 green；用户编写业务代码，助手提供完整验收练习与教程。
+本轮只形成正式设计与[[IM-246]]重构分解，等待用户独立授权开始实现。core重构由IM-246管理，不再在ROS父事项重复维护状态。用户手写ROS2 case仍归[[IM-137]]；它不被core设计文档交付等同完成或自动暂停。
 
 ## 进展
 
@@ -41,6 +41,10 @@ RT 从工作区构建、SDK 分组和正式文档移除，源码与实验结果�
 用户确认12切片后已录入IM-137至IM-148（均todo），通过原生parent/depends_on设置依赖。已补正式接口契约、12课教程、examples、preflight、just分组、CI模板和公开SDK类型/NotImplemented练习骨架，保留用户生成器业务；测试组project/ros2/client/delivery/runtime/device/release预先提供，实际实现仍逐个red-green。当前已验证project12passed；client协议/CLI、colcon识别、构建/部署骨架、已安装wheel生成路径的red原因明确。runtime尚在缺外层ROS包的前置条件，未执行后续断言；设备、ARM64、GTM、bag性能、完整基础安装和CI未运行，不能报告通过。发现CppTarget model_info只有维度/数值字段，完整layout通过core ArtifactFile.LAYOUT复用，未复制模型描述实现。子仓Ruff/format/严格mypy与测试收集通过；根check-docs通过，SDK分组接入已dry-run。
 最终收集57个验收（7组），所有教程-k选择器均验证能选中真实测试；project12passed，子仓check/build/Markdown检查通过，开发环境fr_ros2入口重新安装后help通过（不等价无core基础安装通过）。最后根check-docs再次通过；根git diff --check仍报告用户既有pyproject.toml四处行尾空白，未覆盖这些改动。GTM测试为专用实例有/无bag窗口测量，控制器实际100Hz和完整轨迹分析需设备实测；未执行设备组或CI。
 根just check-sdk实际执行通过（包含新增ROS2子仓），不只是dry-run。无分支/提交/推送或远端设备修改。
+- 2026-11-11：按用户指定improve-codebase-architecture进行只读上游评估，未实施重构。核实cpp_project的dt仅在JSON，头文件无类型化数值设置；canonical/Python native已有flow但C++工程函数选择、工作区与入口缺失；完整layout、默认向量与部署能力描述未形成C++可消费契约。当前源码反证实验：0.02/rk4模型save→load后用9.0/euler新Compiler导出仍为0.02/rk4，语义未丢失；直接program派生沿原目录，bundle派生使用新artifact_dir，与现有IM-86规则一致。提出部署描述、flow能力、编译/执行配置职责、缓存位置策略4候选，均待用户选择，不记为接受架构。HTML报告/tmp/architecture-review-20261111-111323.html已通过xdg-open打开并用Chromium实际渲染检查。
+- 2026-11-11：用户要求四项完整优化设计，仍处方案阶段。本轮补充发现bundle身份错误：artifacts/io.py目前仅由metadata生成bundle key，而project.py把upstream.key作为来源身份。以当前源码构造同名同设置的x_dot=2u/3u模型，分别save/load并导出同名C++工程到共享cache；真实CMake构建运行第一项0.04，第二项期望0.06却cache_hit=True返回0.04，确认错误缓存复用而非仅性能差异。全部实验使用临时目录，未改实现。方案实施优先级须改为先修bundle/project内容身份，再部署描述、flow与导出职责；保留旧调用入口和现有源码分组默认行为，新的显式目录策略单独定义，不保存整个Compiler或引入ROS私有语义。
+- 2026-11-11：用户明确允许本轮架构方案采用破坏式重构、不保留兼容入口，并要求清理模型设置/编译设置混杂、产物闭合与独立工具链、工程导出债务。当前仍是设计阶段，不授权直接实施重构。补充核实Graph已有artifact-path→read_topology轻量链路，不应误判为需要构造Compiler；现有Compiler.load也是静态入口。真正无Python binary compiler受Python/CasADi lowering与扩展算子实现约束，完整方案须把数据读取、运行绑定、重新生成分开，列明Rust/C++引擎下沉工作，不把保存manifest当作已经消除Python依赖。
+- 2026-11-11：按用户收窄范围，正式设计写入docs/dev/components/core/16-model-artifact-export-design.md，并建立独立core重构父事项IM-246及IM-247至IM-256。撤回无Python引擎、Rust codec提取、native lowering下沉、NativeCode新格式、统一C ABI及求值重命名的本轮安排；api/codegen/integrator/Rust为稳定区。codegen静态dt/flow/defaults模板缺口明确另需授权，不混入本轮完成条件。全部实现任务todo，未开始实现。
 
 ## 历史进展
 

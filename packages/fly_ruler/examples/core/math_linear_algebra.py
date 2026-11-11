@@ -12,7 +12,15 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
 
 
 # 常量向量与矩阵，用于逐项核对代数算子的定义。
@@ -82,9 +90,18 @@ def main() -> None:
     with TemporaryDirectory(prefix="flyruler-math-linear-algebra-") as temporary:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        model = fr.Compiler(
-            fr.CompilerSpec(artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(LinearAlgebraSystem.build("Root"), target=fr.targets.numpy)
+        program = compiler.prepare(
+            LinearAlgebraSystem.build("Root"),
+            settings=ModelSettings(),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model_program = compiler.compile(
+            program,
+            target=targets.numpy,
+            options=CompileOptions(),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model = runtime.bind(model_program)
         # 无状态、无输入，空赋值即可求值。
         result = model.continuous_fn(
             0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()

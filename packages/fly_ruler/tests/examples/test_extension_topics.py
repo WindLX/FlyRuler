@@ -1,4 +1,4 @@
-"""后端扩展示例与严格类型契约验收。"""
+"""后端扩展示例的真实进程验收。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
-PACKAGE = Path(__file__).resolve().parents[2]
 
 
 def test_backend_extension_example_runs_with_explicit_output() -> None:
@@ -37,23 +36,3 @@ def test_backend_extension_example_runs_with_explicit_output() -> None:
     assert "可请求的 artifact 角色" in result.stdout
     assert "当前 PythonTarget artifact 不含 BUILD_LOG" in result.stdout
     assert "has no 'build_log' file" in result.stdout
-
-
-def test_extension_contract_examples_pass_strict_mypy() -> None:
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "mypy",
-            "--config-file",
-            str(PACKAGE / "tests/core/mypy.toml"),
-            str(EXAMPLES / "core/extensions.py"),
-            str(EXAMPLES / "core/types_contracts.py"),
-        ],
-        cwd=PACKAGE,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr

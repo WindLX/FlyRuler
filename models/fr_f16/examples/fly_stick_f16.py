@@ -36,9 +36,9 @@ from pathlib import Path
 from types import FrameType
 from typing import Annotated, Any
 
-import fly_ruler_core as fr
 import numpy as np
 import typer
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_std.runtime.loop import (
     LoopTask,
     SimulationContext,
@@ -283,35 +283,35 @@ def compile_model(
 ) -> Any:
     builder = F16System.build("Root", cfg)
 
-    # native 分支打印编译耗时与缓存命中情况。
+    # native 分支打印编译耗时。
     if backend == "native":
-        print(
-            "compiling F-16 with CasADi for native codegen "
-            f"(dt={dt:.6g}, integrator={integrator})..."
-        )
-        compiled = fr.Compiler(fr.CompilerSpec(integrator=integrator, dt=dt)).compile(
-            builder, target=fr.targets.casadi
+        print(f"compiling F-16 native target (dt={dt:.6g}, integrator={integrator})...")
+        program = compiler.prepare(
+            builder, settings=ModelSettings(integrator=integrator, dt=dt)
         )
         started = time.monotonic()
-        native = fr.Compiler(fr.CompilerSpec()).convert(
-            compiled, target=fr.targets.NativeTarget()
-        )
+        native = runtime.bind(compiler.compile(program, target=targets.NativeTarget()))
         elapsed = time.monotonic() - started
-        cache_state = (
-            "cached"
-            if native.artifact is not None and native.artifact.cache_hit
-            else "built"
-        )
-        print(f"native module ready: {cache_state} in {elapsed:.2f}s")
+        print(f"native module ready in {elapsed:.2f}s")
         return native
 
     # 其余后端直接给出 Python 运行时对象。
     print(f"compiling F-16 with {backend} backend (Python runtime)...")
-    compiler = fr.Compiler(fr.CompilerSpec(integrator=integrator, dt=dt))
+    compiler_settings = ModelSettings(integrator=integrator, dt=dt)
     if backend == "numpy":
-        return compiler.compile(builder, target=fr.targets.numpy)
+        return runtime.bind(
+            compiler.compile(
+                compiler.prepare(builder, settings=compiler_settings),
+                target=targets.numpy,
+            )
+        )
     if backend == "casadi":
-        return compiler.compile(builder, target=fr.targets.casadi)
+        return runtime.bind(
+            compiler.compile(
+                compiler.prepare(builder, settings=compiler_settings),
+                target=targets.casadi,
+            )
+        )
     raise ValueError(f"unsupported backend: {backend}")
 
 

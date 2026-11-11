@@ -514,6 +514,14 @@ export default defineConfig({
                       text: "产物与缓存生命周期",
                       link: "/dev/components/core/11-artifact-lifecycle",
                     },
+                    {
+                      text: "编译、产物与导出重构设计",
+                      link: "/dev/components/core/16-model-artifact-export-design",
+                    },
+                    {
+                      text: "阶段化整理与 Torch 撤回设计",
+                      link: "/dev/components/core/17-stage-pipeline-design",
+                    },
                   ],
                 },
                 {

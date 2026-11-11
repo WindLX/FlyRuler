@@ -6,9 +6,12 @@ import shutil
 import sys
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.artifacts import ArtifactFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -69,7 +72,9 @@ def AdapterSystem() -> None:
     fr.export(response=plant.response)
 
 
-def _where_value(model: fr.CompiledModel[fr.NumpyArray], selector: float) -> float:
+def _where_value(
+    model: runtime.RuntimeInstance[runtime.NumpyArray], selector: float
+) -> float:
     inputs = model.u.build({"Root::command": [0.5], "Root::choose_first": [selector]})
     result = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), inputs, model.p.default()
@@ -79,11 +84,16 @@ def _where_value(model: fr.CompiledModel[fr.NumpyArray], selector: float) -> flo
 
 def test_where_retains_both_producers_and_shared_upstream_for_both_inputs() -> None:
     with pytest.warns(RuntimeWarning, match="0 unused branches"):
-        model = fr.Compiler(
-            fr.CompilerSpec(cache_policy="off", prune_unused=True)
-        ).compile(WhereSystem.build("Root"))
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(WhereSystem.build("Root")),
+                options=core.CompileOptions(prune_unused=True),
+            )
+        )
 
-    source = model.inspect.sources[model.backend.name]
+    source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     assert "def _block_Root_shared__phase2" in source
     assert "def _block_Root_first__phase2" in source
     assert "def _block_Root_second__phase2" in source
@@ -102,29 +112,48 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
 ) -> None:
     backend = numpy_adapter_backend()
     assert isinstance(backend.create_codegen(), NumpyGeneratorAdapter)
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path / "cache",
-            cache_policy="reuse",
-            prune_unused=prune_unused,
-            dt=0.1,
-        )
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.1),
+        core.CompileOptions(prune_unused=prune_unused),
+        core.OperationContext(store=tmp_path / "cache", cache="reuse"),
     )
     if prune_unused:
         with pytest.warns(RuntimeWarning, match="prun"):
-            model = compiler.compile(
-                AdapterSystem.build("Root"), target=fr.targets.PythonTarget(backend)
+            model = runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        AdapterSystem.build("Root"),
+                        settings=compiler_settings,
+                        context=compiler_context,
+                    ),
+                    target=targets.PythonTarget(backend),
+                    options=compiler_options,
+                    context=compiler_context,
+                ),
+                backend=backend,
             )
     else:
-        model = compiler.compile(
-            AdapterSystem.build("Root"), target=fr.targets.PythonTarget(backend)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    AdapterSystem.build("Root"),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=targets.PythonTarget(backend),
+                options=compiler_options,
+                context=compiler_context,
+            ),
+            backend=backend,
         )
 
     assert model.backend.name == "numpy-adapter"
     assert model.artifact is not None
-    assert model.settings.prune_unused is prune_unused
+    assert model.target_program.options.prune_unused is prune_unused
     assert model.optimization.enabled is prune_unused
-    source = model.inspect.sources[model.backend.name]
+    source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     assert ("unused_diagnostic" in source) is (not prune_unused)
     if prune_unused:
         assert model.optimization.removed_branches
@@ -137,17 +166,18 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
         )
 
     output = tmp_path / "saved"
-    fr.Compiler().save(model, output_dir=output)
+    core.artifacts.save(model.target_program, output_dir=output)
     moved = tmp_path / "moved"
     shutil.move(output, moved)
-    restored = fr.Compiler.load(
-        moved, target=fr.targets.PythonTarget(numpy_adapter_backend())
-    )
-    assert restored.settings.prune_unused is prune_unused
+    restored = runtime.bind(moved, backend=backend)
+    assert restored.target_program.options.prune_unused is prune_unused
     assert restored.optimization == model.optimization
-    assert ("unused_diagnostic" in restored.inspect.sources[restored.backend.name]) is (
-        not prune_unused
-    )
+    assert (
+        "unused_diagnostic"
+        in restored.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+            encoding="utf-8"
+        )
+    ) is (not prune_unused)
     result = restored.continuous_fn(
         0.0,
         restored.x.build({"Root.plant::state": [1.0]}),

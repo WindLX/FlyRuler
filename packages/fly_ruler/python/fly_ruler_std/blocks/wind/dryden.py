@@ -1,7 +1,7 @@
 """基于 MIL-F-8785C 的 Dryden 大气湍流 Block。"""
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field, field_validator
 
 from fly_ruler_std.libs.units import Length, Speed

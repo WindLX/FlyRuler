@@ -113,32 +113,32 @@ NOTE: Final = (
 RESULT_OBJECTS: Final[frozenset[str]] = frozenset(
     {
         "fly_ruler_core.artifacts.Artifact",
-        "fly_ruler_core.artifacts.ArtifactInfo",
-        "fly_ruler_core.artifacts.CodegenProject",
-        "fly_ruler_core.progress.CompilationEvent",
-        "fly_ruler_core.progress.CompilationReport",
+        "fly_ruler_core.projects.SourceProject",
+        "fly_ruler_core.model.program.ModelProgram",
+        "fly_ruler_core.model.program.TargetProgram",
+        "fly_ruler_core.artifacts.reader.ArtifactReader",
+        "fly_ruler_core.operation.CompilationEvent",
+        "fly_ruler_core.operation.CompilationReport",
+        "fly_ruler_core.runtime.bound.BoundProgram",
         "fly_ruler_core.runtime.batch.BatchModel",
         "fly_ruler_core.runtime.batch.BatchVariableView",
-        "fly_ruler_core.runtime.model.CasadiFunctionView",
-        "fly_ruler_core.runtime.model.CasadiModel",
-        "fly_ruler_core.runtime.model.CompiledModel",
-        "fly_ruler_core.runtime.model.ModelDescription",
-        "fly_ruler_core.runtime.model.ModelInspection",
-        "fly_ruler_core.runtime.model.NativeModel",
-        "fly_ruler_core.runtime.model.TorchModel",
-        "fly_ruler_core.runtime.model.NumericalSettings",
-        "fly_ruler_core.runtime.model.StatePairInfo",
-        "fly_ruler_core.runtime.model.TargetProvenance",
-        "fly_ruler_core.runtime.model.VariableSpaceDescription",
-        "fly_ruler_core.runtime.variable.VariableInfo",
+        "fly_ruler_core.runtime.instance.CasadiFunctionView",
+        "fly_ruler_core.runtime.instance.CasadiModel",
+        "fly_ruler_core.runtime.instance.RuntimeInstance",
+        "fly_ruler_core.model.description.ModelDescription",
+        "fly_ruler_core.runtime.instance.NativeModel",
+        "fly_ruler_core.model.description.StatePairInfo",
+        "fly_ruler_core.model.target.TargetDescription",
+        "fly_ruler_core.model.description.VariableSpaceDescription",
+        "fly_ruler_core.model.description.VariableInfo",
         "fly_ruler_core.runtime.variable.VariableView",
     }
 )
 
-BUILTIN_TARGETS: Final[frozenset[str]] = frozenset({"numpy", "jax", "casadi", "torch"})
+BUILTIN_TARGETS: Final[frozenset[str]] = frozenset({"numpy", "jax", "casadi"})
 _BUILTIN_TARGET_PARAMETER = re.compile(
     r"target: _BuiltinTarget\[Literal\[['\"](?P<name>numpy|jax|casadi)['\"]\]\]"
-    r"(?: = (?P<default>numpy|jax|casadi))?"
+    r"(?: \| None)?(?: = (?P<default>numpy|jax|casadi|None))?"
 )
 _BUILTIN_TARGET_TYPE = re.compile(
     r"_BuiltinTarget\[Literal\[['\"](?P<name>numpy|jax|casadi)['\"]\]\]"
@@ -165,7 +165,7 @@ def render_signature(obj: Member) -> str:
     name = obj.name
     if isinstance(target, Attribute):
         if target.path == f"fly_ruler_core.targets.{name}" and name in BUILTIN_TARGETS:
-            return f"fr.targets.{name}"
+            return f"targets.{name}"
         annotation = f": {target.annotation}" if target.annotation is not None else ""
         default = "" if target.value is None else clean_field_value(str(target.value))
         value = f" = {default}" if default else ""
@@ -224,7 +224,7 @@ def render_signature(obj: Member) -> str:
 def render_annotation(annotation: object) -> str:
     """Render private built-in target classes as their public singleton paths."""
     return _BUILTIN_TARGET_TYPE.sub(
-        lambda match: f"fr.targets.{match.group('name')}", str(annotation)
+        lambda match: f"targets.{match.group('name')}", str(annotation)
     )
 
 
@@ -306,7 +306,7 @@ def render_overload_table(obj: Member) -> list[str]:
         if target_match is not None:
             target_name = target_match.group("name")
             signature = _BUILTIN_TARGET_PARAMETER.sub(
-                f"target=fr.targets.{target_name}", signature
+                f"target=targets.{target_name}", signature
             )
         signature, separator, returns = signature.partition(" -> ")
         if not separator:

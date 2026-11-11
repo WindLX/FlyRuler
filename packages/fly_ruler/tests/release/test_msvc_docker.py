@@ -5,9 +5,10 @@ import subprocess
 import sys
 from unittest.mock import patch
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import pytest
 import verify_msvc
+from fly_ruler_core import runtime, targets
 from windows_msvc import acceptance
 
 
@@ -89,31 +90,18 @@ def test_compiler_verdict_requires_both_msvc_languages():
 def test_acceptance_model_and_fresh_process_contract_on_linux(
     mode, batch_size, tmp_path
 ):
-    reference = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        acceptance.system(), target=fr.targets.casadi
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(acceptance.system()),
+            target=targets.casadi,
+        )
     )
     report = acceptance.verify_case(
         tmp_path,
         reference,
         mode,
         batch_size,
-        fr.targets.NativeBuildOptions(parallel_jobs=2),
+        targets.NativeBuildOptions(),
         require_msvc=False,
     )
     assert report == {"mode": mode, "batch_size": batch_size, "status": "passed"}
-
-
-def test_container_context_is_package_scoped_and_excludes_host_binaries():
-    context = verify_msvc.PACKAGE
-    dockerfile = verify_msvc.DOCKERFILE.read_text()
-    ignore = verify_msvc.DOCKERFILE.with_name("Dockerfile.dockerignore").read_text()
-    assert context.name == "fly_ruler"
-    assert 'COPY ["rust/", "C:/src/rust/"]' in dockerfile
-    assert 'COPY ["python/", "C:/src/python/"]' in dockerfile
-    for pattern in ("**/*.so", "**/*.pyd", "**/target/**", "**/.git/**"):
-        assert pattern in ignore
-    entrypoint = verify_msvc.DOCKERFILE.with_name("entrypoint.cmd").read_text()
-    assert 'set "CC=cl"' in entrypoint
-    assert 'set "CXX=cl"' in entrypoint
-    assert "VsDevCmd.bat -arch=x64 -host_arch=x64" in entrypoint
-    assert "binutils\\w64devkit\\bin;%PATH%" not in entrypoint

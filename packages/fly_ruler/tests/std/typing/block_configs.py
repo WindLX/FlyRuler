@@ -2,8 +2,8 @@
 
 from typing import assert_type
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core.api.types import BlockHandle, PyIrBuilder, SubsystemHandle
 from fly_ruler_std.blocks import discrete as discrete_blocks
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous import (
@@ -124,11 +124,11 @@ def check_standard_config_types() -> None:
         max_normal_force=10000.0,
     )
     ground = GroundContact.Config(contacts=[point])
-    assert_type(StateSpace("plant"), fr.BlockHandle)
-    assert_type(StateSpace("plant", cfg=StateSpace.Config(xdim=2)), fr.BlockHandle)
-    assert_type(GroundContactPoint("nose", point, 0.1, enabled=True), fr.BlockHandle)
-    assert_type(GroundContact("ground", ground), fr.SubsystemHandle)
-    assert_type(GroundContact.build("Root", cfg=ground), fr.PyIrBuilder)
+    assert_type(StateSpace("plant"), BlockHandle)
+    assert_type(StateSpace("plant", cfg=StateSpace.Config(xdim=2)), BlockHandle)
+    assert_type(GroundContactPoint("nose", point, 0.1, enabled=True), BlockHandle)
+    assert_type(GroundContact("ground", ground), SubsystemHandle)
+    assert_type(GroundContact.build("Root", cfg=ground), PyIrBuilder)
     assert_type(
         LPVStateSpace(
             "lpv",
@@ -141,11 +141,9 @@ def check_standard_config_types() -> None:
                 sparse=True,
             ),
         ),
-        fr.BlockHandle,
+        BlockHandle,
     )
     StateSpace.Config(A=[[0.0]], B=[[1.0]], C=[[1.0]], D=[[0.0]], sparse=True)
-    assert_type(
-        discrete_blocks.StateSpace("sampled", StateSpace.Config()), fr.BlockHandle
-    )
+    assert_type(discrete_blocks.StateSpace("sampled", StateSpace.Config()), BlockHandle)
     StateSpace.fn(cfg=StateSpace.Config())
     GroundContact.fn(cfg=ground)

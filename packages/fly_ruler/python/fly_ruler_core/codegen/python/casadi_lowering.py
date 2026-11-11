@@ -15,20 +15,22 @@ from typing import cast
 
 import numpy as np
 
-from ..._core import PyExprNode, get_op_spec
-from ...payloads import PAYLOADS, PayloadRef
-from ..matrices import MatrixView, matrix_view
-from .expression_program import (
+from fly_ruler_core._core import PyExprNode, get_op_spec
+from fly_ruler_core.codegen.matrices import MatrixView, matrix_view
+from fly_ruler_core.codegen.python.expression_program import (
     ExpressionProgram,
     LoweredAssignment,
     LoweredExpressionProgram,
     LoweredResult,
     build_expression_program,
 )
+from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays, PayloadRef
 
 
 class CasADiExpressionLowerer:
     """按 CasADi 语义把表达式 IR 拼成可执行的 Python 源码片段。"""
+
+    assets: AssetArrays | None = None
 
     alias = "ca"
     """生成源码里 CasADi 使用的固定别名。"""
@@ -119,7 +121,7 @@ class CasADiExpressionLowerer:
         if PAYLOADS.is_external(value):
             return self.parameter_value(value)
         if PAYLOADS.is_ref(value):
-            value = PAYLOADS.resolve(value)
+            value = PAYLOADS.resolve(value, assets=self.assets)
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
@@ -166,7 +168,11 @@ class CasADiExpressionLowerer:
             key = cast(PayloadRef, value)["asset_key"]
             expression = f"_load_payload_array({key!r})"
             return f"{expression}.reshape({reshape})" if reshape else expression
-        resolved = inline_value if inline_value is not None else PAYLOADS.resolve(value)
+        resolved = (
+            inline_value
+            if inline_value is not None
+            else PAYLOADS.resolve(value, assets=self.assets)
+        )
         return repr(np.asarray(resolved, dtype=float).reshape(-1).tolist())
 
     def array_from_scalars(self, items: list[str]) -> str:
@@ -529,7 +535,7 @@ class CasADiExpressionLowerer:
             )
 
         if op == "call":
-            from ...ops import _call_key
+            from fly_ruler_core.model.operators import _call_key
 
             if node.call_json is None:
                 raise ValueError("User call is missing its specification")

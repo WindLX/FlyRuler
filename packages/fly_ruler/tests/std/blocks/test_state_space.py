@@ -2,9 +2,11 @@
 
 import inspect
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, OperationContext, artifacts, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.blocks import continous
 from fly_ruler_std.blocks.continous import (
     LPVStateSpace,
@@ -61,14 +63,21 @@ def source(*, sparse=False, lpv=False, cfg=None):
     return System.build("Root")
 
 
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.casadi, targets.jax])
 @pytest.mark.parametrize("sparse", [False, True])
 @pytest.mark.parametrize("lpv", [False, True])
 def test_matrix_values(tmp_path, target, sparse, lpv):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="reuse"))
-    model = compiler.compile(source(sparse=sparse, lpv=lpv), target=target)
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=tmp_path)
+    model_program = compilation.prepare(
+        source(sparse=sparse, lpv=lpv),
+        settings=compiler_settings,
+        context=compiler_context,
+    )
+    model_target = compilation.compile(
+        model_program, target=target, context=compiler_context
+    )
+    model = runtime.bind(model_target)
     x = model.x.build({"Root.plant::x": [0.3, -0.4]})
     inputs = {"Root::u": [0.7]}
     if lpv:
@@ -88,7 +97,15 @@ def test_matrix_values(tmp_path, target, sparse, lpv):
     assert model.p.total_size == 0
     np.testing.assert_array_equal(model.to_numpy(model.x.build()).ravel(), [0.0, 0.0])
     # 真实第二次声明/编译命中同一产物，响应仍然一致。
-    warm = compiler.compile(source(sparse=sparse, lpv=lpv), target=target)
+    warm_program = compilation.prepare(
+        source(sparse=sparse, lpv=lpv),
+        settings=compiler_settings,
+        context=compiler_context,
+    )
+    warm_target = compilation.compile(
+        warm_program, target=target, context=compiler_context
+    )
+    warm = runtime.bind(warm_target)
     assert warm.artifact is not None and warm.artifact.cache_hit
     repeat = warm.continuous_fn(
         0.0, x, warm.xd.build(), warm.u.build(inputs), warm.p.build()
@@ -97,8 +114,8 @@ def test_matrix_values(tmp_path, target, sparse, lpv):
         warm.to_numpy(repeat.y), model.to_numpy(result.y), atol=1e-12
     )
     bundle = tmp_path / "bundle"
-    compiler.save(model, output_dir=bundle)
-    restored = compiler.load(bundle, target=target)
+    artifacts.save(model.target_program, output_dir=bundle)
+    restored = runtime.bind(bundle)
     recovered = restored.continuous_fn(
         0.0,
         restored.x.build({"Root.plant::x": [0.3, -0.4]}),
@@ -114,8 +131,15 @@ def test_matrix_values(tmp_path, target, sparse, lpv):
 @pytest.mark.parametrize("boundary,expected", [("extrapolate", 1.25), ("clamp", 1.0)])
 def test_boundary_and_external_ports(tmp_path, boundary, expected):
     cfg = lpv_config(boundary=boundary, state_name="perturbation")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="reuse"))
-    model = compiler.compile(source(lpv=True, cfg=cfg), target=fr.targets.numpy)
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=tmp_path)
+    model_program = compilation.prepare(
+        source(lpv=True, cfg=cfg), settings=compiler_settings, context=compiler_context
+    )
+    model_target = compilation.compile(
+        model_program, target=targets.numpy, context=compiler_context
+    )
+    model = runtime.bind(model_target)
     result = model.continuous_fn(
         0.0,
         model.x.build({"Root.plant::perturbation": [0.0, 1.0]}),
@@ -158,9 +182,14 @@ def test_param_contract_and_new_nonzero_entries(tmp_path):
         u >> plant.u
         fr.export(y=plant.y)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="reuse")
-    ).compile(System.build("Root"), target=fr.targets.numpy)
+    model_program = compilation.prepare(
+        System.build("Root"),
+        context=OperationContext(store=tmp_path),
+    )
+    model_target = compilation.compile(
+        model_program, target=targets.numpy, context=OperationContext(store=tmp_path)
+    )
+    model = runtime.bind(model_target)
     assert set(model.p.keys) == {f"Root.plant::{name}" for name in "ABCD"}
     x = model.x.build({"Root.plant::x": [1.0, 2.0]})
     u = model.u.build({"Root::u": [0.5]})
@@ -204,12 +233,23 @@ def test_external_rho_ad_and_archive(tmp_path, sparse):
     import jax
     import jax.numpy as jnp
 
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "artifacts", cache_policy="reuse")
-    )
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=tmp_path / "artifacts")
     ir = source(lpv=True, sparse=sparse)
-    model = compiler.compile(ir, target=fr.targets.casadi)
-    jax_model = compiler.compile(ir, target=fr.targets.jax)
+    model_program = compilation.prepare(
+        ir, settings=compiler_settings, context=compiler_context
+    )
+    model_target = compilation.compile(
+        model_program, target=targets.casadi, context=compiler_context
+    )
+    model = runtime.bind(model_target)
+    jax_model_program = compilation.prepare(
+        ir, settings=compiler_settings, context=compiler_context
+    )
+    jax_model_target = compilation.compile(
+        jax_model_program, target=targets.jax, context=compiler_context
+    )
+    jax_model = runtime.bind(jax_model_target)
     z = ca.MX.sym("z", 4)
     view = model.mx
     y = view.continuous_fn(
@@ -252,8 +292,8 @@ def test_external_rho_ad_and_archive(tmp_path, sparse):
         atol=1e-12,
     )
     bundle = tmp_path / "bundle"
-    compiler.save(model, output_dir=bundle)
-    restored = compiler.load(bundle, target=fr.targets.casadi)
+    artifacts.save(model.target_program, output_dir=bundle)
+    restored = runtime.bind(bundle)
     result = restored.continuous_fn(
         0.0,
         restored.x.build({"Root.plant::x": point[:2]}),
@@ -269,12 +309,21 @@ def test_external_rho_ad_and_archive(tmp_path, sparse):
 @pytest.mark.parametrize("sparse", [False, True])
 @pytest.mark.parametrize("lpv", [False, True])
 def test_native_matrix_blocks(tmp_path, sparse, lpv):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="reuse"))
-    model = compiler.compile(
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=tmp_path)
+    model_program = compilation.prepare(
         source(lpv=lpv, sparse=sparse),
-        target=fr.targets.casadi,
+        settings=compiler_settings,
+        context=compiler_context,
     )
-    native = compiler.convert(model, target=fr.targets.NativeTarget())
+    model_target = compilation.compile(
+        model_program, target=targets.casadi, context=compiler_context
+    )
+    model = runtime.bind(model_target)
+    native_target = compilation.compile(
+        model.program, target=targets.NativeTarget(), context=compiler_context
+    )
+    native = runtime.bind(native_target)
     result = native.continuous_fn(
         0.0,
         native.x.build({"Root.plant::x": [0.3, -0.4]}),
@@ -291,9 +340,7 @@ def test_native_matrix_blocks(tmp_path, sparse, lpv):
 
 @pytest.mark.parametrize("method", ["linear", "cubic"])
 @pytest.mark.parametrize("sparse", [False, True])
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.casadi, targets.jax])
 def test_lpv_multiaxis_nodes_and_extrapolation(tmp_path, method, sparse, target):
     grids = (np.array([0.0, 1.0, 2.0, 3.0]), np.array([0.0, 2.0, 4.0, 6.0]))
     q, r = np.meshgrid(*grids, indexing="ij")
@@ -316,9 +363,14 @@ def test_lpv_multiaxis_nodes_and_extrapolation(tmp_path, method, sparse, target)
         rho >> plant.rho
         fr.export(y=plant.y)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="reuse")
-    ).compile(System.build("Root"), target=target)
+    model_program = compilation.prepare(
+        System.build("Root"),
+        context=OperationContext(store=tmp_path),
+    )
+    model_target = compilation.compile(
+        model_program, target=target, context=OperationContext(store=tmp_path)
+    )
+    model = runtime.bind(model_target)
     for q0, r0 in [(0.0, 0.0), (1.0, 2.0), (3.0, 6.0), (-0.2, 7.0), (0.4, 1.2)]:
         result = model.continuous_fn(
             0.0,
@@ -386,19 +438,22 @@ def test_lpv_config_retains_arrays_and_rejects_callback():
 
 
 @pytest.mark.parametrize("sparse", [False, True])
-@pytest.mark.parametrize(
-    "target", [fr.targets.numpy, fr.targets.casadi, fr.targets.jax]
-)
+@pytest.mark.parametrize("target", [targets.numpy, targets.casadi, targets.jax])
 def test_external_lpv_trajectory_and_endpoint_output(tmp_path, sparse, target):
     from scipy.integrate import solve_ivp
 
     h = 0.01
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path, cache_policy="reuse", dt=h, integrator="rk4"
-        )
+    compiler_settings = ModelSettings(dt=h, integrator="rk4")
+    compiler_context = OperationContext(store=tmp_path)
+    model_program = compilation.prepare(
+        source(lpv=True, sparse=sparse),
+        settings=compiler_settings,
+        context=compiler_context,
     )
-    model = compiler.compile(source(lpv=True, sparse=sparse), target=target)
+    model_target = compilation.compile(
+        model_program, target=target, context=compiler_context
+    )
+    model = runtime.bind(model_target)
     initial = np.array([0.3, -0.4])
 
     reference = initial
@@ -435,16 +490,23 @@ def test_external_lpv_trajectory_and_endpoint_output(tmp_path, sparse, target):
 
 
 def test_native_batch_lpv_and_archive(tmp_path):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=tmp_path / "artifacts", cache_policy="reuse", dt=0.01
-        )
-    )
-    model = compiler.compile(
+    compiler_settings = ModelSettings(dt=0.01)
+    compiler_context = OperationContext(store=tmp_path / "artifacts")
+    model_program = compilation.prepare(
         source(lpv=True, sparse=True),
-        target=fr.targets.casadi,
+        settings=compiler_settings,
+        context=compiler_context,
     )
-    batch = compiler.convert(model, target=fr.targets.NativeBatchTarget(batch_size=2))
+    model_target = compilation.compile(
+        model_program, target=targets.casadi, context=compiler_context
+    )
+    model = runtime.bind(model_target)
+    batch_target = compilation.compile(
+        model.program,
+        target=targets.NativeBatchTarget(batch_size=2),
+        context=compiler_context,
+    )
+    batch = runtime.bind(batch_target)
     x = batch.x.build({"Root.plant::x": [[0.3, -0.4], [0.1, 0.2]]})
     u = batch.u.build({"Root::u": [[0.7], [0.2]], "Root::rho": [[0.29], [0.5]]})
     result = batch.discrete_fn(0.0, x, batch.xd.build(), u, batch.p.build())
@@ -465,8 +527,8 @@ def test_native_batch_lpv_and_archive(tmp_path):
             result.y[i], model.to_numpy(ref.y).ravel(), atol=1e-12
         )
     bundle = tmp_path / "batch_bundle"
-    compiler.save(batch, output_dir=bundle)
-    restored = compiler.load(bundle, target=fr.targets.NativeBatchTarget(batch_size=2))
+    artifacts.save(batch.target_program, output_dir=bundle)
+    restored = runtime.bind(bundle)
     again = restored.discrete_fn(0.0, x, restored.xd.build(), u, restored.p.build())
     np.testing.assert_allclose(again.x_next, result.x_next, atol=1e-12)
     np.testing.assert_allclose(again.y, result.y, atol=1e-12)

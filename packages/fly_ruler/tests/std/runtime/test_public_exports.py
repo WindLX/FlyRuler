@@ -50,8 +50,6 @@ def test_environment_facade_has_one_public_entry_and_hides_adapter_details() -> 
         "JaxVectorizedEnv",
         "CasADiEnv",
         "CasADiVectorizedEnv",
-        "TorchEnv",
-        "TorchVectorizedEnv",
     }
     assert set(env.__all__) == expected
     assert expected <= vars(env).keys()

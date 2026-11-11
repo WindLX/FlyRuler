@@ -4,7 +4,7 @@
 
 ## NumPy 单环境
 
-先像普通模型一样构造并编译系统，再把 NumPy `CompiledModel` 交给 `NumpyEnv`。NumPy 环境适合本地仿真与控制逻辑验证，不需要安装 JAX，也不需要 RL 算法包。
+先像普通模型一样构造并编译系统，再把 NumPy `RuntimeInstance` 交给 `NumpyEnv`。NumPy 环境适合本地仿真与控制逻辑验证，不需要安装 JAX，也不需要 RL 算法包。
 
 <<< @/../packages/fly_ruler/examples/std/env.py#08-env-1-model
 
@@ -34,31 +34,9 @@
 
 ## CasADi 转 native
 
-CasADi 环境把符号模型转换为 native NumPy 执行，因此状态与输出是 NumPy 数组。标量环境用 `CasADiEnv`，批量环境用 `CasADiVectorizedEnv`；批量执行依赖本机 C++ 编译工具链。转换目标与编译器可通过构造参数显式传入。
+CasADi 环境把符号模型转换为 native NumPy 执行，因此状态与输出是 NumPy 数组。标量环境用 `CasADiEnv`，批量环境用 `CasADiVectorizedEnv`；批量执行依赖本机 C++ 编译工具链。通过 `target` 传入 native 构建设置，通过 `context=OperationContext(...)` 控制此次构建的缓存与诊断；模型数值语义沿用 `model.program.settings`。
 
 <<< @/../packages/fly_ruler/examples/std/env.py#08-env-5-batch-casadi
-
-## PyTorch 环境：保留计算图
-
-用 `fr.targets.torch` 或 `fr.targets.TorchTarget(device="cuda", dtype="float64")` 编译的模型交给 `TorchEnv`，状态与动作都是 `torch.Tensor`，连续多步 `step` 之间保留自动微分依赖。设备与精度跟着模型走，构造环境时不需要任何进程级配置；同一进程里可以同时跑 CPU/float32 与 CUDA/float64 两个环境。
-
-```python
-import torch
-import fly_ruler_core as fr
-from fly_ruler_std.runtime.env import TorchEnv
-
-model = fr.Compiler(fr.CompilerSpec(dt=0.1)).compile(
-    Root.build("Root"), target=fr.targets.TorchTarget(dtype="float64")
-)
-env = TorchEnv(model)
-state = env.reset()
-command = torch.tensor([1.0], dtype=torch.float64, requires_grad=True)
-for _ in range(10):
-    state, _ = env.step(state, command)
-torch.autograd.backward(state.y.sum())  # 十步展开后的梯度（多分量输出先聚合成标量）
-```
-
-需要并行推进时，`TorchVectorizedEnv(model, num_envs=B)` 复用模型的固定批大小视图（`model.batched(batch_size=B)`），状态与动作形状是 `(B, n)`，`t` 与 `step_count` 仍是共享标量。换 `B` 只是换一个视图，不重新编译，也不触发 PyTorch 侧重编译；整批轨迹仍然可以一起对外层参数求导。记录时把张量直接交给 `Recorder` 即可，记录边界会断开计算图转成宿主数组，不影响求导路径上的张量。
 
 ## 职责边界与选择
 
@@ -66,9 +44,8 @@ torch.autograd.backward(state.y.sum())  # 十步展开后的梯度（多分量�
 | --- | --- | --- |
 | CPU 上逐步推进和检查结果 | `NumpyEnv` | NumPy 数组；不需要 JAX 或 RL 算法依赖 |
 | JIT 或 JAX 数组计算 | `JaxEnv` | 构造 JAX 环境需要安装 JAX extras；默认 float32 |
-| 多个相同模型并行推进 | `JaxVectorizedEnv`、`TorchVectorizedEnv` 或 `CasADiVectorizedEnv` | 固定 `B`，共享标量时间和步数 |
+| 多个相同模型并行推进 | `JaxVectorizedEnv` 或 `CasADiVectorizedEnv` | 固定 `B`，共享标量时间和步数 |
 | CasADi 模型的 native 执行 | `CasADiEnv` 或 `CasADiVectorizedEnv` | 转换到 NumPy 执行；需要 C++ 工具链 |
-| 沿 rollout 反向传播（MPC、策略梯度） | `TorchEnv` 或 `TorchVectorizedEnv` | 需要 torch extras；设备与精度随模型走，计算图跨步保留 |
 
 `State` 只保存模型状态、当前输入、输出、效应和可选 `custom_data`。`reward`、`done`、episode 管理、rollout 和策略属于 RL 应用；这些环境包装器也不会注册 Gym 环境。训练算法由应用项目自行选择和集成。
 

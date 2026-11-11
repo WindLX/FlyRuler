@@ -143,7 +143,7 @@ def __init__(model: CasadiModel, spec: LinearizationSpec)
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>CasadiModel</code> | <code>—</code> | 以 <code>fr.backends.casadi</code> 后端编译的模型。 |
+| <code>model</code> | <code>CasadiModel</code> | <code>—</code> | 以 <code>providers.casadi</code> 后端编译的模型。 |
 | <code>spec</code> | <code>LinearizationSpec</code> | <code>—</code> | 线性化规格，定义操作点、变量子集与可选状态映射。 |
 
 **异常**
@@ -153,7 +153,7 @@ def __init__(model: CasadiModel, spec: LinearizationSpec)
 | <code>TypeError</code> | 模型不是用 CasADi 后端编译的。         |
 | <code>KeyError</code>  | 规格中的键不在模型对应的变量键集合中。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:36`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:37`
 
 <a id="linearizationsolver-model"></a>
 
@@ -165,7 +165,7 @@ model = model
 
 以 CasADi 后端编译的模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:48`
 
 <a id="linearizationsolver-spec"></a>
 
@@ -177,7 +177,7 @@ spec = spec
 
 线性化规格。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:50`
 
 <a id="linearizationsolver-solve"></a>
 
@@ -203,9 +203,9 @@ def solve() -> LinearizationResult
 | ----------------------- | ------------------------------------------------- |
 | <code>ValueError</code> | 操作点处 A、B、C、D、输出或状态导数出现非有限值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:132`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:134`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:23`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:24`
 
 <a id="linearizationresult"></a>
 

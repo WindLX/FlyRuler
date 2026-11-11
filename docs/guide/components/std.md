@@ -1,6 +1,6 @@
 # std：标准块、工程函数与运行工具
 
-`fly_ruler_std`（导入名 `fly_ruler_std`）把搭模型时反复要用的东西做成可直接复用的能力：标准块、大气与坐标等工程函数、线性系统工具、配平与线性化、记录与回读、仿真循环，以及把已编译模型接成单步环境接口的包装器。它和 core 同一个发行包；标准块经 core 编译到 NumPy、CasADi、JAX 或可选的 PyTorch，工程函数按各自的数值输入输出工作。读完这页你能用标准块搭出一个可编译的系统，逐点推进它，或通过环境的 `reset` / `step` 接口推进，再把结果记录并按完整路径读回。
+`fly_ruler_std`（导入名 `fly_ruler_std`）把搭模型时反复要用的东西做成可直接复用的能力：标准块、大气与坐标等工程函数、线性系统工具、配平与线性化、记录与回读、仿真循环，以及把已编译模型接成单步环境接口的包装器。它和 core 同一个发行包；标准块经 core 编译到 NumPy、CasADi、JAX，工程函数按各自的数值输入输出工作。读完这页你能用标准块搭出一个可编译的系统，逐点推进它，或通过环境的 `reset` / `step` 接口推进，再把结果记录并按完整路径读回。
 
 ## 用途
 
@@ -15,8 +15,8 @@
 | 推进与计时 | `SyncLoop`、`AsyncRealtimeLoop`、`make_discrete_model_task` |
 | 记录与回读 | `Recorder`、`AsyncRecorder`、`Loader` |
 | 配平与线性化 | `TrimSolver`、`LinearizationSolver` |
-| 单环境包装 | `State`、`FlyRulerEnv`、`NumpyEnv`、`JaxEnv`、`CasADiEnv`、`TorchEnv` |
-| 向量化环境包装 | `FlyRulerVectorizedEnv`、`JaxVectorizedEnv`、`CasADiVectorizedEnv`、`TorchVectorizedEnv` |
+| 单环境包装 | `State`、`FlyRulerEnv`、`NumpyEnv`、`JaxEnv`、`CasADiEnv` |
+| 向量化环境包装 | `FlyRulerVectorizedEnv`、`JaxVectorizedEnv`、`CasADiVectorizedEnv` |
 
 环境包装只为已编译模型提供 `reset` / `step` 和状态容器；reward、done、策略、rollout 与 Gym 环境注册仍由调用者或 RL 包负责。std 不包含具体飞机的气动、推进与布局，这些留在各自的模型包里；它也不推断 SI 单位、不修正坐标系、不替你安排时间戳。
 

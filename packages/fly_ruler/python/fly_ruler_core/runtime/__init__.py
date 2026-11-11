@@ -1,11 +1,12 @@
 """fly_ruler_core 的运行时公开入口。
 
-导出已编译模型的向量视图（`CompiledModel`、`VariableView`、`VariableInfo`）
+导出已编译模型的向量视图（`RuntimeInstance`、`VariableView`）
 以及后端数组与取值类型别名，供模型代码在不接触编译计划细节的情况下读写扁平
 ABI 向量。
 """
 
-from .backend import (
+from fly_ruler_core.backend_spec import BackendRuntime
+from fly_ruler_core.runtime.backend import (
     BuildValue,
     CasadiArray,
     CasadiDMArray,
@@ -14,10 +15,10 @@ from .backend import (
     JaxArray,
     NumpyArray,
     RuntimeInput,
-    TorchArray,
 )
-from .batch import BatchModel, BatchVariableView
-from .functions import (
+from fly_ruler_core.runtime.batch import BatchModel, BatchVariableView
+from fly_ruler_core.runtime.bound import BoundProgram
+from fly_ruler_core.runtime.functions import (
     CasadiFunctionSet,
     ConstrainFn,
     ContinuousResult,
@@ -29,29 +30,28 @@ from .functions import (
     RuntimeFunctions,
     StepFn,
 )
-from .model import (
+from fly_ruler_core.runtime.instance import (
     CasadiFunctionView,
     CasadiModel,
-    CompiledModel,
-    ModelDescription,
-    ModelInspection,
     NativeModel,
-    NumericalSettings,
-    StatePairInfo,
-    TargetKind,
-    TargetProvenance,
-    TorchModel,
-    VariableSpaceDescription,
+    RuntimeInstance,
 )
-from .optimization import EntryOptimization, OptimizationReport, RemovedBranch
-from .variable import VariableInfo, VariableView
+from fly_ruler_core.runtime.loading import bind
+from fly_ruler_core.runtime.optimization import (
+    EntryOptimization,
+    OptimizationReport,
+    RemovedBranch,
+)
+from fly_ruler_core.runtime.variable import VariableView
 
 __all__ = [
+    "bind",
+    "BoundProgram",
+    "BackendRuntime",
     "EntryOptimization",
     "OptimizationReport",
     "RemovedBranch",
     "NumpyArray",
-    "TorchArray",
     "JaxArray",
     "CasadiArray",
     "CasadiDMArray",
@@ -59,9 +59,8 @@ __all__ = [
     "CasadiMXArray",
     "BuildValue",
     "RuntimeInput",
-    "CompiledModel",
+    "RuntimeInstance",
     "NativeModel",
-    "TorchModel",
     "BatchModel",
     "BatchVariableView",
     "CasadiModel",
@@ -76,13 +75,5 @@ __all__ = [
     "ContinuousResult",
     "DiscreteResult",
     "CasadiFunctionSet",
-    "ModelDescription",
-    "ModelInspection",
-    "VariableSpaceDescription",
-    "StatePairInfo",
-    "TargetKind",
-    "TargetProvenance",
-    "NumericalSettings",
-    "VariableInfo",
     "VariableView",
 ]

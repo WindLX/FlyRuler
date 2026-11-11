@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from fly_ruler_core import NumpyArray
+from fly_ruler_core.runtime.backend import NumpyArray
 
 
 @dataclass

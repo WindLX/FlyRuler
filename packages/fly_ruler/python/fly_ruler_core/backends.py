@@ -1,113 +1,71 @@
-"""编译器与编译模型使用的公开后端对象。"""
+"""提供内置生成后端和文件草稿扩展协议。"""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .backend_spec import Backend, BackendGenerator, RuntimeOps
-from .casadi_options import CasadiOptions
+from fly_ruler_core.artifacts.types import ArtifactDraft
+from fly_ruler_core.backend_spec import (
+    Backend,
+    BackendGenerator,
+    BackendRuntime,
+    RuntimeOps,
+)
 
 if TYPE_CHECKING:
-    from .runtime.backend import CasadiDMArray, JaxArray, NumpyArray, TorchArray
+    from fly_ruler_core.runtime.backend import CasadiDMArray, JaxArray, NumpyArray
 
 
-def _numpy_codegen() -> BackendGenerator[NumpyArray]:
-    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
+def _numpy_codegen() -> BackendGenerator:
+    from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 
-    generator: _PythonModuleGenerator[NumpyArray] = _PythonModuleGenerator(
-        _PythonBackend.NUMPY
-    )
-    return generator
+    return _PythonModuleGenerator("numpy")
 
 
-def _jax_codegen() -> BackendGenerator[JaxArray]:
-    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
+def _jax_codegen() -> BackendGenerator:
+    from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 
-    generator: _PythonModuleGenerator[JaxArray] = _PythonModuleGenerator(
-        _PythonBackend.JAX
-    )
-    return generator
+    return _PythonModuleGenerator("jax")
 
 
-def _casadi_codegen() -> BackendGenerator[CasadiDMArray]:
-    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
+def _casadi_codegen() -> BackendGenerator:
+    from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 
-    generator: _PythonModuleGenerator[CasadiDMArray] = _PythonModuleGenerator(
-        _PythonBackend.CASADI
-    )
-    return generator
+    return _PythonModuleGenerator("casadi")
 
 
-def _configured_casadi(
-    options: CasadiOptions, block_paths: tuple[str, ...]
-) -> Backend[CasadiDMArray]:
-    from .codegen.python.generator import _PythonModuleGenerator
+def _numpy_runtime() -> BackendRuntime[NumpyArray]:
+    from fly_ruler_core.runtime.providers import numpy
 
-    def codegen() -> BackendGenerator[CasadiDMArray]:
-        return _PythonModuleGenerator("casadi", casadi=options, block_paths=block_paths)
-
-    return Backend("casadi", codegen, _casadi_runtime)
+    return numpy
 
 
-def _numpy_runtime() -> type[RuntimeOps[NumpyArray]]:
-    from .runtime.backend import NumPyRuntime
+def _jax_runtime() -> BackendRuntime[JaxArray]:
+    from fly_ruler_core.runtime.providers import jax
 
-    return NumPyRuntime
-
-
-def _jax_runtime() -> type[RuntimeOps[JaxArray]]:
-    from .runtime.backend import JAXRuntime
-
-    return JAXRuntime
+    return jax
 
 
-def _casadi_runtime() -> type[RuntimeOps[CasadiDMArray]]:
-    from .runtime.backend import CasADiDMRuntime
+def _casadi_runtime() -> BackendRuntime[CasadiDMArray]:
+    from fly_ruler_core.runtime.providers import casadi
 
-    return CasADiDMRuntime
+    return casadi
 
 
 numpy: Backend[NumpyArray] = Backend("numpy", _numpy_codegen, _numpy_runtime)
-"""始终可用的 NumPy 后端。"""
-
+"""生成 NumPy 数组方言的 Python 源码。"""
 jax: Backend[JaxArray] = Backend("jax", _jax_codegen, _jax_runtime)
-"""JAX 后端；未安装 jax 时为提示安装的占位对象。"""
-
+"""生成 JAX 数组方言的 Python 源码。"""
 casadi: Backend[CasadiDMArray] = Backend("casadi", _casadi_codegen, _casadi_runtime)
-"""CasADi 后端；未安装 casadi 时为提示安装的占位对象。"""
+"""使用 CasADi 方言构建可保存的符号图。"""
 
-
-def _configured_torch(
-    device: str = "cpu", dtype: str = "float32"
-) -> Backend[TorchArray]:
-    from .codegen.python.generator import _PythonBackend, _PythonModuleGenerator
-    from .runtime.torch import configured_torch_runtime
-
-    def codegen() -> BackendGenerator[TorchArray]:
-        return _PythonModuleGenerator(_PythonBackend.TORCH, device=device, dtype=dtype)
-
-    def runtime() -> type[RuntimeOps[TorchArray]]:
-        return configured_torch_runtime(device, dtype)
-
-    return Backend(
-        "torch", codegen, runtime, options={"device": device, "dtype": dtype}
-    )
-
-
-def _torch_codegen() -> BackendGenerator[TorchArray]:
-    return _configured_torch().create_codegen()
-
-
-def _torch_runtime() -> type[RuntimeOps[TorchArray]]:
-    return _configured_torch().runtime_factory()
-
-
-torch: Backend[TorchArray] = Backend(
-    "torch",
-    _torch_codegen,
-    _torch_runtime,
-    options={"device": "cpu", "dtype": "float32"},
-)
-"""可选 PyTorch 后端，默认使用 CPU、float32。"""
-
-__all__ = ["Backend", "RuntimeOps", "casadi", "jax", "numpy", "torch"]
+__all__ = [
+    "ArtifactDraft",
+    "Backend",
+    "BackendGenerator",
+    "BackendRuntime",
+    "RuntimeOps",
+    "casadi",
+    "jax",
+    "numpy",
+]

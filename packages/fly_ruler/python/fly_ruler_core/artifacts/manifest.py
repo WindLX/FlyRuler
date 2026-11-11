@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 from typing import cast
 
-from .._paths import filesystem_path
+from fly_ruler_core._filesystem import filesystem_path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 LAYOUT_VERSION = 2
 
 
@@ -26,7 +26,17 @@ def read_manifest(path: Path) -> dict[str, object]:
     if (
         not isinstance(raw.get("kind"), str)
         or raw.get("kind")
-        not in {"system", "plan", "program", "native", "project", "bundle"}
+        not in {
+            "system",
+            "plan",
+            "program",
+            "native",
+            "project",
+            "bundle",
+            "model-program",
+            "target-program",
+            "source-project",
+        }
         or not isinstance(raw.get("key"), str)
         or not isinstance(raw.get("metadata"), dict)
         or not isinstance(raw.get("dependencies"), dict)

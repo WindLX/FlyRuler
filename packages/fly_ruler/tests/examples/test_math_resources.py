@@ -7,9 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler, runtime, targets
+from fly_ruler_core.runtime import RuntimeInstance
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "core"
 
@@ -116,22 +118,25 @@ def BackendLookupSystem() -> None:
 
 
 @pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
-def test_resource_interpolation_backends(backend: str, tmp_path: Path) -> None:
+def test_resource_interpolation_backends(backend: str) -> None:
     if backend == "jax":
         pytest.importorskip("jax")
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "cache", cache_policy="off")
-    )
-    source = BackendLookupSystem.build("Root")
+    program = compiler.prepare(BackendLookupSystem.build("Root"))
     if backend == "numpy":
-        _assert_backend_values(compiler.compile(source, target=fr.targets.numpy))
+        _assert_backend_values(
+            runtime.bind(compiler.compile(program, target=targets.numpy))
+        )
     elif backend == "casadi":
-        _assert_backend_values(compiler.compile(source, target=fr.targets.casadi))
+        _assert_backend_values(
+            runtime.bind(compiler.compile(program, target=targets.casadi))
+        )
     else:
-        _assert_backend_values(compiler.compile(source, target=fr.targets.jax))
+        _assert_backend_values(
+            runtime.bind(compiler.compile(program, target=targets.jax))
+        )
 
 
-def _assert_backend_values[ArrayT](model: fr.CompiledModel[ArrayT]) -> None:
+def _assert_backend_values[ArrayT](model: RuntimeInstance[ArrayT]) -> None:
     inputs = model.u.build({"Root::coordinates": [1.5, 1.0]})
     result = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), inputs, model.p.build()

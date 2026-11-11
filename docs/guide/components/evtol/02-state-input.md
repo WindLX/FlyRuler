@@ -88,7 +88,7 @@ params = model.p.build(params)
 ## 这一章用到的 API
 
 - [`eVTOLConfig`、`eVTOLPlantConstants`、`eVTOLInitialCondition`](/api/evtol/config)：初值与常量
-- [`CompiledModel.x`、`.u`、`.p`](/api/core/runtime/index)：状态、输入与参数的路径化读写
+- [`RuntimeInstance.x`、`.u`、`.p`](/api/core/runtime/index)：状态、输入与参数的路径化读写
 
 ## 相关页面
 

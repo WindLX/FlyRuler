@@ -1,6 +1,6 @@
 # 用户算子与自定义导数
 
-需要把专门的求解器或自定义导数接入模型时，用 `fr.ops.register` 注册提供者，再用 `fr.math.call` 连接输入。数学定义独立于后端：FlyRuler 管理类型、编译、缓存与加载，提供者负责原始值和导数。本章从一个平方算子开始，走完定义、四后端实现、JAX 四方向微分和新进程恢复。
+需要把专门的求解器或自定义导数接入模型时，用 `ops.register` 注册提供者，再用 `fr.math.call` 连接输入。数学定义独立于后端：FlyRuler 管理类型、编译、缓存与加载，提供者负责原始值和导数。本章从一个平方算子开始，走完定义、三后端实现、JAX 四方向微分和新进程恢复。
 
 如果计算只是已有数学操作的组合，直接写普通 Block 更简单。需要封装算法边界、专用导数或不同后端实现时，再使用用户算子；无需修改 Rust 内建操作表。
 
@@ -13,7 +13,7 @@ uv run \
   --no-sync python packages/fly_ruler/examples/core/operators.py --output results/operators-numpy
 ```
 
-输入 $x=[1,2,3]$，算子 $y=2x^2+0.5$ 逐元素返回 `[2.5, 8.5, 18.5]`，模型保存到 `results/operators-numpy/saved`。默认只使用 NumPy；JAX 和 Torch 按所选后端安装，见[安装](../../installation.md)。
+输入 $x=[1,2,3]$，算子 $y=2x^2+0.5$ 逐元素返回 `[2.5, 8.5, 18.5]`，模型保存到 `results/operators-numpy/saved`。默认只使用 NumPy；JAX 按所选后端安装，见[安装](../../installation.md)。
 
 ### 1. 定义数学与端口
 
@@ -23,7 +23,7 @@ uv run \
 
 `contract` 写数学公式、有效输入域及分支/导数约定。跨后端实现应给出相同数学结果，ID 使用应用自己的命名空间，避免与其他提供者冲突。
 
-`TensorSpec` 支持静态标量、向量与矩阵，输出为一个 Tensor；每个轴的大小是正整数。`(1,)` 按 core 约定归一化为标量 `()`。`Float` 和 `Bool` 是逻辑类型；浮点精度遵循 backend/target。需要 JAX float64 时，在首次初始化 JAX 前调用 `fr.configure_jax_runtime`，而不是把 `float64` 写进 TensorSpec。
+`TensorSpec` 支持静态标量、向量与矩阵，输出为一个 Tensor；每个轴的大小是正整数。`(1,)` 按 core 约定归一化为标量 `()`。`Float` 和 `Bool` 是逻辑类型；浮点精度遵循 backend/target。需要 JAX float64 时，在首次初始化 JAX 前调用 `configure_jax_runtime`，而不是把 `float64` 写进 TensorSpec。
 
 ### 2. 实现求值，再显式注册
 
@@ -35,7 +35,7 @@ uv run \
 
 <<< @/../packages/fly_ruler/examples/core/operators.py#operator-registration
 
-应用启动时调用 `register_provider()`，然后才执行 `System.build()` 或 `Compiler.load()`。注册不会扫描插件，也不会导入尚未使用的可选后端。相同定义和相同实现对象的重复注册可复用；相同 ID/版本下更换定义、工厂或修订会报冲突。升级实现时在新的应用进程注册新修订，不通过全局覆盖修改正在执行的模型。
+声明或再次生成目标前先调用 `register_provider()`；从 Python 生成模块恢复执行时，按产物的运行需求注册对应提供者。注册不会扫描插件，也不会导入尚未使用的可选后端。相同定义和相同实现对象的重复注册可复用；相同 ID/版本下更换定义、工厂或修订会报冲突。升级实现时在新的应用进程注册新修订，不通过全局覆盖修改正在执行的模型。
 
 ### 3. 在模型中连接输入
 
@@ -47,7 +47,7 @@ uv run \
 
 <<< @/../packages/fly_ruler/examples/core/operators.py#operator-system
 
-使用 `compiler.compile(SquareSystem.build("Root"), target=fr.targets.numpy)` 编译。变量布局、状态更新与执行入口仍由原来的计划和 runtime 管理。
+先 `compiler.prepare(SquareSystem.build("Root"))` 准备模型，再 `compiler.compile(program, target=targets.numpy)` 生成目标，最后用 `runtime.bind` 创建执行实例。变量布局、状态更新与执行入口仍由原来的计划和 runtime 管理。
 
 ## 哪些量是输入，哪些是静态属性
 
@@ -111,14 +111,14 @@ uv run \
 | `value` | 所有实现必须提供原始求值 |
 | `jit` | JAX 生成模型的函数要求可 JIT |
 | `jvp` | JAX 系统 Jacobian 的前向微分 |
-| `vjp` | Torch 系统 Jacobian 的反向微分；JAX 提供者也可声明反向能力 |
+| `vjp` | JAX 提供者声明反向微分支持 |
 | `vmap` | 提供者支持后端批处理，需分别核对样本与方向组合 |
 | `symbolic_ad` | CasADi 系统 Jacobian 的符号求导 |
 | `codegen` | CasADi 符号实现可生成 C，供 native、native batch、C++ 与 PX4 使用 |
 
-`max_derivative_order=0` 表示仅求值，`None` 表示提供者不限制阶数。FlyRuler 在自己的导数查询中校验能力和阶数；你直接对模型函数调用 JAX/Torch 变换时，由后端执行及诊断。
+`max_derivative_order=0` 表示仅求值，`None` 表示提供者不限制阶数。FlyRuler 在自己的导数查询中校验能力和阶数；你直接对模型函数调用 JAX 变换时，由后端执行及诊断。
 
-Torch 工厂可以使用原生可微运算或自定义 autograd。CasADi 工厂返回等价符号展开，向量采用列向量，标量采用 `1×1` 符号 Tensor：
+CasADi 工厂返回等价符号展开，向量采用列向量，标量采用 `1×1` 符号 Tensor：
 
 <<< @/../packages/fly_ruler/examples/core/operators.py#operator-casadi
 
@@ -133,14 +133,14 @@ uv run \
 
 ## 保存与新进程加载
 
-再次启动进程，显式注册同一个提供者后加载：
+JAX 目标恢复仍需绑定 Python 提供者。再次启动进程时，示例显式注册同一个提供者后加载：
 
 ```sh
 uv run \
   --no-sync python packages/fly_ruler/examples/core/operators.py --backend jax --load results/operators-jax/saved
 ```
 
-调用节点保存数学定义、输入表达式、规范化静态属性及输出元数据，不保存函数、闭包、pickle、活跃集或矩阵分解。加载会核对所需定义、语义版本、目标后端、导数能力与实现修订，不从 artifact 自动导入提供者。即使 CasADi/native 已保存函数或二进制，包含 `call` 的加载入口仍执行身份检查；无 `call` 的模型不增加注册前提。
+调用节点保存数学定义、输入表达式、规范化静态属性及输出元数据，不保存函数、闭包、pickle、活跃集或矩阵分解。Python 源码恢复按 `requirements.runtime.operators` 核对所需定义、语义版本、后端能力与修订，不从 artifact 自动导入提供者。完全降低的 CasADi/native 目标直接恢复保存函数图或二进制，其运行算子要求为空；模型再次生成目标，以及导出中确需重建表达式的分支，使用 `requirements.generation.operators`。已有 CasADi 目标既没有活资源、也没有非空 literal 载荷时，可以直接复用保存图导出，无需历史提供者；native 目标不适用这条复用入口，详见[图复用条件](05-codegen.md#从保存的-casadi-目标继续导出)。
 
 ### 什么时候改版本，什么时候改修订
 
@@ -148,7 +148,9 @@ uv run \
 - 同一数学语义下改变求值算法或导数实现：更新对应后端的 `BackendImplementation.revision`，重新编译。
 - 改变某次调用的静态属性或输入连接：模型内容身份随 IR 改变。
 
-实现修订、能力与阶数声明进入 program 身份，并传播到 native 和工程导出；无关提供者的注册不影响当前模型的缓存。已编译模型绑定旧实现快照，新注册活动不会改变它的运行结果。旧修订的产物不能通过新修订提供者加载，应重新 `compile` 并保存；旧 plan 格式也按已有 schema 规则要求重新编译。
+算子只要参与状态导数、离散更新或约束，就属于需要保留的计算，即使它没有单独导出为输出也会被发现并绑定。真正没有被任何执行入口依赖的输出可以裁去，生成时不要求该死分支的后端实现。
+
+实现修订、能力与阶数声明进入 program 身份，并传播到 native 和工程导出；无关提供者的注册不影响当前模型的缓存。已编译模型绑定旧实现快照，新注册活动不会改变它的运行结果。仍需 Python 提供者绑定的旧产物不能以新修订替代保存要求，应重新 `compile` 并保存；旧 plan 格式也按已有 schema 规则要求重新编译。
 
 ## 错误定位与当前边界
 
@@ -156,18 +158,18 @@ uv run \
 
 | `capability` | 下一步 |
 | --- | --- |
-| `definition` | 在 build/load 前注册所需 ID 和语义版本，核对完整定义是否一致 |
+| `definition` | 在声明/生成前或需要 Python 提供者的恢复前注册所需 ID 和语义版本，核对完整定义是否一致 |
 | `value` | 为所选后端注册求值实现 |
 | `jit` / `jvp` / `vjp` / `symbolic_ad` / `codegen` | 补齐真实支持的实现和能力，不将声明当作实现 |
 | `derivative_order` | 选择支持所请求阶数的规则，或降低查询阶数 |
 | `revision` | 用匹配修订加载，或者重新编译新产物 |
 
-错误同时带有 `operator_id`、`path` 与 `backend`，据此定位调用节点。输入数量、shape/dtype 或静态属性非法会在声明校验时报 `ValueError` / `TypeError`；实际输出 shape/dtype 不符会在后端构图、追踪或求值时失败。NumPy/JAX/Torch 检查逻辑 dtype，CasADi 检查符号形状，布尔语义由符号实现遵守。
+错误同时带有 `operator_id`、`path` 与 `backend`，据此定位调用节点。输入数量、shape/dtype 或静态属性非法会在声明校验时报 `ValueError` / `TypeError`；实际输出 shape/dtype 不符会在后端构图、追踪或求值时失败。NumPy/JAX 检查逻辑 dtype，CasADi 检查符号形状，布尔语义由符号实现遵守。
 
-当前接口支持静态零至二维、单 Tensor 输出和四个内建后端；多输出/pytree、动态 shape、自动插件发现及自定义 backend 的通用 call adapter 不在此接口中。`fr.math.call` 的首参必须是已注册的定义，旧 `custom_call` 已删除。
+当前接口支持静态零至二维、单 Tensor 输出和 NumPy、JAX、CasADi 三种后端实现；native 与工程导出消费 CasADi 实现。多输出/pytree、动态 shape、自动插件发现及自定义 backend 的通用 call adapter 不在此接口中。`fr.math.call` 的首参必须是已注册的定义，旧 `custom_call` 已删除。
 
 ## API 与实现阅读入口
 
-- [用户算子 API](/api/core/ops)：定义、属性、工厂、能力、错误与注册签名。
+- [用户算子 API](/api/core/model/operators)：定义、属性、工厂、能力、错误与注册签名。
 - [math 调用入口](/api/core/api/index#math-call)：`fr.math.call` 的位置参数和静态属性。
 - [用户算子的实现机制](../../../dev/components/core/14-operators.md)：Rust IR、lowering、绑定快照、缓存身份与恢复。

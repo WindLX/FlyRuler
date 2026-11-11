@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
 from fly_ruler_core.targets import _BuiltinTarget
 
@@ -72,11 +75,15 @@ def ConstraintJacobianSystem() -> None:
     fr.export(response=plant.response)
 
 
-def _source(builder: fr.PyIrBuilder, *, prune_unused: bool) -> str:
-    model = fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", prune_unused=prune_unused)
-    ).compile(builder, target=fr.targets.numpy)
-    return model.inspect.sources[model.backend.name]
+def _source(builder: _core.PyIrBuilder, *, prune_unused: bool) -> str:
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder),
+            target=targets.numpy,
+            options=core.CompileOptions(prune_unused=prune_unused),
+        )
+    )
+    return model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(encoding="utf-8")
 
 
 def test_pruning_removes_unreferenced_resource_initializer() -> None:
@@ -94,11 +101,17 @@ def test_live_jacobian_keeps_resource_from_unexported_source_output() -> None:
 
     pytest.importorskip("jax")
     builder = JacobianResourceSystem.build("Root")
-    jax_target: _BuiltinTarget[Literal["jax"]] = fr.targets.jax
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=True)).compile(
-        builder, target=jax_target
+    jax_target: _BuiltinTarget[Literal["jax"]] = targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder),
+            target=jax_target,
+            options=core.CompileOptions(prune_unused=True),
+        )
     )
-    source = model.inspect.sources[model.backend.name]
+    source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
 
     assert "Root.plant::dead_table" in source
     assert "unexported_sensitivity" in source
@@ -129,17 +142,23 @@ def test_live_jacobian_keeps_resource_from_unexported_source_output() -> None:
 
 def test_casadi_jacobian_used_only_by_constraint_generates_constraint_kernel() -> None:
     builder = ConstraintJacobianSystem.build("Root")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=True)).compile(
-        builder, target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder),
+            target=targets.casadi,
+            options=core.CompileOptions(prune_unused=True),
+        )
     )
-    raw_plan = model.inspect.raw_plan
+    raw_plan = model.program.plan
     assert "Root.constraint_sensitivity" not in {
         block.block_path for block in raw_plan.continuous_slice.blocks
     }
     assert "Root.constraint_sensitivity" in {
         block.block_path for block in raw_plan.constraint_slice.blocks
     }
-    source = model.inspect.sources[model.backend.name]
+    source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     assert "_block_Root_constraint_sensitivity_constraint__phase2" in source
     assert "_block_Root_constraint_sensitivity__phase2" not in source
 
@@ -156,10 +175,14 @@ def test_casadi_jacobian_used_only_by_constraint_generates_constraint_kernel() -
 
 def test_jax_jacobian_used_only_by_constraint_executes() -> None:
     pytest.importorskip("jax")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=True)).compile(
-        ConstraintJacobianSystem.build("Root"), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(ConstraintJacobianSystem.build("Root")),
+            target=targets.jax,
+            options=core.CompileOptions(prune_unused=True),
+        )
     )
-    raw_plan = model.inspect.raw_plan
+    raw_plan = model.program.plan
     assert "Root.constraint_sensitivity" not in {
         block.block_path for block in raw_plan.continuous_slice.blocks
     }
@@ -179,6 +202,10 @@ def test_jax_jacobian_used_only_by_constraint_executes() -> None:
 
 def test_numpy_rejects_jacobian_used_only_by_constraint() -> None:
     with pytest.raises(BackendCapabilityError, match="system-level Jacobians"):
-        fr.Compiler(fr.CompilerSpec(cache_policy="off", prune_unused=True)).compile(
-            ConstraintJacobianSystem.build("Root"), target=fr.targets.numpy
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(ConstraintJacobianSystem.build("Root")),
+                target=targets.numpy,
+                options=core.CompileOptions(prune_unused=True),
+            )
         )

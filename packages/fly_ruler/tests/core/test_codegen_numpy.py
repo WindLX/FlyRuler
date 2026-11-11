@@ -1,6 +1,6 @@
 """NumPy 后端的代码生成测试。
 
-覆盖生成的源码结构、数值正确性与 ``CompiledModel`` 接口三层。
+覆盖生成的源码结构、数值正确性与 ``RuntimeInstance`` 接口三层。
 
 Note:
     运行方式：``just test-python-core``。
@@ -11,15 +11,18 @@ from __future__ import annotations
 import json
 from functools import partial
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, artifacts, backends, runtime, targets
+from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyCompiler
+from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
-from fly_ruler_core.runtime.model import ModelDescription
+from fly_ruler_core.model.description import ModelDescription
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 
@@ -29,13 +32,18 @@ NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 
 
 def _compile_codegen(
-    builder: fr.PyIrBuilder,
-) -> tuple[fr.CompiledModel[fr.NumpyArray], str]:
+    builder: _core.PyIrBuilder,
+) -> tuple[runtime.RuntimeInstance[runtime.NumpyArray], str]:
     """Compile with codegen, return model + generated source."""
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        builder, target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder),
+            target=targets.numpy,
+        )
     )
-    return model, model.inspect.sources[model.backend.name]
+    return model, model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
 
 
 def _call_continuous(model, x0, xd0, u0, p0):
@@ -386,15 +394,15 @@ class TestEndToEnd:
 
 
 # =============================================================================
-# 3. CompiledModel interface
+# 3. RuntimeInstance interface
 # =============================================================================
 
 
 class TestCompiledModelInterface:
-    """Verify CompiledModel exposes the expected API."""
+    """Verify RuntimeInstance exposes the expected API."""
 
     @pytest.fixture
-    def simple_model(self) -> fr.CompiledModel[fr.NumpyArray]:
+    def simple_model(self) -> runtime.RuntimeInstance[runtime.NumpyArray]:
         @fr.system
         def S():
             u = fr.input("u", 2)
@@ -404,7 +412,7 @@ class TestCompiledModelInterface:
         return model
 
     @pytest.fixture
-    def spring_mass_model(self) -> fr.CompiledModel[fr.NumpyArray]:
+    def spring_mass_model(self) -> runtime.RuntimeInstance[runtime.NumpyArray]:
         @fr.block
         def SM():
             x = fr.state("x", 1)
@@ -543,7 +551,7 @@ class TestSourceLowering:
 
 
 class TestCompilerIntegration:
-    """Test that Compiler.compile() works correctly."""
+    """Test that compiler.prepare()/compile() works correctly."""
 
     def test_compile_returns_compiled_model(self):
         @fr.system
@@ -551,9 +559,21 @@ class TestCompilerIntegration:
             u = fr.input("u", 1)
             fr.export(y=u)
 
-        compiler = fr.Compiler(fr.CompilerSpec(dt=0.01))
-        model = compiler.compile(S.build("S"))
-        assert isinstance(model, fr.CasadiModel)
+        compiler_settings, compiler_options, compiler_context = (
+            core.ModelSettings(dt=0.01),
+            core.CompileOptions(),
+            core.OperationContext(),
+        )
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    S.build("S"), settings=compiler_settings, context=compiler_context
+                ),
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
+        assert isinstance(model, runtime.CasadiModel)
 
     def test_compiler_default_backend_is_casadi(self):
         @fr.system
@@ -561,8 +581,14 @@ class TestCompilerIntegration:
             u = fr.input("u", 1)
             fr.export(y=u)
 
-        model = fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(S.build("S"))
-        assert model.backend is fr.backends.casadi
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    S.build("S"), settings=core.ModelSettings(dt=0.01)
+                )
+            )
+        )
+        assert model.backend is backends.casadi.runtime_factory()
 
     def test_string_backend_raises(self):
         @fr.system
@@ -570,8 +596,13 @@ class TestCompilerIntegration:
             pass
 
         with pytest.raises(TypeError, match="Unsupported compiler target"):
-            fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(
-                S.build("S"), target="nonexistent"
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        S.build("S"), settings=core.ModelSettings(dt=0.01)
+                    ),
+                    target="nonexistent",
+                )
             )
 
     def test_compiled_model_has_dt(self):
@@ -579,8 +610,20 @@ class TestCompilerIntegration:
         def S():
             pass
 
-        compiler = fr.Compiler(fr.CompilerSpec(dt=0.01))
-        model = compiler.compile(S.build("S"))
+        compiler_settings, compiler_options, compiler_context = (
+            core.ModelSettings(dt=0.01),
+            core.CompileOptions(),
+            core.OperationContext(),
+        )
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    S.build("S"), settings=compiler_settings, context=compiler_context
+                ),
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         assert model.dt == 0.01
 
 
@@ -875,18 +918,28 @@ class TestEdgeCases:
         x_analytic = np.array([3.0 - np.exp(-0.01)])
 
         # Euler
-        model_euler = fr.Compiler(
-            fr.CompilerSpec(dt=0.01, integrator="euler", cache_policy="off")
-        ).compile(builder, target=fr.targets.numpy)
+        model_euler = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=core.ModelSettings(dt=0.01, integrator="euler")
+                ),
+                target=targets.numpy,
+            )
+        )
         x_e, _, _, _ = model_euler.discrete_fn(
             0.0, x0, model_euler.xd.build(), u0, model_euler.p.build()
         )
         err_euler = abs(float(x_e[0]) - float(x_analytic[0]))
 
         # RK4
-        model_rk4 = fr.Compiler(
-            fr.CompilerSpec(dt=0.01, integrator="rk4", cache_policy="off")
-        ).compile(builder, target=fr.targets.numpy)
+        model_rk4 = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=core.ModelSettings(dt=0.01, integrator="rk4")
+                ),
+                target=targets.numpy,
+            )
+        )
         x_rk4, _, _, _ = model_rk4.discrete_fn(
             0.0, x0, model_rk4.xd.build(), u0, model_rk4.p.build()
         )
@@ -913,9 +966,14 @@ class TestEdgeCases:
         x_analytic = np.array([np.exp(-0.02)])
 
         # Euler
-        model_euler = fr.Compiler(
-            fr.CompilerSpec(dt=0.01, integrator="euler", cache_policy="off")
-        ).compile(builder, target=fr.targets.numpy)
+        model_euler = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=core.ModelSettings(dt=0.01, integrator="euler")
+                ),
+                target=targets.numpy,
+            )
+        )
         x_e = x0
         xd_e = model_euler.xd.build()
         u_e = model_euler.u.build()
@@ -931,9 +989,14 @@ class TestEdgeCases:
         err_euler = abs(float(x_e[0]) - float(x_analytic[0]))
 
         # Midpoint
-        model_mp = fr.Compiler(
-            fr.CompilerSpec(dt=0.01, integrator="midpoint", cache_policy="off")
-        ).compile(builder, target=fr.targets.numpy)
+        model_mp = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=core.ModelSettings(dt=0.01, integrator="midpoint")
+                ),
+                target=targets.numpy,
+            )
+        )
         x_mp = x0
         xd_mp = model_mp.xd.build()
         u_mp = model_mp.u.build()
@@ -1155,8 +1218,11 @@ class TestScalarLiteralLowering:
             rb = RowBlock("rb")
             fr.export(row=rb.row)
 
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            S.build("S"), target=fr.targets.numpy
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(S.build("S")),
+                target=targets.numpy,
+            )
         )
         _, _, y, _ = model.continuous_fn(
             0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()
@@ -1212,8 +1278,11 @@ class TestSO3Integration:
     def test_so3_continuous_fn_returns_tangent_dim(self):
         """continuous_fn returns tangent (3,) for SO3 state (4,)."""
 
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            self._make_rotor_system(), target=fr.targets.numpy
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(self._make_rotor_system()),
+                target=targets.numpy,
+            )
         )
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.1, 0.2, 0.3])
@@ -1230,8 +1299,11 @@ class TestSO3Integration:
     def test_so3_discrete_fn_rkmk_numerical(self):
         """discrete_fn with SO3 uses RKMK (q_next = q * Exp(k*dt))."""
 
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            self._make_rotor_system(), target=fr.targets.numpy
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(self._make_rotor_system()),
+                target=targets.numpy,
+            )
         )
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.0, 0.0, 0.5])  # rotate around z
@@ -1254,14 +1326,17 @@ class TestSO3Integration:
     def test_so3_rotation_matrix_preserves_group(self, so3_integrator):
         """Rotation-matrix storage remains right-handed and orthonormal."""
 
-        model = fr.Compiler(
-            fr.CompilerSpec(
-                dt=0.01,
-                integrator="rk4",
-                so3_integrator=so3_integrator,
-                cache_policy="off",
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    self._make_matrix_rotor_system(),
+                    settings=core.ModelSettings(
+                        dt=0.01, integrator="rk4", so3_integrator=so3_integrator
+                    ),
+                ),
+                target=targets.numpy,
             )
-        ).compile(self._make_matrix_rotor_system(), target=fr.targets.numpy)
+        )
         x = np.eye(3).reshape(-1)
         omega = np.array([0.0, 0.0, 0.5])
         for step in range(20):
@@ -1282,9 +1357,15 @@ class TestSO3Integration:
     def test_so3_rotation_matrix_rkmk_matches_analytic_solution(self):
         """Constant body rate follows R(t) = R0 Exp(omega t)."""
 
-        model = fr.Compiler(
-            fr.CompilerSpec(dt=0.2, integrator="rk4", cache_policy="off")
-        ).compile(self._make_matrix_rotor_system(), target=fr.targets.numpy)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    self._make_matrix_rotor_system(),
+                    settings=core.ModelSettings(dt=0.2, integrator="rk4"),
+                ),
+                target=targets.numpy,
+            )
+        )
         x, *_ = model.discrete_fn(
             0.0,
             np.eye(3).reshape(-1),
@@ -1305,10 +1386,13 @@ class TestSO3Integration:
     def test_so3_rotation_matrix_metadata(self):
         """Compiled metadata exposes storage representation and slices."""
 
-        model = fr.Compiler().compile(
-            self._make_matrix_rotor_system(), target=fr.targets.numpy
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(self._make_matrix_rotor_system()),
+                target=targets.numpy,
+            )
         )
-        plan = model.inspect.raw_plan
+        plan = model.program.plan
         assert plan.layout is not None
         segment = plan.layout.manifold_segments_plan[0]
         assert segment.path == "Root.rotor::rotation_matrix"
@@ -1321,7 +1405,9 @@ class TestSO3Integration:
         assert info.manifold == "SO3"
         assert info.representation == "RotationMatrix"
         assert model.artifact is not None
-        layout = json.loads(model.artifact.file(fr.ArtifactFile.LAYOUT).read_text())
+        layout = json.loads(
+            model.artifact.file(artifacts.ArtifactFile.LAYOUT).read_text()
+        )
         storage = next(
             item
             for item in layout["x"]["variables"]
@@ -1377,12 +1463,16 @@ class TestSO3Integration:
             MixedState("mixed")
             fr.export()
 
-        model = fr.Compiler(
-            fr.CompilerSpec(dt=0.1, integrator="rk4", cache_policy="off")
-        ).compile(S.build("S"), target=fr.targets.numpy)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    S.build("S"), settings=core.ModelSettings(dt=0.1, integrator="rk4")
+                ),
+                target=targets.numpy,
+            )
+        )
         segments = {
-            item.path: item
-            for item in model.inspect.raw_plan.layout.manifold_segments_plan
+            item.path: item for item in model.program.plan.layout.manifold_segments_plan
         }
         x = np.zeros(model.n_x)
         quat_segment = segments["Root.mixed::quat"]
@@ -1418,8 +1508,11 @@ class TestSO3Integration:
         """Zero rotation must not evaluate a hidden 0/0 branch."""
         import warnings
 
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            self._make_rotor_system(), target=fr.targets.numpy
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(self._make_rotor_system()),
+                target=targets.numpy,
+            )
         )
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
 
@@ -1438,9 +1531,15 @@ class TestSO3Integration:
     def test_so3_rkmk_stage_accumulation(self):
         """RKMK works with multi-stage integrators (RK4 has 4 stages)."""
 
-        model = fr.Compiler(
-            fr.CompilerSpec(integrator="rk4", cache_policy="off")
-        ).compile(self._make_rotor_system(), target=fr.targets.numpy)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    self._make_rotor_system(),
+                    settings=core.ModelSettings(integrator="rk4"),
+                ),
+                target=targets.numpy,
+            )
+        )
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u0 = np.array([0.0, 0.1, 0.0])
         x = x0
@@ -1492,9 +1591,15 @@ class TestSO3Integration:
     def test_so3_projected_preserves_unit_norm(self):
         """Projected quaternion integration normalizes SO3 slices."""
 
-        model = fr.Compiler(
-            fr.CompilerSpec(so3_integrator="projected", cache_policy="off")
-        ).compile(self._make_rotor_system(), target=fr.targets.numpy)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    self._make_rotor_system(),
+                    settings=core.ModelSettings(so3_integrator="projected"),
+                ),
+                target=targets.numpy,
+            )
+        )
         x = np.array([1.0, 0.0, 0.0, 0.0])
         xd = np.zeros(0)
         u = np.array([0.0, 0.0, 0.5])
@@ -1512,12 +1617,24 @@ class TestSO3Integration:
         """Projected and RKMK modes agree closely for small SO3 steps."""
 
         builder = self._make_rotor_system()
-        rkmk = fr.Compiler(
-            fr.CompilerSpec(dt=1e-4, cache_policy="off", so3_integrator="rkmk")
-        ).compile(builder, target=fr.targets.numpy)
-        projected = fr.Compiler(
-            fr.CompilerSpec(dt=1e-4, cache_policy="off", so3_integrator="projected")
-        ).compile(builder, target=fr.targets.numpy)
+        rkmk = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder,
+                    settings=core.ModelSettings(dt=0.0001, so3_integrator="rkmk"),
+                ),
+                target=targets.numpy,
+            )
+        )
+        projected = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder,
+                    settings=core.ModelSettings(dt=0.0001, so3_integrator="projected"),
+                ),
+                target=targets.numpy,
+            )
+        )
         x0 = np.array([1.0, 0.0, 0.0, 0.0])
         u = np.array([0.1, -0.2, 0.3])
 
@@ -1535,10 +1652,10 @@ class TestSO3Integration:
         with pytest.raises(ValueError, match="so3_integrator"):
             NumPyGenerator()._render_source(plan, description, so3_integrator="bad")
 
-    def test_invalid_compiler_spec_so3_integrator_reports_clear_error(self):
-        """Public CompilerSpec validates SO3 strategy names."""
-        with pytest.raises(ValueError, match="CompilerSpec.so3_integrator"):
-            fr.Compiler(fr.CompilerSpec(so3_integrator="bad"))  # type: ignore[arg-type]
+    def test_invalid_model_settings_so3_integrator_reports_clear_error(self):
+        """ModelSettings rejects an invalid SO3 integration strategy."""
+        with pytest.raises(ValueError, match="ModelSettings.so3_integrator"):
+            core.ModelSettings(so3_integrator="bad")  # type: ignore[arg-type]
 
     def test_no_so3_model_same_result_with_projected_option(self):
         """Projected option has no numerical effect when the model has no SO3."""
@@ -1558,12 +1675,22 @@ class TestSO3Integration:
             fr.export(y=p.y)
 
         builder = S.build("S")
-        rkmk = fr.Compiler(
-            fr.CompilerSpec(cache_policy="off", so3_integrator="rkmk")
-        ).compile(builder, target=fr.targets.numpy)
-        projected = fr.Compiler(
-            fr.CompilerSpec(cache_policy="off", so3_integrator="projected")
-        ).compile(builder, target=fr.targets.numpy)
+        rkmk = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=core.ModelSettings(so3_integrator="rkmk")
+                ),
+                target=targets.numpy,
+            )
+        )
+        projected = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=core.ModelSettings(so3_integrator="projected")
+                ),
+                target=targets.numpy,
+            )
+        )
         args = (0.0, np.array([1.0]), np.zeros(0), np.array([2.0]), np.zeros(0))
         np.testing.assert_allclose(
             projected.discrete_fn(*args)[0],

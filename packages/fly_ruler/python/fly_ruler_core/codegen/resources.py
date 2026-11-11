@@ -15,9 +15,10 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy.interpolate import make_interp_spline
 
-from .._core import PyCompiledPlan
-from ..payloads import PAYLOADS
-from .program import ResourceMap
+from fly_ruler_core._core import PyCompiledPlan
+from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays
+
+type ResourceMap = Mapping[str, Mapping[str, object]]
 
 
 @dataclass(frozen=True)
@@ -343,7 +344,9 @@ class ResourceCatalog:
 
     specs: tuple[InterpolationResource | MatrixResource, ...]
 
-    def __init__(self, payloads: ResourceMap) -> None:
+    def __init__(
+        self, payloads: ResourceMap, *, assets: AssetArrays | None = None
+    ) -> None:
         self.payloads = payloads
         specs: list[InterpolationResource | MatrixResource] = []
         for path, data in payloads.items():
@@ -358,14 +361,14 @@ class ResourceCatalog:
                 )
                 table = None
                 if data.get("grid_points"):
-                    table = _decode_interpolation(path, data)
+                    table = _decode_interpolation(path, data, assets=assets)
                 specs.append(
                     MatrixResource(
                         path, (shape[0], shape[1]), sparsity, data["values"], table
                     )
                 )
                 continue
-            specs.append(_decode_interpolation(path, data))
+            specs.append(_decode_interpolation(path, data, assets=assets))
         self.specs = tuple(specs)
         self.has_cubic = any(
             isinstance(spec, CubicResource)
@@ -376,15 +379,17 @@ class ResourceCatalog:
 
 
 def _decode_interpolation(
-    path: str, data: Mapping[str, object]
+    path: str, data: Mapping[str, object], *, assets: AssetArrays | None = None
 ) -> InterpolationResource:
     """共用固定表的形状/样条解码，矩阵与普通通道使用相同数学。"""
     grids = tuple(cast(Sequence[object], data.get("grid_points", ())))
-    grid_shape = tuple(np.asarray(PAYLOADS.resolve(grid)).size for grid in grids)
+    grid_shape = tuple(
+        np.asarray(PAYLOADS.resolve(grid, assets=assets)).size for grid in grids
+    )
     if not grids:
         raise ValueError(f"Resource {path!r}: missing interpolation grid")
     values = data.get("values", [])
-    array = np.asarray(PAYLOADS.resolve(values), dtype=np.float64)
+    array = np.asarray(PAYLOADS.resolve(values, assets=assets), dtype=np.float64)
     if array.shape[: len(grids)] != grid_shape:
         raise ValueError(f"Resource {path!r}: values leading shape does not match grid")
     values_grid = array.reshape((*grid_shape, -1))
@@ -397,9 +402,13 @@ def _decode_interpolation(
     elif method == "cubic":
         breaks = tuple(cast(Sequence[object], data["cubic_breaks"]))
         basis = tuple(cast(Sequence[object], data["cubic_basis"]))
-        nodes = tuple(np.asarray(PAYLOADS.resolve(g), dtype=np.float64) for g in breaks)
+        nodes = tuple(
+            np.asarray(PAYLOADS.resolve(g, assets=assets), dtype=np.float64)
+            for g in breaks
+        )
         polynomials = tuple(
-            np.asarray(PAYLOADS.resolve(g), dtype=np.float64) for g in basis
+            np.asarray(PAYLOADS.resolve(g, assets=assets), dtype=np.float64)
+            for g in basis
         )
         # 同一轴几何生成同一共享函数；这是去重身份，不是文件完整性校验。
         groups = tuple(
@@ -419,13 +428,14 @@ def _decode_interpolation(
             tuple(int(g.size - 1) for g in nodes),
             groups,
             coefficients,
-            np.asarray(PAYLOADS.resolve(coefficients), dtype=np.float64).reshape(
-                (*(int(g.size + 2) for g in nodes), n_out)
-            ),
+            np.asarray(
+                PAYLOADS.resolve(coefficients, assets=assets), dtype=np.float64
+            ).reshape((*(int(g.size + 2) for g in nodes), n_out)),
             tuple(cast(Sequence[object], data["cubic_shared_axes"])),
             data["cubic_shared_coefficients"],
             np.asarray(
-                PAYLOADS.resolve(data["cubic_shared_coefficients"]), dtype=np.float64
+                PAYLOADS.resolve(data["cubic_shared_coefficients"], assets=assets),
+                dtype=np.float64,
             ).reshape((*grid_shape, n_out)),
         )
     else:

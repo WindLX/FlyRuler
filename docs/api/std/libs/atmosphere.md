@@ -4,7 +4,7 @@
 
 标准大气模型 (US Standard Atmosphere 1976)。
 
-所有函数返回 `fr.Signal` 表达式，可在 `@fr.block` 中直接使用；对外的长度、压力与温度单位分别为 m、Pa 与 K。
+所有函数返回 `Signal` 表达式，可在 `@fr.block` 中直接使用；对外的长度、压力与温度单位分别为 m、Pa 与 K。
 
 ## 公开成员
 
@@ -149,7 +149,7 @@ def atmos76(altitude: Signal) -> AtmResult
 | <code>AtmResult</code> | 无量纲比值随高度变化的信号。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.atmosphere import atmos76
 
 @fr.block

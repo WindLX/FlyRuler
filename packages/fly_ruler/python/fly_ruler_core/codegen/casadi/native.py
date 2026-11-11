@@ -8,16 +8,18 @@ import casadi as ca
 import pybind11
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from ..._core import PyCompiledPlan
-from ..._paths import filesystem_path
-from ...progress import _CompilationReporter
-from ...runtime.functions import CasadiFunctionSet
-from ...runtime.model import ModelDescription, NumericalSettings
-from ...targets import NativeBatchTarget, NativeTarget
-from ..python.analysis import _PythonPlanAnalysis
-from .native_lowering import lower_native_program
-from .native_resources import emit_resource_adapter
-from .units import emit_c_units
+from fly_ruler_core._core import PyCompiledPlan
+from fly_ruler_core._filesystem import filesystem_path
+from fly_ruler_core.artifacts.casadi import CasadiGraph
+from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
+from fly_ruler_core.codegen.casadi.native_resources import emit_resource_adapter
+from fly_ruler_core.codegen.casadi.units import emit_c_units
+from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
+from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.settings import ModelSettings
+from fly_ruler_core.operation import _CompilationReporter
+from fly_ruler_core.targets import NativeBatchTarget, NativeTarget
 
 _NATIVE_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "native_python"
 
@@ -51,9 +53,9 @@ def native_target_num_threads(target: NativeTarget | NativeBatchTarget) -> int |
 
 
 def generate_native_code(
-    function_set: CasadiFunctionSet,
+    function_set: CasadiGraph,
     description: ModelDescription,
-    settings: NumericalSettings,
+    settings: ModelSettings,
     target: NativeTarget | NativeBatchTarget,
     output_dir: Path,
     module_name: str,
@@ -61,6 +63,7 @@ def generate_native_code(
     *,
     plan: PyCompiledPlan,
     analysis: _PythonPlanAnalysis | None = None,
+    options: CompileOptions,
 ) -> Path:
 
     output_dir = filesystem_path(output_dir)
@@ -68,7 +71,12 @@ def generate_native_code(
     started = perf_counter()
     reporter.event("casadi_lowering", "started")
     lowered, resource_plan = lower_native_program(
-        plan, description, settings, function_set, analysis=analysis
+        plan,
+        description,
+        settings,
+        function_set,
+        analysis=analysis,
+        options=options,
     )
     reporter.event(
         "casadi_lowering",
@@ -77,10 +85,10 @@ def generate_native_code(
         details={
             "native_resources": resource_plan is not None,
             "resource_abi_version": 1 if resource_plan is not None else 0,
-            "observe_available": function_set.observe is not None,
+            "observe_available": lowered.observe is not None,
         },
     )
-    function_set = lowered
+    graph = lowered
     if resource_plan is not None:
         started = perf_counter()
         reporter.event("native_resources", "started")
@@ -99,11 +107,11 @@ def generate_native_code(
     started = perf_counter()
     reporter.event("casadi_c", "started")
 
-    functions = [function_set.continuous, function_set.constrain, function_set.discrete]
-    if function_set.flow is not None:
-        functions.append(function_set.flow)
-    if function_set.observe is not None:
-        functions.append(function_set.observe)
+    functions = [graph.continuous, graph.constrain, graph.discrete]
+    if graph.flow is not None:
+        functions.append(graph.flow)
+    if graph.observe is not None:
+        functions.append(graph.observe)
     unit_plan = emit_c_units(
         functions,
         output_dir,
@@ -128,7 +136,7 @@ def generate_native_code(
     build_type = target.build_type
     dimensions = {
         "resource_abi_version": 1 if resource_plan is not None else 0,
-        "observe_available": function_set.observe is not None,
+        "observe_available": graph.observe is not None,
         "resource_mode": target.resource_mode,
         "denormal_mode": target.denormal_mode,
         "target": native_target_name(target),
@@ -143,7 +151,7 @@ def generate_native_code(
         "num_threads": num_threads,
         "build_type": build_type,
         "dt": settings.dt,
-        "prune_unused": settings.prune_unused,
+        "prune_unused": options.prune_unused,
     }
     (output_dir / "model_info.json").write_text(
         json.dumps(dimensions, indent=2), encoding="utf-8"
@@ -169,9 +177,9 @@ def generate_native_code(
         "IS_BATCH": "true" if isinstance(target, NativeBatchTarget) else "false",
         "NUM_THREADS": num_threads or 0,
         "DT": repr(float(settings.dt)),
-        "HAS_OBSERVE": function_set.observe is not None,
-        "HAS_FLOW": function_set.flow is not None,
-        "FLOW_NAME": function_set.flow.name() if function_set.flow is not None else "",
+        "HAS_OBSERVE": graph.observe is not None,
+        "HAS_FLOW": graph.flow is not None,
+        "FLOW_NAME": graph.flow.name() if graph.flow is not None else "",
     }
     (output_dir / "wrapper.cpp").write_text(
         templates.get_template("native_python/wrapper.cpp.jinja2").render(**values),

@@ -5,15 +5,16 @@ F-16 模型由一份 `F16Config` 和一次 `F16System.build` 装配出来，再�
 ## 最小可运行
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import runtime
 
+from fly_ruler_core import ModelSettings, artifacts, compiler
 from fr_f16 import F16Config, F16System
 
 cfg = F16Config.default()
 builder = F16System.build("Root", cfg)
-model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    builder
-)
+program = compiler.prepare(builder, settings=ModelSettings(integrator="rk4", dt=0.01))
+target_program = compiler.compile(program)
+model = runtime.bind(target_program)
 ```
 
 `F16System` 是 `@fr.system` 装配定义，`build("Root", cfg)` 创建名为 `Root` 的顶层系统 IR，因此所有变量路径都以 `Root` 开头。完整脚本见 `models/fr_f16/examples/simulate.py`。
@@ -41,23 +42,30 @@ model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
 | --- | --- | --- |
 | `integrator` | `"rk4"`、`"euler"` 等 | 连续状态的积分方法，步长由 `dt` 决定 |
 | `dt` | 秒 | 每次推进的时间步长，噪声与记录频率都按它对齐 |
-| `target` | 默认 CasADi；也可显式选 `numpy`、`casadi`、`jax` 或 `torch` | 生成的后端源码；配平与线性化需要 CasADi |
-| `artifact_dir` | 路径 | 产物落盘位置，默认在模型目录下的 `build/flyruler` |
+| `target` | 默认 CasADi；也可显式选 `numpy`、`casadi`、`jax` | 生成的后端源码；配平与线性化需要 CasADi |
+| `OperationContext.store` | 路径 | 显式持久缓存位置；缺省使用操作持有的临时目录 |
 
 F-16 的后端比较示例在需要匹配高精度参考时会配置 x64。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；只有需要 float64 时，才在首次导入 JAX 前显式配置运行策略：
 
 ```python
-fr.configure_jax_runtime(
-    fr.JaxRuntimePolicy(platforms=("cpu",), preallocate=False, enable_x64=True)
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
+
+configure_jax_runtime(
+    JaxRuntimePolicy(platforms=("cpu",), preallocate=False, enable_x64=True)
 )
 ```
 
-想要 C++/pybind11 扩展时，先用 CasADi 编译出符号模型，再转换一次：
+想要 C++/pybind11 扩展时，从同一模型程序选择 native 目标，并绑定运行实例：
 
 ```python
-compiler = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01))
-symbolic = compiler.compile(builder, target=fr.targets.casadi)
-native = compiler.convert(symbolic, target=fr.targets.NativeTarget())
+from fly_ruler_core import runtime
+
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+
+program = compiler.prepare(builder, settings=ModelSettings(integrator="rk4", dt=0.01))
+native = runtime.bind(
+    compiler.compile(program, target=targets.NativeTarget())
+)
 ```
 
 ## 边界与常见坑
@@ -72,9 +80,9 @@ native = compiler.convert(symbolic, target=fr.targets.NativeTarget())
 
 ## 这一章用到的 API
 
-- [`fr.Compiler`、`fr.CompilerSpec`](/api/core/compiler/index)：编译入口与步长、积分器设置
-- [`fr.targets`](/api/core/targets)：四个后端目标与 `NativeTarget`
-- [`fr.configure_jax_runtime`、`fr.JaxRuntimePolicy`](/api/core/jax_runtime)：JAX 平台与 x64
+- [`compiler.prepare`、`compiler.compile`、`ModelSettings`](/api/core/compiler/index)：编译入口与步长、积分器设置
+- [`targets`](/api/core/targets)：三个后端目标与 `NativeTarget`
+- [`configure_jax_runtime`、`JaxRuntimePolicy`](/api/core/runtime/jax_config)：JAX 平台与 x64
 - [`F16Config`](/api/f16/config)：配置分组与默认值
 - [`F16System`](/api/f16/system)：装配入口与变量路径前缀
 

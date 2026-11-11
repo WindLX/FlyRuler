@@ -6,48 +6,20 @@ from __future__ import annotations
 
 from typing import Any
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
-from fly_ruler_core.payloads import PAYLOADS
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.model.payloads import PAYLOADS
 
 
-class _NumpyMiniBackend:
-    @staticmethod
-    def vector(data: Any) -> np.ndarray:
-        return np.asarray(data).flatten()
-
-    @staticmethod
-    def matrix(data: Any) -> np.ndarray:
-        return np.asarray(data)
-
-    @staticmethod
-    def scalar(value: float) -> np.ndarray:
-        return np.asarray([value], dtype=float)
-
-    @staticmethod
-    def zeros(shape: tuple[int, ...]) -> np.ndarray:
-        return np.zeros(shape)
-
-    @staticmethod
-    def flatten(x: Any) -> np.ndarray:
-        return np.asarray(x).flatten()
-
-    @staticmethod
-    def concatenate(arrays: list[np.ndarray], axis: int = 0) -> np.ndarray:
-        return np.concatenate(arrays, axis=axis)
-
-    def ones(shape: tuple[int, ...]) -> np.ndarray:
-        return np.ones(shape)
-
-    def eye(n: int) -> np.ndarray:
-        return np.eye(n)
-
-    def reshape(x: Any, shape: tuple[int, ...]) -> np.ndarray:
-        return np.reshape(x, shape)
-
-
-def _compile(ir: fr.PyIrBuilder) -> fr.CompiledModel[Any]:
-    return fr.Compiler(fr.CompilerSpec(dt=0.01)).compile(ir, target=fr.targets.numpy)
+def _compile(ir: _core.PyIrBuilder) -> runtime.RuntimeInstance[Any]:
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(ir, settings=core.ModelSettings(dt=0.01)),
+            target=targets.numpy,
+        )
+    )
 
 
 @fr.block

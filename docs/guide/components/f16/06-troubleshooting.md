@@ -49,14 +49,14 @@ F-16 模型的报错与数值问题按发生阶段分成三类：声明期、编
 如果上面几项都排除了，请提供：
 
 - `just example-inspect` 的完整输出（维数与变量路径清单）；
-- 使用的 `F16Config` 与哪些字段被改写，以及编译期 `CompilerSpec` 的 `integrator`、`dt`、`target`；
+- 使用的 `F16Config` 与哪些字段被改写，以及编译期 `ModelSettings` 的 `integrator`、`dt`、`target`；
 - 复现所需的最少代码：初值构造方式、输入与参数、推进步数；
 - 出现问题的完整回溯，或记录文件里出问题的列名与时间区间。
 
 ## 这一章用到的 API
 
 - [`F16Config`、`F16PlantConstants`、`F16ControlLimits`](/api/f16/config)：声明期校验
-- [`Compiler`、`CompilerSpec`](/api/core/compiler/index)：编译期配置
+- [`compiler.prepare`、`compiler.compile`、`ModelSettings`](/api/core/compiler/index)：编译期配置
 - [`model.xdot`、`model.y`](/api/core/runtime/index)：运行期回读
 
 ## 相关页面

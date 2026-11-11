@@ -64,7 +64,7 @@ flowchart LR
 | std `SimpleActuator` | 执行机构的状态方程、速率与位置限幅全部来自 std，本包只提供限幅与初值 |
 | std `RigidBody6DOFQuaternion` | 刚体动力学全部来自 std，质量与惯量在构造时传入 |
 | std `libs.units` | `Length.in_to_m`、`Angle.deg_to_rad` 用于把常量换算成 SI |
-| core | `fr.input`、`fr.system`、`fr.export`、`fr.BlockHandle` 等声明与导出接口；编译、后端与产物不在本包内 |
+| core | `fr.input`、`fr.system`、`fr.export`、`BlockHandle` 等声明与导出接口；编译、后端与产物不在本包内 |
 | 包根 `__init__.py` | 空文件，不做聚合导出，使用方按子模块导入 |
 
 ## 验证入口

@@ -1,7 +1,7 @@
 """支持四元数或旋转矩阵姿态存储的六自由度刚体。"""
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field
 
 from fly_ruler_std.libs.coordinates import (

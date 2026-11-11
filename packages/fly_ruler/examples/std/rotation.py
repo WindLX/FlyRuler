@@ -19,8 +19,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime.backend import BuildValue
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.libs.rotation import Quaternion, RotationMatrix
 from scipy.spatial.transform import Rotation as SciRotation
 
@@ -74,13 +80,13 @@ def RotationFunctions() -> None:
 
 
 def evaluate[ArrayT](
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     inputs: Mapping[str, np.ndarray],
     names: tuple[str, ...],
     matrix_names: set[str],
 ) -> dict[str, np.ndarray]:
     # 把 {路径: 数值} 映射整理成 build 需要的字典。
-    build_values: dict[str | fr.VariableInfo, fr.BuildValue[ArrayT]] = {}
+    build_values: dict[str | VariableInfo, BuildValue[ArrayT]] = {}
     for path, value in inputs.items():
         build_values[path] = value
     # 纯代数环节，无状态；参数取声明默认值。
@@ -105,14 +111,13 @@ def run(backend: BackendName, output: Path) -> None:
         os.environ.setdefault("JAX_PLATFORMS", "cpu")
         os.environ.setdefault("JAX_ENABLE_X64", "true")
         os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
+        configure_jax_runtime(
+            JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
         )
 
     # cache_policy="rebuild" 强制每次重新编译，便于观察完整编译链路。
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=output / "cache", cache_policy="rebuild")
-    )
+    compiler_settings = ModelSettings()
+    compiler_context = OperationContext(store=output / "cache", cache="refresh")
     builder = RotationFunctions.build("Root")
     # 取一组三个分量都非零的常规欧拉角，避开万向节死角。
     rpy = np.array([0.31, -0.42, 0.23])
@@ -182,21 +187,45 @@ def run(backend: BackendName, output: Path) -> None:
     # 按后端选择编译目标；三个分支共用同一份 builder 与输入。
     if backend == "numpy":
         numeric = evaluate(
-            compiler.compile(builder, target=fr.targets.numpy),
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.numpy,
+                    context=compiler_context,
+                )
+            ),
             inputs,
             names,
             matrix_names,
         )
     elif backend == "casadi":
         numeric = evaluate(
-            compiler.compile(builder, target=fr.targets.casadi),
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.casadi,
+                    context=compiler_context,
+                )
+            ),
             inputs,
             names,
             matrix_names,
         )
     else:
         numeric = evaluate(
-            compiler.compile(builder, target=fr.targets.jax),
+            runtime.bind(
+                compilation.compile(
+                    compilation.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.jax,
+                    context=compiler_context,
+                )
+            ),
             inputs,
             names,
             matrix_names,

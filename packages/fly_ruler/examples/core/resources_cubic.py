@@ -9,8 +9,16 @@ Hessian [[2.6, 1.4], [1.4, 0.6]]；另验证显式线性延拓在 x=2 时为6.27
 import json
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
 
 
 # #region cubic-declaration
@@ -50,9 +58,16 @@ def CubicSystem() -> None:
 
 def main() -> None:
     """编译公开 System，再对输出的 gain 求外层 Jacobian。"""
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        CubicSystem.build("Root")
+    program = compiler.prepare(
+        CubicSystem.build("Root"), settings=ModelSettings(), context=OperationContext()
     )
+    model_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=CompileOptions(),
+        context=OperationContext(),
+    )
+    model = runtime.bind(model_program)
     # #region cubic-nested-ad
     coords = ca.SX.sym("coords", 2)
     empty = ca.SX.zeros(0, 1)

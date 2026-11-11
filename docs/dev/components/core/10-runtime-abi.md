@@ -6,7 +6,7 @@
 
 | 源码（相对 `packages/fly_ruler`） | 阅读重点 |
 | --- | --- |
-| `python/fly_ruler_core/runtime/model.py`、`functions.py` | `CompiledModel`、结果 tuple、状态配对和默认值 |
+| `python/fly_ruler_core/runtime/instance.py`、`functions.py` | `RuntimeInstance`、结果 tuple、状态配对和默认值 |
 | `python/fly_ruler_core/runtime/variable.py` | 完整路径解析、扁平 pack/unpack、shape 校验 |
 | `python/fly_ruler_core/runtime/backend.py` | NumPy、CasADi DM/SX/MX 与 JAX 数组语义 |
 | `python/fly_ruler_core/runtime/batch.py`、`native.py` | 固定批维、可变时长流的 shape 校验与扩展边界 |
@@ -58,11 +58,11 @@ CasADi 流以 MX 短路条件调用包裹积分图，并在 SX 组合中保留�
 
 ## 单次 batch 的形状
 
-`BatchModel` 规定固定批大小的调用 ABI，native 与 Torch 两条路径共用同一形状约定。`x`、`xd` 逐行给出 `(B, D)`，其中 `B == batch_size` 且 `D` 是对应空间扁平维数；`u`、`p` 接受共享的一行 `(D,)` 或逐行 `(B, D)`，共享行在调用前按行展开。模型时间 `t0` 接受共享标量或逐行 `(B, 1)`，不接受 `(B,)`。结果同样是一次调用的一组值 `(B, D_out)`。batch variable view 用 `(B, *dim)` 输入路径值，再按每行行优先展平为 `(B, D)`；标量模型 ABI 仍是 `(D,)`。native 批大小由 `NativeBatchTarget` 固定在编译 provenance 和 artifact 中；Torch 的 `TorchModel.batched(batch_size=B)` 是运行期视图，复用标量编译函数，换 `B` 不重新编译，provenance 记为 `python_batch`，批量结果保持自动微分依赖。
+`BatchModel` 规定固定批大小的调用 ABI，native 路径使用固定形状约定。`x`、`xd` 逐行给出 `(B, D)`，其中 `B == batch_size` 且 `D` 是对应空间扁平维数；`u`、`p` 接受共享的一行 `(D,)` 或逐行 `(B, D)`，共享行在调用前按行展开。模型时间 `t0` 接受共享标量或逐行 `(B, 1)`，不接受 `(B,)`。结果同样是一次调用的一组值 `(B, D_out)`。batch variable view 用 `(B, *dim)` 输入路径值，再按每行行优先展平为 `(B, D)`；标量模型 ABI 仍是 `(D,)`。native 批大小由 `NativeBatchTarget` 固定在`TargetDescription` 和 artifact 中。
 
 可变时长流在两条 ABI 上各有一种形状规则。标量 `flow_fn` 的起点时间与时长都必须是标量，多元素数组会被拒绝；结果为 `(n_x,)`。批量 `flow_fn` 的起点时间可以是共享标量，也可以是逐行 `(B, 1)`；时长严格为 `(B, 1)`，不接收 `(B,)` 或标量时长，零行按行恒等；结果为 `(B, n_x)`。原生标量入口与批量入口分别校验这些形状，共享标量起点会被所有行复用，逐行起点不会被首行广播。
 
-`B,T,D` 只适用于调用者或记录层将连续 `T` 次输出堆叠后的时间序列，不是 `BatchModel` 单次调用形状。`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 与 `_BatchFlow` 会分别验证输入及结果形状；native loader 也会把一维/二维扩展输出规范到目标 ABI，并拒绝不匹配结果。批大小由 `NativeBatchTarget` 固定在编译 provenance 和 artifact 中。
+`B,T,D` 只适用于调用者或记录层将连续 `T` 次输出堆叠后的时间序列，不是 `BatchModel` 单次调用形状。`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain` 与 `_BatchFlow` 会分别验证输入及结果形状；native loader 也会把一维/二维扩展输出规范到目标 ABI，并拒绝不匹配结果。批大小由 `NativeBatchTarget` 固定在`TargetDescription` 和 artifact 中。
 
 `BatchModel.dump()` 返回自身 target、artifact 键、单实例维度及 `batch_size`；`to_numpy` 保留输入形状。记录与回读可直接绑定该模型，不需要以标量模型替代元数据来源。
 
@@ -75,7 +75,7 @@ CasADi 流以 MX 短路条件调用包裹积分图，并在 SX 组合中保留�
 - `VariableInfo.start:stop` 与 plan 布局一致；public ABI 的变量向量统一扁平行优先。
 - 完整路径是身份，短名仅在无冲突时方便使用，重复名限定所属者。
 - 未指定状态/输入等缺省切片补零；参数声明默认值单独保留并可显式覆盖。
-- `x` 的 SO(3) 存储空间与 `xdot` 切空间空间不同；依据 manifold 元数据选择积分实现。
+- `x` 的 SO(3) 存储空间与 `xdot` 切空间不同；依据 manifold 元数据选择积分实现。
 - continuous 输出是步前求值；discrete 输出在连续状态完成一步积分后求值。
 - `flow_fn` 只返回连续端点：零时长恒等且不做投影，非零时长在段末投影一次，离散状态始终由调用方提交。
 - native batch 的单次张量只有 `(B,D)`；记录器是否堆时间维是调用方职责。

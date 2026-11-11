@@ -17,11 +17,11 @@ from math import isfinite
 
 from numpy.typing import ArrayLike
 
-from .._core import PySignal, expr, operator_call
-from ..basic import Dimension
-from ..ops import OperatorDefinition, _call_schema
-from .matrices import declare_matrix
-from .shape import as_signal, normalize_dim
+from fly_ruler_core._core import PySignal, expr, operator_call
+from fly_ruler_core.api.matrices import declare_matrix
+from fly_ruler_core.api.shape import as_signal, normalize_dim
+from fly_ruler_core.model.operators import OperatorDefinition, _call_schema
+from fly_ruler_core.model.types import Dimension
 
 # -- 数学运算可接受的运算数类型 --------------------------
 # 多数数学运算接受 PySignal（用于惰性符号追踪）或普通 Python

@@ -1,6 +1,6 @@
 """直接消费离散矩阵的普通离散状态空间 Block。"""
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 
 from ..continous.state_space import StateSpaceConfig, _state_space_matrices
 
@@ -25,7 +25,7 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG) -> None:
         提交前的旧状态，不能把它当作 y[k+1]。若混合模型的输入随连续状态
         变化，返回 y 使用积分端点输入与旧离散状态。x_out 也读取提交前
         的旧离散状态；下一状态以 xd_next 为准。调用方须接住 xd_next。
-        采样步长由调用方和 CompilerSpec 管理，Block 不乘 dt 或自动 c2d。
+        采样步长由调用方和 ModelSettings 管理，Block 不乘 dt 或自动 c2d。
     """
     x = fr.dstate(
         cfg.state_name,

@@ -6,6 +6,7 @@ import subprocess
 import casadi as ca
 import numpy as np
 import pytest
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.codegen.casadi.native_resources import (
     NativeResourcePlan,
     add_interpolation,
@@ -16,6 +17,7 @@ from fly_ruler_core.codegen.casadi.resources import (
     build_cubic_interpolant,
     build_linear_interpolant,
 )
+from fly_ruler_core.codegen.python.analysis import analyze_plan
 from fly_ruler_core.codegen.resources import prepare_cubic
 
 
@@ -178,14 +180,34 @@ def test_cpp_adapter_loads_in_new_process_after_move(mode, tmp_path):
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 @pytest.mark.parametrize("method", ["linear", "cubic"])
 def test_public_native_matrix_resource_modes(mode, method, tmp_path):
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
 
     from .test_matrix_resources import evaluate, matrix_system, point
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    reference = compiler.compile(matrix_system(method=method), target=fr.targets.casadi)
-    native = compiler.convert(
-        reference, target=fr.targets.NativeTarget(resource_mode=mode)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                matrix_system(method=method),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            reference.program,
+            target=targets.NativeTarget(resource_mode=mode),
+            context=compiler_context,
+            options=reference.target_program.options,
+        )
     )
     for q in (-2.0, 0.0, 0.5, 1.0, 5.0):
         np.testing.assert_allclose(
@@ -195,8 +217,8 @@ def test_public_native_matrix_resource_modes(mode, method, tmp_path):
             rtol=1e-10,
         )
     bundle = tmp_path / "bundle"
-    compiler.save(native, output_dir=bundle)
-    restored = compiler.load(bundle, target=fr.targets.NativeTarget(resource_mode=mode))
+    core.artifacts.save(native.target_program, output_dir=bundle)
+    restored = runtime.bind(bundle)
     np.testing.assert_allclose(evaluate(restored, point()), evaluate(native, point()))
 
 
@@ -204,21 +226,40 @@ def test_public_native_matrix_resource_modes(mode, method, tmp_path):
 def test_batch_resources_remain_isolated_across_models_and_threads(mode, tmp_path):
     from concurrent.futures import ThreadPoolExecutor
 
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
 
     from .test_matrix_resources import evaluate, matrix_system, point
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
     references = [
-        compiler.compile(matrix_system(zeros=zeros), target=fr.targets.casadi)
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    matrix_system(zeros=zeros),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         for zeros in (False, True)
     ]
     models = [
-        compiler.convert(
-            reference,
-            target=fr.targets.NativeBatchTarget(
-                batch_size=4, num_threads=2, resource_mode=mode
-            ),
+        runtime.bind(
+            core.compiler.compile(
+                reference.program,
+                target=targets.NativeBatchTarget(
+                    batch_size=4, num_threads=2, resource_mode=mode
+                ),
+                context=compiler_context,
+                options=reference.target_program.options,
+            )
         )
         for reference in references
     ]
@@ -246,7 +287,8 @@ def test_batch_resources_remain_isolated_across_models_and_threads(mode, tmp_pat
 def test_resource_binding_reaches_dynamics_constraint_history_and_flow(
     mode, batch, tmp_path
 ):
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
+    from fly_ruler_core import api as fr
 
     @fr.block
     def Plant():
@@ -268,14 +310,36 @@ def test_resource_binding_reaches_dynamics_constraint_history_and_flow(
         plant = Plant("plant")
         fr.export(y=plant.y)
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path, dt=0.1))
-    reference = compiler.compile(System.build("Root"), target=fr.targets.casadi)
-    target = (
-        fr.targets.NativeBatchTarget(2, num_threads=2, resource_mode=mode)
-        if batch
-        else fr.targets.NativeTarget(resource_mode=mode)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.1),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
     )
-    model = compiler.convert(reference, target=target)
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    target = (
+        targets.NativeBatchTarget(2, num_threads=2, resource_mode=mode)
+        if batch
+        else targets.NativeTarget(resource_mode=mode)
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            reference.program,
+            target=target,
+            context=compiler_context,
+            options=reference.target_program.options,
+        )
+    )
     for gain in (0.7, 1.3):
         arguments = (np.array([0.4]), np.array([0.2]), np.empty(0), np.array([gain]))
         actual_arguments = (
@@ -308,7 +372,8 @@ def test_fresh_native_restore_does_not_load_python_runtime_tables(tmp_path):
     import shutil
     import sys
 
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
+    from fly_ruler_core import api as fr
 
     @fr.block
     def Lookup():
@@ -327,31 +392,62 @@ def test_fresh_native_restore_does_not_load_python_runtime_tables(tmp_path):
         q >> lookup.q
         fr.export(y=lookup.y)
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    reference = compiler.compile(System.build("Root"), target=fr.targets.casadi)
-    native = compiler.convert(reference, target=fr.targets.NativeTarget())
-    saved = compiler.save(native, output_dir=tmp_path / "saved")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    native = runtime.bind(
+        core.compiler.compile(
+            reference.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=reference.target_program.options,
+        )
+    )
+    saved = core.artifacts.save(native.target_program, output_dir=tmp_path / "saved")
     moved = tmp_path / "relocated"
-    shutil.move(saved.path, moved)
+    shutil.move(saved, moved)
     shutil.rmtree(tmp_path / "cache")
     script = """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+
 import json, sys
 from unittest.mock import patch
 import numpy as np
-import fly_ruler_core as fr
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
 from numpy.lib.npyio import NpzFile
+
 original = NpzFile.__getitem__
+
+
 def selected(self, key):
     if "table" in key or key == "values":
         raise AssertionError("Python loaded a runtime table: " + key)
     return original(self, key)
+
+
 with patch.object(NpzFile, "__getitem__", selected):
-    model = fr.Compiler().load(sys.argv[1], target=fr.targets.NativeTarget())
+    model = runtime.bind(sys.argv[1])
     p = model.p.default()
-    a = model.continuous_fn(0., np.empty(0), np.empty(0), np.array([.41]), p).y
-    p[0] += 2.
-    b = model.continuous_fn(0., np.empty(0), np.empty(0), np.array([.41]), p).y
-    np.testing.assert_allclose(b - a, 2.)
+    a = model.continuous_fn(0.0, np.empty(0), np.empty(0), np.array([0.41]), p).y
+    p[0] += 2.0
+    b = model.continuous_fn(0.0, np.empty(0), np.empty(0), np.array([0.41]), p).y
+    np.testing.assert_allclose(b - a, 2.0)
 print(json.dumps({"size": len(a), "parameters": len(p)}))
 """
     result = subprocess.run(
@@ -367,7 +463,8 @@ print(json.dumps({"size": len(a), "parameters": len(p)}))
 def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_path):
     import zipfile
 
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
+    from fly_ruler_core import api as fr
     from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
     from fly_ruler_core.codegen.casadi.units import emit_c_units
 
@@ -396,15 +493,24 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
         z >> product.z
         fr.export(y=product.y)
 
-    reference = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.casadi
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(System.build("Root")),
+            target=targets.casadi,
+        )
     )
     lowered, resource_plan = lower_native_program(
-        reference.inspect.raw_plan,
+        reference.program.plan,
         reference.description,
         reference.settings,
-        reference.function_set,
-        analysis=reference.inspect._analysis,
+        reference.function_set.graph,
+        analysis=analyze_plan(
+            reference.program.plan,
+            "casadi",
+            prune_unused=reference.options.prune_unused,
+            assets=reference.program.assets,
+        ),
+        options=reference.options,
     )
     assert resource_plan is not None
     z = np.r_[0.41, np.cos(np.arange(size) * 0.1)]
@@ -441,7 +547,8 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
 
 
 def test_native_sparse_product_accepts_structurally_sparse_constant_rhs(tmp_path):
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
+    from fly_ruler_core import api as fr
 
     @fr.block
     def Product():
@@ -453,8 +560,14 @@ def test_native_sparse_product_accepts_structurally_sparse_constant_rhs(tmp_path
         product = Product("product")
         fr.export(y=product.y)
 
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        System.build("Root"), target=fr.targets.NativeTarget()
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"), context=core.OperationContext(store=tmp_path)
+            ),
+            target=targets.NativeTarget(),
+            context=core.OperationContext(store=tmp_path),
+        )
     )
     actual = model.continuous_fn(0.0, [], [], [], []).y
     np.testing.assert_allclose(actual.reshape(2, 3), [[1, 0, 2], [0, 3, 0]])

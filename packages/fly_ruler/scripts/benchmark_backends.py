@@ -1,7 +1,7 @@
 """比较同一 RK4 模型的构图、冷编译、缓存命中与热运行成本。
 
 运行 `uv run --no-sync python packages/fly_ruler/scripts/benchmark_backends.py`。
-输出 JSON；Torch 热运行关闭梯度并同步 CUDA，结果是普通 Linux 计时。
+输出 JSON；使用CPU目标，十次预热后记录普通Linux计时。
 """
 
 from __future__ import annotations
@@ -14,7 +14,16 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Literal, cast
 
-import fly_ruler_core as fr
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
+from fly_ruler_core import runtime as rt
 from fly_ruler_core.targets import _BuiltinTarget
 
 
@@ -35,7 +44,8 @@ def BenchmarkSystem() -> None:
 
 
 def measure_hot[ArrayT](
-    runtime: fr.CompiledModel[ArrayT] | fr.BatchModel[ArrayT], iterations: int
+    runtime: rt.RuntimeInstance[ArrayT] | rt.BatchModel[ArrayT],
+    iterations: int,
 ) -> float:
     """同步并计时固定输入上的热运行。
 
@@ -46,7 +56,6 @@ def measure_hot[ArrayT](
     Returns:
         每次调用的平均秒数。
     """
-    import torch
 
     x, xd, u, p = (
         runtime.x.build(),
@@ -54,105 +63,107 @@ def measure_hot[ArrayT](
         runtime.u.build(),
         runtime.p.build(),
     )
-    with torch.no_grad():
-        for _ in range(10):
-            runtime.discrete_fn(0.0, x, xd, u, p)
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
-        started = perf_counter()
-        for _ in range(iterations):
-            runtime.discrete_fn(0.0, x, xd, u, p)
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
-        return (perf_counter() - started) / iterations
+    for _ in range(10):
+        runtime.discrete_fn(0.0, x, xd, u, p)
+    started = perf_counter()
+    for _ in range(iterations):
+        runtime.discrete_fn(0.0, x, xd, u, p)
+    return (perf_counter() - started) / iterations
 
 
 def main() -> None:
     """测量可复现的标量与批量调用成本。"""
-    import torch
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iterations", type=int, default=200)
     parser.add_argument("--native-threads", type=int, default=1)
     args = parser.parse_args()
     rows: list[dict[str, object]] = []
-    targets: list[
+    target_specs: list[
         _BuiltinTarget[Literal["numpy"]]
         | _BuiltinTarget[Literal["casadi"]]
-        | fr.targets.NativeTarget
-        | fr.targets.TorchTarget
+        | targets.NativeTarget
     ] = [
-        fr.targets.numpy,
-        fr.targets.casadi,
-        fr.targets.NativeTarget(),
-        fr.targets.TorchTarget(dtype="float64"),
+        targets.numpy,
+        targets.casadi,
+        targets.NativeTarget(),
     ]
-    if torch.cuda.is_available():
-        targets.append(fr.targets.TorchTarget(device="cuda", dtype="float64"))
     with TemporaryDirectory(prefix="flyruler-benchmark-") as temporary:
-        for index, target in enumerate(targets):
-            compiler = fr.Compiler(
-                fr.CompilerSpec(
-                    integrator="rk4", artifact_dir=Path(temporary) / str(index)
-                )
-            )
+        for index, target in enumerate(target_specs):
+            compiler_settings = ModelSettings(integrator="rk4")
+            compiler_options = CompileOptions()
+            compiler_context = OperationContext(store=Path(temporary) / str(index))
             started = perf_counter()
             builder = BenchmarkSystem.build("Root")
             graph_seconds = perf_counter() - started
             started = perf_counter()
-            model = compiler.compile(builder, target=target)
+            program = compiler.prepare(
+                builder, settings=compiler_settings, context=compiler_context
+            )
+            model_program = compiler.compile(
+                program,
+                target=target,
+                options=compiler_options,
+                context=compiler_context,
+            )
+            # 目标列表只含这三种标量后端；联合选择在绑定后显式收窄。
+            model = cast(
+                rt.RuntimeInstance[rt.NumpyArray] | rt.CasadiModel,
+                execution.bind(model_program),
+            )
             cold_seconds = perf_counter() - started
             started = perf_counter()
-            compiler.compile(builder, target=target)
+            program = compiler.prepare(
+                builder, settings=compiler_settings, context=compiler_context
+            )
+            target_program = compiler.compile(
+                program,
+                target=target,
+                options=compiler_options,
+                context=compiler_context,
+            )
+            execution.bind(target_program)
             cached_seconds = perf_counter() - started
             batches = (
-                [None, 1, 16, 64, 256]
-                if isinstance(model, fr.TorchModel | fr.NativeModel)
-                else [None]
+                [None, 1, 16, 64, 256] if isinstance(model, rt.NativeModel) else [None]
             )
             runtime: (
-                fr.CompiledModel[fr.NumpyArray]
-                | fr.CasadiModel
-                | fr.TorchModel
-                | fr.BatchModel[fr.NumpyArray]
-                | fr.BatchModel[fr.TorchArray]
+                rt.RuntimeInstance[rt.NumpyArray]
+                | rt.CasadiModel
+                | rt.BatchModel[rt.NumpyArray]
             )
             for size in batches:
                 started = perf_counter()
                 if size is None:
                     runtime = model
-                elif isinstance(model, fr.TorchModel):
-                    runtime = model.batched(batch_size=size)
                 else:
-                    runtime = compiler.compile(
-                        builder,
-                        target=fr.targets.NativeBatchTarget(
+                    program = compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    )
+                    runtime_program = compiler.compile(
+                        program,
+                        target=targets.NativeBatchTarget(
                             batch_size=size, num_threads=args.native_threads
                         ),
+                        options=compiler_options,
+                        context=compiler_context,
                     )
+                    runtime = execution.bind(runtime_program)
                 view_seconds = perf_counter() - started
                 match runtime:
-                    case fr.TorchModel():
+                    case rt.CasadiModel():
                         hot_seconds = measure_hot(runtime, args.iterations)
-                    case fr.CasadiModel():
-                        hot_seconds = measure_hot(runtime, args.iterations)
-                    case fr.BatchModel():
-                        if isinstance(model, fr.TorchModel):
-                            hot_seconds = measure_hot(
-                                cast(fr.BatchModel[fr.TorchArray], runtime),
-                                args.iterations,
-                            )
-                        else:
-                            hot_seconds = measure_hot(
-                                cast(fr.BatchModel[fr.NumpyArray], runtime),
-                                args.iterations,
-                            )
+                    case rt.BatchModel():
+                        hot_seconds = measure_hot(
+                            runtime,
+                            args.iterations,
+                        )
                     case _:
                         hot_seconds = measure_hot(runtime, args.iterations)
                 rows.append(
                     {
                         "backend": runtime.backend.name,
-                        "target": runtime.provenance.kind.value,
+                        "target": runtime.target_program.description.kind.value,
                         "options": dict(runtime.backend.options),
                         "batch_size": size,
                         "graph_s": graph_seconds,
@@ -169,17 +180,9 @@ def main() -> None:
                 "platform": platform.platform(),
                 "python": platform.python_version(),
                 "processor": platform.processor(),
-                "torch": torch.__version__,
-                "cuda": torch.version.cuda,
-                "gpu": torch.cuda.get_device_name(0)
-                if torch.cuda.is_available()
-                else None,
                 "iterations": args.iterations,
                 "native_threads": args.native_threads,
-                "method": (
-                    "RK4, two-state pendulum, ten warmups, "
-                    "CUDA synchronization, no_grad"
-                ),
+                "method": ("RK4, two-state pendulum, ten warmups, CPU"),
                 "results": rows,
             },
             indent=2,

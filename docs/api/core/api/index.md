@@ -4,7 +4,7 @@
 
 `fly_ruler_core` 公开声明 API 的汇总导出。
 
-集中导出 block/system 装饰器、声明函数以及 `fr.math`、`fr.resource` 两个命名空间，供 `import fly_ruler_core as fr` 使用。
+集中导出 block/system 装饰器、声明函数以及 `fr.math`、`fr.resource` 两个命名空间，供 `from fly_ruler_core import api as fr` 使用。
 
 ## 公开成员
 
@@ -74,7 +74,7 @@ def __init__(fn: Callable[P, None]) -> None
 | --- | --- | --- | --- |
 | <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 在组件实例化时执行的声明回调。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:70`
 
 <a id="blockdefinition-fn"></a>
 
@@ -86,7 +86,7 @@ fn = fn
 
 在组件实例化时执行的声明回调。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:76`
 
 <a id="blockdefinition-type_id"></a>
 
@@ -98,7 +98,7 @@ type_id = fn.__name__
 
 用于诊断与 IR 标识的组件类型名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:78`
 
 <a id="blockdefinition-description"></a>
 
@@ -110,9 +110,9 @@ description = inspect.cleandoc(fn.__doc__ or '')
 
 去除声明缩进的组件说明，随实例写入 IR 与编译产物。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:77`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:82`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:58`
 
 <a id="configuredblockdefinition"></a>
 
@@ -141,7 +141,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:131`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:136`
 
 <a id="configuredblockdefinition-__init__"></a>
 
@@ -166,9 +166,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:119`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:124`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:108`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:113`
 
 <a id="configuredsystemdefinition"></a>
 
@@ -197,7 +197,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:251`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:256`
 
 <a id="configuredsystemdefinition-__init__"></a>
 
@@ -222,9 +222,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:239`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:244`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:228`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:233`
 
 <a id="systemdefinition"></a>
 
@@ -266,7 +266,7 @@ def __init__(fn: Callable[P, None]) -> None
 | --- | --- | --- | --- |
 | <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 声明系统根端口和子组件的回调。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:144`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:149`
 
 <a id="systemdefinition-fn"></a>
 
@@ -278,7 +278,7 @@ fn = fn
 
 构建系统 IR 或子系统实例时执行的声明回调。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:150`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:155`
 
 <a id="systemdefinition-description"></a>
 
@@ -290,7 +290,7 @@ description = inspect.cleandoc(fn.__doc__ or '')
 
 去除声明缩进的组件说明，随实例写入 IR 与编译产物。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:154`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:159`
 
 <a id="systemdefinition-build"></a>
 
@@ -314,7 +314,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>PyIrBuilder</code> | 已封口的 Rust <code>PyIrBuilder</code>，可交给 <code>Compiler.compile()</code>。 |
+| <code>PyIrBuilder</code> | 已封口的 Rust <code>PyIrBuilder</code>，可交给 <code>compiler.prepare()</code>。 |
 
 **异常**
 
@@ -327,9 +327,9 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 >
 > 声明回调抛出的异常原样传播，建模作用域仍会释放。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:159`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:164`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:134`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:139`
 
 <a id="block"></a>
 
@@ -363,7 +363,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:264`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:269`
 
 <a id="system"></a>
 
@@ -397,7 +397,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:296`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/definitions.py:301`
 
 <a id="time"></a>
 
@@ -415,7 +415,7 @@ def time() -> PySignal
 | --------------------- | ------------------------------------------ |
 | <code>PySignal</code> | 以秒为单位的标量信号，不占用外部输入布局。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:428`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:434`
 
 <a id="input"></a>
 
@@ -443,7 +443,7 @@ def input(name: str, dim: Dimension, *, dtype: DType = 'Float', unit: str = '', 
 | --------------------- | ---------------------------------- |
 | <code>PySignal</code> | 可作为下接线源或表达式的输入信号。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:49`
 
 <a id="jacobian"></a>
 
@@ -473,7 +473,7 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
 >
 > 查询延迟到完整 SystemIR 可用时求值。Euclidean 信号使用存储坐标，SO3 信号使用与 RKMK 积分器一致的右平凡化切空间约定。output 与 wrt 必须有公开物理路径，不能直接传入切片或其他临时表达式。wrt 可以是输入、状态、参数，或被输出实际消费的物理输出及其直接导出。旁路拼接、切片或重复计算得到的导出量，即使数值相同，也不自动成为求导节点；不在依赖链上时编译器报 jacobian_no_dependency。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:286`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:292`
 
 <a id="state"></a>
 
@@ -507,7 +507,7 @@ def state(name: str, dim: Dimension, *, default: DeclValue | None = None, dtype:
 >
 > 矩阵状态不提供 sparse 声明或返回信号的稀疏结构设置接口。default 只定义初值，其中的零不定义结构零；载荷托管不改变此语义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:68`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:74`
 
 <a id="dstate"></a>
 
@@ -540,7 +540,7 @@ def dstate(name: str, dim: Dimension, *, default: DeclValue | None = None, dtype
 >
 > 矩阵状态不提供 sparse 声明或返回信号的稀疏结构设置接口。default 只定义初值，其中的零不定义结构零；载荷托管不改变此语义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:119`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:125`
 
 <a id="param"></a>
 
@@ -580,7 +580,7 @@ def param(name: str, dim: Dimension | None = None, *, default: DeclValue | None 
 >
 > 矩阵参数不提供 sparse 声明或返回信号的稀疏结构设置接口。default 只定义默认数值，其中的零不定义结构零；载荷托管不改变此语义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:167`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:173`
 
 <a id="output"></a>
 
@@ -614,7 +614,7 @@ fr.output("y", u)
 fr.output("z", x + u, dim=(1,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:225`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:231`
 
 <a id="effects"></a>
 
@@ -640,7 +640,7 @@ def effects(**items: DeclValue) -> None
 fr.effects(energy=0.5 * m * v**2, speed=v)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:268`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:274`
 
 <a id="dynamics"></a>
 
@@ -662,7 +662,7 @@ def dynamics(items: Mapping[PySignal, DeclValue]) -> None
 fr.dynamics({x: -k * x, v: a})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:308`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:314`
 
 <a id="next_step"></a>
 
@@ -686,7 +686,7 @@ fr.next_step({counter: counter + 1})  # 默认步末采样
 fr.next_step({history: acceleration}, sample_at="start")
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:322`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:328`
 
 <a id="constrain"></a>
 
@@ -710,7 +710,7 @@ def constrain(items: Mapping[PySignal, DeclValue]) -> None
 fr.constrain({q: q / fr.math.norm(q)})
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:344`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:350`
 
 <a id="export"></a>
 
@@ -748,7 +748,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:365`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:371`
 
 <a id="connect"></a>
 
@@ -776,7 +776,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:409`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/declarations.py:415`
 
 <a id="math"></a>
 
@@ -2915,7 +2915,7 @@ def interpolator(name: str, grid_points: Sequence[ArrayLike], values: ArrayLike,
 
 > [!NOTE]
 >
-> 多维 `linear` 使用多线性插值。内部节点选择右侧胞，表外沿端胞外推。CasADi、JAX 与 PyTorch 保留胞内的混合导数；同一轴的二阶导数在胞内为零，跨轴混合导数可以非零。节点处的 AD 对应所选胞，不表示跨节点光滑。Native 生成代码沿用 CasADi 的表值与导数图，NumPy 只提供数值求值。
+> 多维 `linear` 使用多线性插值。内部节点选择右侧胞，表外沿端胞外推。CasADi 与 JAX 保留胞内的混合导数；同一轴的二阶导数在胞内为零，跨轴混合导数可以非零。节点处的 AD 对应所选胞，不表示跨节点光滑。Native 生成代码沿用 CasADi 的表值与导数图，NumPy 只提供数值求值。
 >
 > 每个网格轴传一个标量坐标，不把向量的第一项当作整个坐标。多轴查询写 table(q[0], q[1])；批量求值使用后端批处理接口。
 >

@@ -32,15 +32,15 @@
 | 术语 | 英文别名 | 定义 | 首次出现 |
 | --- | --- | --- | --- |
 | 编译 | compile | 把声明好的模型变成某个后端上可执行函数的过程，分结构检查、代码生成与包装三步。 | [编译与后端](concepts/compilation.md) |
-| 编译器 | Compiler | 接收编译配置并产出 `CompiledModel` 的入口。 | [编译与后端](concepts/compilation.md) |
-| 编译配置 | CompilerSpec | 积分器、步长、产物目录、缓存与编译报告设置；编译 target 由 `compile(..., target=...)` 另行指定。 | [编译与后端](concepts/compilation.md) |
-| 后端 | backend | 为生成函数提供数组操作与代码生成实现；内置 NumPy、CasADi、JAX 与可选 PyTorch target 由 `fr.targets` 选择。 | [编译与后端](concepts/compilation.md) |
+| 编译编排 | compiler | 准备模型程序并为明确目标生成目标程序的模块。 | [编译与后端](concepts/compilation.md) |
+| 模型设置 | ModelSettings | 随模型程序保存的积分器、步长与 SO(3) 积分设置。 | [编译与后端](concepts/compilation.md) |
+| 后端 | backend | 为生成函数提供数组操作与代码生成实现；内置 NumPy、CasADi、JAX target 由 `targets` 选择。 | [编译与后端](concepts/compilation.md) |
 | 降级 | lowering | 把编译计划翻译成某个后端代码的步骤。 | [编译与后端](concepts/compilation.md) |
 | 积分器 | integrator | 连续状态的推进方法，教学示例用 Euler。 | [编译与后端](concepts/compilation.md) |
 | 步长 | dt | 一次调用推进的时间长度。 | [混合状态与输出时序](concepts/state-timing.md) |
 | 编译产物 | artifact | 编译后落盘的模型描述、计划与后端代码集合。 | [编译与后端](concepts/compilation.md) |
-| 产物目录 | artifact_dir | 存放编译产物的目录，由编译配置给出。 | [编译与后端](concepts/compilation.md) |
-| 缓存策略 | cache_policy | 复用已有产物还是强制重新编译的选择。 | [编译与后端](concepts/compilation.md) |
+| 产物存储 | store | 本次操作使用的可选持久存储，由 OperationContext 指定。 | [编译与后端](concepts/compilation.md) |
+| 缓存策略 | cache | 复用已有产物还是强制重新编译的选择。 | [编译与后端](concepts/compilation.md) |
 | 执行切片 | execution slice | 按依赖闭包算出的「某个生成函数要保留哪些块的哪些表达式根」，结果按既有调度顺序排列。 | [编译与后端](components/core/03-compile.md) |
 | 表达式根 | expression root | 有名字的可计算条目：状态输出、输入输出、动力学、更新、约束或 effect，也是依赖裁切与报告的最小单位。 | [编译与后端](components/core/03-compile.md) |
 | 依赖裁切 | prune_unused | 代码生成前按执行入口去掉不可达表达式根的策略，默认开启，不做代数化简，也不替代后端自身的优化。 | [编译与后端](components/core/03-compile.md) |
@@ -65,13 +65,13 @@
 | 线性化 | linearize | 在某个工作点求系统矩阵的过程。 | [std 组件](components/std.md) |
 | 状态空间 | state space | 用 `A`、`B`、`C`、`D` 描述线性系统的形式。 | [std 组件](components/std.md) |
 | 传递函数 | transfer function | 用分子分母多项式描述线性系统的形式。 | [std 组件](components/std.md) |
-| 批量视图 | BatchModel | 以固定 B 组织模型命名变量和批量步进的运行对象；native B 属于编译产物，PyTorch B 属于轻量视图。 | [代码生成与产物](components/core/05-codegen.md#固定批量扩展) |
+| 批量视图 | BatchModel | 以固定 B 组织模型命名变量和批量步进的运行对象；native B 属于编译产物。 | [代码生成与产物](components/core/05-codegen.md#固定批量扩展) |
 
 ## 坐标系、单位与数值
 
 | 术语 | 英文别名 | 定义 | 首次出现 |
 | --- | --- | --- | --- |
-| NED | North-East-Down | 北-东-地坐标系，机体 z 轴向下。 | [Quad 组件](components/quad.md) |
+| NED | North-East-Down | 北-东-地导航坐标系，第三轴指向当地向下方向。 | [Quad 组件](components/quad.md) |
 | FRD | Front-Right-Down | 前-右-下机体坐标系。 | [Quad 组件](components/quad.md) |
 | scalar-first 四元数 | `[w, x, y, z]` | 表示机体相对 NED 姿态的四元数，实部在前。 | [Quad 组件](components/quad.md) |
 | 物理流 | flow / flow_fn | 按指定时长推进连续状态、保持数字状态且不执行数字更新的有限时长映射。 | [运行与变量视图](components/core/04-run.md#可变时长物理流) |
@@ -79,13 +79,12 @@
 | 大气模型 | atmosphere | 由高度求温度、密度、压强等量的函数，默认 `atmos76`。 | [F16 组件](components/f16.md) |
 | 单位声明 | unit | 声明里记录的物理单位，库不做推断，也不自动换算。 | [std 组件](components/std.md) |
 | x64 | JAX 双精度开关 | JAX 默认使用 float32，FlyRuler 不自动启用 x64；需要 float64 时由调用者显式配置。 | [编译与后端](concepts/compilation.md) |
-| TorchTarget | PyTorch 编译目标 | 把设备与精度绑定在单个 PyTorch 模型上的编译目标，默认 CPU、float32；生成的模型保留自动微分依赖。 | [编译与后端](concepts/compilation.md) |
 
 ## 仓库、工具与流程
 
 | 术语 | 英文别名 | 定义 | 首次出现 |
 | --- | --- | --- | --- |
-| 统一发行名 | fly-ruler | 一次安装提供 core、std 与 Graph；Plot 作为同版本独立工具发行。 | [能做什么](index.md) |
+| 统一发行名 | fly-ruler | 一次安装提供 core、std，以及 std 中的 Graph 与 Plot。 | [能做什么](index.md) |
 | 导入名 | import name | Python 侧实际导入的包名，当前保留 `fly_ruler_core` 与 `fly_ruler_std`。 | [能做什么](index.md) |
 | 模型包 | model package | 描述某一具体飞行器的包，例如 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。 | [能做什么](index.md) |
 | 工作区 | workspace | uv 管理多个包与模型的仓库结构，见主仓根目录的 `README.md`。 | [开发者手册](../dev/index.md) |
@@ -98,6 +97,19 @@
 | Plot | runtime.plot | Python 定义数据与面板、浏览器编辑呈现的交互曲线比较器。 | [plot 组件](components/plot.md) |
 | Plot 呈现配置 | Presentation | 描述绘图面板布局、曲线归属与可见性、样式、标题、坐标轴设置及联动关系而不包含曲线数据的可复用配置。 | [Plot Python 运行时设计决策](../adr/0001-plot-python-runtime.md) |
 | 教学源 | source snippet | 被页面引用的可运行示例；core/std 教学源存放在 `packages/fly_ruler/examples/`。 | [文档站](components/docs.md) |
+
+## 编译生命周期设计术语
+
+以下术语用于[编译、产物与工程导出重构设计](../dev/components/core/16-model-artifact-export-design.md)及[阶段化整理设计](../dev/components/core/17-stage-pipeline-design.md)，设计中的目标名称与现行类名分开解释。
+
+| 术语 | 英文别名 | 定义 |
+| --- | --- | --- |
+| 模型描述 | ModelDescription | 模型路径、变量空间、执行顺序与状态配对等稳定事实的只读描述，不持有执行工作区。 |
+| 目标描述 | TargetDescription | 确定目标的种类、后端、数值配置、能力和依赖要求的不可变描述，不持有 provider 工厂或执行句柄。 |
+| 模型程序 | ModelProgram | 聚合已有计划、数值设置、布局、初始化数据、资产及算子要求的不可变模型描述，不持有后端运行句柄。 |
+| 目标程序 | TargetProgram | 一个模型程序面向一个确定目标生成的代码、能力与依赖要求。 |
+| 运行实例 | RuntimeInstance | 已绑定目标函数、后端运行对象、求值工作区和资源所有权的一次运行上下文。 |
+| 操作上下文 | OperationContext | 本次编译或导出使用的显式 store、缓存模式与报告呈现设置，不属于模型数值语义。 |
 
 ## 相关页面
 

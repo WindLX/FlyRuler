@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pybind11
 import pytest
+from fly_ruler_core import runtime, targets
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 TEMPLATES = Path(__file__).parents[2] / "python/fly_ruler_core/codegen/casadi/templates"
@@ -234,20 +235,33 @@ def test_same_artifact_loads_have_independent_contexts(mode, batch, tmp_path):
     import gc
     from inspect import getclosurevars
 
-    import fly_ruler_core as fr
+    import fly_ruler_core as core
 
     from .test_matrix_resources import matrix_system, point
 
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    target = (
-        fr.targets.NativeBatchTarget(2, num_threads=2, resource_mode=mode)
-        if batch
-        else fr.targets.NativeTarget(resource_mode=mode)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    original = compiler.compile(matrix_system(), target=target)
-    saved = compiler.save(original, output_dir=tmp_path / "saved")
-    a = compiler.load(saved.path, target=target)
-    b = compiler.load(saved.path, target=target)
+    target = (
+        targets.NativeBatchTarget(2, num_threads=2, resource_mode=mode)
+        if batch
+        else targets.NativeTarget(resource_mode=mode)
+    )
+    original = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                matrix_system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(original.target_program, output_dir=tmp_path / "saved")
+    a = runtime.bind(saved)
+    b = runtime.bind(saved)
     context_a = getclosurevars(a.functions.continuous_fn).nonlocals["native"]
     context_b = getclosurevars(b.functions.continuous_fn).nonlocals["native"]
     assert context_a is not context_b

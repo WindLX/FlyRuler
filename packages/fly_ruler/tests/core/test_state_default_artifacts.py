@@ -6,9 +6,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
 
 
@@ -27,21 +29,43 @@ def DefaultSystem():
     fr.export(value=plant.value)
 
 
-@pytest.mark.parametrize("policy", ["reuse", "rebuild", "readonly", "off"])
+@pytest.mark.parametrize("policy", ["reuse", "refresh", "readonly", "temporary"])
 def test_state_defaults_survive_cache_policies(tmp_path: Path, policy: str) -> None:
     cache = tmp_path / "cache"
-    warm = fr.Compiler(fr.CompilerSpec(artifact_dir=cache)).compile(
-        DefaultSystem.build("Root")
+    warm = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                DefaultSystem.build("Root"), context=core.OperationContext(store=cache)
+            ),
+            context=core.OperationContext(store=cache),
+        )
     )
     np.testing.assert_allclose(warm.to_numpy(warm.x.build()).reshape(-1), [1.5, -2.0])
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=cache, cache_policy=policy))
-    model = compiler.compile(DefaultSystem.build("Root"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(
+            store=None if policy == "temporary" else cache,
+            cache="reuse" if policy == "temporary" else policy,
+        ),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                DefaultSystem.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     np.testing.assert_allclose(model.to_numpy(model.x.build()).reshape(-1), [1.5, -2.0])
     np.testing.assert_allclose(model.to_numpy(model.xd.build()).reshape(-1), [3.0])
     assert model.x.info("Root.plant::state").has_default
     assert model.xd.info("Root.plant::memory").has_default
-    bundle = compiler.save(model, output_dir=tmp_path / "bundle")
-    restored = fr.Compiler.load(bundle.path, target=fr.targets.casadi)
+    bundle = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
+    restored = runtime.bind(bundle)
     np.testing.assert_allclose(
         restored.to_numpy(restored.x.build()).reshape(-1), [1.5, -2.0]
     )
@@ -74,36 +98,79 @@ def test_external_state_defaults_relocate_without_cache(
         fr.export(value=plant.value)
 
     cache = tmp_path / "cache"
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=cache, cache_policy="off"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
     ir = System.build("Root")
     if backend == "numpy":
-        model = compiler.compile(ir, target=fr.targets.numpy)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    ir, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.numpy,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
     elif backend == "casadi":
-        model = compiler.compile(ir, target=fr.targets.casadi)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    ir, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
     else:
-        model = compiler.compile(ir, target=fr.targets.jax)
+        model = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    ir, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.jax,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
     np.testing.assert_allclose(
         model.to_numpy(model.x.build()).reshape(-1), continuous_default
     )
     np.testing.assert_allclose(
         model.to_numpy(model.xd.build()).reshape(-1), discrete_default
     )
-    artifact = compiler.save(model, output_dir=tmp_path / "saved")
-    assert artifact.file(ArtifactFile.ASSETS).is_file()
+    artifact = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    assert core.artifacts.open(artifact).file(ArtifactFile.ASSETS).is_file()
     relocated = tmp_path / "moved"
-    artifact.path.rename(relocated)
+    artifact.rename(relocated)
     if cache.exists():
         shutil.rmtree(cache)
     code = """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+
 import json
 import sys
-import fly_ruler_core as fr
-target = {'numpy': fr.targets.numpy, 'casadi': fr.targets.casadi,
-          'jax': fr.targets.jax}[sys.argv[2]]
-model = fr.Compiler.load(sys.argv[1], target=target)
-print(json.dumps({'x': model.to_numpy(model.x.build()).reshape(-1).tolist(),
-                  'xd': model.to_numpy(model.xd.build()).reshape(-1).tolist(),
-                  'has_default': model.x.info('Root.plant::state').has_default}))
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
+
+target = {"numpy": targets.numpy, "casadi": targets.casadi, "jax": targets.jax}[
+    sys.argv[2]
+]
+model = runtime.bind(sys.argv[1])
+print(
+    json.dumps(
+        {
+            "x": model.to_numpy(model.x.build()).reshape(-1).tolist(),
+            "xd": model.to_numpy(model.xd.build()).reshape(-1).tolist(),
+            "has_default": model.x.info("Root.plant::state").has_default,
+        }
+    )
+)
 """
     completed = subprocess.run(
         [sys.executable, "-c", code, str(relocated), backend],

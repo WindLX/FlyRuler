@@ -15,7 +15,7 @@ class BuildBudgetError(ValueError):
     """声明表达式的实际 DAG 节点数或依赖深度超过配置预算。"""
 
 class PySignal:
-    """声明期的符号信号句柄，公开名称为 `fr.Signal`。
+    """声明期的符号信号句柄，公开名称为 `fly_ruler_core.api.types.Signal`。
 
     端口与数学表达式都用此类型表示；运算构造表达式，不立即求值。
     完整运算符、内建算子与形状示例见

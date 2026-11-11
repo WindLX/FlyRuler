@@ -1,8 +1,9 @@
 """四旋翼模型（Signal-first API）测试。"""
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.api.types import PyIrBuilder, SubsystemHandle
 
 from fr_quad.blocks import QuadRotorConfig
 from fr_quad.system import QuadSystem, build_initial_state
@@ -13,11 +14,14 @@ def rotor_config() -> QuadRotorConfig:
     return QuadRotorConfig()
 
 
-def _compile(ir: fr.PyIrBuilder | fr.SubsystemHandle):
-    if not isinstance(ir, fr.PyIrBuilder):
+def _compile(ir: PyIrBuilder | SubsystemHandle):
+    if not isinstance(ir, PyIrBuilder):
         raise TypeError("expected a top-level system builder")
-    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
-        ir, target=fr.targets.numpy
+    return runtime.bind(
+        compiler.compile(
+            compiler.prepare(ir, settings=ModelSettings(integrator="euler", dt=0.01)),
+            target=targets.numpy,
+        )
     )
 
 

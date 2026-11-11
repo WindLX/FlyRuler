@@ -17,8 +17,17 @@ from pathlib import Path
 from time import perf_counter
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
+from fly_ruler_core import runtime as rt
 
 
 def main() -> None:
@@ -94,17 +103,33 @@ def main() -> None:
     started = perf_counter()
     source = System.build("Root")
     declared = perf_counter()
-    compiler = fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", artifact_dir=directory / "cache")
+    compiler_settings = ModelSettings()
+    compiler_options = CompileOptions()
+    compiler_context = OperationContext()
+    program = compiler.prepare(
+        source, settings=compiler_settings, context=compiler_context
     )
-    model = compiler.compile(source, target=fr.targets.casadi)
+    model_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=compiler_options,
+        context=compiler_context,
+    )
+    model = execution.bind(model_program)
     traced = perf_counter()
-    if not isinstance(model, fr.CasadiModel):
+    if not isinstance(model, rt.CasadiModel):
         raise TypeError("expected a CasADi model")
     native = (
         None
         if args.graph_only
-        else compiler.convert(model, target=fr.targets.NativeTarget())
+        else execution.bind(
+            compiler.compile(
+                model.program,
+                target=targets.NativeTarget(),
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
     )
     built = perf_counter()
     candidate = model if native is None else native

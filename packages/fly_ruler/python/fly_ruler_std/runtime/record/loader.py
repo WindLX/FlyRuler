@@ -1,6 +1,6 @@
 """仿真数据加载器：读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
-配合 `CompiledModel` 可按完整信号路径访问各变量空间，并支持索引、时间区间与
+配合 `RuntimeInstance` 可按完整信号路径访问各变量空间，并支持索引、时间区间与
 批次过滤。
 """
 
@@ -14,8 +14,8 @@ from typing import cast
 
 import numpy as np
 import polars as pl
-from fly_ruler_core import CompiledModel
 from fly_ruler_core.runtime.batch import BatchModel
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
 from .types import JsonObject
 
@@ -29,7 +29,7 @@ class _ColumnInfo:
 class Loader:
     """读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
-    配合 `CompiledModel` 可按完整信号路径访问各变量空间，并支持索引、时间区间
+    配合 `RuntimeInstance` 可按完整信号路径访问各变量空间，并支持索引、时间区间
     与批次过滤。
 
     Examples:
@@ -48,7 +48,7 @@ class Loader:
         data_dir: Path | str,
         filename: str = "simulation_data",
         *,
-        model: CompiledModel | BatchModel | None = None,
+        model: RuntimeInstance | BatchModel | None = None,
     ):
         """从输出目录加载 parquet 与元数据并建立路径索引。
 
@@ -96,7 +96,7 @@ class Loader:
         return var_type, path, index
 
     def _build_column_map(self) -> None:
-        """借助 `CompiledModel` 建立 `(var_type, path)` 到列下标与形状的映射。"""
+        """借助 `RuntimeInstance` 建立 `(var_type, path)` 到列下标与形状的映射。"""
         self._col_map.clear()
 
         if self._model is None:
@@ -208,7 +208,7 @@ class Loader:
         # Path-based lookup (requires model / col_map)
         if self._model is None:
             raise ValueError(
-                "Path-based access requires a CompiledModel. "
+                "Path-based access requires a RuntimeInstance. "
                 "Pass `model=` when constructing Loader."
             )
 
@@ -445,6 +445,6 @@ class Loader:
         return self._df
 
     @property
-    def model(self) -> CompiledModel | BatchModel | None:
+    def model(self) -> RuntimeInstance | BatchModel | None:
         """用于路径解析的已编译模型。"""
         return self._model

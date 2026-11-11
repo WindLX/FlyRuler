@@ -14,7 +14,7 @@ just setup-dev    # 共享包、模型、CPU JAX、工具与文档开发依赖
 
 ### 测试编译成本与隔离
 
-GTM/F16 的系统测试用模块级 fixture 复用相同配置的编译模型，每项测试独立创建状态、输入和参数；改变 atmosphere、发动机滞后或 full-scale 构型的测试仍单独构图。cubic 跨后端轨迹共用一次 NumPy 对照，Torch 精度/设备组合共用只读 CasADi 对照；native 从相同构型已编译的 CasADi 模型转换。复用仅在当前 pytest 进程内生效，不跨运行保存测试结果，也不缩减数值断言或后端覆盖。
+GTM/F16 的系统测试用模块级 fixture 复用相同配置的编译模型，每项测试独立创建状态、输入和参数；改变 atmosphere、发动机滞后或 full-scale 构型的测试仍单独构图。cubic 跨后端轨迹共用一次 NumPy 对照；native 从相同构型已编译的 CasADi 模型转换。复用仅在当前 pytest 进程内生效，不跨运行保存测试结果，也不缩减数值断言或后端覆盖。
 
 GTM 全套仍按文件隔离进程，以释放大型 JAX/native 图占用的内存；不要直接把全套改为同进程或无界并行。需要定位慢项时，在对应模型目录运行 `uv run pytest <path> --durations=20`；日常窄入口为 `just test-one <path>`。根 `test-docs` 依赖 `check-docs` 与运行时门禁，`just pre-commit` 的同一次调用只执行一次文档静态检查、生产构建和 API 漂移；独立 `just test-docs` 仍运行完整覆盖。文档目录内的 `just test` 保持独立完整入口。
 

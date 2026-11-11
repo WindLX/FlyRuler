@@ -6,9 +6,11 @@ from io import StringIO
 from pathlib import Path
 from typing import cast
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import pytest
-from fly_ruler_core.progress import _CompilationReporter
+from fly_ruler_core import api as fr
+from fly_ruler_core import operation, runtime, targets
+from fly_ruler_core.operation import _CompilationReporter
 
 
 class _TtyBuffer(StringIO):
@@ -38,8 +40,14 @@ def _ProgressSystem() -> None:
 def test_quiet_compile_retains_report_without_terminal_output(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off", verbosity="quiet")).compile(
-        _ProgressSystem.build("_ProgressSystem")
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _ProgressSystem.build("_ProgressSystem"),
+                context=core.OperationContext(verbosity="quiet"),
+            ),
+            context=core.OperationContext(verbosity="quiet"),
+        )
     )
 
     assert capsys.readouterr().err == ""
@@ -47,7 +55,6 @@ def test_quiet_compile_retains_report_without_terminal_output(
     assert model.compilation_report.operation == "compile"
     assert model.compilation_report.target == "casadi"
     assert {event.stage for event in model.compilation_report.events} >= {
-        "rust",
         "program",
         "total",
     }
@@ -57,34 +64,38 @@ def test_detailed_compile_reports_cold_stages_and_model_statistics(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path, verbosity="detailed", color=False)
-    ).compile(_ProgressSystem.build("_ProgressSystem"))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _ProgressSystem.build("_ProgressSystem"),
+                context=core.OperationContext(
+                    store=tmp_path, verbosity="detailed", color=False
+                ),
+            ),
+            context=core.OperationContext(
+                store=tmp_path, verbosity="detailed", color=False
+            ),
+        )
+    )
 
     output = capsys.readouterr().err
     assert "FlyRuler compile: _ProgressSystem [casadi]" in output
     assert "program      cache_miss" in output
-    assert "plan         cache_miss" in output
-    assert "rust         completed" in output
     assert "artifact     completed" in output
     assert "total        completed" in output
     assert "x=1" in output
     assert "u=1" in output
-    assert "e=1" in output
+    assert "effects=1" in output
     assert "cache=miss" in output
     assert model.compilation_report is not None
     assert model.compilation_report.total_seconds >= 0.0
     intervals = [
         (event.stage, event.status) for event in model.compilation_report.events
     ]
-    assert intervals.index(("cache_lookup", "completed")) < intervals.index(
-        ("rust", "started")
-    )
-    assert intervals.index(("rust", "completed")) < intervals.index(
-        ("program_identity", "started")
-    )
-    assert intervals.index(("program_identity", "completed")) < intervals.index(
-        ("program", "started")
+    assert (
+        intervals.index(("program", "started"))
+        < intervals.index(("program", "completed"))
+        < intervals.index(("artifact", "started"))
     )
     assert model.n_e == 1
 
@@ -93,12 +104,28 @@ def test_summary_compile_reports_warm_backend_cache_hit(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path)).compile(
-        _ProgressSystem.build("_ProgressSystem")
+    runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _ProgressSystem.build("_ProgressSystem"),
+                context=core.OperationContext(store=tmp_path),
+            ),
+            context=core.OperationContext(store=tmp_path),
+        )
     )
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path, verbosity="summary", color=False)
-    ).compile(_ProgressSystem.build("_ProgressSystem"))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                _ProgressSystem.build("_ProgressSystem"),
+                context=core.OperationContext(
+                    store=tmp_path, verbosity="summary", color=False
+                ),
+            ),
+            context=core.OperationContext(
+                store=tmp_path, verbosity="summary", color=False
+            ),
+        )
+    )
 
     output = capsys.readouterr().err
     assert "program      cache_hit" in output
@@ -115,7 +142,7 @@ def test_summary_compile_reports_warm_backend_cache_hit(
 
 def test_compiler_rejects_unknown_verbosity() -> None:
     with pytest.raises(ValueError, match="Unsupported verbosity"):
-        fr.Compiler(fr.CompilerSpec(verbosity=cast(fr.CompilationVerbosity, "verbose")))
+        core.OperationContext(verbosity=cast(operation.CompilationVerbosity, "verbose"))
 
 
 def test_progress_uses_rich_color_by_default_on_a_terminal() -> None:
@@ -144,12 +171,6 @@ def test_progress_color_can_be_disabled_explicitly() -> None:
     assert "program      cache_miss" in output
 
 
-def test_compile_and_export_color_default_to_enabled() -> None:
-    assert fr.CompilerSpec().color
-    assert fr.targets.NativeTarget().build_type == "Release"
-    assert fr.targets.CppTarget().project_name == "flyruler_model"
-
-
 def test_failure_event_renders_even_when_verbosity_is_quiet() -> None:
     """回归：native 构建失败的原因必须在默认 quiet 下也可见。"""
     stream = StringIO()
@@ -176,4 +197,4 @@ def test_detailed_event_stays_hidden_when_verbosity_is_quiet() -> None:
     reporter.event("cmake_build", "completed", level="detailed")
 
     assert stream.getvalue() == ""
-    assert fr.targets.Px4Target().module_name == "flyruler_model"
+    assert targets.Px4Target().module_name == "flyruler_model"

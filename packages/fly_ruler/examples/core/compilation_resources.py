@@ -10,8 +10,20 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    artifacts,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.build_limits import BuildBudgetError, BuildLimits, build_limits
+from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.model.payloads import PayloadPolicy, payload_policy
 
 
 @fr.block
@@ -35,10 +47,10 @@ def Root(iterations: int) -> None:
 # #region build-limits
 def demonstrate_budget() -> None:
     """构图超限时立即停止；退出上下文后恢复默认预算。"""
-    with fr.build_limits(fr.BuildLimits(max_expression_nodes=50)):
+    with build_limits(BuildLimits(max_expression_nodes=50)):
         try:
             Root.build("Root", 10)
-        except fr.BuildBudgetError as error:
+        except BuildBudgetError as error:
             print(error)
         else:
             raise AssertionError("large recursive declaration must be rejected")
@@ -66,11 +78,17 @@ def demonstrate_payload_policy(output: Path) -> None:
     """调整外置阈值，验证参数可变且模型归档包含源资产。"""
     # #region payload-policy
     # 在数值创建和构建时选择策略；退出上下文不会改变已经声明的模型。
-    policy = fr.PayloadPolicy(externalize_threshold=8)
-    with fr.payload_policy(policy):
+    policy = PayloadPolicy(externalize_threshold=8)
+    with payload_policy(policy):
         source = CalibrationSystem.build("Calibration")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=output / "payload-cache"))
-    model = compiler.compile(source, target=fr.targets.numpy)
+    settings = ModelSettings()
+    options = CompileOptions()
+    context = OperationContext(store=output / "payload-cache")
+    program = compiler.prepare(source, settings=settings, context=context)
+    model_program = compiler.compile(
+        program, target=targets.numpy, options=options, context=context
+    )
+    model = runtime.bind(model_program)
     # #endregion payload-policy
     # 16 元素固定向量外置，2×1 参数默认值内联；两者都有资产身份。
     np.testing.assert_allclose(
@@ -87,8 +105,8 @@ def demonstrate_payload_policy(output: Path) -> None:
         ).y,
         np.array([150.0]),
     )
-    artifact = compiler.save(model, output_dir=output / "payload-saved")
-    assets = artifact.file(fr.ArtifactFile.ASSETS)
+    artifact = artifacts.save(model.target_program, output_dir=output / "payload-saved")
+    assets = artifacts.open(artifact).file(ArtifactFile.ASSETS)
     assert assets.is_file()
     print(f"payload threshold={policy.externalize_threshold}; assets={assets}")
 
@@ -99,9 +117,18 @@ def run(output: Path) -> None:
     demonstrate_payload_policy(output)
     # 预算不改变积分器、数值行为或缓存身份。
     source = Root.build("Root", 4)
-    model = fr.Compiler(fr.CompilerSpec(artifact_dir=output / "cache")).compile(
-        source, target=fr.targets.numpy
+    program = compiler.prepare(
+        source,
+        settings=ModelSettings(),
+        context=OperationContext(store=output / "cache"),
     )
+    model_program = compiler.compile(
+        program,
+        target=targets.numpy,
+        options=CompileOptions(),
+        context=OperationContext(store=output / "cache"),
+    )
+    model = runtime.bind(model_program)
     result = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -113,13 +140,13 @@ def run(output: Path) -> None:
     for _ in range(4):
         expected = np.sin(expected) + np.cos(expected)
     np.testing.assert_allclose(result.y, [expected])
-    artifact = fr.Compiler().save(model, output_dir=output / "saved")
+    artifact = artifacts.save(model.target_program, output_dir=output / "saved")
     # 创建量包含临时节点，保留量只统计 IR 中的节点；artifact 保持紧凑 DAG。
     print(f"budget-stats={source.build_stats}")
-    for program in model.inspect.raw_plan.block_programs.values():
-        for node in program.input_outputs.values():
+    for block_program in model.program.plan.block_programs.values():
+        for node in block_program.input_outputs.values():
             assert node.to_dict()["kind"] == "dag"
-    print(f"artifact={artifact.path}")
+    print(f"artifact={artifact}")
 
 
 if __name__ == "__main__":

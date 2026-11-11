@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core.payloads import PAYLOADS
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.model.payloads import PAYLOADS
 
 
 def _mapping(value: object) -> Mapping[str, object]:
@@ -59,10 +61,13 @@ def test_state_defaults_are_separate_path_maps_and_port_metadata() -> None:
     assert "default_value" not in _mapping(discrete_states["no_counter_default"])
     assert _mapping(params["gain"])["default_value"] == [2.0]
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        builder, target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder),
+            target=targets.numpy,
+        )
     )
-    plan = model.inspect.raw_plan
+    plan = model.program.plan
     assert PAYLOADS.for_json(plan.state_defaults, mode="inline") == {
         "Root.plant::position": [1.5, -2.0],
         "Root.plant::altitude": 0.0,
@@ -120,8 +125,11 @@ def test_state_defaults_preserve_singleton_matrix_axes(
         MatrixStateDefault("plant")
         fr.export()
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        MatrixStateSystem.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(MatrixStateSystem.build("Root")),
+            target=targets.numpy,
+        )
     )
     np.testing.assert_array_equal(model.x.build(), expected)
 
@@ -148,11 +156,12 @@ def test_state_defaults_share_large_payload_externalization() -> None:
     assert reference["__flyruler_payload__"] == "external_array"
     assert reference["size"] == 2_000
 
-    plan = (
-        fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-        .compile(builder, target=fr.targets.numpy)
-        .inspect.raw_plan
-    )
+    plan = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(builder),
+            target=targets.numpy,
+        )
+    ).program.plan
     plan_reference = plan.state_defaults["Root.plant::history"]
     assert isinstance(plan_reference, dict)
     plan_reference_without_summary = {

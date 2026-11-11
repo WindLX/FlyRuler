@@ -8,10 +8,11 @@ from __future__ import annotations
 from typing import cast
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CasadiModel, CompiledModel, VariableInfo
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime import providers
 from fly_ruler_core.runtime.backend import BuildValue, CasadiDMArray
+from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
 
 from .result import TrimResult
 from .spec import TrimSpec
@@ -34,7 +35,7 @@ class TrimSolver:
         """保存模型与规格并校验后端、键名与变量尺寸。
 
         Args:
-            model: 以 `fr.backends.casadi` 后端编译的模型。
+            model: 以 `providers.casadi` 后端编译的模型。
             spec: 配平规格，定义约束、边界、目标权重与求解器选项。
 
         Raises:
@@ -64,12 +65,13 @@ class TrimSolver:
     def _validate_casadi_backend(self) -> None:
         """确认模型由 CasADi 代码生成后端编译。"""
         if (
-            self.model.backend is not fr.backends.casadi
+            self.model.backend is not providers.casadi
             and self.model.backend.name != "casadi"
         ):
             raise TypeError(
                 "TrimSolver requires a model compiled with "
-                "Compiler.compile(ir, target=fr.targets.casadi)."
+                "compiler.compile(program, target=targets.casadi), "
+                "then runtime.bind()."
             )
 
     def _validate_keys(self) -> None:
@@ -415,7 +417,7 @@ class TrimSolver:
 # ============================================================================
 
 
-def _compute_sizes(model: CompiledModel, category: str) -> dict[str, int]:
+def _compute_sizes(model: RuntimeInstance, category: str) -> dict[str, int]:
     if category == "x":
         infos = model.x.infos
     elif category == "xdot":

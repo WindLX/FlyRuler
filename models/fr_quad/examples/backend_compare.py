@@ -19,8 +19,10 @@ from pathlib import Path
 from time import perf_counter
 from typing import TypeVar
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, compiler, runtime, targets
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 from fr_quad import QuadRotorConfig, QuadSystem, build_initial_state, load_config
 
@@ -29,7 +31,7 @@ ArrayT = TypeVar("ArrayT")
 
 
 def _evaluate(
-    model: fr.CompiledModel[ArrayT], cfg: QuadRotorConfig
+    model: RuntimeInstance[ArrayT], cfg: QuadRotorConfig
 ) -> tuple[np.ndarray, np.ndarray]:
     """装配固定初值与输入，返回一次连续求值的 xdot 与 y 扁平向量。"""
     # 初值离地 1 m、电机指令全零、风速与传感器噪声为零，因此后端间只比较数值路径。
@@ -54,8 +56,8 @@ def main() -> None:
     # 先按实际安装情况确定后端清单；JAX 需先配置运行时策略才能启用 CPU 与 64 位。
     names = ["numpy", "casadi"]
     if find_spec("jax") is not None:
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(
+        configure_jax_runtime(
+            JaxRuntimePolicy(
                 platforms=("cpu",),
                 preallocate=False,
                 enable_x64=True,
@@ -70,21 +72,46 @@ def main() -> None:
     results: dict[str, tuple[float, np.ndarray, np.ndarray]] = {}
     for name in names:
         started = perf_counter()
-        compiler = fr.Compiler(
-            fr.CompilerSpec(
-                integrator="rk4", dt=0.01, artifact_dir=ROOT / "build" / "flyruler"
-            )
-        )
+        compiler_settings = ModelSettings(integrator="rk4", dt=0.01)
+        compiler_context = OperationContext(store=ROOT / "build" / "flyruler")
         builder = QuadSystem.build("Root", cfg)
+        program = compiler.prepare(
+            builder, settings=compiler_settings, context=compiler_context
+        )
         # 走到最后的分支时 name 只能是 jax，因为清单由上面的可用性检查生成。
         if name == "numpy":
-            xdot, y = _evaluate(compiler.compile(builder, target=fr.targets.numpy), cfg)
+            xdot, y = _evaluate(
+                runtime.bind(
+                    compiler.compile(
+                        program,
+                        target=targets.numpy,
+                        context=compiler_context,
+                    )
+                ),
+                cfg,
+            )
         elif name == "casadi":
             xdot, y = _evaluate(
-                compiler.compile(builder, target=fr.targets.casadi), cfg
+                runtime.bind(
+                    compiler.compile(
+                        program,
+                        target=targets.casadi,
+                        context=compiler_context,
+                    )
+                ),
+                cfg,
             )
         else:
-            xdot, y = _evaluate(compiler.compile(builder, target=fr.targets.jax), cfg)
+            xdot, y = _evaluate(
+                runtime.bind(
+                    compiler.compile(
+                        program,
+                        target=targets.jax,
+                        context=compiler_context,
+                    )
+                ),
+                cfg,
+            )
         compile_ms = (perf_counter() - started) * 1000.0
         results[name] = (
             compile_ms,

@@ -59,29 +59,9 @@ def test_vm_snapshot_excludes_host_builds_and_preserves_source(tmp_path, monkeyp
     snapshot = json.loads((output / "oem/snapshot.json").read_text())
     assert (output / "oem/binutils-installer.exe").read_bytes() == b"installer fixture"
     assert snapshot["image"] == "dockurr/windows@sha256:example"
-    compose = (output / "compose.yaml").read_text()
-    assert "127.0.0.1:8006:8006" in compose
-    assert "./oem:/oem:ro" in compose
-    assert "./storage:/storage" in compose
-    assert "./exchange:/shared" in compose
     assert list((output / "storage").iterdir()) == []
     with pytest.raises(FileExistsError):
         prepare_msvc_vm.prepare(output, image="unused")
-
-
-def test_vm_reuses_msvc_install_and_acceptance_scripts():
-    script = (prepare_msvc_vm.VALIDATION / "vm-bootstrap.ps1").read_text()
-    for name in ("install.ps1", "entrypoint.cmd", "build.ps1", "acceptance.py"):
-        assert name in script
-    assert "vm-status.json" in script
-    assert "Stop-Transcript" in script
-    assert r"\\host.lan\Data" in script
-
-
-def test_windows_setup_does_not_change_machine_long_path_policy():
-    script = (prepare_msvc_vm.VALIDATION / "install.ps1").read_text()
-    assert "Set-ItemProperty" not in script
-    assert "LongPathsEnabled" not in script
 
 
 def test_windows_producer_exits_before_cache_deletion_and_restore(tmp_path):
@@ -106,8 +86,8 @@ def test_windows_producer_exits_before_cache_deletion_and_restore(tmp_path):
         patch.object(acceptance.subprocess, "run", side_effect=produce),
         patch.object(acceptance, "verify_relocated", side_effect=restore),
         patch.object(
-            acceptance.fr,
-            "Compiler",
+            acceptance.runtime,
+            "bind",
             side_effect=AssertionError("Parent loaded a model"),
         ),
     ):

@@ -17,7 +17,7 @@
 | native | linear | 0.152 | 26.40 | 12.07 | 13.18 | 1.35 | 61.5 |
 | native | cubic | 0.170 | 61.54 | 13.76 | 145.68 | 14.59 | 28.9 |
 
-冷编译与编译入口的缓存命中时间来自未绑定核的独立进程；固定核的热调用重新加载同一产物，保留相同数值图。直接 `Compiler.load` 的时间分别为 CasADi linear/cubic 1.28/1.27 s、native 0.72/0.96 s，它与 `Compiler.compile` 的缓存命中是不同入口。产物大小为 `runtime.artifact.path` 对应 program/native 目录下的文件总和，native 包含构建目录，不包含目录外共享的 system/plan/assets；整个测量进程 RSS 高水位约 1.53～1.56 GiB。紧凑 cubic 存储更小，但这些数据中 native 热一步成本约为 linear 的 11.1 倍。
+冷编译与编译入口的缓存命中时间来自未绑定核的独立进程；固定核的热调用重新加载同一产物，保留相同数值图。当时直接恢复已保存目标的时间分别为 CasADi linear/cubic 1.28/1.27 s、native 0.72/0.96 s，这与重新提交声明并命中编译缓存是不同操作。产物大小为 `runtime.artifact.path` 对应 program/native 目录下的文件总和，native 包含构建目录，不包含目录外共享的 system/plan/assets；整个测量进程 RSS 高水位约 1.53～1.56 GiB。紧凑 cubic 存储更小，但这些数据中 native 热一步成本约为 linear 的 11.1 倍。
 
 cubic CasADi/native 的 1 s 终态相同；与 linear 相比，位置分量最大差 5.36 mm、机体系速度分量最大差 0.01137 m/s、四元数分量最大差约 `2.51e-5`。两种方法表示不同函数，无需强制轨迹相同。恒定输入的短段开环计时也不能直接换算复杂闭环的总成本。
 

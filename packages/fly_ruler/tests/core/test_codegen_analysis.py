@@ -5,9 +5,11 @@ from __future__ import annotations
 import cProfile
 from types import CodeType
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import PyCompiler, PyIrBuilder
 from fly_ruler_core.codegen.capabilities import validate_backend_capabilities
 from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
@@ -15,7 +17,7 @@ from fly_ruler_core.codegen.errors import BackendCapabilityError
 from fly_ruler_core.codegen.python.analysis import analyze_plan
 from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 from fly_ruler_core.codegen.resources import CubicResource
-from fly_ruler_core.runtime.model import ModelDescription
+from fly_ruler_core.model.description import ModelDescription
 
 
 @fr.block
@@ -69,8 +71,11 @@ def test_resource_walk_is_linear_and_retains_each_block_resource() -> None:
     assert 0 < _visits(profile, "walk") < 200
     assert "Root.left::table" in source
     assert "Root.right::table" in source
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        RepeatedSystem.build("Root"), target=fr.targets.numpy
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(RepeatedSystem.build("Root")),
+            target=targets.numpy,
+        )
     )
     _, _, y, _ = model.continuous_fn(
         0.0,
@@ -159,28 +164,24 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
         )
 
 
-def test_backend_program_owns_compile_analysis_for_fused_compile() -> None:
+def test_symbolic_generation_reuses_explicit_analysis() -> None:
     plan = PyCompiler.compile_from_builder(_cubic_builder())
     description = ModelDescription.from_plan(plan, name="Root")
-    program = _PythonModuleGenerator("casadi").compile(plan, description)
-    assert program.casadi_functions is not None
-    analysis = program._analysis
-    assert analysis is not None
+    analysis = analyze_plan(plan, "casadi")
+    program = _PythonModuleGenerator("casadi").build_graph(
+        plan, description, analysis=analysis
+    )
     assert analysis.plan is plan
     profile = cProfile.Profile()
     with profile:
-        fused = _PythonModuleGenerator("casadi", cubic_implementation="fused").compile(
-            plan, description, analysis=analysis
-        )
+        fused = _PythonModuleGenerator(
+            "casadi", cubic_implementation="fused"
+        ).build_graph(plan, description, analysis=analysis)
     assert _visits(profile, "build_expression_program") == 0
-    assert fused.casadi_functions is not None
-    assert fused._analysis is analysis
-
-    assert program._analysis is analysis
     args = (0.0, np.zeros(0), np.zeros(0), np.array([0.31]), np.zeros(0))
     for actual, expected in zip(
-        fused.casadi_functions.continuous(*args),
-        program.casadi_functions.continuous(*args),
+        fused.continuous(*args),
+        program.continuous(*args),
         strict=True,
     ):
         np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
@@ -202,9 +203,14 @@ def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
         q >> lookup.q
         fr.export(value=lookup.value)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(Root.build("Root"))
-    analysis = model.inspect._analysis
-    assert analysis is not None
+    model = runtime.bind(
+        core.compiler.compile(core.compiler.prepare(Root.build("Root")))
+    )
+    analysis = analyze_plan(
+        model.program.plan,
+        "casadi",
+        prune_unused=model.target_program.options.prune_unused,
+    )
     assert not analysis.resources.has_cubic
     assert not analysis.resources.specs
     assert (
@@ -212,8 +218,9 @@ def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
             analysis.plan,
             model.description,
             model.settings,
-            model.function_set,
+            model.function_set.graph,
             analysis=analysis,
+            options=model.options,
         )
-        is model.function_set
+        is model.function_set.graph
     )

@@ -12,8 +12,12 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.blocks.discrete import (
     LPVStateSpace,
     LPVStateSpaceConfig,
@@ -63,7 +67,7 @@ def DiscreteBlocks() -> None:
 # #endregion discrete-state-space
 
 
-def verify[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
+def verify[ArrayT](name: str, model: RuntimeInstance[ArrayT]) -> None:
     """逐拍核对手算矩阵更新与提交前输出。"""
     assert model.x.total_size == 0 and model.xd.total_size == 6
     x_fixed = np.array([1.0, 0.0])
@@ -113,33 +117,72 @@ def verify[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
 
 def run(name: str, output: Path) -> None:
     """按指定后端编译，并实际验证第二次构建的缓存命中。"""
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            dt=DT, artifact_dir=output / name / "artifacts", cache_policy="reuse"
-        )
-    )
+    compiler_settings = ModelSettings(dt=DT)
+    compiler_context = OperationContext(store=output / name / "artifacts")
     hit = False
     if name == "numpy":
-        model = compiler.compile(DiscreteBlocks.build("Root"), target=fr.targets.numpy)
-        warm = compiler.compile(DiscreteBlocks.build("Root"), target=fr.targets.numpy)
+        model_program = compilation.prepare(
+            DiscreteBlocks.build("Root"),
+            settings=compiler_settings,
+            context=compiler_context,
+        )
+        model_target = compilation.compile(
+            model_program, target=targets.numpy, context=compiler_context
+        )
+        model = runtime.bind(model_target)
+        warm_program = compilation.prepare(
+            DiscreteBlocks.build("Root"),
+            settings=compiler_settings,
+            context=compiler_context,
+        )
+        warm_target = compilation.compile(
+            warm_program, target=targets.numpy, context=compiler_context
+        )
+        warm = runtime.bind(warm_target)
         verify(name, model)
         verify(name, warm)
         hit = warm.artifact is not None and warm.artifact.cache_hit
     elif name == "casadi":
-        ca_model = compiler.compile(
-            DiscreteBlocks.build("Root"), target=fr.targets.casadi
+        ca_model_program = compilation.prepare(
+            DiscreteBlocks.build("Root"),
+            settings=compiler_settings,
+            context=compiler_context,
         )
-        ca_warm = compiler.compile(
-            DiscreteBlocks.build("Root"), target=fr.targets.casadi
+        ca_model_target = compilation.compile(
+            ca_model_program, target=targets.casadi, context=compiler_context
         )
+        ca_model = runtime.bind(ca_model_target)
+        ca_warm_program = compilation.prepare(
+            DiscreteBlocks.build("Root"),
+            settings=compiler_settings,
+            context=compiler_context,
+        )
+        ca_warm_target = compilation.compile(
+            ca_warm_program, target=targets.casadi, context=compiler_context
+        )
+        ca_warm = runtime.bind(ca_warm_target)
         verify(name, ca_model)
         verify(name, ca_warm)
         hit = ca_warm.artifact is not None and ca_warm.artifact.cache_hit
     elif name == "jax":
-        jax_model = compiler.compile(
-            DiscreteBlocks.build("Root"), target=fr.targets.jax
+        jax_model_program = compilation.prepare(
+            DiscreteBlocks.build("Root"),
+            settings=compiler_settings,
+            context=compiler_context,
         )
-        jax_warm = compiler.compile(DiscreteBlocks.build("Root"), target=fr.targets.jax)
+        jax_model_target = compilation.compile(
+            jax_model_program, target=targets.jax, context=compiler_context
+        )
+        jax_model = runtime.bind(jax_model_target)
+        jax_warm_program = compilation.prepare(
+            DiscreteBlocks.build("Root"),
+            settings=compiler_settings,
+            context=compiler_context,
+        )
+        jax_warm_target = compilation.compile(
+            jax_warm_program, target=targets.jax, context=compiler_context
+        )
+        jax_warm = runtime.bind(jax_warm_target)
         verify(name, jax_model)
         verify(name, jax_warm)
         hit = jax_warm.artifact is not None and jax_warm.artifact.cache_hit
@@ -158,8 +201,8 @@ def main() -> None:
     args = parser.parse_args()
     names = ("numpy", "casadi", "jax") if args.backend == "all" else (args.backend,)
     if "jax" in names:
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
+        configure_jax_runtime(
+            JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
         )
     if args.output is not None:
         for name in names:

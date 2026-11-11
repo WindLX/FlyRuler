@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import CompiledModel, NumpyArray
+from fly_ruler_core.runtime import providers
+from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
 from .base import FlyRulerEnv, scalar_runtime
 
@@ -16,16 +17,16 @@ class NumpyEnv(FlyRulerEnv[NumpyArray]):
     通过模型的离散函数推进状态。该入口不导入或要求安装 JAX。
     """
 
-    def __init__(self, model: CompiledModel[NumpyArray]):
+    def __init__(self, model: RuntimeInstance[NumpyArray]):
         """封装 NumPy 编译模型。
 
         Args:
-            model: 以 `fr.targets.numpy` 编译的模型。
+            model: 以 `targets.numpy` 编译的模型。
 
         Raises:
             TypeError: 模型 backend 不是标准 NumPy backend 时抛出。
         """
-        if model.backend is not fr.backends.numpy:
+        if model.backend is not providers.numpy:
             raise TypeError(
                 f"NumpyEnv requires numpy backend, got {model.backend.name}"
             )

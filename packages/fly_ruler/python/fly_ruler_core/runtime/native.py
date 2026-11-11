@@ -8,9 +8,10 @@ from typing import Protocol, cast
 
 import numpy as np
 
-from .._paths import filesystem_path, path_failure
-from .backend import CasadiDMArray, NumpyArray
-from .functions import (
+from fly_ruler_core._filesystem import filesystem_path, path_failure
+from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.runtime.backend import CasadiDMArray, NumpyArray
+from fly_ruler_core.runtime.functions import (
     ConstrainFn,
     ContinuousResult,
     DefaultPFn,
@@ -21,7 +22,6 @@ from .functions import (
     RuntimeFunctions,
     StepFn,
 )
-from .model import ModelDescription
 
 
 class _NativeFunctions(Protocol):

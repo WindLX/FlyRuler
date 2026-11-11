@@ -4,8 +4,8 @@
 `H(s) = k * prod(s - zi) / prod(s - pj)`。
 """
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field
 
 from ...libs.linear_system import controllable_canonical_form

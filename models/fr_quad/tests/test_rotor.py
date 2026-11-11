@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import PyIrBuilder, SubsystemHandle
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
 from fr_quad.blocks import QuadRotorAerodynamics, QuadRotorConfig, QuadRotorMotor
 
@@ -14,11 +17,14 @@ def rotor_config() -> QuadRotorConfig:
     return QuadRotorConfig()
 
 
-def _compile(ir: fr.PyIrBuilder | fr.SubsystemHandle):
-    if not isinstance(ir, fr.PyIrBuilder):
+def _compile(ir: PyIrBuilder | SubsystemHandle):
+    if not isinstance(ir, PyIrBuilder):
         raise TypeError("expected a top-level system builder")
-    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
-        ir, target=fr.targets.numpy
+    return runtime.bind(
+        compiler.compile(
+            compiler.prepare(ir, settings=ModelSettings(integrator="euler", dt=0.01)),
+            target=targets.numpy,
+        )
     )
 
 
@@ -36,7 +42,7 @@ def aero_model(rotor_config: QuadRotorConfig):
     return _compile(Sys.build("aero_test"))
 
 
-def _aero_moment(model: fr.CompiledModel, motor_rpms: np.ndarray) -> np.ndarray:
+def _aero_moment(model: RuntimeInstance, motor_rpms: np.ndarray) -> np.ndarray:
     x = model.x.build()
     u = model.u.build(
         {
@@ -125,11 +131,11 @@ class TestQuadRotorMotor:
 
 
 class TestQuadRotorAerodynamics:
-    def test_compiles(self, aero_model: fr.CompiledModel) -> None:
+    def test_compiles(self, aero_model: RuntimeInstance) -> None:
         assert aero_model is not None
 
     def test_zero_velocity_symmetric_thrust_produces_no_moment(
-        self, rotor_config: QuadRotorConfig, aero_model: fr.CompiledModel
+        self, rotor_config: QuadRotorConfig, aero_model: RuntimeInstance
     ) -> None:
         moment = _aero_moment(
             aero_model, np.full(4, rotor_config.initial_rpm, dtype=float)
@@ -137,7 +143,7 @@ class TestQuadRotorAerodynamics:
         np.testing.assert_allclose(moment, np.zeros(3), atol=1e-12)
 
     def test_yaw_reaction_torque_sign_matches_motor_pairs(
-        self, rotor_config: QuadRotorConfig, aero_model: fr.CompiledModel
+        self, rotor_config: QuadRotorConfig, aero_model: RuntimeInstance
     ) -> None:
         positive = np.array([6000.0, 6000.0, 4000.0, 4000.0])
         negative = np.array([4000.0, 4000.0, 6000.0, 6000.0])
@@ -155,7 +161,7 @@ class TestQuadRotorAerodynamics:
         assert negative_moment[2] == pytest.approx(-expected_yaw)
 
     def test_yaw_reaction_torque_scales_with_angular_speed_squared(
-        self, aero_model: fr.CompiledModel
+        self, aero_model: RuntimeInstance
     ) -> None:
         yaw_at_3000 = _aero_moment(aero_model, np.array([3000.0, 0.0, 0.0, 0.0]))[2]
         yaw_at_6000 = _aero_moment(aero_model, np.array([6000.0, 0.0, 0.0, 0.0]))[2]
@@ -163,7 +169,7 @@ class TestQuadRotorAerodynamics:
         assert yaw_at_6000 / yaw_at_3000 == pytest.approx(4.0)
 
     def test_negative_intermediate_rpm_produces_no_aerodynamic_load(
-        self, aero_model: fr.CompiledModel
+        self, aero_model: RuntimeInstance
     ) -> None:
         moment = _aero_moment(
             aero_model, np.array([-1000.0, -2000.0, -3000.0, -4000.0])
@@ -185,9 +191,12 @@ class TestQuadRotorAerodynamics:
             fr.export(force=aero.force_body)
 
         builder = Sys.build("Root")
-        assert isinstance(builder, fr.PyIrBuilder)
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            builder, target=fr.targets.casadi
+        assert isinstance(builder, PyIrBuilder)
+        model = runtime.bind(
+            compiler.compile(
+                compiler.prepare(builder, settings=ModelSettings()),
+                target=targets.casadi,
+            )
         )
         velocity = ca.SX.sym("velocity", 3)
         _, _, force, _ = model.sx.continuous_fn(

@@ -20,15 +20,24 @@ from pathlib import Path
 from time import perf_counter
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
 import pybind11
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
 from fly_ruler_core.codegen.casadi.builder import build_native_module
 from fly_ruler_core.codegen.casadi.native import cmake_path
 from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
 from fly_ruler_core.codegen.casadi.native_resources import emit_resource_adapter
 from fly_ruler_core.codegen.casadi.units import emit_c_units
-from fly_ruler_core.progress import _CompilationReporter
+from fly_ruler_core.codegen.python.analysis import analyze_plan
+from fly_ruler_core.operation import _CompilationReporter
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 _MEASURE = (
@@ -104,12 +113,19 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         q >> lookup.q
         fr.export(y=lookup.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root")
+    program = compiler.prepare(
+        System.build("Root"), settings=ModelSettings(), context=OperationContext()
     )
+    model_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=CompileOptions(),
+        context=OperationContext(),
+    )
+    model = execution.bind(model_program)
     source = root / "src"
     source.mkdir()
-    functions = model.function_set
+    functions = model.function_set.graph
     plan = None
     event("lowering")
     started = perf_counter()
@@ -117,15 +133,25 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
 
         functions = lower_cubic_program(
-            model.inspect.raw_plan, model.description, model.settings, functions
-        )
-    if mode != "legacy":
-        functions, plan = lower_native_program(
-            model.inspect.raw_plan,
+            model.program.plan,
             model.description,
             model.settings,
             functions,
-            analysis=model.inspect._analysis,
+            options=model.options,
+        )
+    if mode != "legacy":
+        functions, plan = lower_native_program(
+            model.program.plan,
+            model.description,
+            model.settings,
+            functions,
+            options=model.options,
+            analysis=analyze_plan(
+                model.program.plan,
+                "casadi",
+                prune_unused=model.options.prune_unused,
+                assets=model.program.assets,
+            ),
         )
     lowering = perf_counter() - started
     name = "_fly_ruler_native_resource_benchmark_" + mode
@@ -184,8 +210,8 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
     module = build_native_module(
         source,
         root / "build",
-        fr.targets.NativeTarget(
-            build=fr.targets.NativeBuildOptions(
+        targets.NativeTarget(
+            build=targets.NativeBuildOptions(
                 parallel_jobs=2,
                 cmake_defines={"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"},
             )

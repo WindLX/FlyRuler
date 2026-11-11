@@ -1,6 +1,6 @@
 # 记录与回读
 
-对应主题：`std.recording`。对应示例：`packages/fly_ruler/examples/std/record.py`（同步、批量、异步三种写法与 `Loader` 回读；批量写出的记录可直接交给 Plot）。
+`fly_ruler_std.runtime` 将仿真数组记录为 Parquet，再用 `Loader` 按路径回读。可执行示例 `packages/fly_ruler/examples/std/record.py` 覆盖同步、批量和异步记录；批量记录也可直接交给 Plot。
 
 记录的基本单位是一次采样：哪一步、什么时间、`x`/`y`/`u`/`p`/`effects` 各是什么。`Recorder` 按编译后的布局把数组解释成完整路径，落盘成 Parquet 加一份元数据；`Loader` 需要同一个模型，才能把列还原回路径。
 
@@ -12,7 +12,7 @@
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-2
 
-`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder.save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。CasADi `DM`、JAX 设备数组与 PyTorch 张量都可以直接记录，`Recorder` 按模型后端自行转换，不需要先手工 `to_numpy`。
+`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder.save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。CasADi `DM`、JAX 设备数组都可以直接记录，`Recorder` 按模型后端自行转换，不需要先手工 `to_numpy`。
 
 ## 批量与异步
 
@@ -65,7 +65,7 @@ Plot 的安装与用法见 [Plot](/guide/components/plot)；模型拓扑查看�
 | --- | --- |
 | 列名对不上 | 列名可能是布局简写，回读使用匹配模型与完整路径，例如 `Root.plant::state` |
 | `Loader` 取到空数据 | 检查 `filename` 是否与 `save(...)` 的名字一致，以及 `time_range` / `batch_id` 过滤是否过窄 |
-| 数组类型不对 | 传入的值应来自同一模型的后端；`DM`、JAX 数组与 PyTorch 张量本身都可直接记录 |
+| 数组类型不对 | 传入的值应来自同一模型的后端；`DM`、JAX 数组本身都可直接记录 |
 | 异步记录丢尾部 | 退出前 `await save(stem)` 再 `await close()` |
 | 队列满或丢样本 | 用 `await record(...)` 等待空位，或调整容量与 `drop_policy` |
 | 批量数据形状不合 | 批量数组是 `(batch, steps, dim)`；`times` 可共享 `(steps,)` 时间戳，也可使用 `(batch, steps)` |

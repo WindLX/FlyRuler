@@ -28,8 +28,11 @@ p = model.p.default()
 ## 初值
 
 ```python
+from fly_ruler_core.runtime import RuntimeInstance
+
+
 def build_initial_state(
-    model: fr.CompiledModel,
+    model: RuntimeInstance,
     cfg: QuadRotorConfig = _DEFAULT_CONFIG,
     *,
     altitude_agl_m: float = 0.0,

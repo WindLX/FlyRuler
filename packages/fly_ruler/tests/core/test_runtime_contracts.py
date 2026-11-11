@@ -5,6 +5,13 @@ from dataclasses import FrozenInstanceError
 import casadi as ca
 import numpy as np
 import pytest
+from fly_ruler_core.model.description import (
+    ModelDescription,
+    StatePairInfo,
+    VariableInfo,
+    VariableSpaceDescription,
+)
+from fly_ruler_core.model.target import TargetDescription, TargetKind
 from fly_ruler_core.runtime.backend import (
     CasADiDMRuntime,
     CasADiMXRuntime,
@@ -15,14 +22,6 @@ from fly_ruler_core.runtime.functions import (
     DiscreteResult,
     RuntimeFunctions,
 )
-from fly_ruler_core.runtime.model import (
-    ModelDescription,
-    StatePairInfo,
-    TargetKind,
-    TargetProvenance,
-    VariableSpaceDescription,
-)
-from fly_ruler_core.runtime.variable import VariableInfo
 
 
 def _info(
@@ -93,12 +92,14 @@ def test_runtime_functions_are_frozen() -> None:
 
 
 def test_batch_provenance_requires_a_positive_batch_size() -> None:
-    provenance = TargetProvenance(TargetKind.NATIVE_BATCH, "native", batch_size=4)
+    provenance = TargetDescription(
+        TargetKind.NATIVE_BATCH, "native", "test-key", batch_size=4
+    )
     assert provenance.batch_size == 4
     with pytest.raises(ValueError, match="requires batch_size"):
-        TargetProvenance(TargetKind.NATIVE_BATCH, "native")
+        TargetDescription(TargetKind.NATIVE_BATCH, "native", "test-key")
     with pytest.raises(ValueError, match="only valid"):
-        TargetProvenance(TargetKind.NATIVE, "native", batch_size=4)
+        TargetDescription(TargetKind.NATIVE, "native", "test-key", batch_size=4)
 
 
 @pytest.mark.parametrize("runtime", (CasADiDMRuntime, CasADiSXRuntime, CasADiMXRuntime))

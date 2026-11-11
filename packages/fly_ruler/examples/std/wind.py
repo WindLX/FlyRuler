@@ -15,8 +15,10 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.blocks.wind import (
     DrydenConfig,
     DrydenTurbulence,
@@ -93,9 +95,17 @@ def main() -> None:
     with TemporaryDirectory(prefix="flyruler-wind-") as temporary:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        model = fr.Compiler(
-            fr.CompilerSpec(dt=0.02, artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(WindSystem.build("Root"), target=fr.targets.casadi)
+        model_program = compilation.prepare(
+            WindSystem.build("Root"),
+            settings=ModelSettings(dt=0.02),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model_target = compilation.compile(
+            model_program,
+            target=targets.casadi,
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model = runtime.bind(model_target)
         # 基准工况：单位 DCM（机体系与 NED 重合）、100 m 高度、55 m/s 空速、
         # 8 m/s 北风、零湍流概率与全零噪声。
         u = model.u.build(

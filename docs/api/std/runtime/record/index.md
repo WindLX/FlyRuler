@@ -20,7 +20,7 @@
 ### `Recorder`
 
 ```python
-class Recorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_dir: Path | str = './results')
+class Recorder(model: RuntimeInstance[ArrayT] | BatchModel[ArrayT], output_dir: Path | str = './results')
 ```
 
 把仿真样本规范化为扁平数组并写出 parquet 与元数据的记录器。
@@ -34,7 +34,7 @@ class Recorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_dir: Pa
 | 调用形式 | 返回类型 |
 | --- | --- |
 | <code>&#95;&#95;init&#95;&#95;(model: BatchModel[ArrayT], output_dir: Path \| str = './results')</code> | <code>None</code> |
-| <code>&#95;&#95;init&#95;&#95;(model: CompiledModel[ArrayT], output_dir: Path \| str = './results')</code> | <code>None</code> |
+| <code>&#95;&#95;init&#95;&#95;(model: RuntimeInstance[ArrayT], output_dir: Path \| str = './results')</code> | <code>None</code> |
 
 构造记录器并准备输出目录。
 
@@ -42,7 +42,7 @@ class Recorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_dir: Pa
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>BatchModel[ArrayT] \| CompiledModel[ArrayT]</code> | <code>—</code> | 提供单实例变量布局的标量或批量已编译模型。 |
+| <code>model</code> | <code>BatchModel[ArrayT] \| RuntimeInstance[ArrayT]</code> | <code>—</code> | 提供单实例变量布局的标量或批量已编译模型。 |
 | <code>output_dir</code> | <code>Path \| str</code> | <code>'./results'</code> | parquet 与元数据的输出目录，默认 <code>./results</code>。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:54`
@@ -214,7 +214,7 @@ metadata: JsonObject
 ### `AsyncRecorder`
 
 ```python
-class AsyncRecorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_dir: Path | str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')
+class AsyncRecorder(model: RuntimeInstance[ArrayT] | BatchModel[ArrayT], output_dir: Path | str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')
 ```
 
 用 asyncio 队列包装 `Recorder` 的非阻塞异步记录器。
@@ -230,7 +230,7 @@ class AsyncRecorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_di
 | 调用形式 | 返回类型 |
 | --- | --- |
 | <code>&#95;&#95;init&#95;&#95;(model: BatchModel[ArrayT], output_dir: Path \| str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')</code> | <code>None</code> |
-| <code>&#95;&#95;init&#95;&#95;(model: CompiledModel[ArrayT], output_dir: Path \| str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')</code> | <code>None</code> |
+| <code>&#95;&#95;init&#95;&#95;(model: RuntimeInstance[ArrayT], output_dir: Path \| str = './results', max_queue_size: int = 0, drop_policy: DropPolicy = 'raise')</code> | <code>None</code> |
 
 构造异步记录器。
 
@@ -238,7 +238,7 @@ class AsyncRecorder(model: CompiledModel[ArrayT] | BatchModel[ArrayT], output_di
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>BatchModel[ArrayT] \| CompiledModel[ArrayT]</code> | <code>—</code> | 提供单实例变量布局的标量或批量已编译模型。 |
+| <code>model</code> | <code>BatchModel[ArrayT] \| RuntimeInstance[ArrayT]</code> | <code>—</code> | 提供单实例变量布局的标量或批量已编译模型。 |
 | <code>output_dir</code> | <code>Path \| str</code> | <code>'./results'</code> | parquet 与元数据的输出目录，默认 <code>./results</code>。 |
 | <code>max_queue_size</code> | <code>int</code> | <code>0</code> | 队列容量；0 表示无界。 |
 | <code>drop_policy</code> | <code>DropPolicy</code> | <code>'raise'</code> | 队列满时的策略，<code>raise</code>、<code>drop_newest</code> 或 <code>drop_oldest</code>，默认 <code>raise</code>。 |
@@ -426,12 +426,12 @@ def close(*, save: bool = False, filename: str = 'simulation_data') -> None
 ### `Loader`
 
 ```python
-class Loader(data_dir: Path | str, filename: str = 'simulation_data', *, model: CompiledModel | BatchModel | None = None)
+class Loader(data_dir: Path | str, filename: str = 'simulation_data', *, model: RuntimeInstance | BatchModel | None = None)
 ```
 
 读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
-配合 `CompiledModel` 可按完整信号路径访问各变量空间，并支持索引、时间区间与批次过滤。
+配合 `RuntimeInstance` 可按完整信号路径访问各变量空间，并支持索引、时间区间与批次过滤。
 
 ```python
 loader = Loader("./results_step", model=compiled_model)
@@ -445,7 +445,7 @@ subset = loader.get_x(time_range=(0.0, 1.0))  # 按时间过滤
 #### `__init__`
 
 ```python
-def __init__(data_dir: Path | str, filename: str = 'simulation_data', *, model: CompiledModel | BatchModel | None = None)
+def __init__(data_dir: Path | str, filename: str = 'simulation_data', *, model: RuntimeInstance | BatchModel | None = None)
 ```
 
 从输出目录加载 parquet 与元数据并建立路径索引。
@@ -456,7 +456,7 @@ def __init__(data_dir: Path | str, filename: str = 'simulation_data', *, model: 
 | --- | --- | --- | --- |
 | <code>data_dir</code> | <code>Path \| str</code> | <code>—</code> | 存放 parquet 与元数据的目录。 |
 | <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | 数据文件名（不含扩展名），默认 <code>simulation_data</code>。 |
-| <code>model</code> | <code>CompiledModel \| BatchModel \| None</code> | <code>None</code> | 可选编译模型；按完整列读取无需模型，路径与形状解析需要模型。 |
+| <code>model</code> | <code>RuntimeInstance \| BatchModel \| None</code> | <code>None</code> | 可选编译模型；按完整列读取无需模型，路径与形状解析需要模型。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:46`
 
@@ -759,7 +759,7 @@ dataframe: pl.DataFrame
 #### `model`
 
 ```python
-model: CompiledModel | BatchModel | None
+model: RuntimeInstance | BatchModel | None
 ```
 
 用于路径解析的已编译模型。
@@ -788,7 +788,7 @@ batch_idx: int
 
 批次索引，用于区分并行轨迹。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:27`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:30`
 
 <a id="recordsample-step"></a>
 
@@ -800,7 +800,7 @@ step: int
 
 仿真步数索引。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:33`
 
 <a id="recordsample-time"></a>
 
@@ -812,7 +812,7 @@ time: float
 
 仿真时间，单位秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:36`
 
 <a id="recordsample-values"></a>
 
@@ -824,7 +824,7 @@ values: Mapping[RecordKind, RecordArray]
 
 变量空间类别到扁平 `float64` 数组的映射，仅含本次提供的类别。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:36`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:39`
 
 <a id="recordsample-__init__"></a>
 
@@ -836,7 +836,7 @@ def __init__(batch_idx: int, step: int, time: float, values: Mapping[RecordKind,
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:23`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/layout.py:26`
 
 ## 签名类型说明
 
@@ -844,7 +844,7 @@ def __init__(batch_idx: int, step: int, time: float, values: Mapping[RecordKind,
 
 | 内部别名 | 类型定义 |
 | --- | --- |
-| <code>ArrayLike</code> | <code>type ArrayLike = np.ndarray \| CasadiArray \| JaxArray \| TorchArray \| Sequence[float] \| Sequence[Sequence[float]] \| float \| int</code> |
+| <code>ArrayLike</code> | <code>type ArrayLike = np.ndarray \| CasadiArray \| JaxArray \| Sequence[float] \| Sequence[Sequence[float]] \| float \| int</code> |
 | <code>DropPolicy</code> | <code>type DropPolicy = Literal['raise', 'drop_newest', 'drop_oldest']</code> |
 | <code>JsonObject</code> | <code>type JsonObject = dict[str, JsonValue]</code> |
 | <code>JsonValue</code> | <code>type JsonValue = str \| int \| float \| bool \| None \| list['JsonValue'] \| dict[str, 'JsonValue']</code> |

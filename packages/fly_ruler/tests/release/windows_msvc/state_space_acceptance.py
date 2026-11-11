@@ -4,9 +4,11 @@ import argparse
 import json
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 from acceptance import assert_msvc
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_std.blocks import continous as ct
 from fly_ruler_std.blocks import discrete as dt
 
@@ -75,26 +77,50 @@ def verify(model):
     return expected
 
 
-def run(output: Path, build: fr.targets.NativeBuildOptions):
+def run(output: Path, build: targets.NativeBuildOptions):
     output.mkdir(parents=True, exist_ok=False)
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=output / "cache",
-            cache_policy="reuse",
-            dt=0.1,
-            integrator="euler",
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.1, integrator="euler"),
+        core.CompileOptions(),
+        core.OperationContext(
+            store=output / "cache", cache="reuse", parallel_jobs=2, build_verbose=True
+        ),
+    )
+    reference = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
         )
     )
-    reference = compiler.compile(system(), target=fr.targets.casadi)
     verify(reference)
     reports = []
     for mode in ("external_npz", "embedded"):
-        target = fr.targets.NativeTarget(resource_mode=mode, build=build)
-        model = compiler.convert(reference, target=target)
+        target = targets.NativeTarget(resource_mode=mode, build=build)
+        model = runtime.bind(
+            core.compiler.compile(
+                reference.program,
+                target=target,
+                context=compiler_context,
+                options=reference.target_program.options,
+            )
+        )
         assert model.artifact is not None
-        assert_msvc(model.artifact.file(fr.ArtifactFile.CONFIGURE_LOG).read_text())
+        assert_msvc(
+            model.artifact.file(artifacts.ArtifactFile.CONFIGURE_LOG).read_text()
+        )
         values = verify(model)
-        warm = compiler.convert(reference, target=target)
+        warm = runtime.bind(
+            core.compiler.compile(
+                reference.program,
+                target=target,
+                context=compiler_context,
+                options=reference.target_program.options,
+            )
+        )
         assert warm.artifact is not None and warm.artifact.cache_hit
         verify(warm)
         reports.append({"mode": mode, "status": "passed", "outputs": values})
@@ -109,9 +135,7 @@ def main():
     args = parser.parse_args()
     run(
         args.output,
-        fr.targets.NativeBuildOptions(
-            parallel_jobs=2,
-            verbose=True,
+        targets.NativeBuildOptions(
             generator="Ninja",
             cmake_defines={
                 "CMAKE_C_COMPILER": "cl",

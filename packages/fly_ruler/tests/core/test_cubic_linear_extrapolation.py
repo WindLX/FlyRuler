@@ -3,9 +3,11 @@
 from functools import lru_cache
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.codegen.resources import prepare_cubic
 from scipy.interpolate import CubicSpline
 
@@ -49,15 +51,55 @@ def compiled(ndim, backend):
         q >> t.q
         fr.export(value=t.value)
 
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
     builder = System.build("Root")
     if backend == "numpy":
-        return compiler.compile(builder, target=fr.targets.numpy)
+        return runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.numpy,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
     if backend == "jax":
-        return compiler.compile(builder, target=fr.targets.jax)
+        return runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.jax,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
     if backend == "native":
-        return compiler.compile(builder, target=fr.targets.NativeTarget())
-    return compiler.compile(builder, target=fr.targets.casadi)
+        return runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    builder, settings=compiler_settings, context=compiler_context
+                ),
+                target=targets.NativeTarget(),
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
+    return runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                builder, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
 
 
 @pytest.mark.parametrize("ndim", [1, 2, 4])

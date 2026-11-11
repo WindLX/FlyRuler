@@ -6,27 +6,28 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
+from fly_ruler_core import ModelSettings, OperationContext, compiler, runtime, targets
 
 from __MODEL_PACKAGE__ import AircraftConfig, AircraftSystem
 
 
 def run(output: Path) -> None:
     builder = AircraftSystem.build("Root", AircraftConfig())
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="rk4",
-            dt=0.01,
-            artifact_dir=output / "artifacts",
-            cache_policy="rebuild",
-        )
-    ).compile(builder, target=fr.targets.numpy)
+    program = compiler.prepare(
+        builder, settings=ModelSettings(integrator="rk4", dt=0.01)
+    )
+    target = compiler.compile(
+        program,
+        target=targets.numpy,
+        context=OperationContext(store=output / "artifacts", cache="refresh"),
+    )
+    model = runtime.bind(target)
     print(f"n_x: {model.n_x}")
     if model.artifact is not None:
         print(f"artifact: {model.artifact.path}")
-    print(f"IR sections: {tuple(model.inspect.system_ir)}")
-    print(f"generated source targets: {tuple(model.inspect.sources)}")
-    print(f"runtime layout files: {tuple(model.inspect.runtime_files)}")
+    print(f"IR sections: {tuple(model.program.system_ir)}")
+    print(f"target backend: {model.target_program.description.backend}")
+    print(f"runtime layout files: {tuple(model.artifact.files)}")
     print("states:")
     for path in model.x.keys:
         print(f"  {path}")

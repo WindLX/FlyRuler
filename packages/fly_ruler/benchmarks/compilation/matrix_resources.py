@@ -19,9 +19,18 @@ from pathlib import Path
 from time import perf_counter
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
 from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 
 def main() -> None:
@@ -103,31 +112,45 @@ def main() -> None:
     started = perf_counter()
     source = S.build("Root")
     declaration = perf_counter() - started
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=out / "cache"))
+    compiler_settings = ModelSettings()
+    compiler_options = CompileOptions()
+    compiler_context = OperationContext(store=out / "cache")
     if args.backend == "jax":
         # 本基准的 GPU 目标是 NVIDIA；JAX 的 gpu 别名还会强制探测 ROCm。
         if args.jax_platform == "gpu":
             os.environ["JAX_PLATFORMS"] = "cuda"
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(
+        configure_jax_runtime(
+            JaxRuntimePolicy(
                 enable_x64=True,
                 platforms=("cpu",) if args.jax_platform == "cpu" else None,
                 preallocate=False,
             )
         )
     target = {
-        "numpy": fr.targets.numpy,
-        "casadi": fr.targets.casadi,
-        "native": fr.targets.casadi,
-        "jax": fr.targets.jax,
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "native": targets.casadi,
+        "jax": targets.jax,
     }[args.backend]
     started = perf_counter()
-    model = compiler.compile(source, target=target)
+    program = compiler.prepare(
+        source, settings=compiler_settings, context=compiler_context
+    )
+    model_program = compiler.compile(
+        program, target=target, options=compiler_options, context=compiler_context
+    )
+    model = execution.bind(model_program)
     compile_seconds = perf_counter() - started
     native_seconds = None
     if args.backend == "native":
         started = perf_counter()
-        model = compiler.convert(model, target=fr.targets.NativeTarget())
+        model_program = compiler.compile(
+            model.program,
+            target=targets.NativeTarget(),
+            options=compiler_options,
+            context=compiler_context,
+        )
+        model = execution.bind(model_program)
         native_seconds = perf_counter() - started
     x, xd, p = model.x.build(), model.xd.build(), model.p.build()
     device = None
@@ -342,9 +365,9 @@ def main() -> None:
         "ad_compile_seconds": ad_compile_seconds,
         "value_seconds": times,
         "four_direction_seconds": ad_times,
-        "generated_python_bytes": sum(
-            len(v.encode()) for v in model.inspect.sources.values()
-        ),
+        "generated_python_bytes": model.artifact.file(ArtifactFile.BACKEND_SOURCE)
+        .stat()
+        .st_size,
         "combined_entry_bytes": c_bytes,
         "generated_c_bytes": sum(c_units.values()),
         "c_unit_bytes": c_units,

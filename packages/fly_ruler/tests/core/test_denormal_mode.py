@@ -10,9 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 
 from .codegen.compiler_support import compile_c
 
@@ -90,8 +92,21 @@ def probe_system():
 @pytest.fixture(scope="module")
 def compiled(tmp_path_factory):
     directory = tmp_path_factory.mktemp("models")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=directory / "cache", dt=0.01))
-    symbolic = compiler.compile(probe_system(), target=fr.targets.casadi)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(dt=0.01),
+        core.CompileOptions(),
+        core.OperationContext(store=directory / "cache", build_verbose=True),
+    )
+    symbolic = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                probe_system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     models = {}
     for resource in ("external_npz", "embedded"):
         for mode in ("inherit", "flush_to_zero"):
@@ -99,17 +114,22 @@ def compiled(tmp_path_factory):
                 options = dict(
                     denormal_mode=mode,
                     resource_mode=resource,
-                    build=fr.targets.NativeBuildOptions(verbose=True),
+                    build=targets.NativeBuildOptions(),
                 )
                 target = (
-                    fr.targets.NativeBatchTarget(batch_size=8, num_threads=2, **options)
+                    targets.NativeBatchTarget(batch_size=8, num_threads=2, **options)
                     if batch
-                    else fr.targets.NativeTarget(**options)
+                    else targets.NativeTarget(**options)
                 )
-                models[resource, mode, batch] = compiler.convert(
-                    symbolic, target=target
+                models[resource, mode, batch] = runtime.bind(
+                    core.compiler.compile(
+                        symbolic.program,
+                        target=target,
+                        context=compiler_context,
+                        options=symbolic.target_program.options,
+                    )
                 )
-    return compiler, symbolic, models
+    return compiler_context, symbolic, models
 
 
 def evaluate(model):
@@ -117,7 +137,7 @@ def evaluate(model):
     x = np.array([1e-310])
     xd = np.zeros(1)
     p = model.to_numpy(model.p.default())
-    if isinstance(model, fr.BatchModel):
+    if isinstance(model, runtime.BatchModel):
         u, x, xd = (np.tile(a, (model.batch_size, 1)) for a in (u, x, xd))
     continuous = model.continuous_fn(0.0, x, xd, u, p)
     discrete = model.discrete_fn(0.0, x, xd, u, p)
@@ -134,14 +154,14 @@ def evaluate(model):
 
 
 def test_target_contract():
-    for target in (fr.targets.NativeTarget, fr.targets.CppTarget, fr.targets.Px4Target):
+    for target in (targets.NativeTarget, targets.CppTarget, targets.Px4Target):
         assert target().denormal_mode == "inherit"
         with pytest.raises(ValueError, match="denormal"):
             target(denormal_mode="auto")
     with pytest.raises(ValueError, match="denormal"):
-        fr.targets.NativeBatchTarget(2, denormal_mode="preserve")
+        targets.NativeBatchTarget(2, denormal_mode="preserve")
     with pytest.raises(ValueError, match="PX4"):
-        fr.targets.Px4Target(denormal_mode="flush_to_zero")
+        targets.Px4Target(denormal_mode="flush_to_zero")
 
 
 def test_guard_nested_exception_sticky_and_rounding(fenv):
@@ -184,11 +204,11 @@ def test_all_entries_match_hardware_reference(compiled, fenv, resource, batch):
     assert np.asarray(actual["observe"]).reshape(-1, 4)[0, 1] == 0
     assert np.signbit(np.asarray(actual["observe"]).reshape(-1, 4)[0, 2])
     assert inherit.artifact.key != flush.artifact.key
-    assert flush.artifact.metadata["config"]["denormal_mode"] == "flush_to_zero"
+    assert flush.artifact.metadata["denormal_mode"] == "flush_to_zero"
     if batch:
         assert (
             "ENABLE_OPENMP"
-            in flush.artifact.file(fr.ArtifactFile.BUILD_LOG).read_text()
+            in flush.artifact.file(artifacts.ArtifactFile.BUILD_LOG).read_text()
         )
 
 
@@ -235,27 +255,28 @@ def test_thread_pool_alternation_and_error_exit(compiled, fenv):
 
 @pytest.mark.parametrize("batch", [False, True])
 def test_archive_new_process_and_mode_mismatch(compiled, tmp_path, batch):
-    compiler, _, models = compiled
+    context, _, models = compiled
     model = models["external_npz", "flush_to_zero", batch]
-    bundle = compiler.save(model, output_dir=tmp_path / "bundle")
-    assert bundle.metadata["denormal_mode"] == "flush_to_zero"
-    target = (
-        fr.targets.NativeBatchTarget(8, denormal_mode="flush_to_zero")
+    bundle = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
+    assert core.artifacts.open(bundle).metadata["denormal_mode"] == "flush_to_zero"
+    (
+        targets.NativeBatchTarget(8, denormal_mode="flush_to_zero")
         if batch
-        else fr.targets.NativeTarget(denormal_mode="flush_to_zero")
+        else targets.NativeTarget(denormal_mode="flush_to_zero")
     )
-    restored = compiler.load(bundle.path, target=target)
+    restored = runtime.bind(bundle)
     np.testing.assert_array_equal(
         evaluate(restored)["observe"], evaluate(model)["observe"]
     )
-    wrong = fr.targets.NativeBatchTarget(8) if batch else fr.targets.NativeTarget()
-    with pytest.raises(ValueError, match="denormal_mode"):
-        compiler.load(bundle.path, target=wrong)
+    wrong = targets.NativeBatchTarget(8) if batch else targets.NativeTarget()
+    with pytest.raises(TypeError):
+        runtime.bind(bundle, target=wrong)
     script = tmp_path / "restore.py"
-    script.write_text(f"""import fly_ruler_core as fr, numpy as np
-target=fr.targets.{"NativeBatchTarget(8," if batch else "NativeTarget("}
+    script.write_text(f"""from fly_ruler_core import artifacts, targets
+import numpy as np
+target=targets.{"NativeBatchTarget(8," if batch else "NativeTarget("}
     denormal_mode='flush_to_zero')
-m=fr.Compiler().load({str(bundle.path)!r}, target=target)
+m=runtime.bind({str(bundle)!r})
 u=np.array([1e-310,np.finfo(float).tiny,-0.0]); x=np.array([1e-310]); xd=np.zeros(1)
 {"u,x,xd=(np.tile(a,(8,1)) for a in (u,x,xd))" if batch else ""}
 y=m.observe_fn(0,x,xd,u,m.p.default())
@@ -266,7 +287,7 @@ assert np.asarray(y).reshape(-1,4)[0,0] == 0
     )
 
 
-@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "torch"])
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax"])
 def test_other_backends_same_synthetic_probe(backend, tmp_path):
     output = tmp_path / backend
     subprocess.run(
@@ -290,14 +311,14 @@ def test_other_backends_same_synthetic_probe(backend, tmp_path):
 @pytest.mark.parametrize("mode", ["inherit", "flush_to_zero"])
 @pytest.mark.parametrize("resource", ["external_npz", "embedded"])
 def test_cpp_deployment_all_public_entries(compiled, tmp_path, mode, resource):
-    compiler, symbolic, _ = compiled
+    context, symbolic, _ = compiled
     directory = tmp_path / "cpp"
-    project = compiler.export(
-        symbolic,
-        target=fr.targets.CppTarget(denormal_mode=mode, resource_mode=resource),
+    core.projects.export(
+        symbolic.target_program,
+        target=targets.CppTarget(denormal_mode=mode, resource_mode=resource),
         output_dir=directory,
+        context=context,
     )
-    assert project.artifact.metadata["denormal_mode"] == mode
     info = json.loads((directory / "metadata/model_info.json").read_text())
     assert info["denormal_mode"] == mode
     p = symbolic.to_numpy(symbolic.p.default()).ravel()
@@ -356,25 +377,36 @@ int main() {{
 
 def test_off_cache_save_and_missing_policy_rejection(compiled, tmp_path):
     symbolic = compiled[1]
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-    target = fr.targets.NativeTarget(denormal_mode="flush_to_zero")
-    native = compiler.convert(symbolic, target=target)
-    bundle = compiler.save(native, output_dir=tmp_path / "off-bundle")
-    assert bundle.metadata["denormal_mode"] == "flush_to_zero"
-    compiler.load(bundle.path, target=target)
+    compiler_context = core.OperationContext()
+    target = targets.NativeTarget(denormal_mode="flush_to_zero")
+    native = runtime.bind(
+        core.compiler.compile(
+            symbolic.program,
+            target=target,
+            context=compiler_context,
+            options=symbolic.target_program.options,
+        )
+    )
+    bundle = core.artifacts.save(
+        native.target_program, output_dir=tmp_path / "off-bundle"
+    )
+    assert core.artifacts.open(bundle).metadata["denormal_mode"] == "flush_to_zero"
+    runtime.bind(bundle)
     default = compiled[2]["external_npz", "inherit", False]
-    old = compiler.save(default, output_dir=tmp_path / "old-bundle")
-    manifest = json.loads(old.manifest_path.read_text())
+    old = core.artifacts.save(
+        default.target_program, output_dir=tmp_path / "old-bundle"
+    )
+    manifest = json.loads((old / "manifest.json").read_text())
     del manifest["metadata"]["denormal_mode"]
-    old.manifest_path.write_text(json.dumps(manifest))
+    (old / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="denormal_mode"):
-        compiler.load(old.path, target=fr.targets.NativeTarget())
+        runtime.bind(old)
 
 
 def test_ordinary_values_and_source_derivatives_are_unchanged(compiled):
     import casadi as ca
 
-    compiler, symbolic, models = compiled
+    context, symbolic, models = compiled
     u = ca.MX.sym("u", 3)
     parameters = symbolic.p.build({"Root.b::gain": 2.0})
     y = symbolic.observe_fn(0, [0.25], [0], u, parameters)
@@ -418,22 +450,31 @@ def test_ordinary_values_and_source_derivatives_are_unchanged(compiled):
             np.asarray(symbolic.discrete_fn(*args).x_next).ravel(),
         )
         # Conversion reuses the mathematical program rather than modifying AD.
-        compiler.convert(symbolic, target=fr.targets.NativeTarget(denormal_mode=mode))
+        core.compiler.compile(
+            symbolic.program,
+            target=targets.NativeTarget(denormal_mode=mode),
+            context=context,
+            options=symbolic.target_program.options,
+        )
         for actual, expected in zip(derivatives(point), before, strict=True):
             np.testing.assert_array_equal(np.asarray(actual), expected)
 
 
 def test_batch_without_openmp(compiled, tmp_path, fenv):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "serial"))
-    model = compiler.convert(
-        compiled[1],
-        target=fr.targets.NativeBatchTarget(
-            8,
-            denormal_mode="flush_to_zero",
-            build=fr.targets.NativeBuildOptions(
-                cmake_defines={"CMAKE_DISABLE_FIND_PACKAGE_OpenMP": "TRUE"}
+    compiler_context = core.OperationContext(store=tmp_path / "serial")
+    model = runtime.bind(
+        core.compiler.compile(
+            compiled[1].program,
+            target=targets.NativeBatchTarget(
+                8,
+                denormal_mode="flush_to_zero",
+                build=targets.NativeBuildOptions(
+                    cmake_defines={"CMAKE_DISABLE_FIND_PACKAGE_OpenMP": "TRUE"}
+                ),
             ),
-        ),
+            context=compiler_context,
+            options=compiled[1].target_program.options,
+        )
     )
     before = fenv.read_csr()
     actual = evaluate(model)

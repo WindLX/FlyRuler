@@ -6,18 +6,17 @@ import subprocess
 import sys
 from typing import cast
 
-import fly_ruler_core as fr
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from fly_ruler_core import (
-    CasadiModel,
-    CompiledModel,
-    JaxArray,
-    NumpyArray,
-    VariableInfo,
-)
+from fly_ruler_core import OperationContext, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
+from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
 from fly_ruler_core.targets import NativeBatchTarget
 from fly_ruler_std.blocks.discrete import Delay, DelayConfig
 from fly_ruler_std.runtime.env import (
@@ -41,7 +40,7 @@ def _numeric_params() -> dict[str | VariableInfo, ArrayLike]:
     }
 
 
-def _default_state_builder() -> fr.PyIrBuilder:
+def _default_state_builder() -> PyIrBuilder:
     @fr.block
     def DefaultStatePlant() -> None:
         position = fr.state("position", (2,), default=[2.0, 3.0])
@@ -61,7 +60,7 @@ def _default_state_builder() -> fr.PyIrBuilder:
     return DefaultStateSystem.build("DefaultStateSystem")
 
 
-def _delay_builder() -> fr.PyIrBuilder:
+def _delay_builder() -> PyIrBuilder:
     @fr.system
     def DelaySystem() -> None:
         command = fr.input("command", (1,))
@@ -75,7 +74,9 @@ def _delay_builder() -> fr.PyIrBuilder:
 class TestFlyRulerEnv:
     """Tests for the single-environment interface."""
 
-    def test_reset_step_numpy(self, env_numpy_model: CompiledModel[NumpyArray]) -> None:
+    def test_reset_step_numpy(
+        self, env_numpy_model: RuntimeInstance[NumpyArray]
+    ) -> None:
         p = env_numpy_model.p.build(_numeric_params())
 
         env = NumpyEnv(env_numpy_model)
@@ -99,7 +100,7 @@ class TestFlyRulerEnv:
         assert isinstance(new_state.effects, np.ndarray)
         assert info["effects"] is new_state.effects
 
-    def test_reset_step_jax(self, env_jax_model: CompiledModel[JaxArray]) -> None:
+    def test_reset_step_jax(self, env_jax_model: RuntimeInstance[JaxArray]) -> None:
         p = env_jax_model.p.build(_numeric_params())
 
         env = JaxEnv(env_jax_model)
@@ -138,7 +139,7 @@ class TestFlyRulerEnv:
         assert info["effects"] is new_state.effects
 
     def test_default_initial_state(
-        self, env_numpy_model: CompiledModel[NumpyArray]
+        self, env_numpy_model: RuntimeInstance[NumpyArray]
     ) -> None:
         """reset without arguments should zero-initialize state and input."""
         env = NumpyEnv(env_numpy_model)
@@ -153,7 +154,7 @@ class TestFlyRulerEnv:
 class TestFlyRulerVectorizedEnv:
     """Tests for the vectorized environment interface."""
 
-    def test_vectorized_jax(self, env_jax_model: CompiledModel[JaxArray]) -> None:
+    def test_vectorized_jax(self, env_jax_model: RuntimeInstance[JaxArray]) -> None:
         p_single = env_jax_model.p.build(_numeric_params())
         p = jnp.tile(jnp.asarray(p_single), (4, 1))
 
@@ -259,6 +260,8 @@ def test_numpy_environment_import_does_not_load_installed_jax() -> None:
 
 def test_numpy_environment_runs_when_jax_import_is_blocked() -> None:
     source = """
+from fly_ruler_core import runtime
+
 import importlib.abc
 import sys
 
@@ -269,16 +272,15 @@ class BlockJax(importlib.abc.MetaPathFinder):
         return None
 
 sys.meta_path.insert(0, BlockJax())
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr, compiler, artifacts, targets
 from fly_ruler_std.runtime.env import NumpyEnv
 
 @fr.system
 def EmptySystem():
     pass
 
-model = fr.Compiler(fr.CompilerSpec(cache_policy='off')).compile(
-    EmptySystem.build('Empty'), target=fr.targets.numpy
-)
+program = compiler.prepare(EmptySystem.build('Empty'))
+model = runtime.bind(compiler.compile(program, target=targets.numpy))
 state = NumpyEnv(model).reset()
 assert state.x.shape == (0,)
 assert 'jax' not in sys.modules
@@ -293,9 +295,9 @@ assert 'jax' not in sys.modules
 
 
 def test_numpy_reset_uses_model_defaults_and_explicit_values_override() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _default_state_builder(), target=fr.targets.numpy
-    )
+    model_program = compilation.prepare(_default_state_builder())
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    model = runtime.bind(model_target)
     env = NumpyEnv(model)
     state = env.reset()
     np.testing.assert_array_equal(state.x, [2.0, 3.0])
@@ -312,9 +314,9 @@ def test_numpy_reset_uses_model_defaults_and_explicit_values_override() -> None:
 
 
 def test_discrete_delay_output_keeps_existing_state_update_timing() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _delay_builder(), target=fr.targets.numpy
-    )
+    model_program = compilation.prepare(_delay_builder())
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    model = runtime.bind(model_target)
     env = NumpyEnv(model)
     state = env.reset()
     np.testing.assert_array_equal(state.xd, [10.0, 10.0])
@@ -332,9 +334,9 @@ def test_discrete_delay_output_keeps_existing_state_update_timing() -> None:
 
 
 def test_jax_environment_registers_state_and_uses_model_defaults() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _default_state_builder(), target=fr.targets.jax
-    )
+    model_program = compilation.prepare(_default_state_builder())
+    model_target = compilation.compile(model_program, target=targets.jax)
+    model = runtime.bind(model_target)
     env = JaxEnv(model)
     state = env.reset()
     np.testing.assert_array_equal(np.asarray(state.x), [2.0, 3.0])
@@ -352,9 +354,9 @@ def test_jax_environment_registers_state_and_uses_model_defaults() -> None:
 
 
 def test_jax_vectorized_reset_repeats_defaults_and_keeps_batch_axis() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _default_state_builder(), target=fr.targets.jax
-    )
+    model_program = compilation.prepare(_default_state_builder())
+    model_target = compilation.compile(model_program, target=targets.jax)
+    model = runtime.bind(model_target)
     for num_envs in (1, 4):
         env = JaxVectorizedEnv(model, num_envs=num_envs)
         state = env.reset()
@@ -378,13 +380,11 @@ def test_jax_vectorized_reset_repeats_defaults_and_keeps_batch_axis() -> None:
 def test_casadi_native_batch_reset_repeats_model_defaults(
     num_envs: int, tmp_path
 ) -> None:
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "native", cache_policy="off")
-    )
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "casadi", cache_policy="off")
-    ).compile(_default_state_builder(), target=fr.targets.casadi)
-    env = CasADiVectorizedEnv(model, num_envs=num_envs, compiler=compiler)
+    compiler_context = OperationContext()
+    model_program = compilation.prepare(_default_state_builder())
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    model = runtime.bind(model_target)
+    env = CasADiVectorizedEnv(model, num_envs=num_envs, context=compiler_context)
     state = env.reset()
     assert state.x.shape == (num_envs, 2)
     assert state.xd.shape == (num_envs, 1)

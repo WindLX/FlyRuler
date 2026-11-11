@@ -20,7 +20,7 @@
 | 在源码里调前端 | `just dev-server` 与 `just dev-web` |
 | 对照数据格式 | `packages/fly_ruler/graph/test_data/test_system.json` |
 
-产物清单必须声明 `schema_version=6` 和 `layout_version=2`，系统产物的 `kind` 是 `system`。给一个构建目录时，服务按清单 mtime 选择最新的受支持 schema 产物，再沿 `dependencies` 找到系统层产物；系统、计划、后端、native 与工程产物目录都能作为输入，直接指向其中的 `manifest.json` 也可以。
+产物清单必须声明 `schema_version=7` 和 `layout_version=2`，公开交付种类为 `model-program`、`target-program` 与 `source-project`。给一个构建目录时，服务按清单 mtime 选择最新的受支持 schema 产物，再沿 `dependencies` 找到系统层产物；模型程序、目标程序与源码工程目录都能作为输入，直接指向其中的 `manifest.json` 也可以。
 
 ## 安装
 
@@ -45,7 +45,7 @@ from fly_ruler_std.runtime import graph
 graph.serve(model)
 ```
 
-`model` 是已经编译的模型。Graph 从 `model.inspect.system_ir` 取得快照，不重新编译、不保存临时产物；`cache_policy="off"` 也可以直接查看。调用默认阻塞并打开浏览器，Ctrl+C 关闭服务并返回调用者，不退出 Python 进程。
+`model` 是已经编译的模型。Graph 从 `model.program.system_ir` 取得快照，不重新编译、不保存临时产物；`store=None` 也可以直接查看。调用默认阻塞并打开浏览器，Ctrl+C 关闭服务并返回调用者，不退出 Python 进程。
 
 需要继续仿真或在 Notebook 中使用时，显式后台启动：
 
@@ -77,11 +77,11 @@ uv run fr-graph serve --artifact packages/fly_ruler/graph/test_data/artifact/sys
 uv run fr-graph serve --artifact /path/to/saved-model --no-open-browser
 ```
 
-支持系统、计划、后端、native、工程和保存后的模型目录，或明确的 `manifest.json`；不接受脱离清单的裸 JSON。构建搜索目录按清单 mtime 选择最新受支持产物，启动日志打印实际选择的路径；选中后校验失败会明确报错，不另选旧产物。
+支持模型程序、目标程序与源码工程目录，或明确的 `manifest.json`；不接受脱离清单的裸 JSON。构建搜索目录按清单 mtime 选择最新受支持产物，启动日志打印实际选择的路径；选中后校验失败会明确报错，不另选旧产物。
 
 `--host` 默认 `127.0.0.1`，`--port` 默认 `18001`。Python `start` 默认 `port=0`，由系统分配空闲端口，便于同时查看多个模型；`serve` 默认 18001。固定端口冲突会报错，不自动切换。仅在需要其他机器访问时显式指定 `--host 0.0.0.0`；该服务不提供账号或认证。
 
-`system_ir.path` 按清单目录解析，可引用目录之外的拓扑文件。服务只读取拓扑所需清单和文件，不检查或加载独立数值资产、执行计划、后端源码及 DLL。启动后快照固定，文件变化需要重启服务才能看到。
+拓扑由 `artifacts.open(path).topology()` 按清单的文件角色与相对依赖定位，Graph 不拼接内部缓存路径。服务只读取拓扑所需清单和文件，不检查或加载独立数值资产、执行计划、后端源码及 DLL。启动后快照固定，文件变化需要重启服务才能看到。
 
 ### 源码开发
 
@@ -278,7 +278,7 @@ def Motor() -> None:
 | --- | --- |
 | 提示 `No supported FlyRuler artifact under` | `--artifact` 是否指向编译产物或其上层构建目录；模型是否用当前 `fly-ruler` 编译 |
 | 提示 `Artifact checksum mismatch:` | 产物里的 `system_ir.json` 是否被手工改动，或换行、编码被改写 |
-| 提示 `Unsupported FlyRuler artifact schema` | 清单是否声明 `schema_version=6` 和 `layout_version=2`；旧产物须从模型声明重新编译 |
+| 提示 `Unsupported FlyRuler artifact schema` | 清单是否声明 `schema_version=7` 和 `layout_version=2`；旧产物须从模型声明重新编译 |
 | 提示 `Expected one system topology` | 该产物的 `dependencies` 是否指向系统产物 |
 | 页面能开但没有图 | `GET /api/system` 是否返回系统描述；产物是否为受支持 schema 的系统产物 |
 | 端口被占用 | 换一个 `--port`，或确认没有另一个 `fr-graph` 在监听 |

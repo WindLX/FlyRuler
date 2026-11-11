@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core.runtime import NumpyArray, RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     ConstantGravity,
     ConstantGravityConfig,
@@ -62,7 +63,7 @@ def AircraftSystem(cfg: AircraftConfig) -> None:
 
 
 def build_initial_state(
-    model: fr.CompiledModel[fr.NumpyArray],
+    model: RuntimeInstance[NumpyArray],
 ) -> np.ndarray:
     """使用完整路径构造水平、静止的初始状态。"""
 

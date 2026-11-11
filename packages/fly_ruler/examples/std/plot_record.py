@@ -15,8 +15,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.runtime import plot
 from fly_ruler_std.runtime.record import Loader, Recorder
 from numpy.typing import NDArray
@@ -42,9 +44,12 @@ def Aircraft() -> None:
 
 def record_trajectories(output: Path) -> Recorder[NDArray[np.float64]]:
     """用同一模型记录两个独立batch；每个batch从零高度开始。"""
-    model = fr.Compiler(fr.CompilerSpec(dt=0.1, cache_policy="off")).compile(
-        Aircraft.build("Root"), target=fr.targets.numpy
+    model_program = compilation.prepare(
+        Aircraft.build("Root"),
+        settings=ModelSettings(dt=0.1),
     )
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    model = runtime.bind(model_target)
     recorder = Recorder(model, output_dir=output)
     for batch, velocity in enumerate((1.0, 1.2)):
         # 每个batch独立创建初态、输入和参数。

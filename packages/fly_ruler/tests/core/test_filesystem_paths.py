@@ -1,7 +1,7 @@
 """文件操作使用 extended 路径；诊断和清单仍使用普通绝对路径。"""
 
 import pytest
-from fly_ruler_core._paths import copy_file, normalized_path, windows_extended_path
+from fly_ruler_core._filesystem import copy_file, normalized_path, windows_extended_path
 
 
 @pytest.mark.parametrize(

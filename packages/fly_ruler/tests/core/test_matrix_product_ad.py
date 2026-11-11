@@ -8,11 +8,13 @@ import subprocess
 import sys
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 
 from .codegen.compiler_support import compile_c
 from .scenarios import (
@@ -25,8 +27,11 @@ from .scenarios import (
 @pytest.mark.parametrize("table", [False, True])
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_matrix_product_system(table), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(make_matrix_product_system(table)),
+            target=targets.casadi,
+        )
     )
     z = ca.SX.sym("z", model.n_u) if symbol == "SX" else ca.MX.sym("z", model.n_u)
     y = model.continuous_fn(0.0, [], [], z, []).y
@@ -83,8 +88,11 @@ def test_values_jacobian_jvp_vjp_hvp_and_native_c(table, symbol, tmp_path):
 
 
 def test_jax_transformations_preserve_values_and_x_derivatives():
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_matrix_product_system(), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(make_matrix_product_system()),
+            target=targets.jax,
+        )
     )
 
     def value(z):
@@ -113,15 +121,28 @@ def test_jax_transformations_preserve_values_and_x_derivatives():
 
 @pytest.mark.parametrize(
     "target",
-    [fr.targets.numpy, fr.targets.jax, fr.targets.casadi, fr.targets.NativeTarget()],
+    [targets.numpy, targets.jax, targets.casadi, targets.NativeTarget()],
 )
 def test_matrix_table_values_and_save_load(target, tmp_path):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(cache_policy="off", artifact_dir=tmp_path / "cache")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
     )
-    model = compiler.compile(make_matrix_product_system(True), target=target)
-    saved = compiler.save(model, output_dir=tmp_path / "bundle")
-    restored = compiler.load(saved.path, target=target)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                make_matrix_product_system(True),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
+    restored = runtime.bind(saved)
     for point in ([0.2, 0.7, 0.4, -0.2, 0.7], [-2, 2, -0.1, 0.5, 0.9]):
         z = ca.SX.sym("z", 5)
         expected = ca.Function(
@@ -158,23 +179,44 @@ def test_large_matrix_uses_payload_and_loads_in_new_process(tmp_path):
         x >> block.x
         fr.export(value=block.value)
 
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-    model = compiler.compile(System.build("Root"), target=fr.targets.numpy)
-    saved = compiler.save(model, output_dir=tmp_path / "bundle")
-    resources = model.inspect.raw_plan.resources
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                System.build("Root"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.numpy,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
+    resources = model.program.plan.resources
     assert (
         next(iter(resources.values()))["data"]["columns"]["__flyruler_payload__"]
         == "external_array"
     )
-    code = (
-        "import fly_ruler_core as fr,numpy as np,sys; "
-        "m=fr.Compiler.load(sys.argv[1],target=fr.targets.numpy); "
-        "r=m.continuous_fn(0.,m.x.build(),m.xd.build(),"
-        "np.arange(m.n_u,dtype=float),m.p.default()); "
-        "np.testing.assert_allclose(r.y,np.arange(m.n_u))"
-    )
+    code = """
+from fly_ruler_core import runtime
+from fly_ruler_core import targets
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
+import numpy as np, sys
+
+m = runtime.bind(sys.argv[1])
+r = m.continuous_fn(
+    0.0, m.x.build(), m.xd.build(), np.arange(m.n_u, dtype=float), m.p.default()
+)
+np.testing.assert_allclose(r.y, np.arange(m.n_u))
+"""
     subprocess.run(
-        [sys.executable, "-c", code, str(saved.path)],
+        [sys.executable, "-c", code, str(saved)],
         cwd=tmp_path,
         env=os.environ.copy(),
         check=True,
@@ -183,8 +225,11 @@ def test_large_matrix_uses_payload_and_loads_in_new_process(tmp_path):
 
 
 def test_jax_table_query_dependency_and_hvp():
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_matrix_product_system(True), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(make_matrix_product_system(True)),
+            target=targets.jax,
+        )
     )
 
     def value(z):
@@ -216,35 +261,15 @@ def test_jax_table_query_dependency_and_hvp():
         )
 
 
-def test_torch_symbolic_matrix_gradient_includes_zero_coefficients():
-    torch = pytest.importorskip("torch")
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_matrix_product_system(), target=fr.targets.TorchTarget(dtype="float64")
-    )
-    point = torch.tensor(
-        [0.0, 1e-20, -0.5, 2.0, 0.7, 0.4, -0.2, 0.7],
-        dtype=torch.float64,
-        requires_grad=True,
-    )
-    value = model.continuous_fn(
-        0.0, model.x.build(), model.xd.build(), point, model.p.default()
-    ).y
-    expected = matrix_product_formula(
-        point[:5], point[5:], lambda *args: torch.stack(args)
-    )
-    torch.testing.assert_close(value, expected)
-    torch.testing.assert_close(
-        torch.autograd.grad(value.sum(), point, create_graph=True)[0],
-        torch.autograd.grad(expected.sum(), point, create_graph=True)[0],
-    )
-
-
 @pytest.mark.parametrize(
-    "target", [fr.targets.jax, fr.targets.casadi, fr.targets.NativeTarget()]
+    "target", [targets.jax, targets.casadi, targets.NativeTarget()]
 )
 def test_public_system_jacobian_through_matrix_table(target):
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        make_matrix_product_system(True, query=True), target=target
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(make_matrix_product_system(True, query=True)),
+            target=target,
+        )
     )
     point = np.array([0.4, 0.9, 0.4, -0.2, 0.7])
     result = model.continuous_fn(

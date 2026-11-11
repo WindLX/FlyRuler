@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import cast
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.artifacts import ArtifactFile
 
 
 @fr.block
@@ -35,22 +38,21 @@ def SlicedSystem() -> None:
 
 
 def test_rust_plan_slices_observation_from_rk_dynamics() -> None:
-    builder = cast(fr.PyIrBuilder, SlicedSystem.build("Root"))
-    model = fr.Compiler(
-        fr.CompilerSpec(
-            integrator="rk4",
-            dt=0.1,
-            cache_policy="off",
+    builder = cast(_core.PyIrBuilder, SlicedSystem.build("Root"))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                builder, settings=core.ModelSettings(integrator="rk4", dt=0.1)
+            ),
+            target=targets.jax,
         )
-    ).compile(builder, target=fr.targets.jax)
+    )
 
     dynamics = {
-        block.block_path: block
-        for block in model.inspect.raw_plan.dynamics_slice.blocks
+        block.block_path: block for block in model.program.plan.dynamics_slice.blocks
     }
     observation = {
-        block.block_path: block
-        for block in model.inspect.raw_plan.observation_slice.blocks
+        block.block_path: block for block in model.program.plan.observation_slice.blocks
     }
     assert set(dynamics) == {"Root.plant"}
     assert dynamics["Root.plant"].dynamics == ["state"]
@@ -59,7 +61,9 @@ def test_rust_plan_slices_observation_from_rk_dynamics() -> None:
     assert observation["Root.observer"].input_outputs == ["telemetry"]
     assert observation["Root.observer"].effects == ["audit"]
 
-    source = model.inspect.sources[model.backend.name]
+    source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
+        encoding="utf-8"
+    )
     dynamics_source = source.split("def _dynamics_fn", 1)[1].split(
         "def _finalize_fn", 1
     )[0]

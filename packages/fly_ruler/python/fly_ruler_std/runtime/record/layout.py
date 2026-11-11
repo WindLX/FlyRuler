@@ -11,8 +11,11 @@ from dataclasses import dataclass
 from typing import TypeVar, cast
 
 import numpy as np
-from fly_ruler_core import BuildValue, CompiledModel, VariableInfo, VariableView
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime.backend import BuildValue
 from fly_ruler_core.runtime.batch import BatchModel, BatchVariableView
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.variable import VariableView
 
 from .types import ArrayLike, RecordArray, RecordKind, RecordValue
 
@@ -38,7 +41,7 @@ class RecordSample:
 
 
 def normalize_record_value(
-    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
+    model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
     kind: RecordKind,
     value: RecordValue,
 ) -> RecordArray | None:
@@ -94,7 +97,7 @@ def normalize_record_value(
 
 
 def columnar_data(
-    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
+    model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
     samples: Sequence[RecordSample],
     active_kinds: Iterable[RecordKind],
     cache: dict[RecordKind, list[str]],
@@ -133,7 +136,7 @@ def columnar_data(
 
 
 def column_names(
-    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
+    model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
     kind: RecordKind,
     cache: dict[RecordKind, list[str]],
 ) -> list[str]:
@@ -191,7 +194,7 @@ def ordered_kinds(active_kinds: Iterable[RecordKind]) -> list[RecordKind]:
 
 
 def _build_with_space(
-    model: CompiledModel[ArrayT] | BatchModel[ArrayT],
+    model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
     space: VariableView[ArrayT] | BatchVariableView[ArrayT],
     values: Mapping[str, ArrayLike],
 ) -> RecordArray:
@@ -237,7 +240,7 @@ def _resolve_mapping_values(
 
 
 def _flatten_value(value: ArrayLike) -> RecordArray:
-    # Record mappings follow the same row-major public ABI as CompiledModel.
+    # Record mappings follow the same row-major public ABI as RuntimeInstance.
     # CasADi's internal column-major storage is handled before this host-side
     # boundary and must not leak into parquet/live-plot column ordering.
     return np.array(value, dtype=np.float64, order="C", copy=True).reshape(-1)

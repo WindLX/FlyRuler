@@ -3,10 +3,12 @@ from __future__ import annotations
 from typing import Literal, cast
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core.payloads import PAYLOADS
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.model.payloads import PAYLOADS
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = (
@@ -32,12 +34,17 @@ def test_vector_subsystem_output_can_participate_in_parent_expression() -> None:
     @fr.system
     def RootSystem() -> None:
         value = fr.input("value", (3,))
-        subsystem = cast(fr.SubsystemHandle, Subsystem("subsystem"))
+        subsystem = cast(_core.PySubsystemHandle, Subsystem("subsystem"))
         value >> subsystem.value
         fr.export(result=subsystem.result + fr.math.vector([1.0, 2.0, 3.0]))
 
-    model = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
-        cast(fr.PyIrBuilder, RootSystem.build("Root"))
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                cast(_core.PyIrBuilder, RootSystem.build("Root")),
+                settings=core.ModelSettings(integrator="euler", dt=0.01),
+            )
+        )
     )
     _, _, y, _ = model.continuous_fn(
         0.0,
@@ -67,18 +74,18 @@ def test_nested_matrix_subsystem_expression_uses_scoped_synthetic_blocks() -> No
     @fr.system
     def Outer() -> None:
         value = fr.input("value", (2, 2))
-        inner = cast(fr.SubsystemHandle, Inner("inner"))
+        inner = cast(_core.PySubsystemHandle, Inner("inner"))
         value >> inner.value
         fr.export(result=inner.result * 2.0)
 
     @fr.system
     def RootSystem() -> None:
         value = fr.input("value", (2, 2))
-        outer = cast(fr.SubsystemHandle, Outer("outer"))
+        outer = cast(_core.PySubsystemHandle, Outer("outer"))
         value >> outer.value
         fr.export(result=outer.result + np.eye(2))
 
-    builder = cast(fr.PyIrBuilder, RootSystem.build("Root"))
+    builder = cast(_core.PyIrBuilder, RootSystem.build("Root"))
     schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
     outer_schema = next(
         item for item in schema["subsystems"] if item["name"] == "outer"
@@ -94,7 +101,13 @@ def test_nested_matrix_subsystem_expression_uses_scoped_synthetic_blocks() -> No
         for path in inner_schema["blocks"]
     )
 
-    model = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(builder)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                builder, settings=core.ModelSettings(integrator="euler", dt=0.01)
+            )
+        )
+    )
     _, _, y, _ = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -106,7 +119,7 @@ def test_nested_matrix_subsystem_expression_uses_scoped_synthetic_blocks() -> No
 
 
 def test_auto_expr_rejects_unknown_and_stale_signal_handles_during_authoring() -> None:
-    captured: dict[str, fr.Signal] = {}
+    captured: dict[str, _core.PySignal] = {}
 
     @fr.system
     def Source() -> None:
@@ -137,16 +150,14 @@ def test_identity_export_does_not_create_synthetic_block() -> None:
         fr.export(result=value)
 
     schema = PAYLOADS.for_json(
-        cast(fr.PyIrBuilder, RootSystem.build("Root"))._artifact_schema(
+        cast(_core.PyIrBuilder, RootSystem.build("Root"))._artifact_schema(
             include_exprs=False
         )
     )
     assert schema["blocks"] == {}
 
 
-@pytest.mark.parametrize(
-    "backend", (fr.targets.numpy, fr.targets.casadi, fr.targets.jax)
-)
+@pytest.mark.parametrize("backend", (targets.numpy, targets.casadi, targets.jax))
 def test_nested_feedback_routes_are_available_to_constraints(
     backend: BuiltinTarget,
 ) -> None:
@@ -174,15 +185,21 @@ def test_nested_feedback_routes_are_available_to_constraints(
 
     @fr.system
     def ClosedLoop() -> None:
-        plant = cast(fr.SubsystemHandle, Plant("plant"))
+        plant = cast(_core.PySubsystemHandle, Plant("plant"))
         controller = Controller("controller")
         fr.connect(plant.position, controller.measurement)
         fr.connect(controller.command, plant.command)
         fr.export(position=plant.position, command=controller.command)
 
-    model = fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=0.1, cache_policy="off")
-    ).compile(cast(fr.PyIrBuilder, ClosedLoop.build("Root")), target=backend)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                cast(_core.PyIrBuilder, ClosedLoop.build("Root")),
+                settings=core.ModelSettings(integrator="euler", dt=0.1),
+            ),
+            target=backend,
+        )
+    )
     x0 = model.x.build({"Root.plant.actuator::position": [0.0, 0.0]})
     xd = model.xd.build()
     u = model.u.build()

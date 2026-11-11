@@ -1,41 +1,41 @@
 # 后端与代码生成
 
-后端是「把计划变成可调用对象」的实现。core 内置 NumPy、CasADi、JAX、Torch 四条路径，另外提供 native（C++ 编译成扩展）、C++ 工程与 PX4 模块导出；它们都通过同一组公开协议接入。
+后端把生成方言与独立的执行 provider 配对。core 内置 NumPy、CasADi、JAX 三条路径，另外提供 native（C++ 编译成扩展）、C++ 工程与 PX4 模块导出。生成协议与执行提供者相互独立，工程导出不经过数值运行实例。
 
 ## 协议：三步接入
 
-`python/fly_ruler_core/backend_spec.py` 定义了全部协议：
+`python/fly_ruler_core/backend_spec.py` 定义后端扩展契约：
 
-| 协议 | 方法 | 职责 |
+| 扩展契约 | 方法或字段 | 职责 |
 | --- | --- | --- |
-| `BackendGenerator` | `compile(...)`、`restore(...)` | 把计划生成为可执行模块（源码 + 运行时函数）；`restore` 从已保存的源码恢复 |
+| `BackendGenerator` | `emit(program, stage, *, options)` | 只写文件草稿 `ArtifactDraft`，不绑定执行 |
+| `BackendRuntime` | `bind(target)`、`runtime_factory()` | 绑定已生成文件并提供数组操作，不持有生成器 |
 | `RuntimeOps` | `array`、`zeros`、`flatten`、`reshape`、`slice`、`size`、`concatenate`、`to_numpy` | 扁平向量的打包与解包原语，供 `VariableView` 使用 |
-| `Backend` | `runtime`、`create_codegen()`，以及转发上表全部方法的便捷成员 | 后端描述：名称、代码生成工厂、运行时工厂 |
+| `Backend` | `create_codegen()`、`runtime_factory()` | 生成期描述：名称、生成器工厂与执行 provider 工厂 |
 
-`Backend` 是 `frozen` dataclass：名字进产物键，所以**改后端名字会换缓存目录**，这是有意的（改了实现就该重建）。自定义后端只要构造一个 `Backend` 实例，再用 `fr.targets.PythonTarget(backend)` 传给编译器即可；`examples/core/extensions.py` 是一份完整实现。
+`Backend` 是 `frozen` dataclass：名字进产物键，所以**改后端名字会换缓存目录**，这是有意的（改了实现就该重建）。自定义后端只要构造一个 `Backend` 实例，再用 `targets.PythonTarget(backend)` 传给编译器即可；`examples/core/extensions.py` 是一份完整实现。
 
 ## 内置后端与目标
 
-`backends.py` 把内置后端注册成模块级对象（`fr.backends.numpy`、`fr.backends.jax`、`fr.backends.casadi`、`fr.backends.torch`），各自的代码生成与运行时工厂是私有函数。Torch 后端默认 CPU、float32；`_configured_torch(device, dtype)` 为 `TorchTarget` 生成绑定具体设备与精度的 `Backend`，设备与精度写进 `Backend.options` 并进入 program 内容键。
+`backends.py` 把内置后端注册成模块级对象（`backends.numpy`、`backends.jax`、`backends.casadi`），各自的代码生成与运行时工厂是私有函数。
 
 `targets.py` 定义编译目标，与后端分开：
 
 | 目标 | 含义 |
 | --- | --- |
-| `PythonTarget(backend)` | 用 `BackendGenerator` 生成 Python 模块（NumPy/JAX/CasADi 与自定义后端都走这里） |
-| `TorchTarget(device, dtype)` | 生成 eager PyTorch 模块；设备与精度只作用于该模型，`fr.targets.torch` 是 CPU/float32 简写 |
+| `PythonTarget(backend)` | 用 `BackendGenerator` 生成目标文件：NumPy/JAX 源码、CasADi 函数图或自定义后端文件 |
 | `NativeTarget(build_type=..., build=...)` | 生成本机 C++ 扩展并编译成可导入模块 |
 | `NativeBatchTarget(batch_size=..., num_threads=..., build_type=..., build=...)` | 生成本机批量扩展，一次推进固定批大小的多份样本 |
 | `CppTarget(project_name=...)` | 导出可独立编译的 C++ 工程（CMake） |
 | `Px4Target(project_name=..., module_name=...)` | 导出 PX4 外部模块 |
 
-后端负责数学表达式的 lowering；目标决定**产物形态与执行策略**。native/C++ 的 `denormal_mode` 默认 `"inherit"`，显式 `"flush_to_zero"` 在实际执行线程内临时启用 FTZ/DAZ；不改模型表达式。作用域和平台能力见[线程作用域的 subnormal 策略](09-backend-lowering.md#线程作用域的-subnormal-策略)。`compiler.convert(model, target=NativeTarget(...))` 可以从已有 CasADi 模型直接转出 native 模型，不必重走声明期。
+后端负责数学表达式的 lowering；目标决定**产物形态与执行策略**。native/C++ 的 `denormal_mode` 默认 `"inherit"`，显式 `"flush_to_zero"` 在实际执行线程内临时启用 FTZ/DAZ；不改模型表达式。作用域和平台能力见[线程作用域的 subnormal 策略](09-backend-lowering.md#线程作用域的-subnormal-策略)。`compiler.compile(model.program, target=NativeTarget(...))` 从已有模型程序生成 native 目标，再由 `runtime.bind` 绑定运行实例，不必重走声明期。
 
 ## 代码生成目录
 
 | 路径 | 职责 |
 | --- | --- |
-| `codegen/program.py` | `BackendProgram`：生成源码、运行时函数与 CasADi 函数集的载体 |
+| `artifacts/types.py`、`runtime/bound.py` | 文件草稿 `ArtifactDraft` 与绑定资源 `BoundProgram` 分属不同阶段 |
 | `codegen/expressions.py`、`codegen/python/analysis.py` | `PlanExpressions` 与一次编译的阶段、能力、资源和 SSA 分析 |
 | `codegen/capabilities.py` | `validate_backend_capabilities(plan, backend, expressions=...)` 消费共同视图，拒绝不支持的活算子 |
 | `codegen/resources.py`、`codegen/python/resources.py` | 类型化资源布局与后端初始化，标准/融合表示共用固定数学数据 |
@@ -49,7 +49,7 @@
 
 ## 资源载荷怎么进生成代码
 
-资源值（插值表等）留在 Python 侧：`payloads.py` 的 `PAYLOADS` 把大数组外置成 `PayloadRef`，编译时 `collect` 收集、`resolve` 还原，`ResourceCatalog` 从活资源解码一次形状与固定布局，`codegen/python/resources.py::render_resources` 生成各后端初始化与共享轴。通用模块生成器不读取 cubic 特有字段，也不选择资源实现模块。Rust 只接收元数据，所以 FFI 不会传大数组。
+资源值（插值表等）留在 Python 侧：`model/payloads.py` 的 `PAYLOADS` 把大数组外置成 `PayloadRef`，编译时 `collect` 收集、`resolve` 还原，`ResourceCatalog` 从活资源解码一次形状与固定布局，`codegen/python/resources.py::render_resources` 生成各后端初始化与共享轴。通用模块生成器不读取 cubic 特有字段，也不选择资源实现模块。Rust 只接收元数据，所以 FFI 不会传大数组。
 
 ## 生成器怎么消费执行切片
 
@@ -62,7 +62,7 @@ Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`t
 - 能力检查、资源定位和各阶段 SSA 共享该视图；按 Block/查询作用域内的 `(kind, expr_id)` 遍历 DAG，不展开共享子图。
 - `prune_unused=False` 时按完整计划检查和生成；start/final 仍有专用阶段函数。
 
-`validate_backend_capabilities` 消费 `expressions`，不再独立选择 roots。`_PythonPlanAnalysis` 保存结构分析；每次 Block 渲染返回自己的源码与 initializer，不把单次渲染列表放进可复用分析。死分支的不支持操作不阻断裁切构建，活分支仍带完整路径报错。用户 `call` 的具体 revision、能力与阶数由 `ops.py` 绑定 module 核对。
+`validate_backend_capabilities` 消费 `expressions`，不再独立选择 roots。`_PythonPlanAnalysis` 保存结构分析；每次 Block 渲染返回自己的源码与 initializer，不把单次渲染列表放进可复用分析。死分支的不支持操作不阻断裁切构建，活分支仍带完整路径报错。用户 `call` 的具体 revision、能力与阶数由 `model/operators.py` 绑定 module 核对。
 
 `_sample_start_fn` 只消费步初更新闭包，`_finalize_fn` 消费步末更新与 observation 的联合闭包，均返回按路径索引的候选。`discrete_fn` 先保留步初候选，再用完整旧离散向量积分，端点求值后合并候选并按统一布局打包；没有阶段间的状态写回。`continuous_fn` 继续即时求值全部更新规则。即使关闭依赖裁切，步初采样与端点最终求值仍分阶段生成专用函数，不调用完整连续函数代替。
 
@@ -70,24 +70,23 @@ Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`t
 
 ## 数值设置的影响面
 
-- **积分器**：`CompilerSpec.integrator` 选择 RK 表（`integrator/tableau.py` 的 `ButcherTableau` 与注册表），影响连续模型的 `discrete_fn`。
-- **依赖切片**：`CompilerSpec.prune_unused` 控制 FlyRuler 在生成前按各执行入口裁切表达式根，默认开启且进入 program 缓存键；它不禁止 NumPy、CasADi、JAX 或本机编译器各自的后端优化。消费方式见上面的[生成器怎么消费执行切片](#生成器怎么消费执行切片)。
+- **积分器**：`ModelSettings.integrator` 选择 RK 表（`integrator/tableau.py` 的 `ButcherTableau` 与注册表），影响连续模型的 `discrete_fn`。
+- **依赖切片**：`CompileOptions.prune_unused` 控制 FlyRuler 在生成前按各执行入口裁切表达式根，默认开启且进入 program 缓存键；它不禁止 NumPy、CasADi、JAX 或本机编译器各自的后端优化。消费方式见上面的[生成器怎么消费执行切片](#生成器怎么消费执行切片)。
 - **dt**：进产物键，也进 `model.dt`；改 dt 会重建产物。
-- **JAX 进程级设置**：平台、预分配与 64 位开关在 `jax_runtime.py`（`fr.configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
-- **Torch 设备与精度**：`TorchTarget` 的 `device`、`dtype` 通过 `Backend.options` 进产物键，只作用于该模型；加载产物时请求的 device/dtype 必须与保存时一致，否则在加载边界拒绝。
-- **native 构建参数**：`build_type`、`batch_size`、`num_threads`、`denormal_mode` 及 `NativeBuildOptions` 的生成器、CMake defines、工具链和环境 flags 参与 native 身份；`parallel_jobs`、`verbose`、`stream_output` 只影响调度与日志，不参与内容键。
+- **JAX 进程级设置**：平台、预分配与 64 位开关在 `runtime/jax_config.py`（`configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
+- **native 构建参数**：`build_type`、`batch_size`、`num_threads`、`denormal_mode` 及 `NativeBuildOptions` 的生成器、CMake defines、工具链和环境 flags 参与 native 身份；`OperationContext.parallel_jobs`、`build_verbose`、`stream_output` 只影响调度与日志，不参与内容键。
 
 ## 缓存的边界
 
-产物按内容键存储在 `artifact_dir`，取得 plan 后才计算 program 身份；后端名、实现指纹、活用户算子的绑定修订、`dt`、integrator、SO(3) 积分方式、`prune_unused` 及 CasADi Block 配置都是键的一部分。因此：
+产物按内容键存储在 `OperationContext.store`，取得 plan 后才计算 program 身份；后端名、实现指纹、活用户算子的绑定修订、`dt`、integrator、SO(3) 积分方式、`prune_unused` 及 CasADi Block 配置都是键的一部分。因此：
 
-- 改了 lowering 或模板，要重建（`cache_policy="rebuild"`）；
+- 改了 lowering 或模板，要重建（`cache="refresh"`）；
 - 换后端名等于换键，旧产物不会误命中；
-- 变量布局写入 `layout.json`，生成源码另写入 program artifact 的源码文件，`compiler.inspect(path)` 可回看 `kind`、`backend`、`target`、`batch_size` 与 `settings`。
+- 变量布局写入 `layout.json`，生成源码另写入 program artifact 的源码文件，`artifacts.open(path).describe()` 可回看 `kind`、`backend`、`target`、`batch_size` 与 `settings`。
 
 ## 改这一层要注意什么
 
-- **四后端语义一致**：新增算子要同时在 NumPy、CasADi、JAX、Torch 路径实现，并在 `codegen/capabilities.py` 登记能力；只做一条路径会让模型在换后端时行为不同。
+- **三后端语义一致**：新增算子要同时在 NumPy、CasADi、JAX 路径实现，并在 `codegen/capabilities.py` 登记能力；只做一条路径会让模型在换后端时行为不同。
 - **不要在 lowering 里做结构判断**：结构在上一步已检查完，lowering 只翻译。
 - **符号路径不做真值分支**：CasADi 的表达式没有真值，JAX 路径要避免数据相关分支与动态 shape。
 - **模板与生成物一致**：模板改动后重跑生成，`tests/core/codegen` 会比对行为。

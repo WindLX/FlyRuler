@@ -37,12 +37,14 @@
 ```bash
 cd models/fr_evtol
 uv run python -c "
-import fly_ruler_core as fr
+from fly_ruler_core import compiler, runtime, ModelSettings, targets
 from fr_evtol.config import eVTOLConfig
 from fr_evtol.system import eVTOLSystem
-m = fr.Compiler(fr.CompilerSpec(integrator='rk4', dt=0.01)).compile(
-    eVTOLSystem.build('Root', eVTOLConfig.default()), target=fr.targets.numpy
+program = compiler.prepare(
+    eVTOLSystem.build('Root', eVTOLConfig.default()),
+    settings=ModelSettings(integrator='rk4', dt=0.01),
 )
+m = runtime.bind(compiler.compile(program, target=targets.numpy))
 print(m.n_x, m.n_u, m.n_p, m.n_y, m.n_xd)
 "
 ```

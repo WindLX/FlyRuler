@@ -16,8 +16,8 @@
 
 from pathlib import Path
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 
@@ -28,8 +28,14 @@ def main() -> None:
     """求部分悬停配平，并在配平点线性化得到状态空间矩阵。"""
     # 配平与线性化需要求解器，因此显式选择 CasADi 后端。
     cfg = load_config(Path(__file__).resolve().parent.parent / "config.toml")
-    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        QuadSystem.build("Root", cfg), target=fr.targets.casadi
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(
+                QuadSystem.build("Root", cfg),
+                settings=ModelSettings(integrator="rk4", dt=0.01),
+            ),
+            target=targets.casadi,
+        )
     )
     # 把参数默认值读成完整路径到一维数组的映射，便于后续按名字覆盖与回读。
     params: dict[str, float | np.ndarray] = {

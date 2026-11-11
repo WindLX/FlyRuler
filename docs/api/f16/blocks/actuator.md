@@ -17,7 +17,7 @@ F-16 控制执行机构块。
 ### `F16Actuator`
 
 ```python
-def F16Actuator(limits: F16ControlLimits, name: str = 'actuator') -> fr.BlockHandle
+def F16Actuator(limits: F16ControlLimits, name: str = 'actuator') -> BlockHandle
 ```
 
 创建一阶推力/升降舵/副翼/方向舵执行机构动力学。
@@ -33,8 +33,8 @@ def F16Actuator(limits: F16ControlLimits, name: str = 'actuator') -> fr.BlockHan
 
 **返回**
 
-| 类型                        | 说明                                         |
-| --------------------------- | -------------------------------------------- |
-| <code>fr.BlockHandle</code> | std <code>SimpleActuator</code> 子系统句柄。 |
+| 类型                     | 说明                                         |
+| ------------------------ | -------------------------------------------- |
+| <code>BlockHandle</code> | std <code>SimpleActuator</code> 子系统句柄。 |
 
 实现位置：`models/fr_f16/src/fr_f16/blocks/actuator.py:11`

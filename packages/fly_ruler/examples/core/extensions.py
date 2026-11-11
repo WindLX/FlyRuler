@@ -2,7 +2,7 @@
 
 运行：``python packages/fly_ruler/examples/core/extensions.py [--output 目录]``。
 示例用公开 ``BackendGenerator`` 包装已有生成器，用独立的 ``RuntimeOps``
-实现适配器，然后把它作为 ``PythonTarget`` 交给 ``Compiler``。编译结果提供
+实现适配器，然后把它作为 ``PythonTarget`` 交给 ``compiler.compile``。编译结果提供
 真实 artifact、变量布局与可调用函数；这些只读元数据在模型生命周期内读取。
 预期：打印可分派的 artifact 角色、不含 BUILD_LOG 的提示、backend 名、
 output=[1.25]、state-layout 行、artifact 路径、layout 文件路径与 runtime-zeros。
@@ -14,16 +14,24 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    backends,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
 
 # 下面这批是扩展点所在的公开位置：计划对象、后端规格、工件与运行时协议。
-from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core.backend_spec import BackendGenerator
-from fly_ruler_core.basic import SO3Integrator
-from fly_ruler_core.codegen import BackendProgram, ResourceMap
+from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.backend_spec import Backend, BackendGenerator, BackendRuntime
+from fly_ruler_core.backends import ArtifactDraft
+from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.runtime.backend import BuildValue, NumpyArray
-from fly_ruler_core.runtime.model import ModelDescription
 
 
 class NumpyRuntimeAdapter:
@@ -80,63 +88,31 @@ class NumpyGeneratorAdapter:
 
     # #region 06-extend-2
     # 适配层持有标准生成器，并在自己的方法里原样转发调用。
-    def __init__(self, delegate: BackendGenerator[NumpyArray]) -> None:
+    def __init__(self, delegate: BackendGenerator) -> None:
         self._delegate = delegate
 
-    # compile 的参数顺序必须与 BackendGenerator 协议完全一致。
-    def compile(
-        self,
-        plan: PyCompiledPlan,
-        description: ModelDescription,
-        resource_map: ResourceMap | None = None,
-        dt: float = 0.01,
-        integrator: str = "euler",
-        so3_integrator: SO3Integrator = "rkmk",
-        prune_unused: bool = True,
-    ) -> BackendProgram[NumpyArray]:
-        return self._delegate.compile(
-            plan,
-            description,
-            resource_map,
-            dt,
-            integrator,
-            so3_integrator,
-            prune_unused,
-        )
-
-    # restore 用于从已保存的源码重建，参数同样对齐协议签名。
-    def restore(
-        self,
-        plan: PyCompiledPlan,
-        description: ModelDescription,
-        source_code: str,
-        resource_map: ResourceMap | None = None,
-        dt: float = 0.01,
-        build_casadi_functions: bool = True,
-        prune_unused: bool = True,
-    ) -> BackendProgram[NumpyArray]:
-        return self._delegate.restore(
-            plan,
-            description,
-            source_code,
-            resource_map,
-            dt,
-            build_casadi_functions,
-            prune_unused,
-        )
+    # 生成器只交付文件草稿，不能创建执行函数。
+    def emit(
+        self, program: ModelProgram, stage: Path, *, options: CompileOptions
+    ) -> ArtifactDraft:
+        return self._delegate.emit(program, stage, options=options)
 
     # #endregion 06-extend-2
 
 
 # #region 06-extend-3
-def numpy_adapter_backend() -> fr.Backend[NumpyArray]:
+def numpy_adapter_backend() -> Backend[NumpyArray]:
     """创建包装公开 NumPy 生成器与自定义运行时操作的 backend。"""
-    standard = fr.backends.numpy
+    from fly_ruler_core.runtime.python import bind_source
+
+    standard = backends.numpy
     # 自定义 backend 只需给出名字、生成器工厂与运行时工厂三个部分。
-    return fr.Backend(
+    return Backend(
         name="numpy-adapter",
         codegen_factory=lambda: NumpyGeneratorAdapter(standard.codegen_factory()),
-        runtime_factory=lambda: NumpyRuntimeAdapter,
+        runtime_factory=lambda: BackendRuntime(
+            "numpy-adapter", lambda: NumpyRuntimeAdapter, bind_source
+        ),
     )
 
 
@@ -167,37 +143,34 @@ def run(output: Path) -> None:
     # #region 06-extend-4
     backend = numpy_adapter_backend()
     # create_codegen 每次返回新生成器；这里断言类型以确认工厂链路生效。
-    generator: BackendGenerator[NumpyArray] = backend.create_codegen()
+    generator: BackendGenerator = backend.create_codegen()
     if not isinstance(generator, NumpyGeneratorAdapter):
         raise RuntimeError("Backend.create_codegen returned an unexpected generator")
     # 这些是可能存在的 artifact 角色，是否真的发布取决于目标后端能力。
     optional_roles = (
-        fr.ArtifactFile.CONTINUOUS_FUNCTION,
-        fr.ArtifactFile.DISCRETE_FUNCTION,
-        fr.ArtifactFile.CONSTRAIN_FUNCTION,
-        fr.ArtifactFile.GENERATED_C_SOURCE,
-        fr.ArtifactFile.GENERATED_C_HEADER,
-        fr.ArtifactFile.README,
+        ArtifactFile.CONTINUOUS_FUNCTION,
+        ArtifactFile.DISCRETE_FUNCTION,
+        ArtifactFile.CONSTRAIN_FUNCTION,
+        ArtifactFile.GENERATED_C_SOURCE,
+        ArtifactFile.GENERATED_C_HEADER,
+        ArtifactFile.README,
         # #endregion 06-extend-4
-        fr.ArtifactFile.CONFIGURE_LOG,
-        fr.ArtifactFile.BUILD_LOG,
+        ArtifactFile.CONFIGURE_LOG,
+        ArtifactFile.BUILD_LOG,
     )
     print(
         "可请求的 artifact 角色（按 target 能力选择；本例不假定它们存在）："
         + ", ".join(role.value for role in optional_roles)
     )
-    compiler = fr.Compiler(
-        # #region 06-extend-5
-        # PythonTarget 把自定义 backend 包装成可编译目标。
-        fr.CompilerSpec(
-            artifact_dir=output / "artifacts",
-            cache_policy="rebuild",
-            prune_unused=True,
-        )
+    # #region 06-extend-5
+    settings = ModelSettings()
+    options = CompileOptions(prune_unused=True)
+    context = OperationContext(store=output / "artifacts", cache="refresh")
+    program = compiler.prepare(System.build("Root"), settings=settings, context=context)
+    model_program = compiler.compile(
+        program, target=targets.PythonTarget(backend), options=options, context=context
     )
-    model = compiler.compile(
-        System.build("Root"), target=fr.targets.PythonTarget(backend)
-    )
+    model = runtime.bind(model_program, backend=backend.runtime_factory())
     artifact = model.artifact
     # 纯 Python 目标也应发布 artifact，否则后续无法读取布局文件。
     if artifact is None:
@@ -205,7 +178,7 @@ def run(output: Path) -> None:
         raise RuntimeError("compiler did not publish the configured artifact")
     # PythonTarget 不产生原生构建日志，缺失是预期行为。
     try:
-        artifact.file(fr.ArtifactFile.BUILD_LOG)
+        artifact.file(ArtifactFile.BUILD_LOG)
     except KeyError as error:
         print(f"当前 PythonTarget artifact 不含 BUILD_LOG：{error}")
     else:
@@ -226,9 +199,9 @@ def run(output: Path) -> None:
     for row in model.x.layout_rows():
         print(f"state-layout={row.path} shape={row.dim} slice={row.start}:{row.stop}")
     print(f"artifact={artifact.path}")
-    print(f"layout-file={artifact.file(fr.ArtifactFile.LAYOUT)}")
+    print(f"layout-file={artifact.file(ArtifactFile.LAYOUT)}")
     # 通过 backend 直接分配数组，用来验证运行时工厂确实可用。
-    print(f"runtime-zeros={backend.zeros((2,)).tolist()}")
+    print(f"runtime-zeros={model.backend.zeros((2,)).tolist()}")
 
 
 def main() -> None:

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from .._core import PyCompiledPlan, PyExecutionSlice
+from fly_ruler_core._core import PyCompiledPlan, PyExecutionSlice
 
 
 @dataclass(frozen=True)

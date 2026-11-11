@@ -4,6 +4,9 @@ import math
 
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
+from fly_ruler_core import runtime, targets
 
 
 class TestBodyVelToAero:
@@ -42,7 +45,6 @@ class TestBodyVelToAero:
     "velocity", [[100, 0, 0], [0, 100, -10], [-100, 0, 10], [0, -100, 0], [0, 0, 0]]
 )
 def test_ned_vel_to_flight_path(velocity):
-    import fly_ruler_core as fr
     from fly_ruler_std.libs.coordinates import ned_vel_to_flight_path
 
     @fr.system
@@ -51,9 +53,9 @@ def test_ned_vel_to_flight_path(velocity):
         gamma, chi = ned_vel_to_flight_path(vel)
         fr.export(gamma=gamma, chi=chi)
 
-    model = fr.Compiler(fr.CompilerSpec()).compile(
-        FlightPath.build("Root"), target=fr.targets.numpy
-    )
+    model_program = compilation.prepare(FlightPath.build("Root"))
+    model_target = compilation.compile(model_program, target=targets.numpy)
+    model = runtime.bind(model_target)
     result = model.continuous_fn(
         0,
         model.x.build(),

@@ -12,8 +12,16 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
 
 
 # #region 02-expressions-1
@@ -57,9 +65,18 @@ def main() -> None:
     with TemporaryDirectory(prefix="flyruler-expressions-") as temporary:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        model = fr.Compiler(
-            fr.CompilerSpec(artifact_dir=artifact_dir, cache_policy="rebuild")
-        ).compile(LookupSystem.build("Root"), target=fr.targets.casadi)
+        program = compiler.prepare(
+            LookupSystem.build("Root"),
+            settings=ModelSettings(),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model_program = compiler.compile(
+            program,
+            target=targets.casadi,
+            options=CompileOptions(),
+            context=OperationContext(store=artifact_dir, cache="refresh"),
+        )
+        model = runtime.bind(model_program)
         # continuous_fn 返回 NamedTuple，字段顺序是 (xdot, xd_next, y, effects)，
         # 下标 2 即输出向量 y。
         values = model.y.read(

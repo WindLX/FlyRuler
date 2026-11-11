@@ -16,7 +16,7 @@ type BoundValue = float | np.ndarray | None
 class TrimSpec(BaseModel):
     """配平目标规格，类似 Simulink 的 trim tool。
 
-    通过 `CompiledModel` 的 `x.keys` / `u.keys` / `y.keys` 完整路径精确引用任意
+    通过 `RuntimeInstance` 的 `x.keys` / `u.keys` / `y.keys` 完整路径精确引用任意
     block 的任意端口，不接受短名称。
 
     Examples:

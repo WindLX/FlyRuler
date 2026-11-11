@@ -3,9 +3,9 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .._core import PyExprNode
-from .expressions import PlanExpressions
-from .resources import MatrixResource, ResourceCatalog
+from fly_ruler_core._core import PyExprNode
+from fly_ruler_core.codegen.expressions import PlanExpressions
+from fly_ruler_core.codegen.resources import MatrixResource, ResourceCatalog
 
 
 @dataclass(frozen=True)

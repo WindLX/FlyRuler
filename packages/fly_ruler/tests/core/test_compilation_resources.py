@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core.api import build_limits as compilation
+from fly_ruler_core.model import operators as ops
 
 
 @fr.block
@@ -25,9 +29,9 @@ def Root(iterations: int = 4) -> None:
 
 def test_actual_root_nodes_rejected_before_backend_is_called() -> None:
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=50)),
+        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=50)),
         pytest.raises(
-            fr.BuildBudgetError,
+            compilation.BuildBudgetError,
             match=r"path=Root.recurrence.*operation=.*metric=expression_nodes.*actual=.*limit=50",
         ),
     ):
@@ -38,26 +42,51 @@ def test_actual_root_nodes_rejected_before_backend_is_called() -> None:
 
 def test_depth_and_total_are_independent_budgets() -> None:
     for limits, metric in (
-        (fr.BuildLimits(max_expression_depth=8), "expression_depth"),
-        (fr.BuildLimits(max_total_nodes=20), "total_nodes"),
+        (compilation.BuildLimits(max_expression_depth=8), "expression_depth"),
+        (compilation.BuildLimits(max_total_nodes=20), "total_nodes"),
     ):
-        with fr.build_limits(limits), pytest.raises(fr.BuildBudgetError, match=metric):
+        with (
+            compilation.build_limits(limits),
+            pytest.raises(compilation.BuildBudgetError, match=metric),
+        ):
             Root.build("Root", 4)
 
 
 @pytest.mark.parametrize("value", [0, -1, True, 1.5])
 def test_invalid_budget_rejected(value: int) -> None:
     with pytest.raises(ValueError):
-        fr.BuildLimits(max_expression_nodes=value)
+        compilation.BuildLimits(max_expression_nodes=value)
 
 
 def test_limits_do_not_change_ir_cache_or_values(tmp_path: Path) -> None:
     ordinary = Root.build("Root")
-    with fr.build_limits(fr.BuildLimits(max_expression_nodes=2000)):
+    with compilation.build_limits(compilation.BuildLimits(max_expression_nodes=2000)):
         bounded = Root.build("Root")
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    first = compiler.compile(ordinary, target=fr.targets.numpy)
-    second = compiler.compile(bounded, target=fr.targets.numpy)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    first = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                ordinary, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.numpy,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    second = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                bounded, settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.numpy,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     assert first.artifact is not None and second.artifact is not None
     assert first.artifact.key == second.artifact.key
     assert second.artifact.cache_hit
@@ -74,26 +103,23 @@ def test_limits_do_not_change_ir_cache_or_values(tmp_path: Path) -> None:
     np.testing.assert_allclose(result.y, [expected])
     assert second.compilation_report is not None
     assert any(
-        event.stage == "cache_lookup" for event in second.compilation_report.events
+        event.stage == "program" and event.status == "cache_hit"
+        for event in second.compilation_report.events
     )
 
 
 def test_budget_applies_to_user_call_inputs() -> None:
-    definition = fr.ops.OperatorDefinition(
+    definition = ops.OperatorDefinition(
         id="test.budget.identity",
         version="1",
-        inputs=(fr.ops.TensorSpec((1,)),),
-        output=fr.ops.TensorSpec((1,)),
+        inputs=(ops.TensorSpec((1,)),),
+        output=ops.TensorSpec((1,)),
         contract="y=x",
     )
 
-    fr.ops.register(
+    ops.register(
         definition,
-        {
-            "numpy": fr.ops.BackendImplementation(
-                lambda attrs: lambda x: x, revision="1"
-            )
-        },
+        {"numpy": ops.BackendImplementation(lambda attrs: lambda x: x, revision="1")},
     )
 
     @fr.block
@@ -109,17 +135,17 @@ def test_budget_applies_to_user_call_inputs() -> None:
         Large("large")
 
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=14)),
-        pytest.raises(fr.BuildBudgetError),
+        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=14)),
+        pytest.raises(compilation.BuildBudgetError),
     ):
         Calls.build("Root")
 
 
 def test_nested_policy_and_caught_failure_do_not_leave_usable_ir() -> None:
-    with fr.build_limits(fr.BuildLimits(max_expression_nodes=1000)):
+    with compilation.build_limits(compilation.BuildLimits(max_expression_nodes=1000)):
         with (
-            fr.build_limits(fr.BuildLimits(max_expression_nodes=10)),
-            pytest.raises(fr.BuildBudgetError),
+            compilation.build_limits(compilation.BuildLimits(max_expression_nodes=10)),
+            pytest.raises(compilation.BuildBudgetError),
         ):
             Root.build("Root", 4)
         Root.build("Root", 4)
@@ -130,9 +156,9 @@ def test_nested_policy_and_caught_failure_do_not_leave_usable_ir() -> None:
         try:
             for _ in range(100):
                 value = value + value
-        except fr.BuildBudgetError:
+        except compilation.BuildBudgetError:
             pass
-        with pytest.raises(fr.BuildBudgetError, match="state=failed"):
+        with pytest.raises(compilation.BuildBudgetError, match="state=failed"):
             fr.output("y", value)
 
     @fr.system
@@ -140,7 +166,7 @@ def test_nested_policy_and_caught_failure_do_not_leave_usable_ir() -> None:
         Catches("catches")
 
     with (
-        fr.build_limits(fr.BuildLimits(max_total_nodes=50)),
+        compilation.build_limits(compilation.BuildLimits(max_total_nodes=50)),
         pytest.raises(ValueError, match="construction failed"),
     ):
         Swallowed.build("Root")
@@ -157,7 +183,7 @@ def test_literal_arrays_are_not_counted_as_symbolic_subtrees() -> None:
     def Literals() -> None:
         Literal("literal")
 
-    with fr.build_limits(fr.BuildLimits(max_expression_nodes=10)):
+    with compilation.build_limits(compilation.BuildLimits(max_expression_nodes=10)):
         source = Literals.build("Root")
     assert source.build_stats["largest_expression_nodes"] <= 10
 
@@ -176,21 +202,21 @@ def test_symbolic_container_counts_shared_nodes_at_root() -> None:
         Container("container")
 
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=8)),
-        pytest.raises(fr.BuildBudgetError),
+        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=8)),
+        pytest.raises(compilation.BuildBudgetError),
     ):
         Containers.build("Root")
 
 
 def test_low_level_builder_limits_and_failure_cleanup() -> None:
-    builder = fr.PyIrBuilder()
+    builder = _core.PyIrBuilder()
     with pytest.raises(ValueError, match="positive"):
         builder.set_build_limits(0, 512, 1000)
     builder.set_build_limits(10, 512, 20)
     builder.begin_system("Root")
     builder.begin_block("raw", "Raw")
     value = fr.input("u", (1,))
-    with pytest.raises(fr.BuildBudgetError, match="path=Root.raw"):
+    with pytest.raises(compilation.BuildBudgetError, match="path=Root.raw"):
         for _ in range(10):
             value = value + value
     builder.end_block()
@@ -221,8 +247,8 @@ def test_discarded_temporary_nodes_still_consume_creation_budget() -> None:
         Temporaries("temporary")
 
     with (
-        fr.build_limits(fr.BuildLimits(max_total_nodes=12)),
-        pytest.raises(fr.BuildBudgetError, match="metric=total_nodes"),
+        compilation.build_limits(compilation.BuildLimits(max_total_nodes=12)),
+        pytest.raises(compilation.BuildBudgetError, match="metric=total_nodes"),
     ):
         TemporaryRoot.build("Root")
 
@@ -257,9 +283,9 @@ def test_final_ir_includes_nodes_created_by_system_expression_assembly() -> None
     assert ordinary.build_stats["created_nodes"] == 3
     assert ordinary.build_stats["stored_expression_nodes"] == 6
     with (
-        fr.build_limits(fr.BuildLimits(max_total_nodes=4)),
+        compilation.build_limits(compilation.BuildLimits(max_total_nodes=4)),
         pytest.raises(
-            fr.BuildBudgetError,
+            compilation.BuildBudgetError,
             match=r"operation=finalize.*metric=stored_expression_nodes.*actual=6.*limit=4",
         ),
     ):
@@ -316,7 +342,7 @@ def test_all_expression_registration_boundaries_apply_actual_root_budget(
                 fr.export(y=value)
 
     with (
-        fr.build_limits(fr.BuildLimits(max_expression_nodes=50)),
-        pytest.raises(fr.BuildBudgetError, match="metric=expression_nodes"),
+        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=50)),
+        pytest.raises(compilation.BuildBudgetError, match="metric=expression_nodes"),
     ):
         AllRoots.build("Root")

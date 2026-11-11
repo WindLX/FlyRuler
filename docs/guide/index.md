@@ -6,7 +6,7 @@ FlyRuler 让你用 Python 声明飞行器的动力学、执行机构与传感器
 
 ```mermaid
 flowchart LR
-  declare["@fr.block / @fr.system<br/>声明信号与方程"] --> compile["Compiler<br/>编译到 NumPy / CasADi / JAX / Torch"]
+  declare["@fr.block / @fr.system<br/>声明信号与方程"] --> compile["prepare / compile / bind<br/>生成并绑定数值实例"]
   compile --> step["discrete_fn<br/>按 dt 推进状态"]
   step --> record["Recorder<br/>写入 Parquet"]
   record --> inspect["Loader / Plot<br/>回读与曲线比较"]
@@ -33,20 +33,19 @@ flowchart LR
 
 | 组件 | 负责什么 |
 | --- | --- |
-| [core](components/core.md) | 声明式建模 DSL、Rust IR 与编译器、NumPy / CasADi / JAX / Torch 后端与代码生成 |
+| [core](components/core.md) | 声明式建模 DSL、Rust IR 与编译器、NumPy / CasADi / JAX 后端与代码生成 |
 | [std](components/std.md) | 可复用的标准 Block、工程函数、配平、线性化、仿真循环与记录回读 |
 | [graph](components/graph.md) | std runtime 的模型拓扑查看器，提供 Python 接口与 `fr-graph` CLI |
 | [plot](components/plot.md) | Python 定义数据与面板、浏览器比较和编辑呈现的绘图工具 |
 | [proto](components/proto.md) | 协议、数据内核与跨语言 SDK，独立子模块 |
 | [fly_stick](components/fly_stick.md) | Linux 操纵杆 SDK，独立子模块 |
 | [docs](components/docs.md) | 本手册、开发者手册与 API 参考，以及可执行的教学代码 |
-| RL | 与模型无关的强化学习算法包；环境单步接口由 std 提供 |
 | PX4 | MAVLink / HIL 通信 SDK，独立子模块 |
 | viz | Godot 可视化应用，独立子模块 |
 
 ## 模型
 
-模型是用 core 与 std 搭起来的完整飞行器，可以单独编译、仿真、配平和线性化。它们共用同一套约定：状态用 NED 坐标与 FRD 机体轴，四元数按 scalar-first 顺序 `[w, x, y, z]`，对外一律使用 SI 单位。每个模型页写清它的适用范围、系数来源和可以复现的验证。
+模型包用 core 与 std 描述具体飞行器；quad、GTM 与 F16 提供仿真和工作点分析，eVTOL 目前是由调用方提供载荷的可推进骨架。它们共用同一套约定：状态用 NED 坐标与 FRD 机体轴，四元数按 scalar-first 顺序 `[w, x, y, z]`，对外一律使用 SI 单位。每个模型页写清它的适用范围、系数来源和可以复现的验证。
 
 | 模型 | 负责什么 |
 | --- | --- |

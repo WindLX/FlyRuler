@@ -15,19 +15,9 @@ import casadi as ca
 import numpy as np
 from numpy.typing import NDArray
 
-from ..._core import PyExprNode
-from ...payloads import PAYLOADS, PayloadRef
-from ..assets import AssetManifest
-from ..matrices import MatrixAnalysis, MatrixProduct, matrix_view
-from ..python.casadi_lowering import CasADiExpressionLowerer
-from ..python.expression_program import (
-    ExpressionProgram,
-    LoweredExpressionProgram,
-    LoweredResult,
-    build_expression_program,
-)
-from ..resources import CubicResource, MatrixResource, ResourceCatalog
-from .native_resources import (
+from fly_ruler_core._core import PyExprNode
+from fly_ruler_core.codegen.assets import AssetManifest
+from fly_ruler_core.codegen.casadi.native_resources import (
     NativeInterpolationLayout,
     NativeResourceEntry,
     NativeResourcePlan,
@@ -35,14 +25,29 @@ from .native_resources import (
     build_interpolation,
     build_linear_matrix_product,
 )
-from .resources import build_shared_cubic_axis
+from fly_ruler_core.codegen.casadi.resources import build_shared_cubic_axis
+from fly_ruler_core.codegen.matrices import MatrixAnalysis, MatrixProduct, matrix_view
+from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
+from fly_ruler_core.codegen.python.expression_program import (
+    ExpressionProgram,
+    LoweredExpressionProgram,
+    LoweredResult,
+    build_expression_program,
+)
+from fly_ruler_core.codegen.resources import (
+    CubicResource,
+    MatrixResource,
+    ResourceCatalog,
+)
+from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.model.payloads import PAYLOADS, PayloadRef
 
 if TYPE_CHECKING:
-    from ..._core import PyCompiledPlan
-    from ...runtime.backend import CasadiDMArray
-    from ...runtime.functions import CasadiFunctionSet
-    from ...runtime.model import ModelDescription, NumericalSettings
-    from ..python.analysis import _PythonPlanAnalysis
+    from fly_ruler_core._core import PyCompiledPlan
+    from fly_ruler_core.artifacts.casadi import CasadiGraph
+    from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
+    from fly_ruler_core.model.description import ModelDescription
+    from fly_ruler_core.model.settings import ModelSettings
 
 
 @dataclass(frozen=True)
@@ -75,10 +80,16 @@ class NativeBindings:
                 self.matrix_shapes[path] = resource.shape
                 if resource.sparsity is not None:
                     pointers = np.asarray(
-                        PAYLOADS.resolve(resource.sparsity.row_ptr), dtype=np.int64
+                        PAYLOADS.resolve(
+                            resource.sparsity.row_ptr, assets=assets.source_arrays
+                        ),
+                        dtype=np.int64,
                     )
                     columns = np.asarray(
-                        PAYLOADS.resolve(resource.sparsity.columns), dtype=np.int64
+                        PAYLOADS.resolve(
+                            resource.sparsity.columns, assets=assets.source_arrays
+                        ),
+                        dtype=np.int64,
                     )
                     if np.any(columns < 0) or np.any(columns >= 2**53):
                         raise ValueError(
@@ -95,7 +106,12 @@ class NativeBindings:
                     self.constants[path] = self.plan.add(
                         path,
                         "values",
-                        np.asarray(PAYLOADS.resolve(resource.values), dtype=np.float64),
+                        np.asarray(
+                            PAYLOADS.resolve(
+                                resource.values, assets=assets.source_arrays
+                            ),
+                            dtype=np.float64,
+                        ),
                         source=resource.values,
                     )
                     continue
@@ -117,7 +133,10 @@ class NativeBindings:
                     self.plan,
                     path,
                     [
-                        np.asarray(PAYLOADS.resolve(v), dtype=np.float64)
+                        np.asarray(
+                            PAYLOADS.resolve(v, assets=assets.source_arrays),
+                            dtype=np.float64,
+                        )
                         for v in resource.grids
                     ],
                     resource.values_grid,
@@ -142,7 +161,7 @@ class NativeBindings:
             self.literal_entries[key] = self.plan.add(
                 f"literal::{key}",
                 "values",
-                np.asarray(PAYLOADS.resolve(ref)),
+                np.asarray(PAYLOADS.resolve(ref, assets=assets.source_arrays)),
                 source=ref,
             )
         self.plan.seal()
@@ -151,7 +170,10 @@ class NativeBindings:
             prepared = [
                 build_shared_cubic_axis(
                     f"native_shared_{index}_axis_{axis}",
-                    np.asarray(PAYLOADS.resolve(geometry), dtype=np.float64),
+                    np.asarray(
+                        PAYLOADS.resolve(geometry, assets=assets.source_arrays),
+                        dtype=np.float64,
+                    ),
                 )(q[axis])
                 for axis, geometry in enumerate(resource.shared_axes)
             ]
@@ -393,42 +415,42 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
 def lower_native_program(
     plan: PyCompiledPlan,
     description: ModelDescription,
-    settings: NumericalSettings,
-    canonical: CasadiFunctionSet,
+    settings: ModelSettings,
+    canonical: CasadiGraph,
     *,
     analysis: _PythonPlanAnalysis | None = None,
-) -> tuple[CasadiFunctionSet, NativeResourcePlan | None]:
+    options: CompileOptions,
+) -> tuple[CasadiGraph, NativeResourcePlan | None]:
     """从 canonical 语义重建独立派生图，不修改其缓存和表示决策。"""
-    from ...casadi_options import CasadiOptions
-    from ..python.analysis import analyze_plan
-    from ..python.generator import _PythonModuleGenerator
+    from fly_ruler_core.codegen.python.analysis import analyze_plan
 
     if analysis is None:
-        analysis = analyze_plan(plan, "casadi", prune_unused=settings.prune_unused)
+        analysis = analyze_plan(plan, "casadi", prune_unused=options.prune_unused)
     if not analysis.resources.specs and not any(
         ref["size"] for ref in analysis.assets.literals.values()
     ):
         # Empty constants have identity but no bytes to bind or embed.
         return canonical, None
+    from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
+    from fly_ruler_core.compiler.options import CasadiOptions
+
     bindings = NativeBindings(analysis.resources, analysis.assets, analysis.matrices)
     # Native resource arrays stay MX calls instead of scalarizing the arena in SX.
     # The canonical user-selected SX/MX graph and its public AD views are unchanged.
     native_analysis = replace(analysis, casadi=None)
-    generator: _PythonModuleGenerator[CasadiDMArray] = _PythonModuleGenerator(
+    generator: _PythonModuleGenerator = _PythonModuleGenerator(
         "casadi",
         casadi=CasadiOptions(block_mode="mx"),
         native_bindings=bindings,
     )
-    program = generator.compile(
+    graph = generator.build_graph(
         plan,
         description,
         analysis.resources.payloads,
         dt=settings.dt,
         integrator=settings.integrator,
         so3_integrator=settings.so3_integrator,
-        prune_unused=settings.prune_unused,
+        prune_unused=options.prune_unused,
         analysis=native_analysis,
     )
-    if program.casadi_functions is None:
-        raise RuntimeError("Native resource lowering produced no CasADi functions")
-    return program.casadi_functions, bindings.plan
+    return graph, bindings.plan

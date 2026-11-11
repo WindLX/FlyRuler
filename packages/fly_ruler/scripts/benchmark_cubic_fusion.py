@@ -16,9 +16,16 @@ from time import perf_counter
 from typing import cast
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
 from benchmark_cubic import aero_system, table_system
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import runtime as execution
 from fly_ruler_core.codegen.casadi.cubic_kernel import (
     KernelLoad,
     cubic_kernel_body,
@@ -193,30 +200,40 @@ def main() -> None:
     compilation: dict[str, object] = {}
     for version in ("symbolic", "fused"):
         started = perf_counter()
-        compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-        model = compiler.compile(builder, target=fr.targets.casadi)
+        compiler_settings = ModelSettings()
+        compiler_options = CompileOptions()
+        compiler_context = OperationContext()
+        program = compiler.prepare(
+            builder, settings=compiler_settings, context=compiler_context
+        )
+        model_program = compiler.compile(
+            program,
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+        model = execution.bind(model_program)
         lowered_functions = (
-            model.function_set
+            model.function_set.graph
             if version == "symbolic"
             else lower_cubic_program(
-                model.inspect.raw_plan,
+                model.program.plan,
                 model.description,
                 model.settings,
-                model.function_set,
+                model.function_set.graph,
+                options=model.options,
             )
         )
         build_s = perf_counter() - started
         q = ca.SX.sym("q", model.n_u)
         empty = cast(CasadiDMArray, ca.SX.zeros(0, 1))
         query = cast(CasadiDMArray, q)
-        named = model.y.read(
-            lowered_functions.numeric.continuous_fn(
-                0, empty, empty, query, model.p.default()
-            ).y,
-            by="path",
+        symbolic_output = ca.SX(
+            lowered_functions.continuous(0, empty, empty, query, model.p.default())[2]
         )
-        value = cast(ca.SX, named["Root::value"])
-        gain = cast(ca.SX, named["Root::gain"])
+        named = model.sx.y.read(symbolic_output, by="path")
+        value = named["Root::value"]
+        gain = named["Root::gain"]
         outputs: dict[str, list[ca.SX]] = {
             "value": [value],
             "value_gain": [value, gain],

@@ -21,8 +21,16 @@ from pathlib import Path
 from time import perf_counter
 
 import casadi as ca
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
 from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant
 
 
@@ -109,9 +117,16 @@ def main() -> None:
             z >> block.z
             fr.export(y=block.y)
 
-        model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-            System.build("Root"), target=fr.targets.casadi
+        program = compiler.prepare(
+            System.build("Root"), settings=ModelSettings(), context=OperationContext()
         )
+        model_program = compiler.compile(
+            program,
+            target=targets.casadi,
+            options=CompileOptions(),
+            context=OperationContext(),
+        )
+        model = execution.bind(model_program)
         z = ca.MX.sym("z", point.size)
         result = model.mx.continuous_fn(0, [], [], z, []).y
         function = ca.Function("kernel", [z], [result])

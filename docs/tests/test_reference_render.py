@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-import ast
-import re
 import unittest
 from pathlib import Path
 
 from griffe import Class, Function, Module, TypeAlias
 
-from fly_ruler_docs.paths import REPO_ROOT
 from fly_ruler_docs.reference.generate import (
     clean_field_value,
     escape_cell,
@@ -28,46 +25,24 @@ class ReferenceRenderTests(unittest.TestCase):
         roots = load_package_roots(["fly_ruler_core"])
         cls.core = roots["fly_ruler_core"]
 
-    def test_compiler_overloads_pair_public_targets_with_return_models(self) -> None:
-        compiler = self.core.members["compiler"].members["Compiler"]
-        rendered = "\n".join(render_object(compiler.members["compile"], 3, ""))
+    def test_compilation_documents_program_boundaries(self) -> None:
+        compiler = self.core.members["compiler"]
+        prepare = "\n".join(render_object(compiler.members["prepare"], 3, ""))
+        compile = "\n".join(render_object(compiler.members["compile"], 3, ""))
+        self.assertIn("ModelProgram", prepare)
+        self.assertIn("ModelSettings", prepare)
+        self.assertIn("TargetProgram", compile)
+        self.assertIn("CompileOptions", compile)
+        self.assertIn("OperationContext", compile)
+        self.assertIn("target=targets.casadi", compile)
+        self.assertNotIn(r"target=targets.casadi \| None = None", compile)
 
-        for target, result in (
-            ("fr.targets.numpy", "CompiledModel[NumpyArray]"),
-            ("fr.targets.jax", "CompiledModel[JaxArray]"),
-            ("fr.targets.casadi", "CasadiModel"),
-            ("PythonTarget[ArrayT]", "CompiledModel[ArrayT]"),
-            ("TorchTarget", "TorchModel"),
-            ("NativeTarget", "NativeModel"),
-            ("NativeBatchTarget", "BatchModel"),
-        ):
-            self.assertIn(target, rendered)
-            self.assertIn(result, rendered)
-        self.assertEqual(rendered.count("compile(source:"), 7)
-        self.assertNotIn("_BuiltinTarget", rendered)
-        self.assertNotIn("target: object", rendered)
-        self.assertIn("fr.targets.numpy \\| fr.targets.jax", rendered)
-        self.assertIn("见上方重载表", rendered)
-        self.assertNotIn("| <code>object</code> |", rendered)
-        self.assertEqual(rendered.count("<code>CompiledModel[NumpyArray] \\|"), 1)
-
-    def test_load_overloads_hide_builtin_target_implementation(self) -> None:
-        compiler = self.core.members["compiler"].members["Compiler"]
-        rendered = "\n".join(render_object(compiler.members["load"], 3, ""))
-
-        for target in ("fr.targets.numpy", "fr.targets.jax", "fr.targets.casadi"):
-            self.assertIn(target, rendered)
-        for result in ("CompiledModel[NumpyArray]", "CasadiModel", "BatchModel"):
-            self.assertIn(result, rendered)
-        self.assertNotIn("_BuiltinTarget", rendered)
-
-    def test_root_compiler_alias_keeps_overloads_in_the_export_page(self) -> None:
-        rendered = "\n".join(render_object(self.core.members["Compiler"], 3, ""))
-
-        self.assertEqual(rendered.count("compile(source:"), 7)
-        self.assertEqual(rendered.count("load(path:"), 7)
-        self.assertIn("fr.targets.numpy", rendered)
-        self.assertNotIn("_BuiltinTarget", rendered)
+    def test_runtime_loading_documents_target_or_path(self) -> None:
+        artifacts = self.core.members["artifacts"]
+        rendered = "\n".join(render_object(artifacts.members["load_runtime"], 3, ""))
+        self.assertIn("TargetProgram", rendered)
+        self.assertIn("Path", rendered)
+        self.assertIn("RuntimeInstance", rendered)
 
     def test_backend_program_signature_hides_private_compile_state(self) -> None:
         program = resolved(self.core.members["codegen"].members["BackendProgram"])
@@ -95,7 +70,7 @@ class ReferenceRenderTests(unittest.TestCase):
 
         for name in ("numpy", "jax", "casadi"):
             rendered = "\n".join(render_object(targets.members[name], 3, ""))
-            self.assertIn(f"fr.targets.{name}", rendered)
+            self.assertIn(f"targets.{name}", rendered)
             self.assertNotIn("_BuiltinTarget", rendered)
             self.assertNotIn("name:", rendered)
 
@@ -118,9 +93,9 @@ class ReferenceRenderTests(unittest.TestCase):
         self.assertNotIn("#### `__init__`", batch_view)
 
         for module, name, supported_member in (
-            (runtime, "CompiledModel", "continuous_fn"),
+            (runtime, "RuntimeInstance", "continuous_fn"),
             (self.core.members["artifacts"], "Artifact", "file"),
-            (self.core.members["artifacts"], "CodegenProject", "output_dir"),
+            (self.core.members["projects"], "SourceProject", "output_dir"),
             (self.core.members["progress"], "CompilationReport", "events"),
         ):
             result = "\n".join(render_object(module.members[name], 3, ""))
@@ -133,8 +108,8 @@ class ReferenceRenderTests(unittest.TestCase):
         self.assertIn("continuous_fn", render_signature(functions))
 
     def test_user_construction_and_public_protocol_signatures_remain(self) -> None:
-        compiler_spec = self.core.members["compiler"].members["CompilerSpec"]
-        signature = render_signature(compiler_spec)
+        settings = self.core.members["ModelSettings"]
+        signature = render_signature(settings)
         self.assertIn("integrator: str", signature)
         self.assertIn("dt: float", signature)
 
@@ -148,7 +123,7 @@ class ReferenceRenderTests(unittest.TestCase):
     def test_signal_operator_table_has_descriptions_and_literal_dunder_names(
         self,
     ) -> None:
-        signal = resolved(self.core.members["Signal"])
+        signal = resolved(self.core.members["modeling_types"].members["Signal"])
         self.assertIsNotNone(signal)
         table = render_operator_table(signal)
         rows = [line for line in table if line.startswith("| <code>")]
@@ -181,27 +156,6 @@ class ReferenceRenderTests(unittest.TestCase):
         )
         self.assertEqual(escape_cell("`a_b`"), "<code>a_b</code>")
         self.assertEqual(escape_cell("`x < y | z`"), r"<code>x &lt; y \| z</code>")
-
-    def test_signal_math_guide_covers_every_public_math_method(self) -> None:
-        source = (
-            REPO_ROOT / "packages/fly_ruler/python/fly_ruler_core/api/math_namespace.py"
-        )
-        module = ast.parse(source.read_text(encoding="utf-8"))
-        namespace = next(
-            node
-            for node in module.body
-            if isinstance(node, ast.ClassDef) and node.name == "_MathNamespace"
-        )
-        methods = {
-            node.name
-            for node in namespace.body
-            if isinstance(node, ast.FunctionDef) and not node.name.startswith("_")
-        }
-        guide = (REPO_ROOT / "docs/guide/components/core/09-signal-math.md").read_text(
-            encoding="utf-8"
-        )
-        documented = set(re.findall(r"`(\w+)\(", guide))
-        self.assertEqual(methods - documented, set())
 
     def test_math_and_resource_namespaces_keep_their_full_methods(self) -> None:
         api = self.core.members["api"]

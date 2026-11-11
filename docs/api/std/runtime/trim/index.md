@@ -63,7 +63,7 @@ class TrimSpec(BaseModel)
 
 配平目标规格，类似 Simulink 的 trim tool。
 
-通过 `CompiledModel` 的 `x.keys` / `u.keys` / `y.keys` 完整路径精确引用任意 block 的任意端口，不接受短名称。
+通过 `RuntimeInstance` 的 `x.keys` / `u.keys` / `y.keys` 完整路径精确引用任意 block 的任意端口，不接受短名称。
 
 ```python
 spec = TrimSpec(
@@ -262,7 +262,7 @@ def __init__(model: CasadiModel, spec: TrimSpec)
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>CasadiModel</code> | <code>—</code> | 以 <code>fr.backends.casadi</code> 后端编译的模型。 |
+| <code>model</code> | <code>CasadiModel</code> | <code>—</code> | 以 <code>providers.casadi</code> 后端编译的模型。 |
 | <code>spec</code> | <code>TrimSpec</code> | <code>—</code> | 配平规格，定义约束、边界、目标权重与求解器选项。 |
 
 **异常**
@@ -272,7 +272,7 @@ def __init__(model: CasadiModel, spec: TrimSpec)
 | <code>TypeError</code> | 模型不是用 CasADi 后端编译的。         |
 | <code>KeyError</code>  | 规格中的键不在模型对应的变量键集合中。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:34`
 
 <a id="trimsolver-model"></a>
 
@@ -284,7 +284,7 @@ model = model
 
 以 CasADi 后端编译的模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:44`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:45`
 
 <a id="trimsolver-spec"></a>
 
@@ -296,7 +296,7 @@ spec = spec
 
 配平规格。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:46`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:47`
 
 <a id="trimsolver-solve"></a>
 
@@ -329,9 +329,9 @@ def solve(verbose: bool = False) -> TrimResult
 | <code>ValueError</code> | 模型缺少向量布局、SO3 表示不受支持、SO3 初始值非法， 或初始猜测在目标、约束或雅可比上产生非有限值。 |
 | <code>KeyError</code> | 约束中引用了不在任何变量切片中的键。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:115`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:20`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:21`
 
 <a id="trimresult"></a>
 

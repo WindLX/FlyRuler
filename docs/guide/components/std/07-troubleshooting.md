@@ -5,7 +5,7 @@
 ## 先做这三件事
 
 1. **打印路径清单**。`model.x.keys`、`model.u.keys`、`model.p.names`、`model.y.keys` 给出这个模型真实存在的路径；std 的块都在实例路径下（`Root.plant::x`），系统输入在根路径下（`Root::command`）。
-2. **确认模型与设置**。`model.backend.name` 说明后端，`model.dt` 说明步长，`model.provenance` 说明产物来源；配平与线性化只支持 CasADi 模型。
+2. **确认模型与设置**。`model.backend.name` 说明后端，`model.dt` 说明步长，`model.target_program.description` 说明产物来源；配平与线性化只支持 CasADi 模型。
 3. **缩到最小**。`packages/fly_ruler/examples/std/` 下的示例都能独立运行，把出错系统删到只剩一个块与一条连接，问题通常自己现形。
 
 ## 声明与配置
@@ -24,7 +24,7 @@
 | 报错或现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 导入后端失败 | std 不额外装后端，JAX 需要 `uv add "fly-ruler[jax]"` | 装好 extras 再编 |
-| 配平/线性化报「不是 CasADi 模型」 | 目标后端不对 | 用 `fr.targets.casadi` 重新编译 |
+| 配平/线性化报「不是 CasADi 模型」 | 目标后端不对 | 用 `targets.casadi` 重新编译 |
 | 改了矩阵结果没变 | 混淆固定资源与运行参数 | 参数模式用 `model.p.build(...)`；固定 SS 配置或 LPV 表改值后重新 build/compile，保留 reuse 缓存策略 |
 | 参数 SS 设置 sparse=True 报错 | 参数默认零值不能确定未来非零结构 | 保留 dense 参数；矩阵不需要运行时修改时，在配置中一起给出固定 A/B/C/D |
 | 离散块不前进 | 只调了 `continuous_fn` | 用 `discrete_fn`，并接住返回的 `x_next`、`xd_next` |
@@ -47,7 +47,7 @@
 | --- | --- | --- |
 | 列名对不上 | 列按完整路径生成 | 用同一个模型回读；路径形如 `Root.plant::state` |
 | `Loader` 取到空 | `filename` 与 `save(...)` 不一致，或过滤区间过窄 | 对齐名字，放宽 `time_range` / `batch_id` |
-| 类型不对 | 传入的值不属于该模型的后端 | `DM`、JAX 数组与 PyTorch 张量都可直接记录，无需先转换 |
+| 类型不对 | 传入的值不属于该模型的后端 | `DM`、JAX 数组都可直接记录，无需先转换 |
 | 异步记录丢尾部 | 队列还在写 | 退出前 `await flush()` 与 `await close()` |
 | `record_nowait` 总是 `False` | 队列满 | 用 `await record(...)` 落一次，或调大队列 / 改 `drop_policy` |
 | 批量形状报错 | 批量数组形状是 `(batch, steps, dim)` | 按该形状构造 `x`/`y`/`u` /`p` |
@@ -57,7 +57,7 @@
 
 - 最小复现脚本（只用 `fly_ruler_core` 与 `fly_ruler_std`），说明是否跑过 `just test-examples`
 - 报错全文与 `model.dump()` 的输出，配平/线性化问题再附上 `TrimSpec` / `LinearizationSpec`
-- 后端名（`model.backend.name`）、`CompilerSpec` 设置与 `fly_ruler_std` 的版本
+- 后端名（`model.backend.name`）、`ModelSettings` 设置与 `fly_ruler_std` 的版本
 
 ## 相关页面
 

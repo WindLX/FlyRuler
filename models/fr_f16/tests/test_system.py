@@ -3,11 +3,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core import VariableInfo
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyCompiler
+from fly_ruler_core.api.types import PyIrBuilder, SubsystemHandle
+from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.libs.units import Force, Pressure
 
 from fr_f16 import (
@@ -21,26 +24,31 @@ from fr_f16 import (
 )
 
 
-def _compile(cfg: F16Config) -> fr.CompiledModel:
+def _compile(cfg: F16Config) -> RuntimeInstance:
     builder = F16System.build("Root", cfg)
-    assert isinstance(builder, fr.PyIrBuilder)
-    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
-        builder, target=fr.targets.numpy
+    assert isinstance(builder, PyIrBuilder)
+    return runtime.bind(
+        compiler.compile(
+            compiler.prepare(
+                builder, settings=ModelSettings(integrator="euler", dt=0.01)
+            ),
+            target=targets.numpy,
+        )
     )
 
 
 @pytest.fixture(scope="module")
-def default_model() -> fr.CompiledModel:
+def default_model() -> RuntimeInstance:
     """共享编译结果；每个测试仍独立构建状态、输入和运行参数。"""
     return _compile(F16Config.default())
 
 
 @pytest.fixture(scope="module")
-def ground_model() -> fr.CompiledModel:
+def ground_model() -> RuntimeInstance:
     return _compile(F16Config.default(enable_ground=True))
 
 
-def test_compiles_with_numpy(default_model: fr.CompiledModel) -> None:
+def test_compiles_with_numpy(default_model: RuntimeInstance) -> None:
     model = default_model
     assert model.n_x == 27
     assert model.n_xdot == 26
@@ -63,7 +71,7 @@ def test_system_level_control_effectiveness_query_resolves_through_plant() -> No
         command = fr.input("u", (4,))
         disturbance = fr.input("d", (4,))
         noise = fr.input("n", (23,))
-        plant = cast(fr.SubsystemHandle, F16System("plant", cfg))
+        plant = cast(SubsystemHandle, F16System("plant", cfg))
         command >> plant.u
         disturbance >> plant.d
         noise >> plant.n
@@ -91,7 +99,7 @@ def test_configuration_rejects_invalid_inertia_and_noise_shapes() -> None:
         F16SensorNoiseConfig(position_std=[0.1, 0.2])
 
 
-def test_initial_state_layout(default_model: fr.CompiledModel) -> None:
+def test_initial_state_layout(default_model: RuntimeInstance) -> None:
     cfg = F16Config.default()
     model = default_model
     x0 = build_initial_state(model, cfg)
@@ -113,7 +121,7 @@ def test_initial_state_layout(default_model: fr.CompiledModel) -> None:
     assert 0.0 <= paths["Root.lef::lef"][0] <= np.deg2rad(25.0)
 
 
-def test_continuous_outputs_are_finite(default_model: fr.CompiledModel) -> None:
+def test_continuous_outputs_are_finite(default_model: RuntimeInstance) -> None:
     cfg = F16Config.default()
     model = default_model
     x0 = build_initial_state(model, cfg)
@@ -130,7 +138,7 @@ def test_continuous_outputs_are_finite(default_model: fr.CompiledModel) -> None:
 
 
 def test_matches_pyf16_initial_airdata_and_coefficients(
-    default_model: fr.CompiledModel,
+    default_model: RuntimeInstance,
 ) -> None:
     cfg = F16Config.default()
     model = default_model
@@ -219,7 +227,7 @@ def test_nonzero_quaternion_euler_output() -> None:
     np.testing.assert_allclose(outputs["Root::euler"], cfg.initial.euler, atol=1e-12)
 
 
-def test_discrete_step_smoke(default_model: fr.CompiledModel) -> None:
+def test_discrete_step_smoke(default_model: RuntimeInstance) -> None:
     cfg = F16Config.default()
     model = default_model
     x0 = build_initial_state(model, cfg)
@@ -231,7 +239,7 @@ def test_discrete_step_smoke(default_model: fr.CompiledModel) -> None:
     assert y["Root::mach"][0] > 0.0
 
 
-def test_sensor_noise_changes_measurement_only(default_model: fr.CompiledModel) -> None:
+def test_sensor_noise_changes_measurement_only(default_model: RuntimeInstance) -> None:
     cfg = F16Config.default()
     model = default_model
     x = build_initial_state(model, cfg)
@@ -246,7 +254,7 @@ def test_sensor_noise_changes_measurement_only(default_model: fr.CompiledModel) 
 
 
 def test_wind_and_dryden_use_air_relative_motion(
-    default_model: fr.CompiledModel,
+    default_model: RuntimeInstance,
 ) -> None:
     cfg = F16Config.default()
     model = default_model
@@ -282,7 +290,7 @@ def test_wind_and_dryden_use_air_relative_motion(
 
 
 def test_runtime_uncertainty_changes_owned_quantities(
-    default_model: fr.CompiledModel,
+    default_model: RuntimeInstance,
 ) -> None:
     cfg = F16Config.default()
     model = default_model
@@ -313,7 +321,7 @@ def test_runtime_uncertainty_changes_owned_quantities(
 
 
 def test_optional_ground_contact_layout_and_static_support(
-    ground_model: fr.CompiledModel,
+    ground_model: RuntimeInstance,
 ) -> None:
     cfg = F16Config.default(enable_ground=True)
     model = ground_model
@@ -356,7 +364,7 @@ def test_optional_ground_contact_layout_and_static_support(
 
 
 def test_ground_touchdown_short_trajectory_is_finite(
-    ground_model: fr.CompiledModel,
+    ground_model: RuntimeInstance,
 ) -> None:
     cfg = F16Config.default(enable_ground=True)
     model = ground_model

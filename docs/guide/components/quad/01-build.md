@@ -7,20 +7,23 @@
 ## 最小可运行
 
 ```python
+from fly_ruler_core import runtime
+
 from pathlib import Path
 
-import fly_ruler_core as fr
-
+from fly_ruler_core import ModelSettings, artifacts, compiler
 from fr_quad import QuadSystem, load_config
 
 root = Path(__file__).resolve().parent.parent
 cfg = load_config(root / "config.toml")
-model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    QuadSystem.build("Root", cfg)
+program = compiler.prepare(
+    QuadSystem.build("Root", cfg), settings=ModelSettings(integrator="rk4", dt=0.01)
 )
+target_program = compiler.compile(program)
+model = runtime.bind(target_program)
 ```
 
-`QuadSystem.build("Root", cfg)` 返回一个声明好的构建器，根系统名 `Root` 决定所有完整路径的前缀；`Compiler` 把它降到选定后端上的可执行函数。要跑通这段代码，环境里安装 `fly-ruler` 即可，CasADi 随基础依赖安装，标定表由 `config.toml` 提供。
+`QuadSystem.build("Root", cfg)` 返回一个声明好的构建器，根系统名 `Root` 决定所有完整路径的前缀；模型准备、目标生成与运行绑定依次把它变成可执行函数。要跑通这段代码，环境里安装 `fly-ruler` 即可，CasADi 随基础依赖安装，标定表由 `config.toml` 提供。
 
 ## 八个块怎么接
 
@@ -61,19 +64,27 @@ motor_directions = [1.0, 1.0, -1.0, -1.0]
 
 ## 编译期定什么
 
-`CompilerSpec` 里与本模型相关的字段有三个：`integrator`（示例统一用 `"rk4"`，需要更快的一次求导时可切 `"euler"`）、`dt`（示例用 `0.01`）、`artifact_dir`（给出后产物落盘并按 `cache_policy` 复用）。后端在 `compile(..., target=...)` 上选：
+`ModelSettings` 决定 `integrator`（示例用 `"rk4"`，也可选 `"euler"`）和 `dt`（示例用 `0.01`）；`OperationContext.store` 与 `cache` 决定缓存位置和复用方式。后端在 `compile(..., target=...)` 上选：
 
 ```python
-model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-    QuadSystem.build("Root", cfg), target=fr.targets.casadi
+from fly_ruler_core import runtime
+
+from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+
+program = compiler.prepare(
+    QuadSystem.build("Root", cfg), settings=ModelSettings(integrator="rk4", dt=0.01)
 )
+target_program = compiler.compile(program, target=targets.casadi)
+model = runtime.bind(target_program)
 ```
 
-默认目标是 CasADi；也可显式选择 `fr.targets.numpy`、`fr.targets.casadi`、`fr.targets.jax` 或 `fr.targets.torch`。PyTorch 的设备、精度与安装方式见[编译与后端](/guide/concepts/compilation)。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；下面的 CPU+x64 配置用于对照高精度参考，需要 float64 时才显式选择：
+默认目标是 CasADi；也可显式选择 `targets.numpy`、`targets.casadi`、`targets.jax`。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；下面的 CPU+x64 配置用于对照高精度参考，需要 float64 时才显式选择：
 
 ```python
-fr.configure_jax_runtime(
-    fr.JaxRuntimePolicy(platforms=("cpu",), preallocate=False, enable_x64=True)
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
+
+configure_jax_runtime(
+    JaxRuntimePolicy(platforms=("cpu",), preallocate=False, enable_x64=True)
 )
 ```
 
@@ -85,7 +96,7 @@ fr.configure_jax_runtime(
 | --- | --- |
 | 构造配置时抛 `ValueError` | 惯量形状不是 9 个数或 3×3、不对称或不正定 |
 | JAX 与其他后端的结果差异超出预期 | JAX 默认使用 float32；初值、输入、步长和求解配置也会影响比较。若参考值要求 float64，在首次导入 JAX 前显式启用 x64 |
-| 改了 TOML 但结果没变 | 产物命中缓存，换 `artifact_dir` 或改 `cache_policy` 再编 |
+| 改了 TOML 但结果没变 | 确认新配置已传入 `System.build`；声明内容变化应定位到新产物，必要时用 `cache="refresh"` 排查 |
 | 指令给 1 却没到满推力 | 指令先仿射到 PWM 1000–2000、再裁剪到 `[0, 2400]`，标定表两端之外的转速落在饱和区 |
 | 想改旋翼数量或布局 | 旋翼顺序、`arm_length` 与 `motor_directions` 一起决定力矩与反扭矩符号，改动要带数值回归 |
 
@@ -93,6 +104,6 @@ fr.configure_jax_runtime(
 
 - [quad 系统](/api/quad/system)：`QuadSystem`、`build_initial_state`
 - [quad 配置](/api/quad/config)：`QuadRotorConfig`、`load_config`、`UncertaintyConfig`、`SensorNoiseConfig`
-- [core 编译器](/api/core/compiler/index)：`Compiler`、`CompilerSpec` 与配置字段
+- [core 编译器](/api/core/compiler/index)：`compiler.prepare`、`compiler.compile`、`ModelSettings` 与配置字段
 - [core 后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`
-- [JAX 运行策略](/api/core/jax_runtime)：`JaxRuntimePolicy`、`configure_jax_runtime`
+- [JAX 运行策略](/api/core/runtime/jax_config)：`JaxRuntimePolicy`、`configure_jax_runtime`

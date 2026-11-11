@@ -17,11 +17,12 @@
 | `packages/fly_ruler/python/fly_ruler_std/` | 标准能力、分析与记录回读 |
 | `packages/fly_ruler/rust/` | Rust 模型、IR、编译器与 FFI |
 | `packages/fly_ruler/graph/` | Graph 前端；Python 服务位于 std 的 `runtime/graph/` |
-| `packages/fly_ruler/plot/` | Python交互绘图的前端源码 |
+| `packages/fly_ruler/plot/` | Python 交互绘图的前端源码 |
 | `packages/fly_ruler/tests/core/`、`packages/fly_ruler/tests/std/` | 语义与工程回归 |
 | `packages/fly_ruler/examples/` | 完整入门主线与独立专题用法 |
 | `models/fr_quad/`、`models/fr_gtm/`、`models/fr_f16/`、`models/fr_evtol/` | 模型参数、结构与回归 |
 | `packages/fly_ruler_proto/`、`packages/fly_ruler_px4/`、`packages/fly_stick/` | 通信协议与硬件 SDK |
+| `packages/fly_ruler_ros2/` | 实验性 ROS 2 工程生成与节点学习，使用独立源码环境 |
 | `toolkit/fly-ruler-viz/` | 场景、HUD 与渲染 |
 | `docs/` | 正式说明与教学源引用 |
 | `itemark-records/` | 事实、术语与工作接续 |
@@ -31,7 +32,7 @@
 
 ## 依赖与命令
 
-根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.1.7`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std；JAX、PyTorch、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.1.7`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std；JAX、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖

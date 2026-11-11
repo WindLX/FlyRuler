@@ -1,9 +1,11 @@
 """一维矩阵表向量消费避免整矩阵物化，值与高阶 AD 保持。"""
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
 from fly_ruler_core.codegen.casadi.native_resources import (
     NativeResourcePlan,
@@ -103,10 +105,29 @@ def system(*, sparse=False, observe_matrix=False, double=False, scale=1.0):
 @pytest.mark.parametrize("sparse", [False, True])
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    base = compiler.compile(system(sparse=sparse), target=fr.targets.casadi)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    base = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                system(sparse=sparse),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     lowered, plan = lower_native_program(
-        base.inspect.raw_plan, base.description, base.settings, base.function_set
+        base.program.plan,
+        base.description,
+        base.settings,
+        base.function_set.graph,
+        options=base.options,
     )
     assert plan is not None
     assert lowered.observe is not None
@@ -124,7 +145,14 @@ def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_pat
         np.testing.assert_allclose(a, b, atol=1e-10)
         actual = ca.jacobian(ca.vec(actual), z)
         ref = ca.jacobian(ca.vec(ref), z)
-    native = compiler.convert(base, target=fr.targets.NativeTarget(resource_mode=mode))
+    native = runtime.bind(
+        core.compiler.compile(
+            base.program,
+            target=targets.NativeTarget(resource_mode=mode),
+            context=compiler_context,
+            options=base.target_program.options,
+        )
+    )
     for p in [2.0, 3.0]:
         u = np.array([0.5, 0.7, -0.3])
         pv = np.array([p])
@@ -132,10 +160,8 @@ def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_pat
         np.testing.assert_allclose(
             native.observe_fn(0.0, np.empty(0), np.empty(0), u, pv), expected
         )
-    saved = compiler.save(native, output_dir=tmp_path / "saved")
-    restored = compiler.load(
-        saved.path, target=fr.targets.NativeTarget(resource_mode=mode)
-    )
+    saved = core.artifacts.save(native.target_program, output_dir=tmp_path / "saved")
+    restored = runtime.bind(saved)
     np.testing.assert_allclose(
         restored.observe_fn(0.0, np.empty(0), np.empty(0), u, pv), expected
     )
@@ -143,11 +169,18 @@ def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_pat
 
 @pytest.mark.parametrize("observe_matrix,double", [(True, False), (False, True)])
 def test_shared_matrix_consumers_are_not_blindly_fused(observe_matrix, double):
-    base = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        system(observe_matrix=observe_matrix, double=double), target=fr.targets.casadi
+    base = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(system(observe_matrix=observe_matrix, double=double)),
+            target=targets.casadi,
+        )
     )
     lowered, plan = lower_native_program(
-        base.inspect.raw_plan, base.description, base.settings, base.function_set
+        base.program.plan,
+        base.description,
+        base.settings,
+        base.function_set.graph,
+        options=base.options,
     )
     assert plan is not None
     assert lowered.observe is not None
@@ -177,12 +210,25 @@ def test_fused_workspace_is_independent_of_full_table_size(nodes, tmp_path):
 
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 def test_fused_batch_interleaves_models_and_separate_workspaces(mode, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    target = fr.targets.NativeBatchTarget(
-        batch_size=2, num_threads=2, resource_mode=mode
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
+    target = targets.NativeBatchTarget(batch_size=2, num_threads=2, resource_mode=mode)
     models = [
-        compiler.compile(system(sparse=True, scale=scale), target=target)
+        runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    system(sparse=True, scale=scale),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=target,
+                options=compiler_options,
+                context=compiler_context,
+            )
+        )
         for scale in [1.0, 3.0]
     ]
     u = np.array([[0.5, 0.7, -0.3], [1.5, 0.2, 0.4]])

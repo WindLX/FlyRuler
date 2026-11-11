@@ -1,0 +1,579 @@
+"""Public program/artifact/export acceptance with real C++ cache collisions."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fly_ruler_core import (
+    ModelSettings,
+    OperationContext,
+    artifacts,
+    compiler,
+    projects,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core._core import PyIrBuilder
+from fly_ruler_core.model.program import ModelProgram
+
+
+def _same_name_system(gain: float) -> PyIrBuilder:
+    @fr.block
+    def Plant() -> None:
+        u = fr.input("u", 1)
+        x = fr.state("x", 1, default=[0.0])
+        fr.dynamics({x: gain * u})
+        fr.output("y", x)
+
+    @fr.system
+    def System() -> None:
+        u = fr.input("u", 1)
+        plant = Plant("plant")
+        u >> plant.u
+        fr.export(y=plant.y)
+
+    return System.build("SameName")
+
+
+def _run_cpp_step(project: Path) -> float:
+    """Exercise the generated public C++ ABI, not generated source text."""
+    (project / "examples" / "smoke.cpp").write_text("""
+#include "flyruler_model.hpp"
+#include <array>
+#include <iomanip>
+#include <iostream>
+int main() {
+    FlyRulerModel model;
+    std::array<double, FlyRulerModel::N_X> x{}, next{};
+    std::array<double, FlyRulerModel::N_XD> xd{}, nextd{};
+    std::array<double, FlyRulerModel::N_U> u{1.0};
+    std::array<double, FlyRulerModel::N_P> p{};
+    std::array<double, FlyRulerModel::N_Y> y{};
+    std::array<double, FlyRulerModel::N_E> effects{};
+    model.discrete(0.0, x.data(), xd.data(), u.data(), p.data(),
+                   next.data(), nextd.data(), y.data(), effects.data());
+    std::cout << std::setprecision(17) << next[0] << '\\n';
+}
+""")
+    build = project / "build"
+    subprocess.run(
+        ["cmake", "-S", str(project), "-B", str(build)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    subprocess.run(
+        ["cmake", "--build", str(build)], check=True, capture_output=True, text=True
+    )
+    result = subprocess.run(
+        [str(build / "collision_smoke")], check=True, capture_output=True, text=True
+    )
+    return float(result.stdout.strip())
+
+
+@pytest.mark.parametrize("saved_kind", ["model", "target"])
+def test_same_name_saved_models_export_distinct_numeric_projects(
+    tmp_path: Path, saved_kind: str
+) -> None:
+    """Same names/settings must not let a later model reuse an earlier coefficient."""
+    context = OperationContext(store=tmp_path / "shared-export-cache")
+    observed = []
+    for gain in (2.0, 3.0):
+        program = compiler.prepare(
+            _same_name_system(gain), settings=ModelSettings(dt=0.02)
+        )
+        value = (
+            program
+            if saved_kind == "model"
+            else compiler.compile(program, target=targets.casadi)
+        )
+        saved = artifacts.save(value, output_dir=tmp_path / f"saved-{gain}")
+        restored = artifacts.read_program(saved)
+        project = projects.export(
+            restored,
+            target=targets.CppTarget(project_name="collision"),
+            output_dir=tmp_path / f"project-{gain}",
+            context=context,
+        )
+        observed.append(_run_cpp_step(project.output_dir))
+    np.testing.assert_allclose(observed, [0.04, 0.06], rtol=0.0, atol=1e-12)
+
+
+def test_program_restores_after_original_store_is_removed(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    program = compiler.prepare(
+        _same_name_system(3.0),
+        settings=ModelSettings(dt=0.02),
+        context=OperationContext(store=store),
+    )
+    saved = artifacts.save(program, output_dir=tmp_path / "saved")
+    moved = tmp_path / "moved"
+    saved.rename(moved)
+    shutil.rmtree(store)
+    restored = artifacts.read_program(moved)
+    assert isinstance(restored, ModelProgram)
+    assert restored.settings == ModelSettings(dt=0.02)
+    target = compiler.compile(restored, target=targets.numpy)
+    model = runtime.bind(target)
+    result = model.discrete_fn(
+        0.0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::u": [1.0]}),
+        model.p.default(),
+    )
+    np.testing.assert_allclose(result.x_next, [0.06], rtol=0.0, atol=1e-12)
+
+
+def test_artifact_inspection_imports_no_execution_engine(tmp_path: Path) -> None:
+    program = compiler.prepare(_same_name_system(2.0), settings=ModelSettings(dt=0.02))
+    saved = artifacts.save(program, output_dir=tmp_path / "saved")
+    script = """import importlib.abc
+import json
+import sys
+
+
+class NoExecutionEngine(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "fly_ruler_core._core" or fullname.split(".")[0] in {
+            "numpy",
+            "casadi",
+            "jax",
+            "torch",
+        }:
+            raise AssertionError(
+                "inspection tried to import execution engine: " + fullname
+            )
+
+
+sys.meta_path.insert(0, NoExecutionEngine())
+from fly_ruler_core import artifacts
+
+reader = artifacts.open(sys.argv[1])
+description = reader.describe()
+topology = reader.topology()
+assert description["dt"] == 0.02
+assert topology["name"] == "SameName"
+assert not any(
+    name == "fly_ruler_core._core"
+    or name.split(".")[0] in {"numpy", "casadi", "jax", "torch"}
+    for name in sys.modules
+)
+print(json.dumps({"dt": description["dt"], "name": topology["name"]}))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(saved)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(result.stdout) == {"dt": 0.02, "name": "SameName"}
+
+
+def test_removed_compiler_interface_is_not_importable() -> None:
+    script = """
+from fly_ruler_core import compiler
+for name in ('Compiler', 'CompilerSpec'):
+    try:
+        exec('from fly_ruler_core.compiler import ' + name)
+    except ImportError:
+        pass
+    else:
+        raise AssertionError('removed interface remains importable: ' + name)
+"""
+    subprocess.run(
+        [sys.executable, "-c", script], check=True, capture_output=True, text=True
+    )
+
+
+def test_description_initial_values_match_runtime_buffers(tmp_path: Path) -> None:
+    @fr.block
+    def Defaults() -> None:
+        x = fr.state("x", 2, default=[1.5, -2.0])
+        uninitialized = fr.state("uninitialized", 1)
+        memory = fr.dstate("memory", 1, default=[3.0])
+        gain = fr.param("gain", default=[2.0])
+        fr.dynamics({x: x * 0.0, uninitialized: uninitialized * 0.0})
+        fr.next_step({memory: memory})
+        fr.output("value", x[0] + uninitialized + memory + gain)
+
+    @fr.system
+    def System() -> None:
+        block = Defaults("plant")
+        fr.export(value=block.value)
+
+    program = compiler.prepare(System.build("Defaults"))
+    saved = artifacts.save(program, output_dir=tmp_path / "saved")
+    description = artifacts.open(saved).describe()
+    model = runtime.bind(compiler.compile(program, target=targets.numpy))
+    for kind, buffer in (
+        ("x", model.x.build()),
+        ("xd", model.xd.build()),
+        ("p", model.p.default()),
+    ):
+        np.testing.assert_array_equal(description["initial_values"][kind], buffer)
+    values = np.asarray(description["initial_values"]["x"])
+    np.testing.assert_array_equal(
+        values[model.x.info("Root.plant::x").slice], [1.5, -2.0]
+    )
+    np.testing.assert_array_equal(
+        values[model.x.info("Root.plant::uninitialized").slice], [0.0]
+    )
+    assert description["model_capabilities"]["flow"]
+    assert description["functions"]["flow"]["available"]
+    assert len(description["functions"]["continuous"]["results"]) == len(
+        model.continuous_fn(
+            0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.default()
+        )
+    )
+
+
+@pytest.mark.parametrize("kind", ["cpp", "px4"])
+def test_project_describes_deployed_capabilities_and_validates_real_files(
+    tmp_path: Path, kind: str
+) -> None:
+    from fly_ruler_core.artifacts import ArtifactFile
+    from fly_ruler_core.artifacts.store import _ArtifactStore
+
+    program = compiler.prepare(_same_name_system(2.0))
+    target = targets.CppTarget() if kind == "cpp" else targets.Px4Target()
+    project = projects.export(program, target=target, output_dir=tmp_path / "project")
+    description = artifacts.open(project.output_dir).describe()
+    assert description["model_capabilities"]["flow"]
+    assert not description["functions"]["flow"]["available"]
+    assert description["functions"]["discrete"]["available"]
+    for role in (
+        ArtifactFile.GENERATED_C_SOURCE,
+        ArtifactFile.GENERATED_C_HEADER,
+        ArtifactFile.WRAPPER_SOURCE,
+        ArtifactFile.CMAKE_PROJECT,
+        ArtifactFile.README,
+        ArtifactFile.GENERATED_C_UNITS,
+    ):
+        file = project.artifact.file(role)
+        assert file.is_relative_to(project.output_dir)
+        assert file.is_file()
+    inventory = json.loads(
+        project.artifact.file(ArtifactFile.PROJECT_INVENTORY).read_text()
+    )
+    listed = {entry["path"] for entry in inventory["files"]}
+    actual = {
+        file.relative_to(project.output_dir).as_posix()
+        for file in project.output_dir.rglob("*")
+        if file.is_file()
+        and file.name not in {"manifest.json", "project_inventory.json"}
+    }
+    assert listed == actual
+    # Full consumption validates sources; JSON inspection remains lightweight.
+    _ArtifactStore(tmp_path).open(project.output_dir)
+    source = project.artifact.file(ArtifactFile.WRAPPER_SOURCE)
+    source.write_text(source.read_text() + "\n// modified after export\n")
+    with pytest.raises(ValueError, match="checksum|inventory"):
+        _ArtifactStore(tmp_path).open(project.output_dir)
+    assert artifacts.open(project.output_dir).describe()["name"] == program.name
+
+
+def test_explicit_runtime_provider_matches_saved_backend_options(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    from fly_ruler_core import backends
+
+    provider = replace(
+        backends.numpy, name="pipeline_numpy", options={"revision": "one"}
+    )
+    program = compiler.prepare(_same_name_system(2.0), settings=ModelSettings(dt=0.02))
+    generated = compiler.compile(program, target=targets.PythonTarget(provider))
+    saved = artifacts.save(generated, output_dir=tmp_path / "saved")
+    runtime_provider = replace(
+        provider.runtime_factory(), name=provider.name, options=provider.options
+    )
+    model = runtime.bind(saved, backend=runtime_provider)
+    result = model.discrete_fn(
+        0.0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::u": [1.0]}),
+        model.p.default(),
+    )
+    np.testing.assert_allclose(result.x_next, [0.04])
+    wrong = replace(runtime_provider, options={"revision": "two"})
+    with pytest.raises(ValueError, match="backend.*options"):
+        runtime.bind(saved, backend=wrong)
+
+
+def test_model_semantics_and_compilation_options_cannot_be_mixed() -> None:
+    from fly_ruler_core import CompileOptions
+
+    with pytest.raises(TypeError, match="settings must be ModelSettings"):
+        compiler.prepare(_same_name_system(2.0), settings=CompileOptions())
+    program = compiler.prepare(_same_name_system(2.0))
+    with pytest.raises(TypeError, match="options must be CompileOptions"):
+        compiler.compile(program, options=ModelSettings())
+    with pytest.raises(TypeError, match="ModelProgram"):
+        compiler.compile(_same_name_system(2.0))
+
+
+def test_restored_model_assets_are_owned_without_global_registration(
+    tmp_path: Path,
+) -> None:
+    """Two portable sources can generate independently in a fresh process."""
+    from fly_ruler_core.model.payloads import PayloadPolicy, payload_policy
+
+    saved = []
+    for offset in (2.0, 5.0):
+        with payload_policy(PayloadPolicy(externalize_threshold=0)):
+
+            @fr.block
+            def Plant(value: float = offset) -> None:
+                x = fr.state("x", 1, default=[value])
+                table = fr.resource.interpolator(
+                    "table", [[0.0, 1.0]], [value, value + 1.0]
+                )
+                fr.dynamics({x: table(x[0])})
+                fr.output("y", x)
+
+            @fr.system
+            def Root() -> None:
+                plant = Plant("plant")
+                fr.export(y=plant.y)
+
+            program = compiler.prepare(Root.build("Root"))
+            saved.append(artifacts.save(program, output_dir=tmp_path / str(offset)))
+
+    script = """
+import sys
+import numpy as np
+from fly_ruler_core import artifacts, compiler, runtime, targets
+from fly_ruler_core.model.payloads import PAYLOADS
+
+assert not PAYLOADS._arrays
+programs = [artifacts.read_program(path) for path in sys.argv[1:]]
+assert not PAYLOADS._arrays
+for program, expected in zip(programs, (2.0, 5.0)):
+    for target in (targets.numpy, targets.casadi):
+        first = runtime.bind(compiler.compile(program, target=target))
+        np.testing.assert_allclose(
+            first.to_numpy(first.x.build()).reshape(-1), [expected]
+        )
+        derivative = first.continuous_fn(
+            0.0, first.x.build(), first.xd.build(), first.u.build(), first.p.default()
+        ).xdot
+        np.testing.assert_allclose(
+            first.to_numpy(derivative).reshape(-1), [2.0 * expected]
+        )
+        assert not PAYLOADS._arrays
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, *map(str, saved)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_model_topology_projection_does_not_mutate_prepared_facts() -> None:
+    program = compiler.prepare(_same_name_system(2.0))
+    topology = program.system_ir
+    topology["name"] = "changed"
+    topology["blocks"].clear()
+    assert program.name == "SameName"
+    assert program.system_ir["name"] == "SameName"
+    assert program.system_ir["blocks"]
+
+
+def test_read_target_never_imports_execution_or_generation(tmp_path: Path) -> None:
+    """A saved target can be handed to an exporter without binding its backend."""
+    program = compiler.prepare(_same_name_system(2.0), settings=ModelSettings(dt=0.02))
+    saved = [
+        artifacts.save(
+            compiler.compile(program, target=target), output_dir=tmp_path / name
+        )
+        for name, target in (("numpy", targets.numpy), ("casadi", targets.casadi))
+    ]
+    script = """
+import importlib.abc
+import sys
+
+class NoExecution(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith((
+            "fly_ruler_core.runtime",
+            "fly_ruler_core.codegen.python.generator",
+        )):
+            raise AssertionError("read_target crossed stages: " + fullname)
+        if fullname.split(".")[0] in ("casadi", "jax"):
+            raise AssertionError("optional backend import: " + fullname)
+
+sys.meta_path.insert(0, NoExecution())
+from fly_ruler_core import artifacts
+for path, backend in zip(sys.argv[1:], ("numpy", "casadi")):
+    target = artifacts.read_target(path)
+    assert target.program.name == "SameName"
+    assert target.program.settings.dt == 0.02
+    assert target.description.backend == backend
+    assert target.program.description.spaces["x"].total_size == 1
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, *map(str, saved)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_target_cache_concurrent_repair_and_failed_refresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Lock
+    from time import sleep
+
+    from fly_ruler_core.artifacts import ArtifactFile
+    from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
+
+    program = compiler.prepare(_same_name_system(2.0))
+    store = tmp_path / "cache"
+    original = _PythonModuleGenerator._render_source
+    calls = 0
+    lock = Lock()
+
+    def render(self, *args, **kwargs):
+        nonlocal calls
+        with lock:
+            calls += 1
+        sleep(0.03)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(_PythonModuleGenerator, "_render_source", render)
+
+    def generate():
+        return compiler.compile(
+            program, target=targets.numpy, context=OperationContext(store=store)
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        left, right = list(pool.map(lambda _: generate(), range(2)))
+    assert calls == 1
+    assert left.artifact.key == right.artifact.key
+    source = left.artifact.file(ArtifactFile.BACKEND_SOURCE)
+    source.write_text("damaged")
+    with pytest.raises(ValueError, match="checksum|size"):
+        compiler.compile(
+            program,
+            target=targets.numpy,
+            context=OperationContext(store=store, cache="readonly"),
+        )
+    repaired = generate()
+    assert calls == 2
+    saved = source.read_bytes()
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("deliberate generation failure")
+
+    monkeypatch.setattr(_PythonModuleGenerator, "_render_source", fail)
+    with pytest.raises(RuntimeError, match="deliberate generation failure"):
+        compiler.compile(
+            program,
+            target=targets.numpy,
+            context=OperationContext(store=store, cache="refresh"),
+        )
+    restored = compiler.compile(
+        program,
+        target=targets.numpy,
+        context=OperationContext(store=store, cache="readonly"),
+    )
+    assert restored.artifact.key == repaired.artifact.key
+    assert source.read_bytes() == saved
+
+
+def test_prepare_readonly_hit_and_corrupt_plan_repair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fly_ruler_core.compiler import preparation
+
+    definition = _same_name_system(2.0)
+    context = OperationContext(store=tmp_path)
+    first = compiler.prepare(definition, context=context)
+    original = preparation.compile_plan
+
+    def fail(*args, **kwargs):
+        raise AssertionError("readonly must not compile")
+
+    monkeypatch.setattr(preparation, "compile_plan", fail)
+    restored = compiler.prepare(
+        definition, context=OperationContext(store=tmp_path, cache="readonly")
+    )
+    assert restored.plan_key == first.plan_key
+    plans = list(tmp_path.rglob("compiled_plan.bin.zst"))
+    assert len(plans) == 1
+    plans[0].write_bytes(b"damaged")
+    with pytest.raises(ValueError, match="checksum|size"):
+        compiler.prepare(
+            definition, context=OperationContext(store=tmp_path, cache="readonly")
+        )
+    monkeypatch.setattr(preparation, "compile_plan", original)
+    repaired = compiler.prepare(definition, context=context)
+    assert repaired.description == first.description
+
+
+def test_generation_creates_no_execution_instances_and_binding_needs_no_generator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fly_ruler_core.runtime import casadi as casadi_binding
+    from fly_ruler_core.runtime import native as native_binding
+    from fly_ruler_core.runtime.instance import RuntimeInstance
+
+    program = compiler.prepare(_same_name_system(2.0), settings=ModelSettings(dt=0.02))
+    saved = []
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("generation attempted execution binding")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RuntimeInstance, "__post_init__", forbidden)
+        patch.setattr(casadi_binding, "bind_graph", forbidden)
+        patch.setattr(native_binding, "load_native_functions", forbidden)
+        for index, choice in enumerate(
+            (targets.numpy, targets.jax, targets.casadi, targets.NativeTarget())
+        ):
+            generated = compiler.compile(program, target=choice)
+            saved.append(
+                str(artifacts.save(generated, output_dir=tmp_path / str(index)))
+            )
+    script = """
+import importlib.abc
+import sys
+
+class NoGeneration(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith("fly_ruler_core.codegen"):
+            raise AssertionError("binding imported generation: " + fullname)
+
+sys.meta_path.insert(0, NoGeneration())
+import numpy as np
+from fly_ruler_core import runtime
+for path in sys.argv[1:]:
+    model = runtime.bind(path)
+    result = model.discrete_fn(
+        0.0, model.x.build(), model.xd.build(),
+        model.u.build({"Root::u": [1.0]}), model.p.default(),
+    )
+    np.testing.assert_allclose(model.to_numpy(result.x_next).ravel(), [0.04])
+    assert model.program is model.target_program.program
+    assert model.target_program is model.target_program
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, *saved],
+        check=True,
+        capture_output=True,
+        text=True,
+    )

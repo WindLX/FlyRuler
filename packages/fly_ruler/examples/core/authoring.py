@@ -16,8 +16,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypedDict
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core._core import PyIrBuilder
 from pydantic import BaseModel
 
 
@@ -68,10 +77,10 @@ class BuilderEvidence(TypedDict):
     system_fn_name: str
 
 
-def build_model() -> tuple[fr.PyIrBuilder, BuilderEvidence]:
+def build_model() -> tuple[PyIrBuilder, BuilderEvidence]:
     """用配对的 begin/end 手工搭建三层结构，并收集接口契约证据。"""
     # PyIrBuilder 是 @fr.block / @fr.system 的底层实现；这里不用装饰器，改为手动配对。
-    builder = fr.PyIrBuilder()
+    builder = PyIrBuilder()
     # 顶层是一个 system 作用域，作用域类型与名字由 begin_* 决定。
     builder.begin_system("AuthoringDemo")
     assert builder.scope_kind == "system"
@@ -258,9 +267,18 @@ def run(output: Path) -> tuple[dict[str, list[float]], BuilderEvidence]:
     """把同一份 IR 编译到 CasADi 目标并执行一次，返回数值结果与证据。"""
     builder, evidence = build_model()
     # rebuild 策略不复用缓存，产物写入 output/cache，保证每次示例都真编译一遍。
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=output / "cache", cache_policy="rebuild")
-    ).compile(builder, target=fr.targets.casadi)
+    program = compiler.prepare(
+        builder,
+        settings=ModelSettings(),
+        context=OperationContext(store=output / "cache", cache="refresh"),
+    )
+    model_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=CompileOptions(),
+        context=OperationContext(store=output / "cache", cache="refresh"),
+    )
+    model = runtime.bind(model_program)
     # 连续函数签名固定为 (t, x, xd, u, p)；纯代数模型没有状态，因此只给输入赋值。
     result = model.continuous_fn(
         0.0,

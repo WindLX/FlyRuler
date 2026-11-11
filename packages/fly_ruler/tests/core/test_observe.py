@@ -6,12 +6,14 @@ import subprocess
 import sys
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core.codegen.casadi.persistence import (
-    persist_casadi_function_set,
-    restore_casadi_function_set,
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.artifacts.casadi import (
+    persist_graph,
+    read_graph,
 )
 
 
@@ -40,19 +42,25 @@ def system():
 
 @pytest.mark.parametrize(
     "target",
-    [
-        fr.targets.numpy,
-        fr.targets.casadi,
-        fr.targets.jax,
-        fr.targets.TorchTarget(dtype="float64"),
-    ],
+    [targets.numpy, targets.casadi, targets.jax],
 )
 @pytest.mark.parametrize("prune", [True, False])
 def test_observe_only_roots_and_restore(target, prune, tmp_path):
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "cache", prune_unused=prune)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(prune_unused=prune),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    model = compiler.compile(system(), target=target)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     for x, p in [(2.0, 3.0), (4.0, 8.0)]:
         # A singular solve in dynamics/next-step/effects must not be evaluated.
         with np.errstate(all="raise"):
@@ -66,14 +74,14 @@ def test_observe_only_roots_and_restore(target, prune, tmp_path):
         np.testing.assert_allclose(model.to_numpy(value).reshape(-1), [x * x + 7])
     assert all(
         not b.effects and not b.dynamics and not b.next_step
-        for b in model.inspect.raw_plan.output_slice.blocks
+        for b in model.program.plan.output_slice.blocks
     )
     report = next(
         entry for entry in model.optimization.entries if entry.entry == "observe"
     )
     assert report.retained < report.total
-    saved = compiler.save(model, output_dir=tmp_path / "bundle")
-    restored = compiler.load(saved.path, target=target)
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
+    restored = runtime.bind(saved)
     np.testing.assert_allclose(
         restored.to_numpy(
             restored.observe_fn(
@@ -89,8 +97,11 @@ def test_observe_only_roots_and_restore(target, prune, tmp_path):
 
 
 def test_observe_symbolic_high_order_and_legacy_archive(tmp_path):
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        system(), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(system()),
+            target=targets.casadi,
+        )
     )
     for view, cls in [(model.sx, ca.SX), (model.mx, ca.MX)]:
         z = cls.sym("z", 4)
@@ -104,9 +115,11 @@ def test_observe_symbolic_high_order_and_legacy_archive(tmp_path):
     # Old function sets genuinely lack observation; no full continuous fallback.
     from dataclasses import replace
 
-    old = replace(model.function_set, observe=None)
-    files = persist_casadi_function_set(old, tmp_path)
-    restored = restore_casadi_function_set(files, None)
+    old = replace(model.function_set.graph, observe=None)
+    files = persist_graph(old, tmp_path)
+    from fly_ruler_core.runtime.casadi import bind_graph
+
+    restored = bind_graph(read_graph(files), None)
     assert restored.observe is None and restored.numeric.observe_fn is None
     assert restored.continuous.name() == "continuous_fn"
 
@@ -114,28 +127,49 @@ def test_observe_symbolic_high_order_and_legacy_archive(tmp_path):
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 @pytest.mark.parametrize("batch", [False, True])
 def test_observe_native_batch_and_moved_new_process(mode, batch, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    base = compiler.compile(system(), target=fr.targets.casadi)
-    target = (
-        fr.targets.NativeBatchTarget(batch_size=2, num_threads=2, resource_mode=mode)
-        if batch
-        else fr.targets.NativeTarget(resource_mode=mode)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    model = compiler.convert(base, target=target)
+    base = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    target = (
+        targets.NativeBatchTarget(batch_size=2, num_threads=2, resource_mode=mode)
+        if batch
+        else targets.NativeTarget(resource_mode=mode)
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            base.program,
+            target=target,
+            context=compiler_context,
+            options=base.target_program.options,
+        )
+    )
     x = np.array([[2.0], [4.0]]) if batch else np.array([2.0])
     xd = np.full((2, 1) if batch else (1,), 7.0)
     u = np.zeros((2, 1) if batch else (1,))
     p = np.full((2, 1) if batch else (1,), 3.0)
     expected = np.array([[11.0], [23.0]]) if batch else np.array([11.0])
     np.testing.assert_allclose(model.observe_fn(0.0, x, xd, u, p), expected)
-    saved = compiler.save(model, output_dir=tmp_path / "bundle")
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
     moved = tmp_path / "moved bundle"
-    saved.path.rename(moved)
-    code = f"""import fly_ruler_core as fr,numpy as np,json
-target=(fr.targets.NativeBatchTarget(batch_size=2,num_threads=2,
+    saved.rename(moved)
+    code = f"""from fly_ruler_core import artifacts, targets
+import numpy as np, json
+target=(targets.NativeBatchTarget(batch_size=2,num_threads=2,
     resource_mode={mode!r}) if {batch!r}
-    else fr.targets.NativeTarget(resource_mode={mode!r}))
-m=fr.Compiler().load({str(moved)!r}, target=target)
+    else targets.NativeTarget(resource_mode={mode!r}))
+m=runtime.bind({str(moved)!r})
 y=m.observe_fn(0.,np.array({x.tolist()!r}),np.array({xd.tolist()!r}),np.array({u.tolist()!r}),np.array({p.tolist()!r}))
 print(json.dumps(y.tolist()))"""
     result = subprocess.run(
@@ -150,30 +184,28 @@ print(json.dumps(y.tolist()))"""
     )
 
 
-def test_observe_torch_batch_has_gradients_and_no_effect_solve():
-    import torch
-
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        system(), target=fr.targets.TorchTarget(dtype="float64")
-    )
-    batch = model.batched(batch_size=2)
-    x = torch.tensor([[2.0], [4.0]], dtype=torch.float64, requires_grad=True)
-    y = batch.observe_fn(0.0, x, batch.xd.build(), batch.u.build(), batch.p.default())
-    np.testing.assert_allclose(batch.to_numpy(y), [[11.0], [23.0]])
-    (gradient,) = torch.autograd.grad(y.sum(), x, create_graph=True)
-    np.testing.assert_allclose(gradient.detach().numpy(), [[4.0], [8.0]])
-    (second,) = torch.autograd.grad(gradient.sum(), x)
-    np.testing.assert_allclose(second.detach().numpy(), [[2.0], [2.0]])
-
-
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 def test_observe_cpp_offline_relocation_and_px4_export(mode, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(system(), target=fr.targets.casadi)
-    project = compiler.export(
-        model,
-        target=fr.targets.CppTarget(resource_mode=mode),
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    project = core.projects.export(
+        model.target_program,
+        target=targets.CppTarget(resource_mode=mode),
         output_dir=tmp_path / "project",
+        context=compiler_context,
     )
     moved = tmp_path / "moved project"
     project.output_dir.rename(moved)
@@ -205,8 +237,11 @@ int main() {
     subprocess.run(
         [str(executable)], cwd=tmp_path, check=True, capture_output=True, text=True
     )
-    px4 = compiler.export(
-        model, target=fr.targets.Px4Target(), output_dir=tmp_path / "px4"
+    px4 = core.projects.export(
+        model.target_program,
+        target=targets.Px4Target(),
+        output_dir=tmp_path / "px4",
+        context=compiler_context,
     )
     headers = list(px4.output_dir.rglob("flyruler_model.hpp"))
     assert headers and "void observe(" in headers[0].read_text()
@@ -216,8 +251,11 @@ def test_observe_jax_jit_vmap_scan_and_third_ad():
     import jax
     import jax.numpy as jnp
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        system(), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(system()),
+            target=targets.jax,
+        )
     )
 
     def value(z):

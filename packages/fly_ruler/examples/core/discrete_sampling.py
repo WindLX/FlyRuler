@@ -12,8 +12,17 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 
 # #region sampling-rules
@@ -49,7 +58,7 @@ def SamplingSystem() -> None:
     )
 
 
-def verify[ArrayT](name: str, model: fr.CompiledModel[ArrayT]) -> None:
+def verify[ArrayT](name: str, model: runtime.RuntimeInstance[ArrayT]) -> None:
     """逐步核对连续轨迹、提交候选与端点提交前观测。"""
     x, xd = model.x.build(), model.xd.build()
     expected_start = [1.0, 1.0, 2.0, 3.0]
@@ -87,21 +96,43 @@ def main() -> None:
     parser.add_argument("--output", type=Path, help="保留产物目录；省略时自动清理")
     args = parser.parse_args()
     if args.backend in ("jax", "all"):
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(platforms=("cpu",), enable_x64=True)
-        )
+        configure_jax_runtime(JaxRuntimePolicy(platforms=("cpu",), enable_x64=True))
     with TemporaryDirectory(prefix="flyruler-discrete-sampling-") as temporary:
         output = args.output or Path(temporary)
         source = SamplingSystem.build("Root")
-        compiler = fr.Compiler(
-            fr.CompilerSpec(dt=1.0, integrator="rk4", artifact_dir=output / "cache")
-        )
+        settings = ModelSettings(dt=1.0, integrator="rk4")
+        options = CompileOptions()
+        context = OperationContext(store=output / "cache")
         if args.backend in ("numpy", "all"):
-            verify("numpy", compiler.compile(source, target=fr.targets.numpy))
+            program = compiler.prepare(source, settings=settings, context=context)
+            verify(
+                "numpy",
+                runtime.bind(
+                    compiler.compile(
+                        program, target=targets.numpy, options=options, context=context
+                    )
+                ),
+            )
         if args.backend in ("casadi", "all"):
-            verify("casadi", compiler.compile(source, target=fr.targets.casadi))
+            program = compiler.prepare(source, settings=settings, context=context)
+            verify(
+                "casadi",
+                runtime.bind(
+                    compiler.compile(
+                        program, target=targets.casadi, options=options, context=context
+                    )
+                ),
+            )
         if args.backend in ("jax", "all"):
-            verify("jax", compiler.compile(source, target=fr.targets.jax))
+            program = compiler.prepare(source, settings=settings, context=context)
+            verify(
+                "jax",
+                runtime.bind(
+                    compiler.compile(
+                        program, target=targets.jax, options=options, context=context
+                    )
+                ),
+            )
 
 
 if __name__ == "__main__":

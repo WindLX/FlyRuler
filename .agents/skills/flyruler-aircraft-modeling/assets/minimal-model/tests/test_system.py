@@ -4,19 +4,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.runtime import NumpyArray, RuntimeInstance
 from fly_ruler_std.runtime.record import Loader, Recorder
 
 from __MODEL_PACKAGE__.config import AircraftConfig
 from __MODEL_PACKAGE__.system import AircraftSystem, build_initial_state
 
 
-def _compile(cfg: AircraftConfig) -> fr.CompiledModel[fr.NumpyArray]:
+def _compile(cfg: AircraftConfig) -> RuntimeInstance[NumpyArray]:
     builder = AircraftSystem.build("Root", cfg)
-    return fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01)).compile(
-        builder, target=fr.targets.numpy
+    program = compiler.prepare(
+        builder, settings=ModelSettings(integrator="euler", dt=0.01)
     )
+    return runtime.bind(compiler.compile(program, target=targets.numpy))
 
 
 def test_system_compiles_and_uses_path_keyed_initial_state() -> None:
@@ -83,12 +85,11 @@ def test_recorder_loader_keeps_step_end_state_time_and_returned_output(
 def test_numpy_and_casadi_short_trajectories_agree() -> None:
     cfg = AircraftConfig()
     source = AircraftSystem.build("Root", cfg)
-    numpy_model = fr.Compiler(
-        fr.CompilerSpec(integrator="rk4", dt=0.01, cache_policy="off")
-    ).compile(source, target=fr.targets.numpy)
-    casadi_model = fr.Compiler(
-        fr.CompilerSpec(integrator="rk4", dt=0.01, cache_policy="off")
-    ).compile(source, target=fr.targets.casadi)
+    program = compiler.prepare(
+        source, settings=ModelSettings(integrator="rk4", dt=0.01)
+    )
+    numpy_model = runtime.bind(compiler.compile(program, target=targets.numpy))
+    casadi_model = runtime.bind(compiler.compile(program, target=targets.casadi))
     numpy_x = build_initial_state(numpy_model)
     numpy_xd = numpy_model.xd.build()
     numpy_u = numpy_model.u.build({"Root::throttle": [0.5]})

@@ -17,34 +17,6 @@ from fly_ruler_docs.reference.public_surface import (  # noqa: E402
 )
 
 
-def test_core_reference_uses_entries_and_hides_internal_files() -> None:
-    root = load_package_roots()["fly_ruler_core"]
-    found: dict[str, Module] = {}
-    collect_modules(root, found)
-    entries = documented_modules(root, found)
-    assert {
-        "fly_ruler_core.api",
-        "fly_ruler_core.compiler",
-        "fly_ruler_core.artifacts",
-        "fly_ruler_core.runtime",
-        "fly_ruler_core.targets",
-    } <= entries.keys()
-    assert (
-        not {
-            "fly_ruler_core.integrator",
-            "fly_ruler_core.integrator.tableau",
-            "fly_ruler_core.compiler.compiler",
-            "fly_ruler_core.compiler.model_loading",
-            "fly_ruler_core.artifacts.io",
-            "fly_ruler_core.artifacts.store",
-            "fly_ruler_core.runtime.native",
-            "fly_ruler_core.runtime.model",
-            "fly_ruler_core.api.math_namespace",
-        }
-        & entries.keys()
-    )
-
-
 def test_namespace_methods_are_rendered_without_public_implementation_classes() -> None:
     root = load_package_roots()["fly_ruler_core"]
     found: dict[str, Module] = {}

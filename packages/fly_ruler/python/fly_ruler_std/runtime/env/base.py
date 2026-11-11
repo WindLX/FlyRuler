@@ -5,21 +5,17 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from tempfile import TemporaryDirectory
 from typing import Generic, TypeVar
 
-from fly_ruler_core import (
-    Backend,
-    BatchModel,
-    CompiledModel,
-    JaxArray,
-    NumpyArray,
-    TorchArray,
-)
+from fly_ruler_core.artifacts import Artifact
+from fly_ruler_core.backend_spec import BackendRuntime
+from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
+from fly_ruler_core.runtime.batch import BatchModel
 from fly_ruler_core.runtime.functions import DiscreteFn, StepFn
-from fly_ruler_core.runtime.model import ModelDescription
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
-ArrayT = TypeVar("ArrayT", NumpyArray, JaxArray, TorchArray)
+ArrayT = TypeVar("ArrayT", NumpyArray, JaxArray)
 """环境所用的具体数组类型。"""
 ScalarFactory = Callable[[float | int], ArrayT]
 """把 Python 标量转换成后端数组标量的工厂。"""
@@ -175,7 +171,7 @@ class EnvironmentRuntime(Generic[ArrayT]):
     """计算输出和效应的连续模型函数。"""
     discrete_fn: DiscreteFn[ArrayT]
     """推进连续及离散状态的一步模型函数。"""
-    backend: Backend[ArrayT]
+    backend: BackendRuntime[ArrayT]
     """构造模型数组的后端。"""
     default_parameters: Callable[[], ArrayT]
     """返回模型默认参数向量。"""
@@ -189,7 +185,7 @@ class EnvironmentRuntime(Generic[ArrayT]):
     """模型离散时间步长。"""
     batch_size: int | None = None
     """批量环境数量；标量环境为 `None`。"""
-    owner: TemporaryDirectory[str] | None = None
+    owner: Artifact | None = None
     """保持 native 临时模块目录存活的所有者。"""
 
     def __post_init__(self) -> None:
@@ -197,11 +193,9 @@ class EnvironmentRuntime(Generic[ArrayT]):
             raise ValueError("EnvironmentRuntime.batch_size must be at least 1")
 
 
-def scalar_runtime[ArrayT: (NumpyArray, JaxArray, TorchArray)](
-    model: CompiledModel[ArrayT],
+def scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
+    model: RuntimeInstance[ArrayT],
     scalar: ScalarFactory[ArrayT],
-    *,
-    owner: TemporaryDirectory[str] | None = None,
 ) -> EnvironmentRuntime[ArrayT]:
     """从单模型构造标量环境运行时。"""
     return EnvironmentRuntime(
@@ -214,11 +208,11 @@ def scalar_runtime[ArrayT: (NumpyArray, JaxArray, TorchArray)](
         default_discrete_state=model.xd.build,
         scalar=scalar,
         dt=model.dt,
-        owner=owner,
+        owner=model.artifact,
     )
 
 
-def batch_runtime[ArrayT: (NumpyArray, JaxArray, TorchArray)](
+def batch_runtime[ArrayT: (NumpyArray, JaxArray)](
     model: BatchModel[ArrayT], scalar: ScalarFactory[ArrayT]
 ) -> EnvironmentRuntime[ArrayT]:
     """从 BatchModel 构造定长向量环境运行时。"""
@@ -233,7 +227,7 @@ def batch_runtime[ArrayT: (NumpyArray, JaxArray, TorchArray)](
         scalar=scalar,
         dt=model.dt,
         batch_size=model.batch_size,
-        owner=model._runtime_owner,
+        owner=model.artifact,
     )
 
 

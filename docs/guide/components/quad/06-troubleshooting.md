@@ -27,7 +27,7 @@
 
 提问或排查记录里带上这些内容，能直接定位到层：
 
-- 用的后端与积分器，以及 `CompilerSpec` 的 `dt`。
+- 用的后端与积分器，以及 `ModelSettings` 的 `dt`。
 - 复现用的配置来源：`QuadRotorConfig()` 默认值，还是某份 `config.toml`。
 - 完整的变量路径与维度（`model.x.keys`、`model.n_x` 等）。
 - 复现步骤与期望值、实际值，最好是一步调用（`continuous_fn` 或 `discrete_fn`）的输入输出。

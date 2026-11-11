@@ -15,8 +15,8 @@
 
 from pathlib import Path
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
 
 from fr_quad.config import load_config
 from fr_quad.system import QuadSystem, build_initial_state
@@ -33,8 +33,11 @@ def main() -> None:
 
     # 配置是编译期输入，因此修改转速后要重新构建 IR 并重新编译模型。
     ir = QuadSystem.build("Root", rotor_cfg)
-    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        ir, target=fr.targets.casadi
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(ir, settings=ModelSettings(integrator="rk4", dt=0.01)),
+            target=targets.casadi,
+        )
     )
 
     # altitude_agl_m=10.0 让最低接地点离地 10 m；motor_cmds=-1 为最小归一化指令。

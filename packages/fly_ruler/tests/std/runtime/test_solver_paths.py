@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core import ModelSettings, runtime, targets
+from fly_ruler_core import api as fr
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
@@ -20,9 +22,12 @@ def casadi_model():
         u >> plant.u
         fr.export(y=plant.y)
 
-    return fr.Compiler(fr.CompilerSpec(integrator="euler")).compile(
-        Sys.build("Sys"), target=fr.targets.casadi
+    model_program = compilation.prepare(
+        Sys.build("Sys"),
+        settings=ModelSettings(integrator="euler"),
     )
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    return runtime.bind(model_target)
 
 
 def test_linearize_accepts_full_paths(casadi_model) -> None:
@@ -90,9 +95,9 @@ def singular_model():
         plant = SingularPlant("plant")
         fr.export(y=plant.y)
 
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        Sys.build("Root"), target=fr.targets.casadi
-    )
+    model_program = compilation.prepare(Sys.build("Root"))
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    return runtime.bind(model_target)
 
 
 def test_linearize_reports_nonfinite_paths(singular_model) -> None:
@@ -133,9 +138,9 @@ def _so3_model(shape: tuple[int, ...]):
         attitude = Attitude("attitude")
         fr.export(attitude=attitude.attitude_out)
 
-    return fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.casadi
-    )
+    model_program = compilation.prepare(System.build("Root"))
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    return runtime.bind(model_target)
 
 
 def test_trim_automatically_constrains_so3_quaternion() -> None:
@@ -237,9 +242,9 @@ def test_state_mapping_reuses_working_point_jacobian_with_input_dependency():
         u >> b.u
         fr.export(y=b.y)
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        System.build("Root"), target=fr.targets.casadi
-    )
+    model_program = compilation.prepare(System.build("Root"))
+    model_target = compilation.compile(model_program, target=targets.casadi)
+    model = runtime.bind(model_target)
     result = LinearizationSolver(
         model,
         LinearizationSpec(

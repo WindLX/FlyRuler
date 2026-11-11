@@ -13,8 +13,8 @@ from typing import Generic, TypeVar, cast, overload
 
 import numpy as np
 import polars as pl
-from fly_ruler_core import CompiledModel
 from fly_ruler_core.runtime.batch import BatchModel
+from fly_ruler_core.runtime.instance import RuntimeInstance
 
 from .layout import (
     RecordSample,
@@ -47,13 +47,13 @@ class Recorder(Generic[ArrayT]):
     @overload
     def __init__(
         self,
-        model: CompiledModel[ArrayT],
+        model: RuntimeInstance[ArrayT],
         output_dir: Path | str = "./results",
     ) -> None: ...
 
     def __init__(
         self,
-        model: CompiledModel[ArrayT] | BatchModel[ArrayT],
+        model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
         output_dir: Path | str = "./results",
     ) -> None:
         """构造记录器并准备输出目录。

@@ -6,7 +6,6 @@ dependencies = ["fly-ruler"]
 
 [project.optional-dependencies]
 jax = ["fly-ruler[jax]"]
-torch = ["fly-ruler[torch]"]
 models = ["fr-quad", "fr-f16", "fr-evtol"]
 
 [dependency-groups]

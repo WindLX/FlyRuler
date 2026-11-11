@@ -1,6 +1,6 @@
 """CasADi 符号函数与第二阶段代码生成的内部实现。
 
-本包在 `Compiler` 产出 CasADi `CompiledModel` 之后开始工作，各模块按执行
+本包消费编排层准备的 CasADi 函数集与模型描述，各模块按执行
 顺序覆盖完整生命周期：
 
 - `functions`：给后端可调用对象稳定的 CasADi Function 名、紧凑的扁平 ABI

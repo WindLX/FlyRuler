@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.artifacts import ArtifactFile
 
 
 @fr.block
@@ -21,15 +24,18 @@ def _RuntimeCasadiSystem():
 
 
 def test_casadi_model_provides_dm_sx_and_mx_typed_views() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        _RuntimeCasadiSystem.build("runtime_casadi"), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(_RuntimeCasadiSystem.build("runtime_casadi")),
+            target=targets.casadi,
+        )
     )
 
-    assert isinstance(model, fr.CasadiModel)
+    assert isinstance(model, runtime.CasadiModel)
     assert model.state_pairs[0].storage.dim == (4,)
     assert model.state_pairs[0].tangent.dim == (3,)
-    assert model.inspect.raw_plan is not None
-    assert "casadi" in model.inspect.program_sources
+    assert model.program.plan is not None
+    assert model.artifact.file(ArtifactFile.BACKEND_SOURCE).is_file()
 
     numeric = model.continuous_fn(
         0.0,

@@ -6,226 +6,21 @@ from typing import TYPE_CHECKING, cast
 
 import casadi as ca
 
-from ...runtime.backend import (
+from fly_ruler_core.artifacts.casadi import CasadiGraph
+from fly_ruler_core.runtime.backend import (
     CasadiArray,
     CasadiDMArray,
-    CasadiMXArray,
-    CasadiSXArray,
-    RuntimeInput,
 )
-from ...runtime.functions import (
-    CasadiFunctionSet,
+from fly_ruler_core.runtime.functions import (
     ConstrainFn,
-    ContinuousResult,
-    DefaultPFn,
-    DiscreteFn,
     DiscreteResult,
-    FlowFn,
-    ObserveFn,
     RuntimeFunctions,
-    StepFn,
 )
 
 if TYPE_CHECKING:
-    from ...runtime.model import ModelDescription
+    from fly_ruler_core.model.description import ModelDescription
 
 type CasadiCallValue = bool | int | float | CasadiArray
-
-
-def _call_function(
-    function: ca.Function,
-    t: CasadiCallValue,
-    x: CasadiCallValue,
-    xd: CasadiCallValue,
-    u: CasadiCallValue,
-    p: CasadiCallValue,
-) -> object:
-    call = cast(Callable[..., object], function)
-    return call(t, x, xd, u, p)
-
-
-def _runtime_functions[ArrayT](
-    continuous: ca.Function,
-    constrain: ca.Function,
-    discrete: ca.Function,
-    flow: ca.Function | None,
-    default_p_fn: DefaultPFn[ArrayT] | None,
-    observe: ca.Function | None = None,
-) -> RuntimeFunctions[ArrayT]:
-    def continuous_call(
-        t: float | RuntimeInput[ArrayT],
-        x: RuntimeInput[ArrayT],
-        xd: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-    ) -> ContinuousResult[ArrayT]:
-        return ContinuousResult(
-            *cast(
-                tuple[ArrayT, ArrayT, ArrayT, ArrayT],
-                _call_function(
-                    continuous,
-                    cast(CasadiCallValue, t),
-                    cast(CasadiCallValue, x),
-                    cast(CasadiCallValue, xd),
-                    cast(CasadiCallValue, u),
-                    cast(CasadiCallValue, p),
-                ),
-            )
-        )
-
-    def constrain_call(
-        t: float | RuntimeInput[ArrayT],
-        x: RuntimeInput[ArrayT],
-        xd: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-    ) -> ArrayT:
-        return cast(
-            ArrayT,
-            _call_function(
-                constrain,
-                cast(CasadiCallValue, t),
-                cast(CasadiCallValue, x),
-                cast(CasadiCallValue, xd),
-                cast(CasadiCallValue, u),
-                cast(CasadiCallValue, p),
-            ),
-        )
-
-    def discrete_call(
-        t: float | RuntimeInput[ArrayT],
-        x: RuntimeInput[ArrayT],
-        xd: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-    ) -> DiscreteResult[ArrayT]:
-        return DiscreteResult(
-            *cast(
-                tuple[ArrayT, ArrayT, ArrayT, ArrayT],
-                _call_function(
-                    discrete,
-                    cast(CasadiCallValue, t),
-                    cast(CasadiCallValue, x),
-                    cast(CasadiCallValue, xd),
-                    cast(CasadiCallValue, u),
-                    cast(CasadiCallValue, p),
-                ),
-            )
-        )
-
-    def flow_call(
-        t: float | RuntimeInput[ArrayT],
-        x: RuntimeInput[ArrayT],
-        xd: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-        duration_s: float | RuntimeInput[ArrayT],
-    ) -> ArrayT:
-        if flow is None:
-            raise RuntimeError("CasADi flow function is unavailable")
-        call = cast(Callable[..., object], flow)
-        return cast(
-            ArrayT,
-            call(
-                cast(CasadiCallValue, t),
-                cast(CasadiCallValue, x),
-                cast(CasadiCallValue, xd),
-                cast(CasadiCallValue, u),
-                cast(CasadiCallValue, p),
-                cast(CasadiCallValue, duration_s),
-            ),
-        )
-
-    def observe_call(
-        t: float | RuntimeInput[ArrayT],
-        x: RuntimeInput[ArrayT],
-        xd: RuntimeInput[ArrayT],
-        u: RuntimeInput[ArrayT],
-        p: RuntimeInput[ArrayT],
-    ) -> ArrayT:
-        if observe is None:
-            raise RuntimeError("CasADi observe function is unavailable")
-        return cast(
-            ArrayT,
-            _call_function(
-                observe,
-                cast(CasadiCallValue, t),
-                cast(CasadiCallValue, x),
-                cast(CasadiCallValue, xd),
-                cast(CasadiCallValue, u),
-                cast(CasadiCallValue, p),
-            ),
-        )
-
-    return RuntimeFunctions(
-        observe_fn=cast(ObserveFn[ArrayT], observe_call)
-        if observe is not None
-        else None,
-        continuous_fn=cast(StepFn[ArrayT], continuous_call),
-        constrain_fn=cast(ConstrainFn[ArrayT], constrain_call),
-        discrete_fn=cast(DiscreteFn[ArrayT], discrete_call),
-        default_p_fn=default_p_fn,
-        flow_fn=cast(FlowFn[ArrayT], flow_call) if flow is not None else None,
-    )
-
-
-def _function_set(
-    continuous: ca.Function,
-    constrain: ca.Function,
-    discrete: ca.Function,
-    flow: ca.Function | None,
-    default_p_fn: DefaultPFn[CasadiDMArray] | None,
-    observe: ca.Function | None = None,
-) -> CasadiFunctionSet:
-    numeric = cast(
-        RuntimeFunctions[CasadiDMArray],
-        _runtime_functions(
-            continuous, constrain, discrete, flow, default_p_fn, observe
-        ),
-    )
-    if default_p_fn is None:
-        sx_default = None
-        mx_default = None
-    else:
-
-        def sx_default() -> CasadiSXArray:
-            return ca.SX(default_p_fn())
-
-        def mx_default() -> CasadiMXArray:
-            return ca.MX(default_p_fn())
-
-    sx = cast(
-        RuntimeFunctions[CasadiSXArray],
-        _runtime_functions(
-            continuous,
-            constrain,
-            discrete,
-            flow,
-            cast(DefaultPFn[CasadiSXArray] | None, sx_default),
-            observe,
-        ),
-    )
-    mx = cast(
-        RuntimeFunctions[CasadiMXArray],
-        _runtime_functions(
-            continuous,
-            constrain,
-            discrete,
-            flow,
-            cast(DefaultPFn[CasadiMXArray] | None, mx_default),
-            observe,
-        ),
-    )
-    return CasadiFunctionSet(
-        observe=observe,
-        continuous=continuous,
-        constrain=constrain,
-        discrete=discrete,
-        flow=flow,
-        numeric=numeric,
-        sx=sx,
-        mx=mx,
-    )
 
 
 @dataclass(frozen=True)
@@ -237,14 +32,14 @@ class CasadiTraceFunctions:
     discrete: Callable[..., DiscreteResult[CasadiArray]]
 
 
-def casadi_function_set(
+def build_graph(
     functions: RuntimeFunctions[CasadiDMArray],
     description: ModelDescription,
     *,
     trace: CasadiTraceFunctions,
     share_cubic_axes: bool = False,
     resource_input: ca.MX | None = None,
-) -> CasadiFunctionSet:
+) -> CasadiGraph:
     sizes = description.spaces
     inputs = [ca.MX.sym("t", 1)] + [
         ca.MX.sym(name, sizes[name].total_size) for name in ("x", "xd", "u", "p")
@@ -357,6 +152,4 @@ def casadi_function_set(
             ["y"],
             options,
         )
-    return _function_set(
-        continuous, constrain, discrete, flow, functions.default_p_fn, observe
-    )
+    return CasadiGraph(continuous, constrain, discrete, flow, observe)

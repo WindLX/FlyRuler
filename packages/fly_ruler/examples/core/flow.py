@@ -11,8 +11,16 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    runtime,
+    targets,
+)
+from fly_ruler_core import api as fr
 
 _LOWER = -1.0
 _UPPER = 1.5
@@ -55,9 +63,18 @@ def _euler_segment(
 
 def run(output: Path) -> None:
     """编译 CasADi 模型并展示 flow_fn 的三种用法。"""
-    model = fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=_DT, artifact_dir=output / "cache")
-    ).compile(DelaySystem.build("Root"), target=fr.targets.casadi)
+    program = compiler.prepare(
+        DelaySystem.build("Root"),
+        settings=ModelSettings(integrator="euler", dt=_DT),
+        context=OperationContext(store=output / "cache"),
+    )
+    model_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=CompileOptions(),
+        context=OperationContext(store=output / "cache"),
+    )
+    model = runtime.bind(model_program)
     flow_fn = model.flow_fn
     p = model.p.default()
     u_prev = model.u.build({"Root::u": [1.0]})

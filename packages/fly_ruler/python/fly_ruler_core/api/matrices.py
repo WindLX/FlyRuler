@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .._core import (
+from fly_ruler_core._core import (
     PyIrBuilder,
     PyResource,
     PySignal,
@@ -16,8 +16,8 @@ from .._core import (
     _get_current_builder,
     expr,
 )
-from ..codegen.resources import InterpolatorData, prepare_interpolator
-from ..payloads import PAYLOADS
+from fly_ruler_core.codegen.resources import InterpolatorData, prepare_interpolator
+from fly_ruler_core.model.payloads import PAYLOADS
 
 
 @dataclass(frozen=True)

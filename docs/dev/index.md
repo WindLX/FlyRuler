@@ -11,16 +11,17 @@ flowchart TB
   ir["Rust：PyIrBuilder、模型与 IR"]
   compiler["Rust：编译、规划与诊断"]
   lowering["Python：按后端 lowering 与 codegen"]
-  model["CompiledModel<br/>变量视图与可执行函数"]
+  target["TargetProgram<br/>目标文件闭包"]
+  model["runtime.bind / RuntimeInstance<br/>变量视图与可执行函数"]
   std --> dsl
   dsl --> ir
   ir --> compiler
   compiler --> lowering
-  lowering --> model
+  lowering --> target --> model
   model --> std
 ```
 
-Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧负责模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi、JAX 或可选 PyTorch 上的函数；`fly_ruler_std` 用 core 的 Signal 操作搭建可复用的 Block、工程函数和运行设施。改一处实现之前，先确认它属于哪一层——跨层的捷径通常会在某个后端上暴露出来。
+Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧负责模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi、JAX 上的函数；`fly_ruler_std` 用 core 的 Signal 操作搭建可复用的 Block、工程函数和运行设施。改一处实现之前，先确认它属于哪一层——跨层的捷径通常会在某个后端上暴露出来。
 
 ## 从哪里开始
 
@@ -42,7 +43,7 @@ Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第�
 | 目标 | 命令 |
 | --- | --- |
 | core 与 std 的类型与 lint | `just check` |
-| Rust 单元测试 | `just test-rust`，单个用 `cargo test --manifest-path rust/Cargo.toml --lib --all-features -- <name>`（在 `packages/fly_ruler/` 下执行） |
+| Rust 单元测试 | `just _test-rust`，单个用 `cargo test --manifest-path rust/Cargo.toml --lib --all-features -- <name>`（在 `packages/fly_ruler/` 下执行） |
 | Python 测试 | `just test-python`，单个用 `just test-python-one <path>` |
 | 分组测试 | `just test`，细分用 `just test-python-one <测试目录>` |
 | 交付前 | `just pre-commit` |

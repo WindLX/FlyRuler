@@ -19,7 +19,7 @@ eVTOL 执行机构块。
 ### `eVTOLActuator`
 
 ```python
-def eVTOLActuator(limits: eVTOLControlLimits, name: str = 'actuator') -> fr.BlockHandle
+def eVTOLActuator(limits: eVTOLControlLimits, name: str = 'actuator') -> BlockHandle
 ```
 
 创建四通道 SI 执行机构块。
@@ -35,7 +35,7 @@ def eVTOLActuator(limits: eVTOLControlLimits, name: str = 'actuator') -> fr.Bloc
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>fr.BlockHandle</code> | 配置好的 <code>SimpleActuator</code> 实例：维度 4，初始位置为 |
-| <code>fr.BlockHandle</code> | [limits.thrust_cmd_limit_bottom, 0, 0, 0]，且不暴露参数。 |
+| <code>BlockHandle</code> | 配置好的 <code>SimpleActuator</code> 实例：维度 4，初始位置为 |
+| <code>BlockHandle</code> | [limits.thrust_cmd_limit_bottom, 0, 0, 0]，且不暴露参数。 |
 
 实现位置：`models/fr_evtol/src/fr_evtol/blocks/actuator.py:15`

@@ -24,7 +24,7 @@
 ### `init`
 
 ```python
-def init(model: fr.CompiledModel[T], cfg: GTMConfig, *, position: Vector = (0.0, 0.0, -1000.0), airdata: Vector = (0.0, 0.0, 100.0), euler: Vector = (0.0, 0.0, 0.0), command: Vector = (0.0, 0.0, 0.0, 40.0), wind: Vector = (0.0, 0.0, 0.0), uncertainty: Uncertainty | None = None, rates: Vector = (0.0, 0.0, 0.0), paths: GTMPaths = ROOT_PATHS) -> tuple[T, T, T, T]
+def init(model: RuntimeInstance[T], cfg: GTMConfig, *, position: Vector = (0.0, 0.0, -1000.0), airdata: Vector = (0.0, 0.0, 100.0), euler: Vector = (0.0, 0.0, 0.0), command: Vector = (0.0, 0.0, 0.0, 40.0), wind: Vector = (0.0, 0.0, 0.0), uncertainty: Uncertainty | None = None, rates: Vector = (0.0, 0.0, 0.0), paths: GTMPaths = ROOT_PATHS) -> tuple[T, T, T, T]
 ```
 
 把位置、气流、姿态、命令和参数直接转换为 x、xd、u、p。
@@ -33,7 +33,7 @@ def init(model: fr.CompiledModel[T], cfg: GTMConfig, *, position: Vector = (0.0,
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[T]</code> | <code>—</code> | 与 cfg 对应的编译模型，返回值保留该后端的数组类型。 |
+| <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 与 cfg 对应的编译模型，返回值保留该后端的数组类型。 |
 | <code>cfg</code> | <code>GTMConfig</code> | <code>—</code> | 生产模型配置，决定发动机滞后状态的阶数和配平映射。 |
 | <code>position</code> | <code>Vector</code> | <code>(0.0, 0.0, -1000.0)</code> | NED (x,y,z)，m，高度为 -z。 |
 | <code>airdata</code> | <code>Vector</code> | <code>(0.0, 0.0, 100.0)</code> | (alpha_deg,beta_deg,VTAS_mps)，TAS 不小于零。 |
@@ -60,14 +60,14 @@ def init(model: fr.CompiledModel[T], cfg: GTMConfig, *, position: Vector = (0.0,
 >
 > v_air=VTAS*[cos(alpha)cos(beta),sin(beta),sin(alpha)cos(beta)]。给定姿态/高度/参数后，读取现有 Wind effects 的稳态风，再令v_body=v_air+wind_body，不复制风切变公式。零速气流角沿用模型正则化约定。其他子系统状态使用 model.x 的默认值；不裁剪调用方提供的命令。
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:263`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:281`
 
 <a id="initializer"></a>
 
 ### `Initializer`
 
 ```python
-class Initializer(model: fr.CompiledModel[T], cfg: GTMConfig, *, paths: GTMPaths = ROOT_PATHS)
+class Initializer(model: RuntimeInstance[T], cfg: GTMConfig, *, paths: GTMPaths = ROOT_PATHS)
 ```
 
 预编译的后端原生初值构造器；可在外部套 JAX jit/vmap/jacfwd。
@@ -87,7 +87,7 @@ class Initializer(model: fr.CompiledModel[T], cfg: GTMConfig, *, paths: GTMPaths
 #### `__init__`
 
 ```python
-def __init__(model: fr.CompiledModel[T], cfg: GTMConfig, *, paths: GTMPaths = ROOT_PATHS) -> None
+def __init__(model: RuntimeInstance[T], cfg: GTMConfig, *, paths: GTMPaths = ROOT_PATHS) -> None
 ```
 
 绑定生产模型与配置并编译共享运动学图。
@@ -96,20 +96,26 @@ def __init__(model: fr.CompiledModel[T], cfg: GTMConfig, *, paths: GTMPaths = RO
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[T]</code> | <code>—</code> | 生产模型，输入输出保持其后端类型。 |
+| <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 生产模型，输入输出保持其后端类型。 |
 | <code>cfg</code> | <code>GTMConfig</code> | <code>—</code> | 与生产模型一致的配置。 |
 | <code>paths</code> | <code>GTMPaths</code> | <code>ROOT_PATHS</code> | 生产实例路径目录。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:150`
+**异常**
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:141`
+| 类型                    | 说明                                       |
+| ----------------------- | ------------------------------------------ |
+| <code>ValueError</code> | 模型不是支持的 NumPy、CasADi 或 JAX 后端。 |
+
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:155`
+
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:146`
 
 <a id="build_input"></a>
 
 ### `build_input`
 
 ```python
-def build_input(model: fr.CompiledModel[T], command: Vector | T, *, d: Vector | T | None = None, n: Vector | T | None = None, paths: GTMPaths = ROOT_PATHS) -> T
+def build_input(model: RuntimeInstance[T], command: Vector | T, *, d: Vector | T | None = None, n: Vector | T | None = None, paths: GTMPaths = ROOT_PATHS) -> T
 ```
 
 按路径打包命令、Dryden 激励和传感器噪声；省略的噪声置零。
@@ -118,7 +124,7 @@ def build_input(model: fr.CompiledModel[T], command: Vector | T, *, d: Vector | 
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[T]</code> | <code>—</code> | 目标后端的编译模型。 |
+| <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 目标后端的编译模型。 |
 | <code>command</code> | <code>Vector \| T</code> | <code>—</code> | [升降舵deg,副翼deg,方向舵deg,油门%]。 |
 | <code>d</code> | <code>Vector \| T \| None</code> | <code>None</code> | 四路风激励，默认零。 |
 | <code>n</code> | <code>Vector \| T \| None</code> | <code>None</code> | 17 路标准化传感器噪声，默认零。 |
@@ -134,14 +140,14 @@ def build_input(model: fr.CompiledModel[T], command: Vector | T, *, d: Vector | 
 >
 > JAX 输入保留原生数组，支持 jit/vmap，调用方保证数值有限；其他后端执行主机数值校验。
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:72`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:77`
 
 <a id="sample_disturbance"></a>
 
 ### `sample_disturbance`
 
 ```python
-def sample_disturbance(rng: np.random.Generator) -> fr.NumpyArray
+def sample_disturbance(rng: np.random.Generator) -> NumpyArray
 ```
 
 生成四路均值 0、标准差 π 的 Dryden 激励，匹配 gtm_ad.create_disturbance。
@@ -156,16 +162,16 @@ def sample_disturbance(rng: np.random.Generator) -> fr.NumpyArray
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>fr.NumpyArray</code> | 形状 (4,)；不额外按 dt 缩放，外部每次更新后在整个积分步内保持。 |
+| <code>NumpyArray</code> | 形状 (4,)；不额外按 dt 缩放，外部每次更新后在整个积分步内保持。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:48`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:53`
 
 <a id="sample_sensor_noise"></a>
 
 ### `sample_sensor_noise`
 
 ```python
-def sample_sensor_noise(rng: np.random.Generator) -> fr.NumpyArray
+def sample_sensor_noise(rng: np.random.Generator) -> NumpyArray
 ```
 
 生成 17 路标准正态传感器噪声，通道标准差由 Sensor 内部施加。
@@ -180,16 +186,16 @@ def sample_sensor_noise(rng: np.random.Generator) -> fr.NumpyArray
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>fr.NumpyArray</code> | 形状 (17,)；与 gtm_ad.create_sensor_noise 分布一致，去掉旧命令通道。 |
+| <code>NumpyArray</code> | 形状 (17,)；与 gtm_ad.create_sensor_noise 分布一致，去掉旧命令通道。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:60`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:65`
 
 <a id="read_observation"></a>
 
 ### `read_observation`
 
 ```python
-def read_observation(model: fr.CompiledModel[T], packed_y: T | fr.NumpyArray, *, measured: bool = False, paths: GTMPaths = ROOT_PATHS) -> Observation
+def read_observation(model: RuntimeInstance[T], packed_y: T | NumpyArray, *, measured: bool = False, paths: GTMPaths = ROOT_PATHS) -> Observation
 ```
 
 解析打包输出为带单位的物理观测；默认 clean_y，可选择带误差的 y。
@@ -198,8 +204,8 @@ def read_observation(model: fr.CompiledModel[T], packed_y: T | fr.NumpyArray, *,
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[T]</code> | <code>—</code> | 输出所属的编译模型。 |
-| <code>packed_y</code> | <code>T \| fr.NumpyArray</code> | <code>—</code> | continuous_fn/discrete_fn 返回的完整 y 向量。 |
+| <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 输出所属的编译模型。 |
+| <code>packed_y</code> | <code>T \| NumpyArray</code> | <code>—</code> | continuous_fn/discrete_fn 返回的完整 y 向量。 |
 | <code>measured</code> | <code>bool</code> | <code>False</code> | True 读取 y，False 读取 clean_y。 |
 | <code>paths</code> | <code>GTMPaths</code> | <code>ROOT_PATHS</code> | 模型实例前缀。 |
 
@@ -209,7 +215,7 @@ def read_observation(model: fr.CompiledModel[T], packed_y: T | fr.NumpyArray, *,
 | --- | --- |
 | <code>Observation</code> | 主机标量/元组组成的 Observation，不重复解析状态或 effects。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:369`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:387`
 
 <a id="observation"></a>
 
@@ -245,7 +251,7 @@ class Observation(gamma_deg: float, alpha_deg: float, beta_deg: float, tas_mps: 
 gamma_deg: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:356`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:374`
 
 <a id="observation-alpha_deg"></a>
 
@@ -255,7 +261,7 @@ gamma_deg: float
 alpha_deg: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:357`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:375`
 
 <a id="observation-beta_deg"></a>
 
@@ -265,7 +271,7 @@ alpha_deg: float
 beta_deg: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:358`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:376`
 
 <a id="observation-tas_mps"></a>
 
@@ -275,7 +281,7 @@ beta_deg: float
 tas_mps: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:359`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:377`
 
 <a id="observation-altitude_m"></a>
 
@@ -285,7 +291,7 @@ tas_mps: float
 altitude_m: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:360`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:378`
 
 <a id="observation-euler_deg"></a>
 
@@ -295,7 +301,7 @@ altitude_m: float
 euler_deg: tuple[float, float, float]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:361`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:379`
 
 <a id="observation-body_rates_deg_s"></a>
 
@@ -305,7 +311,7 @@ euler_deg: tuple[float, float, float]
 body_rates_deg_s: tuple[float, float, float]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:362`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:380`
 
 <a id="observation-nz"></a>
 
@@ -315,7 +321,7 @@ body_rates_deg_s: tuple[float, float, float]
 nz: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:363`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:381`
 
 <a id="observation-qbar_pa"></a>
 
@@ -325,7 +331,7 @@ nz: float
 qbar_pa: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:364`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:382`
 
 <a id="observation-surfaces_deg"></a>
 
@@ -335,7 +341,7 @@ qbar_pa: float
 surfaces_deg: tuple[float, float, float]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:365`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:383`
 
 <a id="observation-throttle_percent"></a>
 
@@ -345,7 +351,7 @@ surfaces_deg: tuple[float, float, float]
 throttle_percent: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:366`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:384`
 
 <a id="observation-__init__"></a>
 
@@ -357,7 +363,7 @@ def __init__(gamma_deg: float, alpha_deg: float, beta_deg: float, tas_mps: float
 
 实现位置：`models/fr_gtm/src/fr_gtm/init.py`
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:338`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:356`
 
 <a id="uncertainty"></a>
 
@@ -388,7 +394,7 @@ class Uncertainty(TypedDict)
 weight: float
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:33`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:38`
 
 <a id="uncertainty-inertia"></a>
 
@@ -398,7 +404,7 @@ weight: float
 inertia: Vector
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:34`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:39`
 
 <a id="uncertainty-c_static"></a>
 
@@ -408,7 +414,7 @@ inertia: Vector
 c_static: Vector
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:35`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:40`
 
 <a id="uncertainty-c_e"></a>
 
@@ -418,7 +424,7 @@ c_static: Vector
 c_e: Vector
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:36`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:41`
 
 <a id="uncertainty-c_a"></a>
 
@@ -428,7 +434,7 @@ c_e: Vector
 c_a: Vector
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:37`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:42`
 
 <a id="uncertainty-c_r"></a>
 
@@ -438,6 +444,6 @@ c_a: Vector
 c_r: Vector
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:38`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:43`
 
-实现位置：`models/fr_gtm/src/fr_gtm/init.py:21`
+实现位置：`models/fr_gtm/src/fr_gtm/init.py:26`

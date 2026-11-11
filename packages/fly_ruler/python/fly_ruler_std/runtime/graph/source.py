@@ -7,25 +7,29 @@ import logging
 from pathlib import Path
 from typing import Protocol
 
-from fly_ruler_core.artifacts import read_topology
+from fly_ruler_core import artifacts
 from fly_ruler_core.artifacts.manifest import LAYOUT_VERSION, SCHEMA_VERSION
-from fly_ruler_core.runtime.model import ModelInspection
+from fly_ruler_core.model.program import ModelProgram, TargetProgram
 
 
 class InspectableModel(Protocol):
     """编译模型和批量模型已有的只读检查入口。"""
 
     @property
-    def inspect(self) -> ModelInspection: ...
+    def program(self) -> ModelProgram: ...
 
 
-type GraphSource = InspectableModel | str | Path
+type GraphSource = InspectableModel | ModelProgram | TargetProgram | str | Path
 
 
 def snapshot(source: GraphSource) -> bytes:
     """解析明确输入并序列化一次；不持有原模型或监视源文件。"""
+    if isinstance(source, ModelProgram):
+        return json.dumps(dict(source.system_ir), ensure_ascii=False).encode()
+    if isinstance(source, TargetProgram):
+        return json.dumps(dict(source.program.system_ir), ensure_ascii=False).encode()
     if not isinstance(source, str | Path):
-        return json.dumps(dict(source.inspect.system_ir), ensure_ascii=False).encode()
+        return json.dumps(dict(source.program.system_ir), ensure_ascii=False).encode()
     selected = Path(source).expanduser().resolve()
     if selected.is_dir() and not (selected / "manifest.json").is_file():
         candidates: list[Path] = []
@@ -46,4 +50,6 @@ def snapshot(source: GraphSource) -> bytes:
             candidates, key=lambda path: (path.stat().st_mtime_ns, str(path))
         )
     logging.getLogger(__name__).info("Graph artifact: %s", selected)
-    return json.dumps(dict(read_topology(selected)), ensure_ascii=False).encode()
+    return json.dumps(
+        dict(artifacts.open(selected).topology()), ensure_ascii=False
+    ).encode()

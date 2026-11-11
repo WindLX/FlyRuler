@@ -15,8 +15,18 @@ import subprocess
 from pathlib import Path
 from time import perf_counter
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
+from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.compiler.options import CasadiOptions
 
 
 def main() -> None:
@@ -42,26 +52,38 @@ def main() -> None:
             u >> kernel.u
             fr.export(**{f"y{index}": kernel.y})
 
-    compiler = fr.Compiler(
-        fr.CompilerSpec(
-            artifact_dir=directory / "cache",
-            casadi=fr.CasadiOptions(block_mode="sx"),
-        )
-    )
+    compiler_settings = ModelSettings()
+    compiler_options = CompileOptions(casadi=CasadiOptions(block_mode="sx"))
+    compiler_context = OperationContext(store=directory / "cache")
     before = perf_counter()
-    symbolic = compiler.compile(System.build("Root"))
-    target = fr.targets.NativeTarget(
-        build=fr.targets.NativeBuildOptions(
+    program = compiler.prepare(
+        System.build("Root"), settings=compiler_settings, context=compiler_context
+    )
+    symbolic_program = compiler.compile(
+        program,
+        target=targets.casadi,
+        options=compiler_options,
+        context=compiler_context,
+    )
+    symbolic = execution.bind(symbolic_program)
+    target = targets.NativeTarget(
+        build=targets.NativeBuildOptions(
             parallel_jobs=2,
             cmake_defines={"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"},
         )
     )
-    native = compiler.convert(symbolic, target=target)
+    native_program = compiler.compile(
+        symbolic.program,
+        target=target,
+        options=compiler_options,
+        context=compiler_context,
+    )
+    native = execution.bind(native_program)
     cold = perf_counter() - before
     if native.artifact is None:
         raise RuntimeError("benchmark requires a persisted native build")
     root = native.artifact.path
-    source = native.artifact.file(fr.ArtifactFile.GENERATED_C_SOURCE).parent
+    source = native.artifact.file(ArtifactFile.GENERATED_C_SOURCE).parent
     plan = json.loads((source / "units" / "plan.json").read_text())
     samples: list[dict[str, int | float]] = []
     for index, jobs in enumerate((1, 2, 2, 1, 1, 2)):

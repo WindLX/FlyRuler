@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import Signal
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import Signal
 from fly_ruler_std.libs.atmosphere import atmos76
 from fly_ruler_std.libs.units import Angle, Length, Pressure, Speed
 

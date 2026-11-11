@@ -1,6 +1,6 @@
 """外部给定大气风的坐标系转换。"""
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 
 
 @fr.block

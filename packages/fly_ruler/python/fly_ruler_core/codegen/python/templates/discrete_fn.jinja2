@@ -1,16 +1,7 @@
 def _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s{% if backend == "casadi" %}, *, _rhs_fn=_dynamics_fn, _constrain_fn=constrain_fn{% endif %}):
     """按内联 {{ integrator_name }}（inlined {{ integrator_name }}）tableau 推进状态。"""
 
-{% if backend == "torch" %}
-    # Batch code may call this kernel through torch.func.vmap with per-sample
-    # tensors, while scalar callers can pass NumPy host arrays. Normalize here
-    # so the stage arithmetic never mixes NumPy and tensor operands.
-    x0_flat = _torch_tensor(x0_flat)
-    xd0_flat = _torch_tensor(xd0_flat)
-    u_flat = _torch_tensor(u_flat)
-    p_flat = _torch_tensor(p_flat)
-    duration_s = _torch_tensor(duration_s)
-{% endif %}
+
     x, xd = x0_flat, xd0_flat
     t_step = t0
     h = duration_s
@@ -66,12 +57,6 @@ def flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
         lambda _: _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s),
         operand=None,
     )
-{% elif backend == "torch" %}
-    # Scalar entry keeps the strict zero-duration identity; batch code calls
-    # _flow_nonzero directly under torch.func.vmap instead of branching.
-    if float(_torch_tensor(duration_s).reshape(-1)[0].item()) == 0.0:
-        return x0_flat
-    return _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s)
 {% else %}
     if isinstance(duration_s, (int, float, ca.DM)) and float(duration_s) == 0.0:
         return x0_flat

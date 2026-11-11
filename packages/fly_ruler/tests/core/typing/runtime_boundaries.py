@@ -9,8 +9,11 @@ decode a NumPy trim state without pretending that ``np.ndarray`` is itself a
 from pathlib import Path
 from typing import Any, assert_type
 
+import fly_ruler_core as core
 import numpy as np
-from fly_ruler_core import Backend, CasadiArray, CompiledModel, Compiler, NumpyArray
+from fly_ruler_core import runtime
+from fly_ruler_core.backend_spec import Backend
+from fly_ruler_core.runtime import CasadiArray, NumpyArray, RuntimeInstance
 from fly_ruler_core.targets import PythonTarget
 
 
@@ -20,14 +23,17 @@ class SymbolicArray:
 
 def restore_with_explicit_backend(
     artifact: Path, backend: Backend[SymbolicArray]
-) -> CompiledModel[SymbolicArray]:
-    model = Compiler.load(artifact, target=PythonTarget(backend))
-    assert_type(model, CompiledModel[SymbolicArray])
+) -> RuntimeInstance[SymbolicArray]:
+    generated = core.compiler.compile(
+        core.artifacts.read_program(artifact), target=PythonTarget(backend)
+    )
+    model = runtime.bind(generated)
+    assert_type(model, RuntimeInstance[SymbolicArray])
     return model
 
 
 def read_host_state_from_symbolic_model(
-    model: CompiledModel[SymbolicArray], state: NumpyArray
+    model: RuntimeInstance[SymbolicArray], state: NumpyArray
 ) -> dict[str, NumpyArray]:
     values = model.x.read(state, by="path")
     assert_type(values, dict[str, NumpyArray])
@@ -35,7 +41,7 @@ def read_host_state_from_symbolic_model(
 
 
 def transfer_symbolic_result_to_host(
-    model: CompiledModel[SymbolicArray], state: SymbolicArray
+    model: RuntimeInstance[SymbolicArray], state: SymbolicArray
 ) -> NumpyArray:
     host = model.to_numpy(state)
     assert_type(host, NumpyArray)
@@ -43,13 +49,13 @@ def transfer_symbolic_result_to_host(
 
 
 def read_numpy_trim_state(
-    model: CompiledModel[CasadiArray], state: np.ndarray
+    model: RuntimeInstance[CasadiArray], state: np.ndarray
 ) -> dict[str, np.ndarray[Any, Any]]:
     return model.x.read(state, by="path")
 
 
 def evaluate_casadi_model_at_numpy_operating_point(
-    model: CompiledModel[CasadiArray],
+    model: RuntimeInstance[CasadiArray],
     state: NumpyArray,
     discrete_state: NumpyArray,
     inputs: NumpyArray,

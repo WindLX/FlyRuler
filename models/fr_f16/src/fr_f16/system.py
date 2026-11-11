@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from typing import cast
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import SubsystemHandle
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     GroundContact,
     RigidBody6DOFConfig,
@@ -46,14 +48,15 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
 
     Examples:
         ```python
-        import fly_ruler_core as fr
+        from fly_ruler_core import api as fr
         from fr_f16 import F16Config, F16System
 
         cfg = F16Config.default()
         builder = F16System.build("Root", cfg)
-        model = fr.Compiler(
-            fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(builder, target=fr.targets.casadi)
+        from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+        settings = ModelSettings(integrator="rk4", dt=0.01)
+        program = compiler.prepare(builder, settings=settings)
+        model = runtime.bind(compiler.compile(program, target=targets.casadi))
         ```
     """
 
@@ -68,7 +71,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
     )
 
     actuator = F16Actuator(cfg.limits, name="actuator")
-    wind = cast(fr.SubsystemHandle, F16Wind("wind", cfg))
+    wind = cast(SubsystemHandle, F16Wind("wind", cfg))
     mass = F16Mass("mass", cfg)
     aero = F16Aero("aero", cfg)
     propulsion = F16Propulsion("propulsion", cfg.uncertainty)
@@ -114,7 +117,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
     gravity_ned = fr.math.vector([0.0, 0.0, mass.mass[0] * 9.80665])
     gravity_body = eom.DCM.T @ gravity_ned
     if cfg.ground.enabled:
-        ground = cast(fr.SubsystemHandle, GroundContact("ground", cfg.ground))
+        ground = cast(SubsystemHandle, GroundContact("ground", cfg.ground))
         eom.pos_ned_out >> ground.position
         eom.vel_body_out >> ground.velocity_body
         eom.DCM >> ground.dcm
@@ -207,7 +210,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
 
 
 def build_initial_state[ArrayT](
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     cfg: F16Config = _DEFAULT_CONFIG,
 ) -> np.ndarray:
     """用完整变量路径构建 27 元标称初始状态。
@@ -223,13 +226,14 @@ def build_initial_state[ArrayT](
 
     Examples:
         ```python
-        import fly_ruler_core as fr
+        from fly_ruler_core import api as fr
         from fr_f16 import F16Config, F16System, build_initial_state
 
         cfg = F16Config.default()
-        model = fr.Compiler(
-            fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
+        from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+        settings = ModelSettings(integrator="rk4", dt=0.01)
+        program = compiler.prepare(F16System.build("Root", cfg), settings=settings)
+        model = runtime.bind(compiler.compile(program, target=targets.casadi))
         x0 = build_initial_state(model, cfg)
         ```
     """
@@ -267,7 +271,7 @@ def build_initial_state[ArrayT](
 
 
 def build_input[ArrayT](
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     command: list[float] | np.ndarray | None = None,
     *,
     dryden_noise: list[float] | np.ndarray | None = None,
@@ -287,13 +291,14 @@ def build_input[ArrayT](
 
     Examples:
         ```python
-        import fly_ruler_core as fr
+        from fly_ruler_core import api as fr
         from fr_f16 import F16Config, F16System, build_input
 
         cfg = F16Config.default()
-        model = fr.Compiler(
-            fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
+        from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+        settings = ModelSettings(integrator="rk4", dt=0.01)
+        program = compiler.prepare(F16System.build("Root", cfg), settings=settings)
+        model = runtime.bind(compiler.compile(program, target=targets.casadi))
         u0 = build_input(model, cfg.initial.control)
         ```
     """
@@ -319,7 +324,7 @@ def build_input[ArrayT](
 
 
 def build_ground_initial_state[ArrayT](
-    model: fr.CompiledModel[ArrayT],
+    model: RuntimeInstance[ArrayT],
     cfg: F16Config,
     *,
     forward_speed_mps: float = 0.0,
@@ -347,13 +352,14 @@ def build_ground_initial_state[ArrayT](
 
     Examples:
         ```python
-        import fly_ruler_core as fr
+        from fly_ruler_core import api as fr
         from fr_f16 import F16Config, F16System, build_ground_initial_state
 
         cfg = F16Config.default(enable_ground=True)
-        model = fr.Compiler(
-            fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(F16System.build("Root", cfg), target=fr.targets.casadi)
+        from fly_ruler_core import ModelSettings, artifacts, compiler, targets
+        settings = ModelSettings(integrator="rk4", dt=0.01)
+        program = compiler.prepare(F16System.build("Root", cfg), settings=settings)
+        model = runtime.bind(compiler.compile(program, target=targets.casadi))
         x0 = build_ground_initial_state(model, cfg, forward_speed_mps=50.0)
         ```
     """

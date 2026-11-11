@@ -16,9 +16,9 @@
 from collections.abc import Mapping
 from typing import Any, cast
 
-import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import VariableInfo
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.model.description import VariableInfo
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
@@ -26,8 +26,14 @@ from fr_f16 import F16Config, F16System, build_initial_state, build_input
 def main() -> None:
     # 五种情形只改参数、输入或状态，因此编译一次模型即可全部覆盖。
     cfg = F16Config.default()
-    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        F16System.build("Root", cfg), target=fr.targets.casadi
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(
+                F16System.build("Root", cfg),
+                settings=ModelSettings(integrator="rk4", dt=0.01),
+            ),
+            target=targets.casadi,
+        )
     )
     # 先准备标称状态、输入与参数，后面每个情形只替换其中一部分。
     x = build_initial_state(model, cfg)

@@ -1,8 +1,6 @@
 # 线性系统工具
 
-对应主题：`std.linear`。对应示例：`packages/fly_ruler/examples/std/linear_system.py`。
-
-`fly_ruler_std.libs.linear_system` 是一组接收数组、返回数组的数值工具，与信号表达式无关，用来在线性化之后做能控能观判断、控制器综合与连续离散转换。
+`fly_ruler_std.libs.linear_system` 接收数组、返回数组，用于线性化之后的能控能观判断、控制器综合和连续离散转换，不构建 Signal 表达式。可执行示例为 `packages/fly_ruler/examples/std/linear_system.py`。
 
 ## 最小可运行
 

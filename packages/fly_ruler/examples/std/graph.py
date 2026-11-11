@@ -12,7 +12,9 @@ import json
 from pathlib import Path
 from urllib.request import urlopen
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts
+from fly_ruler_core import compiler as compilation
 from fly_ruler_std.runtime import graph
 
 
@@ -35,7 +37,7 @@ def Example() -> None:
 
 
 def main() -> None:
-    """编译无缓存模型，按需阻塞查看或执行一次后台读取。"""
+    """准备模型拓扑，按需阻塞查看或执行一次后台读取。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", action="store_true")
     source_options = parser.add_mutually_exclusive_group()
@@ -45,11 +47,9 @@ def main() -> None:
     )
     args = parser.parse_args()
     if args.artifact is None:
-        # 默认关闭缓存；内存路径不要求先生成文件。
-        compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-        model = compiler.compile(Example.build("GraphExample"), target=fr.targets.numpy)
-        # 保存后仍由 Graph 只读取拓扑，不调用 load_model 恢复数值后端。
-        source = compiler.save(model, output_dir=args.save).path if args.save else model
+        # 拓扑只需要模型程序，不生成数值后端或加载运行时。
+        program = compilation.prepare(Example.build("GraphExample"))
+        source = artifacts.save(program, output_dir=args.save) if args.save else program
     else:
         source = args.artifact
     if args.serve:

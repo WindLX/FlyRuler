@@ -5,9 +5,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 
 
 @fr.block
@@ -27,12 +29,15 @@ def TargetSystem():
 
 
 def test_numpy_target_cache_off_compiles_without_creating_cache(tmp_path: Path) -> None:
-    model = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path, cache_policy="off")
-    ).compile(TargetSystem.build("TargetSystem"), target=fr.targets.numpy)
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(TargetSystem.build("TargetSystem")),
+            target=targets.numpy,
+        )
+    )
 
-    assert isinstance(model, fr.CompiledModel)
-    assert model.artifact is None
+    assert isinstance(model, runtime.RuntimeInstance)
+    assert model.target_program.path.is_dir()
     assert not list(tmp_path.iterdir())
     result = model.discrete_fn(
         0.0,
@@ -45,11 +50,14 @@ def test_numpy_target_cache_off_compiles_without_creating_cache(tmp_path: Path) 
 
 
 def test_casadi_target_returns_dm_and_symbolic_views() -> None:
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        TargetSystem.build("TargetSystem"), target=fr.targets.casadi
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(TargetSystem.build("TargetSystem")),
+            target=targets.casadi,
+        )
     )
 
-    assert isinstance(model, fr.CasadiModel)
+    assert isinstance(model, runtime.CasadiModel)
     assert model.function_set.continuous.name() == "continuous_fn"
     dm_result = model.continuous_fn(
         0.0, ca.DM([1.0]), ca.DM.zeros(0), ca.DM([2.0]), ca.DM.zeros(0)
@@ -75,8 +83,11 @@ def test_jax_target_returns_named_result_values() -> None:
     pytest.importorskip("jax")
     import jax.numpy as jnp
 
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        TargetSystem.build("TargetSystem"), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(TargetSystem.build("TargetSystem")),
+            target=targets.jax,
+        )
     )
     result = model.discrete_fn(
         0.0, jnp.ones((1,)), jnp.empty((0,)), jnp.ones((1,)), jnp.empty((0,))
@@ -86,14 +97,38 @@ def test_jax_target_returns_named_result_values() -> None:
 
 
 def test_casadi_warm_restore_uses_persisted_functions(tmp_path: Path) -> None:
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path))
-    compiler.compile(TargetSystem.build("TargetSystem"), target=fr.targets.casadi)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path),
+    )
+    runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                TargetSystem.build("TargetSystem"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     with patch(
-        "fly_ruler_core.codegen.casadi.functions.casadi_function_set",
+        "fly_ruler_core.codegen.casadi.functions.build_graph",
         side_effect=AssertionError("warm restore must load serialized Functions"),
     ):
-        restored = compiler.compile(
-            TargetSystem.build("TargetSystem"), target=fr.targets.casadi
+        restored = runtime.bind(
+            core.compiler.compile(
+                core.compiler.prepare(
+                    TargetSystem.build("TargetSystem"),
+                    settings=compiler_settings,
+                    context=compiler_context,
+                ),
+                target=targets.casadi,
+                options=compiler_options,
+                context=compiler_context,
+            )
         )
 
     value = restored.discrete_fn(
@@ -104,18 +139,17 @@ def test_casadi_warm_restore_uses_persisted_functions(tmp_path: Path) -> None:
 
 
 def test_cpp_export_stages_output_and_requires_overwrite(tmp_path: Path) -> None:
-    compiler = fr.Compiler(
-        fr.CompilerSpec(artifact_dir=tmp_path / "cache", cache_policy="off")
-    )
+    compiler_context = core.OperationContext()
     output_dir = tmp_path / "cpp"
-    project = compiler.export(
-        TargetSystem.build("TargetSystem"),
-        target=fr.targets.CppTarget(),
+    project = core.projects.export(
+        core.compiler.prepare(TargetSystem.build("TargetSystem")),
+        target=targets.CppTarget(),
         output_dir=output_dir,
+        context=compiler_context,
     )
 
     assert project.target == "cpp_project"
-    assert project.artifact is None
+    assert project.artifact is not None
     assert (output_dir / "generated" / "combined.c").is_file()
     assert (output_dir / "metadata" / "model_info.json").is_file()
     subprocess.run(
@@ -143,31 +177,54 @@ def test_cpp_export_stages_output_and_requires_overwrite(tmp_path: Path) -> None
         text=True,
     )
     with pytest.raises(FileExistsError):
-        compiler.export(
-            TargetSystem.build("TargetSystem"),
-            target=fr.targets.CppTarget(),
+        core.projects.export(
+            core.compiler.prepare(TargetSystem.build("TargetSystem")),
+            target=targets.CppTarget(),
             output_dir=output_dir,
+            context=compiler_context,
         )
-    compiler.export(
-        TargetSystem.build("TargetSystem"),
-        target=fr.targets.CppTarget(),
+    core.projects.export(
+        core.compiler.prepare(TargetSystem.build("TargetSystem")),
+        target=targets.CppTarget(),
         output_dir=output_dir,
         overwrite=True,
+        context=compiler_context,
     )
 
 
 def test_restored_casadi_bundle_converts_and_exports_without_source(
     tmp_path: Path,
 ) -> None:
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    compiled = compiler.compile(
-        TargetSystem.build("TargetSystem"), target=fr.targets.casadi
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
     )
-    bundle = compiler.save(compiled, output_dir=tmp_path / "bundle")
-    restored = fr.Compiler.load(bundle.path, target=fr.targets.casadi)
+    compiled = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                TargetSystem.build("TargetSystem"),
+                settings=compiler_settings,
+                context=compiler_context,
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    bundle = core.artifacts.save(
+        compiled.target_program, output_dir=tmp_path / "bundle"
+    )
+    restored = runtime.bind(bundle)
 
-    assert restored.inspect.sources == {}
-    native = compiler.convert(restored, target=fr.targets.NativeTarget())
+    native = runtime.bind(
+        core.compiler.compile(
+            restored.program,
+            target=targets.NativeTarget(),
+            context=compiler_context,
+            options=restored.target_program.options,
+        )
+    )
     value = native.discrete_fn(
         0.0,
         np.array([1.0]),
@@ -178,10 +235,11 @@ def test_restored_casadi_bundle_converts_and_exports_without_source(
     np.testing.assert_allclose(value.x_next, [1.02])
 
     output_dir = tmp_path / "restored-cpp"
-    project = compiler.export(
-        restored,
-        target=fr.targets.CppTarget(),
+    project = core.projects.export(
+        restored.target_program,
+        target=targets.CppTarget(),
         output_dir=output_dir,
+        context=compiler_context,
     )
     assert project.target == "cpp_project"
     assert (output_dir / "generated" / "combined.c").is_file()
@@ -191,9 +249,9 @@ def test_px4_export_separates_module_generated_and_metadata_files(
     tmp_path: Path,
 ) -> None:
     output_dir = tmp_path / "px4-module"
-    project = fr.Compiler(fr.CompilerSpec(cache_policy="off")).export(
-        TargetSystem.build("TargetSystem"),
-        target=fr.targets.Px4Target(),
+    project = core.projects.export(
+        core.compiler.prepare(TargetSystem.build("TargetSystem")),
+        target=targets.Px4Target(),
         output_dir=output_dir,
     )
     module_dir = output_dir / "src" / "modules" / "flyruler_model"

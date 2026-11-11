@@ -2,16 +2,20 @@ from __future__ import annotations
 
 from typing import TypeVar
 
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_std.blocks.discrete import Delay, DelayConfig
 
 ArrayT = TypeVar("ArrayT")
 
 
 def _assert_delay_runtime(
-    model: fr.CompiledModel[ArrayT], shape: tuple[int, ...], initial_value: np.ndarray
+    model: runtime.RuntimeInstance[ArrayT],
+    shape: tuple[int, ...],
+    initial_value: np.ndarray,
 ) -> None:
     flat_dim = int(np.prod(shape))
     initial_buffer = model.xd.read(model.xd.build(), by="path")["Root.delay::buffer"]
@@ -59,19 +63,54 @@ def test_multidimensional_delay_preserves_buffer_shape_and_sample_order(
         u >> delay.u
         fr.export(y=delay.y)
 
-    compiler = fr.Compiler(
-        fr.CompilerSpec(integrator="euler", dt=0.01, cache_policy="off")
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(integrator="euler", dt=0.01),
+        core.CompileOptions(),
+        core.OperationContext(),
     )
     builder = DelaySystem.build("Root")
     if backend == "numpy":
         _assert_delay_runtime(
-            compiler.compile(builder, target=fr.targets.numpy), shape, initial_value
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.numpy,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            ),
+            shape,
+            initial_value,
         )
     elif backend == "casadi":
         _assert_delay_runtime(
-            compiler.compile(builder, target=fr.targets.casadi), shape, initial_value
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.casadi,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            ),
+            shape,
+            initial_value,
         )
     else:
         _assert_delay_runtime(
-            compiler.compile(builder, target=fr.targets.jax), shape, initial_value
+            runtime.bind(
+                core.compiler.compile(
+                    core.compiler.prepare(
+                        builder, settings=compiler_settings, context=compiler_context
+                    ),
+                    target=targets.jax,
+                    options=compiler_options,
+                    context=compiler_context,
+                )
+            ),
+            shape,
+            initial_value,
         )

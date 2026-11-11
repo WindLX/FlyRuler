@@ -22,6 +22,8 @@
 | [后端 lowering 与生成链](core/09-backend-lowering.md) | Backend、RuntimeOps、生成器、target 与线程浮点作用域各承担什么 |
 | [变量视图与运行 ABI](core/10-runtime-abi.md) | 路径如何映射数组，矩阵、批量和步进时序怎样保持一致 |
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
+| [编译、产物与导出重构设计](core/16-model-artifact-export-design.md) | Python 编排的目标契约、稳定区边界与下游迁移 |
+| [阶段化整理与 Torch 撤回设计](core/17-stage-pipeline-design.md) | 四项深层整理的目标目录、单向阶段、对象取舍与迁移验收 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
 | [用户算子的 IR 与后端绑定](core/14-operators.md) | 数学契约、用户导数、实现快照、缓存修订与新进程恢复 |
 | [编译资源治理](core/15-compilation-resources.md) | 实际 DAG 节点与深度预算、共享持久化及阶段诊断 |
@@ -47,51 +49,51 @@ flowchart TB
   compiler["Rust：编译、规划与诊断"]
   analysis["Python：共同活根、算子绑定与资源分析"]
   lowering["Python：按后端 lowering 与 codegen"]
-  model["CompiledModel<br/>变量视图与可执行函数"]
+  model["RuntimeInstance<br/>变量视图与可执行函数"]
   std --> dsl
   dsl --> ir
   ir --> compiler
   compiler --> analysis --> lowering
-  lowering --> model
+  lowering --> artifact["TargetProgram<br/>闭合文件"] --> model
 ```
 
-Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧持有模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi、JAX 或 Torch 上的函数。
+Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套建模图；Rust 侧持有模型、IR、编译与诊断；FFI 只暴露入口，不承载算法；Python 侧的后端 lowering 与代码生成把编译计划变成 NumPy、CasADi、JAX 上的函数。
 
 ### 一次编译经过的步骤
 
 1. **声明期**：`@fr.block` 与 `@fr.system` 的函数体执行一次，把信号、端口、方程与连接写进 `PyIrBuilder`。这个阶段构造结构与表达式，配置常量和默认值可为数值，但不执行仿真。
 2. **模型与 IR**：Rust 侧把声明固定成系统结构（`PySystemIr`）、表达式节点（`PyExprNode`）与实例接口（`PyBlockInterface`），并把结构问题记成诊断（`PyDiagnostic`）。
-3. **编译与规划**：`Compiler` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`start_transition`、`end_transition`、`constraint`、`observation` 八个执行切片，记录每个执行入口依赖哪些表达式根。诊断按阶段收集并格式化为错误清单；前置失败会阻止依赖它的后续处理。
-4. **lowering 与代码生成**：Python 侧根据 `Compiler.compile(..., target=...)` 指定的 target 和 `CompilerSpec` 数值设置生成源文件与可调用对象，打包成后端程序（连续函数、离散函数、约束函数、默认参数函数与各变量维度）。`prune_unused` 开启时只生成切片选中的活根与它们引用到的资源，关闭时按完整计划生成；`model.optimization` 的只读报告也从同一份切片数据算出。
-5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `artifact_dir`，维护 manifest、文件角色与校验和，并按内容键和 `cache_policy` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 6；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 9，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 11。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
-6. **运行**：`CompiledModel` 把 `RuntimeFunctions`、`PyCompiledPlan` 与后端对象组合起来，对外暴露变量视图与执行函数。
+3. **编译与规划**：`compiler.prepare` 把系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`start_transition`、`end_transition`、`constraint`、`observation` 八个执行切片，记录每个执行入口依赖哪些表达式根。诊断按阶段收集并格式化为错误清单；前置失败会阻止依赖它的后续处理。
+4. **lowering 与代码生成**：`compiler.compile` 消费已准备的 `ModelProgram`、目标与 `CompileOptions`，生成源码、符号图或已构建扩展，不创建数值运行实例。`prune_unused` 开启时只生成切片选中的活根与它们引用到的资源，关闭时按完整计划生成；`model.optimization` 的只读报告也从同一份切片数据算出。
+5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `OperationContext.store`，维护 manifest、文件角色与校验和，并按内容键和 `OperationContext.cache` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 7；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 9，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 11。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
+6. **运行绑定**：`runtime.bind` 从 `TargetProgram` 加载文件，创建 `BoundProgram` 和独立执行工作区；`RuntimeInstance` 引用该目标，对外暴露变量视图与执行函数。
 
 ### 语义边界
 
 - **完整路径是公共定位方式**：`Root.plant::x` 是根系统下 `plant` 拥有的信号 `x`，`Root::position` 是根系统导出的输出。Python 侧不暴露 Rust 的数字 `PortId`，端口、信号与布局都通过变量视图访问，下标不会写进用户代码。
 - **诊断按阶段定位**：声明 API 可即时抛错，编译阶段收集结构问题；修正后重新声明或编译，运行期不重复编译结构检查。
-- **目标与 backend 分开**：`fr.targets.*` 选择内置编译目标，`fr.backends.*` 提供 backend 实现及运行时数组操作；自定义 backend 通过 `fr.targets.PythonTarget(backend)` 传给编译器，PyTorch 用 `TorchTarget(device, dtype)` 把设备与精度绑定在单个模型上。NumPy、CasADi、JAX 与 Torch 的 lowering 不同，语义必须一致。
-- **JAX 执行策略是进程级状态**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `fr.configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
+- **目标与 backend 分开**：`targets.*` 选择内置编译目标，`backends.*` 提供 backend 实现及运行时数组操作；自定义 backend 通过 `targets.PythonTarget(backend)` 传给编译器。NumPy、CasADi、JAX 的 lowering 不同，语义必须一致。
+- **JAX 执行策略是进程级状态**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
 - **资源载荷留在 Python 侧**：`fr.resource` 注册的表数据由 Python 侧的 lowering 处理，Rust 只接收编译元数据，FFI 不传输大数组。
 
-编译期职责在三处闭合：`PlanExpressions` 统一活根与阶段选择；`ops.py` 保存类型化活调用绑定并投影 program 身份；`ResourceCatalog` 解析固定资源布局，资源 adapter 决定后端初始化与共享轴。`BackendProgram` 只在编译过程中携带可复用分析，`RuntimeFunctions`/`CasadiFunctionSet` 只承载可调用图。缓存与 bundle 通过准备好的 `ModelArchive` 恢复；三个 C 目标共用 C 符号/文件计划，模板只规定固定文本。详细数据流见[后端 lowering](core/09-backend-lowering.md)与[产物生命周期](core/11-artifact-lifecycle.md)。
+编译期职责在三处闭合：`PlanExpressions` 统一活根与阶段选择；`model/operators.py` 保存类型化活调用绑定并投影 program 身份；`ResourceCatalog` 解析固定资源布局，资源 adapter 决定后端初始化与共享轴。生成分析仅在本次生成操作中局部复用；`ArtifactDraft` 只交付文件，`TargetProgram` 持有已发布闭包，`runtime.bind` 另建 `BoundProgram` 与实例工作区。CasADi 图编解码归产物层，数值适配归运行层；三个 C 目标共用稳定 C 符号/文件计划。详细数据流见[后端 lowering](core/09-backend-lowering.md)与[产物生命周期](core/11-artifact-lifecycle.md)。
 
 ## 公开接口
 
-`fly_ruler_core` 的顶层导入名由 `python/fly_ruler_core/__init__.py` 的 `__all__` 决定，分为四组：
+根包只导出 `compiler`、`artifacts`、`projects` 和三类设置。声明、运行实例与类型从所属模块显式导入；完整公共面按下面四组查找：
 
 | 分组 | 代表名字 | 说明 |
 | --- | --- | --- |
 | 声明 DSL | `fr.block`、`fr.system`、`fr.state`、`fr.dynamics`、`fr.export`、`fr.connect` | 构建期写入模型的全部动作，定义在 `python/fly_ruler_core/api/` |
-| 编译与运行 | `fr.Compiler`、`fr.CompilerSpec`、`fr.CasadiOptions`、`fr.BuildLimits`、`fr.build_limits`、`fr.CompiledModel`、`fr.targets`、`fr.backends`、`fr.configure_jax_runtime` | 数值设置、目标选择、backend 实现与 JAX 进程级设置 |
-| 变量与取值 | `fr.VariableView`、`fr.VariableInfo`、`fr.BuildValue`、`fr.RuntimeInput`、`fr.NumpyArray` 等 | 初值、参数覆盖与运行期输入的载体 |
-| 绑定类型与命名空间 | `fr.Signal`、`fr.BlockHandle`、`fr.SubsystemHandle`、`fr.math`、`fr.resource`、`fr.ops` | Rust 扩展类型声明写在 `python/fly_ruler_core/_core.pyi`；`math` 与 `resource` 是声明门面，`ops` 是用户算子注册模块 |
+| 编译、产物与运行 | `compiler`、`artifacts`、`projects`、`runtime`、`ModelSettings`、`CompileOptions`、`OperationContext` | 准备模型、生成目标、绑定运行、保存与工程导出；其他类型从所属模块显式导入 |
+| 变量与取值 | `VariableView`、`VariableInfo`、`BuildValue`、`RuntimeInput`、`NumpyArray` 等 | 初值、参数覆盖与运行期输入的载体 |
+| 绑定类型与命名空间 | `api.types.Signal`、`BlockHandle`、`SubsystemHandle`、`fr.math`、`fr.resource`、`ops` | 声明类型从 `fly_ruler_core.api.types` 导入；`fr.math` 与 `fr.resource` 是声明门面，`ops` 是 `fly_ruler_core.model.operators` 的本地别名 |
 
-编译结果由三个对象组成，排障时按这个顺序看：
+执行时常用的三个接口如下；模型程序、目标程序与实例的生命周期见[产物专题](core/11-artifact-lifecycle.md)：
 
 | 对象 | 关键成员 | 用途 |
 | --- | --- | --- |
-| `CompiledModel` | `x`、`xdot`、`xd`、`u`、`p`、`y`、`effects`、`continuous_fn`、`discrete_fn`、`constrain_fn`、`flow_fn`、`n_x` 等维度属性、`to_numpy`、`dump` | 执行与变量读写；`to_numpy()` 将后端数组显式转换为宿主 NumPy |
+| `RuntimeInstance` | `x`、`xdot`、`xd`、`u`、`p`、`y`、`effects`、`continuous_fn`、`discrete_fn`、`constrain_fn`、`flow_fn`、`n_x` 等维度属性、`to_numpy`、`dump` | 执行与变量读写；`to_numpy()` 将后端数组显式转换为宿主 NumPy |
 | `VariableView` | `build`、`default`、`read`、`keys`、`names`、`infos`、`layout_rows`、`info`、`resolve`、`slice_for` | `keys`、`names`、`infos` 是按计划顺序排列的只读属性；`build()` / `read()` 映射扁平向量 |
 | `Artifact` | `kind`、`key`、`path`、`cache_hit`、`files`、`dependencies`、`metadata` | 编译产物的索引；文件角色由 `ArtifactFile` 枚举 |
 
@@ -103,7 +105,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 
 1. 明确参数、维度与 dtype、支持的 target/backend、数学依据和错误行为。
 2. 同步 Rust 的 IR 与编译器：新节点要能进入模型、参与规划并产生诊断。
-3. 同步每个后端的 lowering 与模板，NumPy、CasADi、JAX、Torch 的语义必须一致。
+3. 同步每个后端的 lowering 与模板，NumPy、CasADi、JAX 的语义必须一致。
 4. 用独立于实现的预期值验证，例如手推递推或解析解。
 5. 跨越 FFI 边界时同步 `_core.pyi`、wrapper 与类型检查；涉及 codegen 时重新生成并运行生成物。
 
@@ -116,9 +118,9 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 | **PyO3 公共入口与类型声明**：`rust/src/ffi/`、`python/fly_ruler_core/_core.pyi` | `just _test-rust`、`just check` |
 | **NumPy、JAX lowering 与模板**：`python/fly_ruler_core/codegen/python/` | `just test-python-one tests/core/codegen` |
 | **CasADi、native 与 C++ codegen**：`python/fly_ruler_core/codegen/casadi/` | `just test-python-one tests/core/codegen` |
-| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/io.py`、`payloads.py`、`runtime/` | `just test` |
+| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/publication.py`、`model/payloads.py`、`runtime/` | `just test` |
 | **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`backend_spec.py` | `just test` |
-| **JAX 进程级配置**：`python/fly_ruler_core/jax_runtime.py` | `just test` |
+| **JAX 进程级配置**：`python/fly_ruler_core/runtime/jax_config.py` | `just test` |
 
 FFI 只暴露入口，不承载并行算法；Python 的 resource payload 留在 Python 侧，Rust 只接收编译元数据。PyO3 的改动必须同步 `_core.pyi`、wrapper 与回归测试。Rust 侧的公开条目用中文 `///` 注释，随 `cargo doc` 发布。
 

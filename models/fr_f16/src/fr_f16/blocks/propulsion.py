@@ -1,6 +1,6 @@
 """带运行时不确定度的简化 F-16 轴向推力载荷。"""
 
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 
 from fr_f16.config import F16UncertaintyConfig
 

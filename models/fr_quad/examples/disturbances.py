@@ -15,8 +15,8 @@ pitch 因差动指令产生非零转动加速度，collective 抬高总距，nor
 
 from pathlib import Path
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
 
 from fr_quad import QuadSystem, build_initial_state, load_config
 
@@ -25,8 +25,14 @@ def main() -> None:
     """编译标称模型，对五组固定指令与风输入求一次连续导数。"""
     # 同一套初值与标称参数贯穿全部场景，只有输入不同，因此响应差异只来自指令与风。
     cfg = load_config(Path(__file__).resolve().parent.parent / "config.toml")
-    model = fr.Compiler(fr.CompilerSpec(integrator="rk4", dt=0.01)).compile(
-        QuadSystem.build("Root", cfg), target=fr.targets.casadi
+    model = runtime.bind(
+        compiler.compile(
+            compiler.prepare(
+                QuadSystem.build("Root", cfg),
+                settings=ModelSettings(integrator="rk4", dt=0.01),
+            ),
+            target=targets.casadi,
+        )
     )
     x = build_initial_state(model, cfg, altitude_agl_m=1.0)
     xd = model.xd.build()

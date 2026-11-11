@@ -1,13 +1,15 @@
 """一维直接查表与静态通道预排的计算流、共享消费者和高阶 AD。"""
 
 import casadi as ca
-import fly_ruler_core as fr
+import fly_ruler_core as core
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant
-from fly_ruler_core.payloads import PAYLOADS
+from fly_ruler_core.model.payloads import PAYLOADS
 
 from .codegen.compiler_support import compile_c
 
@@ -99,8 +101,8 @@ def test_one_axis_has_one_data_interpolant_and_no_gather_map(nodes, channels):
 
 
 def test_static_csc_layout_is_prepared_before_query_not_on_dynamic_values():
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        shared_system(observe=False)
+    model = runtime.bind(
+        core.compiler.compile(core.compiler.prepare(shared_system(observe=False)))
     )
     function = model.function_set.continuous
     tables = [f for f in function.find_functions(-1) if f.name().endswith("_A_nodes")]
@@ -131,8 +133,21 @@ def test_static_csc_layout_is_prepared_before_query_not_on_dynamic_values():
 
 @pytest.mark.parametrize("symbol", ["SX", "MX"])
 def test_one_axis_shared_layouts_and_internal_schedule_high_order_ad(symbol, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(cache_policy="off"))
-    model = compiler.compile(shared_system(), target=fr.targets.casadi)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                shared_system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=targets.casadi,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
     variable = (ca.SX if symbol == "SX" else ca.MX).sym("v", 8)
     y = model.mx.continuous_fn(0.0, [], [], variable[:5], variable[5:]).y
     direction = ca.DM(np.linspace(-0.4, 0.6, 8))
@@ -179,7 +194,7 @@ def test_one_axis_shared_layouts_and_internal_schedule_high_order_ad(symbol, tmp
             for actual, target in zip(candidate(point), oracle(point), strict=True):
                 np.testing.assert_allclose(actual, target, rtol=2e-11, atol=2e-11)
     # 原始资源仍保留逐行通道顺序；后端排列不回写共享源数据。
-    data = model.inspect.raw_plan.resources["Root.lookup::A"]["data"]
+    data = model.program.plan.resources["Root.lookup::A"]["data"]
     rows, columns = np.nonzero(np.any(VALUES != 0, axis=0))
     np.testing.assert_array_equal(
         PAYLOADS.resolve(data["values"]), VALUES[:, rows, columns]
@@ -188,13 +203,26 @@ def test_one_axis_shared_layouts_and_internal_schedule_high_order_ad(symbol, tmp
 
 @pytest.mark.parametrize(
     "target",
-    [fr.targets.numpy, fr.targets.casadi, fr.targets.jax, fr.targets.NativeTarget()],
+    [targets.numpy, targets.casadi, targets.jax, targets.NativeTarget()],
 )
 def test_shared_source_tables_keep_logical_order_after_save_load(target, tmp_path):
-    compiler = fr.Compiler(fr.CompilerSpec(artifact_dir=tmp_path / "cache"))
-    model = compiler.compile(shared_system(), target=target)
-    saved = compiler.save(model, output_dir=tmp_path / "saved")
-    loaded = compiler.load(saved.path, target=target)
+    compiler_settings, compiler_options, compiler_context = (
+        core.ModelSettings(),
+        core.CompileOptions(),
+        core.OperationContext(store=tmp_path / "cache"),
+    )
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(
+                shared_system(), settings=compiler_settings, context=compiler_context
+            ),
+            target=target,
+            options=compiler_options,
+            context=compiler_context,
+        )
+    )
+    saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    loaded = runtime.bind(saved)
     point = np.array([0.8, 1.2, -0.7, 0.4, 2.0, 1.0, -2.0, 0.3])
     variable = ca.MX.sym("v", 8)
     oracle = ca.Function(
@@ -213,8 +241,11 @@ def test_shared_source_tables_keep_logical_order_after_save_load(target, tmp_pat
 
 
 def test_jax_shared_tables_internal_schedule_jvp_vjp_and_hvp():
-    model = fr.Compiler(fr.CompilerSpec(cache_policy="off")).compile(
-        shared_system(), target=fr.targets.jax
+    model = runtime.bind(
+        core.compiler.compile(
+            core.compiler.prepare(shared_system()),
+            target=targets.jax,
+        )
     )
     point = np.array([0.8, 1.2, -0.7, 0.4, 2.0, 1.0, -2.0, 0.3])
     variable = ca.MX.sym("v", 8)

@@ -18,7 +18,7 @@
 ### `trim`
 
 ```python
-def trim(model: fr.CompiledModel[T], cfg: GTMConfig, *, altitude: float, tas: float, gamma: float | None = 0.0, psi: float | None = 0.0, phi: float | None = 0.0, p: T | None = None, guess: tuple[T, T, T] | None = None, paths: GTMPaths = _ROOT, verbose: bool = False) -> GTMTrimResult[T]
+def trim(model: RuntimeInstance[T], cfg: GTMConfig, *, altitude: float, tas: float, gamma: float | None = 0.0, psi: float | None = 0.0, phi: float | None = 0.0, p: T | None = None, guess: tuple[T, T, T] | None = None, paths: GTMPaths = _ROOT, verbose: bool = False) -> GTMTrimResult[T]
 ```
 
 以 altitude/TAS/gamma/psi/phi 为目标求完整三轴直线配平。
@@ -27,7 +27,7 @@ def trim(model: fr.CompiledModel[T], cfg: GTMConfig, *, altitude: float, tas: fl
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>fr.CompiledModel[T]</code> | <code>—</code> | 生产模型，必须与 cfg 对应；结果向量映射回该模型及后端。 |
+| <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 生产模型，必须与 cfg 对应；结果向量映射回该模型及后端。 |
 | <code>cfg</code> | <code>GTMConfig</code> | <code>—</code> | 生产飞机配置，提供真实作动器/油门边界和发动机阶数。 |
 | <code>altitude</code> | <code>float</code> | <code>—</code> | 正向上高度，m，固定 NED 位置为 (0,0,-altitude)。 |
 | <code>tas</code> | <code>float</code> | <code>—</code> | 目标真空速，m/s，必须为正。 |
@@ -53,9 +53,9 @@ def trim(model: fr.CompiledModel[T], cfg: GTMConfig, *, altitude: float, tas: fl
 
 > [!NOTE]
 >
-> 内部用 CasADi 编译小型条件包装，复用 Compiler 默认产物缓存；不缓存配平答案。p/q/r 固定零，平动/转动加速度与内部状态导数为零，位置导数自由。gamma 非零时为给定高度处的局部爬升配平，不表示高度/大气永远不变；非零 phi 不自动引入协调转弯。输入扰动 d/n 固定零，风/不确定度由 p 提供。
+> 内部用 CasADi 编译小型条件包装；编译使用临时工作区，不缓存配平答案。p/q/r 固定零，平动/转动加速度与内部状态导数为零，位置导数自由。gamma 非零时为给定高度处的局部爬升配平，不表示高度/大气永远不变；非零 phi 不自动引入协调转弯。输入扰动 d/n 固定零，风/不确定度由 p 提供。
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:77`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:81`
 
 <a id="gtmtrimresult"></a>
 
@@ -86,7 +86,7 @@ class GTMTrimResult(x: T, xd: T, u: T, p: T, residuals: dict[str, float], solver
 x: T
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:62`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:66`
 
 <a id="gtmtrimresult-xd"></a>
 
@@ -96,7 +96,7 @@ x: T
 xd: T
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:63`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:67`
 
 <a id="gtmtrimresult-u"></a>
 
@@ -106,7 +106,7 @@ xd: T
 u: T
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:64`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:68`
 
 <a id="gtmtrimresult-p"></a>
 
@@ -116,7 +116,7 @@ u: T
 p: T
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:65`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:69`
 
 <a id="gtmtrimresult-residuals"></a>
 
@@ -126,7 +126,7 @@ p: T
 residuals: dict[str, float]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:66`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:70`
 
 <a id="gtmtrimresult-solver"></a>
 
@@ -136,7 +136,7 @@ residuals: dict[str, float]
 solver: TrimResult
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:67`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:71`
 
 <a id="gtmtrimresult-success"></a>
 
@@ -148,7 +148,7 @@ success: bool
 
 求解器成功且物理/内部状态/目标残差均达到 1e-6。
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:70`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:74`
 
 <a id="gtmtrimresult-__init__"></a>
 
@@ -160,4 +160,4 @@ def __init__(x: T, xd: T, u: T, p: T, residuals: dict[str, float], solver: TrimR
 
 实现位置：`models/fr_gtm/src/fr_gtm/trim.py`
 
-实现位置：`models/fr_gtm/src/fr_gtm/trim.py:49`
+实现位置：`models/fr_gtm/src/fr_gtm/trim.py:53`

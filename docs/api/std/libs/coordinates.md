@@ -45,7 +45,7 @@ def body_vel_to_aero(uvw: Signal) -> tuple[Signal, Signal, Signal]
 | <code>(v_tas, alpha, beta)</code> | 真空速 (m/s)、攻角 (rad)、侧滑角 (rad)。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import body_vel_to_aero
 
 @fr.block
@@ -83,7 +83,7 @@ def body_vel_to_aero_regularized(uvw: Signal, *, speed_epsilon: float = 0.001) -
 | <code>(v_tas, alpha, beta)</code> | 平滑真空速 (m/s)、攻角 (rad)、侧滑角 (rad)。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import body_vel_to_aero_regularized
 
 @fr.block
@@ -121,7 +121,7 @@ def horizontal_velocity_direction(velocity_ned: Signal, *, speed_epsilon: float 
 | <code>Signal</code> | 水平方向单位向量 (2,)。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import horizontal_velocity_direction
 
 @fr.block
@@ -157,7 +157,7 @@ def aero_to_body_vel(v_tas: Signal, alpha: Signal, beta: Signal) -> Signal
 | <code>Signal</code> | 机体系速度向量 (3,) (m/s)。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import aero_to_body_vel
 
 @fr.block
@@ -223,7 +223,7 @@ def ned_position_to_geodetic(pos_ned: Signal, ref_lla: Signal) -> Signal
 | <code>Signal</code> | 地理坐标 (3,) <code>[lat(deg), lon(deg), alt(m)]</code>。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import ned_position_to_geodetic
 
 @fr.block
@@ -259,7 +259,7 @@ def geodetic_to_ned_position(lla: Signal, ref_lla: Signal) -> Signal
 | <code>Signal</code> | NED 位移向量 (3,) <code>[n, e, d]</code> (m)。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import geodetic_to_ned_position
 
 @fr.block
@@ -297,7 +297,7 @@ def ned_to_body(q_bn: Signal, v_ned: Signal) -> Signal
 | <code>Signal</code> | 机体坐标系中的向量 (3,)。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import ned_to_body
 
 @fr.block
@@ -336,7 +336,7 @@ def body_to_ned(q_bn: Signal, v_body: Signal) -> Signal
 | <code>Signal</code> | NED 坐标系中的向量 (3,)。 |
 
 ```python
-import fly_ruler_core as fr
+from fly_ruler_core import api as fr
 from fly_ruler_std.libs.coordinates import body_to_ned
 
 @fr.block

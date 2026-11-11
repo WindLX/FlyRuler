@@ -7,8 +7,9 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
+from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     ConstantGravity,
     ConstantGravityConfig,
@@ -156,7 +157,7 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
 
 
 def build_initial_state(
-    model: fr.CompiledModel,
+    model: RuntimeInstance,
     cfg: QuadRotorConfig = _DEFAULT_CONFIG,
     *,
     altitude_agl_m: float = 0.0,
@@ -185,17 +186,15 @@ def build_initial_state(
 
     Examples:
         ```python
-        from typing import cast
-
-        import fly_ruler_core as fr
+        from fly_ruler_core import ModelSettings, artifacts, compiler, targets
 
         from fr_quad import QuadSystem, build_initial_state, load_config
 
         cfg = load_config("models/fr_quad/config.toml")
-        ir = cast(fr.PyIrBuilder, QuadSystem(cfg, name="Root"))
-        model = fr.Compiler(
-            fr.CompilerSpec(integrator="rk4", dt=0.01)
-        ).compile(ir, target=fr.targets.casadi)
+        ir = QuadSystem.build("Root", cfg)
+        settings = ModelSettings(integrator="rk4", dt=0.01)
+        program = compiler.prepare(ir, settings=settings)
+        model = runtime.bind(compiler.compile(program, target=targets.casadi))
         x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
         ```
     """

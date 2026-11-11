@@ -17,8 +17,10 @@ from importlib.util import find_spec
 from time import perf_counter
 from typing import TypeVar
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
@@ -26,7 +28,7 @@ ArrayT = TypeVar("ArrayT")
 
 
 def _evaluate(
-    model: fr.CompiledModel[ArrayT], cfg: F16Config
+    model: RuntimeInstance[ArrayT], cfg: F16Config
 ) -> tuple[np.ndarray, np.ndarray]:
     # 同一初值、同一控制、同一默认参数，后端之间只差在 lowering。
     x = build_initial_state(model, cfg)
@@ -47,8 +49,8 @@ def main() -> None:
     names = ["numpy", "casadi"]
     if find_spec("jax") is not None:
         # JAX 需要显式打开 x64，否则会降到 float32 而掩盖后端差异。
-        fr.configure_jax_runtime(
-            fr.JaxRuntimePolicy(
+        configure_jax_runtime(
+            JaxRuntimePolicy(
                 platforms=("cpu",),
                 preallocate=False,
                 enable_x64=True,
@@ -65,17 +67,40 @@ def main() -> None:
     for name in names:
         # 计时覆盖装配、lowering 与编译，只用于看量级。
         started = perf_counter()
-        compiler = fr.Compiler(fr.CompilerSpec(integrator="euler", dt=0.01))
+        compiler_settings = ModelSettings(integrator="euler", dt=0.01)
         builder = F16System.build("Root", cfg)
+        program = compiler.prepare(builder, settings=compiler_settings)
         # 三个分支只切换 target，_evaluate 的调用方式完全一致。
         if name == "numpy":
-            xdot, y = _evaluate(compiler.compile(builder, target=fr.targets.numpy), cfg)
+            xdot, y = _evaluate(
+                runtime.bind(
+                    compiler.compile(
+                        program,
+                        target=targets.numpy,
+                    )
+                ),
+                cfg,
+            )
         elif name == "casadi":
             xdot, y = _evaluate(
-                compiler.compile(builder, target=fr.targets.casadi), cfg
+                runtime.bind(
+                    compiler.compile(
+                        program,
+                        target=targets.casadi,
+                    )
+                ),
+                cfg,
             )
         else:
-            xdot, y = _evaluate(compiler.compile(builder, target=fr.targets.jax), cfg)
+            xdot, y = _evaluate(
+                runtime.bind(
+                    compiler.compile(
+                        program,
+                        target=targets.jax,
+                    )
+                ),
+                cfg,
+            )
         # 毫秒单位便于阅读；JAX 首次运行还会包含 tracing 时间。
         compile_ms = (perf_counter() - started) * 1000.0
         results[name] = (

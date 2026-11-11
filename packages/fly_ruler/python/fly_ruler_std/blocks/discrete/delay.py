@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import fly_ruler_core as fr
 import numpy as np
+from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field, model_validator
 
 

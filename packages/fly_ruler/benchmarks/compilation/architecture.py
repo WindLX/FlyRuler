@@ -14,7 +14,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-import fly_ruler_core as fr
+from fly_ruler_core import (
+    CompileOptions,
+    ModelSettings,
+    OperationContext,
+    compiler,
+    targets,
+)
+from fly_ruler_core import api as fr
+from fly_ruler_core import runtime as execution
 from fr_gtm import GTMConfig, GTMSystem
 
 
@@ -27,21 +35,33 @@ def main() -> None:
     config = GTMConfig.fullscale()
     config.aero.interpolation_method = "cubic"
     builder = GTMSystem.build("Root", config)
-    target = fr.targets.numpy if args.backend == "numpy" else fr.targets.casadi
+    target = targets.numpy if args.backend == "numpy" else targets.casadi
     with TemporaryDirectory(prefix="flyruler-architecture-") as temporary:
-        compiler = fr.Compiler(
-            fr.CompilerSpec(artifact_dir=Path(temporary), integrator="rk4", dt=0.01)
-        )
+        compiler_settings = ModelSettings(integrator="rk4", dt=0.01)
+        compiler_options = CompileOptions()
+        compiler_context = OperationContext(store=Path(temporary))
         started = perf_counter()
-        model = compiler.compile(builder, target=target)
+        program = compiler.prepare(
+            builder, settings=compiler_settings, context=compiler_context
+        )
+        model_program = compiler.compile(
+            program, target=target, options=compiler_options, context=compiler_context
+        )
+        model = execution.bind(model_program)
         cold = perf_counter() - started
         started = perf_counter()
-        cached = compiler.compile(builder, target=target)
+        program = compiler.prepare(
+            builder, settings=compiler_settings, context=compiler_context
+        )
+        cached_program = compiler.compile(
+            program, target=target, options=compiler_options, context=compiler_context
+        )
+        cached = execution.bind(cached_program)
         hit = perf_counter() - started
         assert cached.artifact is not None and cached.artifact.cache_hit
         assert model.artifact is not None
         started = perf_counter()
-        loaded = compiler.load(model.artifact.path, target=target)
+        loaded = execution.bind(model.artifact.path)
         load = perf_counter() - started
         assert loaded.description.name == model.description.name
     result = {
