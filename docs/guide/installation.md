@@ -2,7 +2,7 @@
 
 FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；Graph 网页与 `fr-graph` Python CLI 随 wheel 安装；Plot 网页同样随包安装，通过 `fly_ruler_std.runtime.plot` 使用，不提供独立 CLI。
 
-本手册对应当前源码的 `prepare → compile → bind` 接口。PyPI 的 0.1.7 发布早于这次接口重构；要运行本手册代码，请使用源码工作区，而不是将当前示例直接用于该发布版本。
+本手册使用 `fly-ruler>=0.2.0` 的 `prepare → compile → bind` 接口。直接使用模型可从 PyPI 安装；运行仓库示例或修改实现时，使用源码工作区。
 
 ## 选哪条路径
 
@@ -21,7 +21,7 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 
 | macOS x86_64、arm64 | 对应架构的 wheel     |
 | Windows x86_64      | Windows wheel        |
 
-Graph/Plot 网页收录在同一 wheel 中，没有独立平台工具包。0.1.7 按手动发行范围提供 Linux x86_64 manylinux 2.28、Windows x86_64 wheel 与 sdist；macOS/ARM 无此版本的预编译 wheel。
+Graph/Plot 网页收录在同一 wheel 中，没有独立平台工具包。0.2.0 按手动发行范围提供 Linux x86_64 manylinux 2.28、Windows x86_64 wheel 与 sdist；macOS/ARM 无此版本的预编译 wheel。
 
 Python 侧要求 3.12 及以上（`packages/fly_ruler/pyproject.toml:9`）。wheel 由 Maturin 构建，Linux 侧产出 manylinux 2_28 标签（`.github/workflows/build-wheels.yml:59-76`）。
 
@@ -77,7 +77,7 @@ just setup jax
 
 命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
 
-core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是独立仓子模块，依赖 PyPI 的 `fly-ruler>=0.1.7`，使用独立锁文件和虚拟环境；先 `git submodule update --init models/fr_gtm`，再进入 `models/fr_gtm` 按其 README 安装。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
+core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是独立仓子模块，依赖 PyPI 的 `fly-ruler>=0.2.0`，使用独立锁文件和虚拟环境；先 `git submodule update --init models/fr_gtm`，再进入 `models/fr_gtm` 按其 README 安装。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
 
 ### 选择可选能力
 

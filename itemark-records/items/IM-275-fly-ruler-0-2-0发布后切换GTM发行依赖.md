@@ -3,9 +3,9 @@ id: IM-275
 kind: work
 group: gtm
 title: fly-ruler 0.2.0发布后切换GTM发行依赖
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: GTM基础与JAX/CUDA extras最低依赖切换至公开fly-ruler>=0.2.0，独立uv.lock固定0.2.0，日常独立环境已从PyPI同步；182项pre-commit及安装包十步仿真通过。提交dd99f02已推送，README和AGENTS依赖事实已同步。
+completion_evidence: https://github.com/WindLX/fr_gtm/commit/dd99f02；models/fr_gtm/pyproject.toml、uv.lock、README.md、AGENTS.md；results/release-0.2.0/gtm-lock.log、gtm-public-sync.log、gtm-public-precommit.log（182 passed）、gtm-installed-public.log（公开SDK+已安装GTM wheel，10步仿真）、gtm-public-push.log；主站安装说明和gitlink随本次收尾提交更新。
 ---
 
 ## 目标
@@ -20,7 +20,7 @@ fly-ruler 0.2.0正式发布可安装后，将fr_gtm切换到公开发行依赖�
 
 ## 当前下一步
 
-等待fly-ruler 0.2.0正式发布。发布后在GTM仓更新依赖及锁文件，执行独立pre-commit并提交。
+公开发行依赖切换完成；GTM正常开发从本仓PyPI依赖和独立锁文件继续，不再使用临时候选SDK。
 
 ## 进展
 

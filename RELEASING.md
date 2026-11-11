@@ -22,7 +22,7 @@
 - 同步 std、Graph/Plot、三个共享模型、GTM 与 ROS2 的阶段接口，清理仅检查配置文本的测试，保留数值、保存恢复和真实工程构建验收。GTM 和 ROS2 仍是独立仓，不随 fly-ruler wheel 分发。
 - Graph/Plot 网页、类型声明和 codegen 模板继续随同一个 wheel/sdist 交付；外层 manifest 为 schema 7 / layout 2，计划 metadata 为 9，Rust plan envelope 为 11。旧公共产物须从声明重新生成，不迁移或删除用户旧缓存。
 
-迁移入口见[编译与后端](docs/guide/concepts/compilation.md)、[产物生命周期](docs/dev/components/core/11-artifact-lifecycle.md)与[阶段化架构](docs/dev/components/core/17-stage-pipeline-design.md)。独立模型仓在 fly-ruler 0.2.0 正式发布后更新其发行依赖和锁文件。
+迁移入口见[编译与后端](docs/guide/concepts/compilation.md)、[产物生命周期](docs/dev/components/core/11-artifact-lifecycle.md)与[阶段化架构](docs/dev/components/core/17-stage-pipeline-design.md)。GTM 使用公开的 `fly-ruler>=0.2.0`，独立维护其发行依赖和锁文件。
 
 ## 0.1.7 发行内容
 
