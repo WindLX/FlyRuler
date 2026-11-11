@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload
 
@@ -148,9 +149,22 @@ def compile(
     def emit(
         stage: Path, identity: str, reporter: _CompilationReporter
     ) -> ArtifactDraft:
-        return emit_target(
+        from fly_ruler_core.model.description import optimization_report
+
+        draft = emit_target(
             program, selected, options, context, stage, identity, reporter
         )
+        if options.prune_unused:
+            pruning = optimization_report(program.plan, enabled=True)
+            removed = sum(entry.total - entry.retained for entry in pruning.entries)
+            if removed:
+                warnings.warn(
+                    f"FlyRuler pruned {len(pruning.removed_branches)} unused branches "
+                    f"and {removed} entry expression roots.",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+        return draft
 
     artifact, report = publish_target(program, selected, options, emit, context)
     from fly_ruler_core.artifacts.codec import target_description

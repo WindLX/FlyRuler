@@ -13,7 +13,12 @@ from typing import TYPE_CHECKING, Generic, Self, TypeVar, cast
 from fly_ruler_core.artifacts import Artifact
 from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
 from fly_ruler_core.compiler.options import CompileOptions
-from fly_ruler_core.model.description import ModelDescription, StatePairInfo
+from fly_ruler_core.model.description import (
+    ModelDescription,
+    OptimizationReport,
+    StatePairInfo,
+    optimization_report,
+)
 from fly_ruler_core.model.initial import resolve_defaults
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.settings import ModelSettings
@@ -38,7 +43,6 @@ from fly_ruler_core.runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
-from fly_ruler_core.runtime.optimization import OptimizationReport, optimization_report
 from fly_ruler_core.runtime.variable import VariableView
 
 if TYPE_CHECKING:

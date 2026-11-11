@@ -6,6 +6,11 @@ ABI 向量。
 """
 
 from fly_ruler_core.backend_spec import BackendRuntime
+from fly_ruler_core.model.description import (
+    EntryOptimization,
+    OptimizationReport,
+    RemovedBranch,
+)
 from fly_ruler_core.runtime.backend import (
     BuildValue,
     CasadiArray,
@@ -37,11 +42,6 @@ from fly_ruler_core.runtime.instance import (
     RuntimeInstance,
 )
 from fly_ruler_core.runtime.loading import bind
-from fly_ruler_core.runtime.optimization import (
-    EntryOptimization,
-    OptimizationReport,
-    RemovedBranch,
-)
 from fly_ruler_core.runtime.variable import VariableView
 
 __all__ = [

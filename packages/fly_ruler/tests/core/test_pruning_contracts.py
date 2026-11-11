@@ -130,7 +130,7 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
                     options=compiler_options,
                     context=compiler_context,
                 ),
-                backend=backend,
+                backend=backend.runtime_factory(),
             )
     else:
         model = runtime.bind(
@@ -144,7 +144,7 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
                 options=compiler_options,
                 context=compiler_context,
             ),
-            backend=backend,
+            backend=backend.runtime_factory(),
         )
 
     assert model.backend.name == "numpy-adapter"
@@ -169,7 +169,7 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
     core.artifacts.save(model.target_program, output_dir=output)
     moved = tmp_path / "moved"
     shutil.move(output, moved)
-    restored = runtime.bind(moved, backend=backend)
+    restored = runtime.bind(moved, backend=backend.runtime_factory())
     assert restored.target_program.options.prune_unused is prune_unused
     assert restored.optimization == model.optimization
     assert (

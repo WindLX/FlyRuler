@@ -44,7 +44,7 @@ def prepare(definition: PyIrBuilder, *, settings: ModelSettings | None = None, c
 | <code>ValueError</code>        | 模型存在编译诊断错误。 |
 | <code>FileNotFoundError</code> | 只读缓存缺少所需计划。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:31`
 
 <a id="compile"></a>
 
@@ -86,4 +86,4 @@ def prepare(definition: PyIrBuilder, *, settings: ModelSettings | None = None, c
 | <code>ValueError</code>        | 计划不满足目标能力或操作符要求。 |
 | <code>FileNotFoundError</code> | 只读缓存没有所需生成阶段。       |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:108`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:109`

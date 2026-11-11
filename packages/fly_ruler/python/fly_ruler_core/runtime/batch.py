@@ -25,8 +25,10 @@ from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
 from fly_ruler_core.compiler.options import CompileOptions
 from fly_ruler_core.model.description import (
     ModelDescription,
+    OptimizationReport,
     StatePairInfo,
     VariableInfo,
+    optimization_report,
 )
 from fly_ruler_core.model.initial import resolve_defaults
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
@@ -45,7 +47,6 @@ from fly_ruler_core.runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
-from fly_ruler_core.runtime.optimization import OptimizationReport, optimization_report
 
 ArrayT = TypeVar("ArrayT")
 """批量视图使用的后端数组类型。"""

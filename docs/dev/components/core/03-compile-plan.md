@@ -126,7 +126,7 @@ GTM cubic 的编译对照数据保存在 `packages/fly_ruler/benchmarks/compilat
 
 - **新增计划字段**：同步 Rust 的 `plan.rs` 与 Python 侧读计划的代码（`runtime/variable.py`、`runtime/instance.py`、各 lowering），并把 schema 版本加一。
 - **新增静态检查**：写进 `check.rs` 并补 Rust 测试；不要用 Python 侧检查替代。
-- **新增根种类或执行入口**：`execution_slice.rs` 的 `RootKind`、各类切片的根集合与 `runtime/optimization.py` 的报告统计要一起改，并同步 FFI 的 `PyExecutionSlice` 字段与 `COMPILED_PLAN_SCHEMA_VERSION`。
+- **新增根种类或执行入口**：`execution_slice.rs` 的 `RootKind`、各类切片的根集合与 `model/description.py` 的报告统计要一起改，并同步 FFI 的 `PyExecutionSlice` 字段与 `COMPILED_PLAN_SCHEMA_VERSION`。
 - **不要绕过计划**：lowering 或运行时如果直接读声明，就会在缓存命中时行为不一致。
 - **保持诊断可读**：诊断文案面向使用者，要带完整路径。
 
