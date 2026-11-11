@@ -112,7 +112,7 @@ NOTE: Final = (
 # constructors accept assembly details that are not supported user factories.
 RESULT_OBJECTS: Final[frozenset[str]] = frozenset(
     {
-        "fly_ruler_core.artifacts.Artifact",
+        "fly_ruler_core.artifacts.types.Artifact",
         "fly_ruler_core.projects.SourceProject",
         "fly_ruler_core.model.program.ModelProgram",
         "fly_ruler_core.model.program.TargetProgram",

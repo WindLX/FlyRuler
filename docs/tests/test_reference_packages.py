@@ -42,7 +42,9 @@ class PackageSelectionTests(unittest.TestCase):
                 self.assertNotIn(path, pages)
 
         self.assertIn("fly_ruler_core.codegen", pages)
-        self.assertIn("BackendProgram", public_names(pages["fly_ruler_core.codegen"]))
+        self.assertIn(
+            "BackendCapabilityError", public_names(pages["fly_ruler_core.codegen"])
+        )
 
     def test_model_subset_resolves_core_and_std_cross_package_aliases(self) -> None:
         roots = load_package_roots(["fr_gtm"])

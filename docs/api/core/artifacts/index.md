@@ -27,7 +27,7 @@
 ### `Artifact`
 
 ```python
-class Artifact(kind: ArtifactKind, key: str, path: Path, cache_hit: bool, files: Mapping[ArtifactFile, Path], dependencies: Mapping[str, Artifact], metadata: Mapping[str, object])
+class Artifact
 ```
 
 已验证清单及其全部依赖的不可变视图。
@@ -214,16 +214,6 @@ def dependency(kind: str) -> Artifact
 > 清单里的依赖名描述边（例如 `backend`），而 `Artifact.kind` 描述节点。按节点种类查询，使中间 artifact 新增不同名的边时公开查询保持稳定。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:165`
-
-<a id="artifact-__init__"></a>
-
-#### `__init__`
-
-```python
-def __init__(kind: ArtifactKind, key: str, path: Path, cache_hit: bool, files: Mapping[ArtifactFile, Path], dependencies: Mapping[str, Artifact], metadata: Mapping[str, object]) -> None
-```
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:91`
 

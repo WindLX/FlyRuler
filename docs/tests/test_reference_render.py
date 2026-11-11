@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from griffe import Class, Function, Module, TypeAlias
+from griffe import Class, Module, TypeAlias
 
 from fly_ruler_docs.reference.generate import (
     clean_field_value,
@@ -38,32 +38,29 @@ class ReferenceRenderTests(unittest.TestCase):
         self.assertNotIn(r"target=targets.casadi \| None = None", compile)
 
     def test_runtime_loading_documents_target_or_path(self) -> None:
-        artifacts = self.core.members["artifacts"]
-        rendered = "\n".join(render_object(artifacts.members["load_runtime"], 3, ""))
+        runtime = self.core.members["runtime"]
+        rendered = "\n".join(render_object(runtime.members["bind"], 3, ""))
         self.assertIn("TargetProgram", rendered)
         self.assertIn("Path", rendered)
         self.assertIn("RuntimeInstance", rendered)
 
-    def test_backend_program_signature_hides_private_compile_state(self) -> None:
-        program = resolved(self.core.members["codegen"].members["BackendProgram"])
+    def test_bound_program_documents_execution_not_compile_state(self) -> None:
+        program = resolved(self.core.members["runtime"].members["BoundProgram"])
         self.assertIsInstance(program, Class)
         assert isinstance(program, Class)
-        initializer = program.members["__init__"]
-        assert isinstance(initializer, Function)
-        parameters = [parameter.name for parameter in initializer.parameters]
+        parameters = [parameter.name for parameter in program.parameters]
         rendered = "\n".join(render_object(program, 3, ""))
 
-        for name in (
-            "source_code",
-            "runtime_functions",
-            "casadi_functions",
-            "flow_nonzero_fn",
-        ):
-            self.assertIn(name, rendered)
-        for name in ("_analysis", "_operator_requirements", "_casadi_block_plan"):
-            self.assertNotIn(name, rendered)
-        self.assertEqual(parameters, [p.name for p in initializer.parameters])
-        self.assertIn("_analysis", parameters)
+        self.assertIn("#### `functions`", rendered)
+        self.assertIn("#### `casadi`", rendered)
+        self.assertNotIn("source_code", rendered)
+        self.assertNotIn("_analysis", rendered)
+        self.assertNotIn("#### `__init__`", rendered)
+        self.assertEqual(render_signature(program), "class BoundProgram")
+        self.assertEqual(
+            parameters, [parameter.name for parameter in program.parameters]
+        )
+        self.assertEqual(parameters, ["self", "functions", "casadi"])
 
     def test_builtin_target_pages_use_public_path_without_private_members(self) -> None:
         targets = self.core.members["targets"]
@@ -96,7 +93,7 @@ class ReferenceRenderTests(unittest.TestCase):
             (runtime, "RuntimeInstance", "continuous_fn"),
             (self.core.members["artifacts"], "Artifact", "file"),
             (self.core.members["projects"], "SourceProject", "output_dir"),
-            (self.core.members["progress"], "CompilationReport", "events"),
+            (self.core.members["operation"], "CompilationReport", "events"),
         ):
             result = "\n".join(render_object(module.members[name], 3, ""))
             self.assertIn(f"class {name}", result)
@@ -123,7 +120,7 @@ class ReferenceRenderTests(unittest.TestCase):
     def test_signal_operator_table_has_descriptions_and_literal_dunder_names(
         self,
     ) -> None:
-        signal = resolved(self.core.members["modeling_types"].members["Signal"])
+        signal = resolved(self.core.members["api"].members["types"].members["Signal"])
         self.assertIsNotNone(signal)
         table = render_operator_table(signal)
         rows = [line for line in table if line.startswith("| <code>")]
