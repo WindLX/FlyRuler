@@ -396,8 +396,8 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
         options=loaded.options,
     )
     q = ca.SX.sym("q", 4)
-    result = lowered.numeric.continuous_fn(0.0, [], [], q, [])
-    named = loaded.y.read(result.y, by="path")
+    _, _, output, _ = lowered.continuous(0.0, [], [], q, [])
+    named = loaded.y.read(output, by="path")
     gain = named["Root::gain"]
     hvp = ca.jtimes(gain, q, ca.DM.ones(4))
     mixed = named["Root::value"]
