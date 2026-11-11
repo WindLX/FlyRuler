@@ -6,6 +6,8 @@
 
 ## 0.2.0 发行内容
 
+本次因 Actions 额度不足采用本地门禁发布，仅提供 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist。Windows 使用交叉构建和包库存校验，不执行 Windows 虚拟机或宿主运行核验；不提供 macOS/arm64 产物。
+
 ### 编译、产物与执行按阶段分离
 
 - `compiler.prepare` 将声明与 `ModelSettings` 固定为后端无关的 `ModelProgram`；`compiler.compile` 接收目标与 `CompileOptions`，生成闭合的 `TargetProgram`；`runtime.bind` 独立加载目标并创建执行实例。删除 `Compiler`、`CompilerSpec` 及旧根导出，不提供兼容转发。
@@ -141,7 +143,7 @@ cd packages/fly_ruler && just build
 
 本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot 网页分别构建后供各平台 wheel 与 sdist 收录；本地先执行两个前端的 `just build`，不再准备独立工具归档。
 
-v0.1.4、v0.1.5、v0.1.6 与 v0.1.7 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这四个版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5、v0.1.6、v0.1.7 与 v0.2.0 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 
