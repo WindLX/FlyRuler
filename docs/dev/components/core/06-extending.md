@@ -11,7 +11,7 @@
 | 新增一个内建符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just _test-rust`、`just test-python-one tests/core/codegen` |
 | 新增一个后端 | `BackendGenerator.emit` 与 `BackendRuntime.bind`/`RuntimeOps` 实现，注册成 `Backend` | `just test` |
 | 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler/generation.py` 的分派与产物草稿 | `just test`、`just test-python-one tests/core/codegen` |
-| 新增数值积分方法 | `integrator/tableau.py` 的 `ButcherTableau` + 注册 | `just test` |
+| 新增显式 RK 方法 | `integrator/_catalog.py` 中的系数、身份与别名；数学约束见[固定步长积分](18-integrator.md) | `just test-python-one tests/core/test_integrator.py` |
 | 新增资源类型 | 既有 payload 编码 + `ResourceCatalog` 的类型化布局 + 资源 adapter/模板 | `just test`、`just test-python-one tests/core/codegen` |
 
 ## 用户算子的通用接入

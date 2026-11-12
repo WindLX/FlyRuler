@@ -48,7 +48,7 @@ from fly_ruler_core.codegen.resources import (
     resource_map_from_plan,
 )
 from fly_ruler_core.compiler.options import CasadiOptions, CompileOptions
-from fly_ruler_core.integrator.tableau import get_tableau
+from fly_ruler_core.integrator._catalog import _available_methods, _get_tableau
 from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
 from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays
 from fly_ruler_core.model.program import ModelProgram
@@ -1502,12 +1502,11 @@ class _PythonModuleGenerator:
             so3_segments: SO3 流形段列表，默认 `None` 表示没有。
             so3_integrator: SO3 流形积分方式，默认 `"rkmk"`。
         """
-        tableau = get_tableau(integrator)
+        tableau = _get_tableau(integrator)
         if tableau is None:
             raise ValueError(
                 f"Unknown integrator '{integrator}'. "
-                f"Available: euler, midpoint, heun, rk4, bogacki-shampine, "
-                f"dormand-prince_5, dormand-prince_8"
+                f"Available: {', '.join(_available_methods())}"
             )
 
         so3 = so3_segments or []

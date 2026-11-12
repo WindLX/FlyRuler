@@ -44,7 +44,7 @@
 
 ## 积分器
 
-`integrator/tableau.py` 维护显式 Runge-Kutta 的 `ButcherTableau` 与注册表，`get_tableau(method)` 按 `ModelSettings.integrator` 取名。SO(3) 状态另有 `so3_integrator`（`"rkmk"` 或 `"projected"`），因为姿态不能按普通向量空间积分。
+`integrator/_tableau.py` 维护显式 Runge-Kutta 的不可变 `_ButcherTableau`，`integrator/_catalog.py` 保存内置定义与只读名称索引。生成期通过 `_get_tableau(method)` 解析 `ModelSettings.integrator`；运行绑定使用已固化的源码或函数图，不查询目录。定义与时序见[固定步长积分](18-integrator.md)。SO(3) 状态另有 `so3_integrator`（`"rkmk"` 或 `"projected"`），因为姿态不能按普通向量空间积分。
 
 ## 模型程序、目标程序与运行实例
 

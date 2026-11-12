@@ -12,7 +12,7 @@
 | `python/fly_ruler_core/runtime/batch.py`、`native.py` | 固定批维、可变时长流的 shape 校验与扩展边界 |
 | `python/fly_ruler_core/codegen/python/templates/system_functions.jinja2` | continuous/discrete 的步前步后取值时序 |
 | `python/fly_ruler_core/codegen/python/templates/discrete_fn.jinja2`、`so3_helpers.jinja2` | 可变时长流、RK 离散推进与流形积分实现 |
-| `python/fly_ruler_core/integrator/tableau.py` | RK tableau 注册表 |
+| `python/fly_ruler_core/integrator/_tableau.py`、`_catalog.py` | RK 数学定义与只读方法目录，供生成期使用 |
 
 ## 路径、布局与行优先数组
 

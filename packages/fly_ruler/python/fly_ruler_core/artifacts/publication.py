@@ -261,11 +261,12 @@ def _target_inputs(
         generation_backend,
     )
     codegen = Path(__file__).resolve().parent.parent / "codegen"
-    # These files implement the generated ABI and its canonical model projection.
+    # Include the numerical method definitions as well as generated ABI code.
     fingerprints = tuple(
         sorted(
             path
-            for path in codegen.rglob("*")
+            for directory in (codegen, codegen.parent / "integrator")
+            for path in directory.rglob("*")
             if path.is_file()
             and path.suffix in (".py", ".jinja2", ".cpp", ".h", ".hpp", ".cmake")
         )

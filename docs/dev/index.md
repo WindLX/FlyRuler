@@ -27,6 +27,8 @@ Python 声明层只负责把声明写进 Rust 的 `PyIrBuilder`，不维护第�
 
 | 你的目标 | 先读 |
 | --- | --- |
+| 确定模块公开面、辅助代码位置与注释深度 | [Python 模块、命名与注释规范](python-module-conventions.md) |
+| 选择 dataclass、Pydantic 或运行状态类 | [Python 数据对象规范](python-data-models.md) |
 | 改声明接口、符号操作或后端 lowering | [fly_ruler_core 实现](components/core.md) |
 | 加标准物理块、工程函数或记录工具 | [fly_ruler_std 实现](components/std.md) |
 | 改某个飞行器模型的气动表、参数或布局 | [quad](components/quad.md)、[gtm](components/gtm.md)、[f16](components/f16.md)、[evtol](components/evtol.md) |

@@ -70,7 +70,7 @@ Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`t
 
 ## 数值设置的影响面
 
-- **积分器**：`ModelSettings.integrator` 选择 RK 表（`integrator/tableau.py` 的 `ButcherTableau` 与注册表），影响连续模型的 `discrete_fn`。
+- **积分器**：`ModelSettings.integrator` 选择 RK 表（`integrator/_tableau.py` 的 `_ButcherTableau` 与 `_catalog.py` 的只读方法目录），影响连续模型的 `discrete_fn`。
 - **依赖切片**：`CompileOptions.prune_unused` 控制 FlyRuler 在生成前按各执行入口裁切表达式根，默认开启且进入 program 缓存键；它不禁止 NumPy、CasADi、JAX 或本机编译器各自的后端优化。消费方式见上面的[生成器怎么消费执行切片](#生成器怎么消费执行切片)。
 - **dt**：进产物键，也进 `model.dt`；改 dt 会重建产物。
 - **JAX 进程级设置**：平台、预分配与 64 位开关在 `runtime/jax_config.py`（`configure_jax_runtime`），必须在编译前确定——它不进产物键，但会改变生成代码的行为。
@@ -101,7 +101,7 @@ Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`t
 
 ## 深入源码
 
-[后端 lowering 与生成链](09-backend-lowering.md) 从后端 interface 追踪计划、能力检查、生成器与 target 产物。
+[后端 lowering 与生成链](09-backend-lowering.md) 从后端 interface 追踪计划、能力检查、生成器与 target 产物。[固定步长积分](18-integrator.md) 说明 RK 系数、方法别名、构造不变量与生成时序。
 
 ## 相关页面
 

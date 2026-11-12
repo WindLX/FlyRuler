@@ -453,7 +453,14 @@ export default defineConfig({
       "/dev/": [
         {
           text: "开发者手册",
-          items: [{ text: "架构与分层", link: "/dev/" }],
+          items: [
+            { text: "架构与分层", link: "/dev/" },
+            { text: "Python 数据对象规范", link: "/dev/python-data-models" },
+            {
+              text: "Python 模块与注释规范",
+              link: "/dev/python-module-conventions",
+            },
+          ],
         },
         {
           text: "组件",
@@ -498,6 +505,10 @@ export default defineConfig({
                     {
                       text: "lowering 与生成链",
                       link: "/dev/components/core/09-backend-lowering",
+                    },
+                    {
+                      text: "固定步长积分",
+                      link: "/dev/components/core/18-integrator",
                     },
                   ],
                 },
