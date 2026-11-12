@@ -2,16 +2,21 @@
 
 > 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
-提供声明句柄与信号的显式类型别名。
+声明句柄、信号和输入值的公开类型。
+
+数值输入采用 NumPy ArrayLike 转换契约，运行时只接受实数和布尔标量、向量、矩阵。符号容器仅通过 math.vector / math.matrix 显式构造，不作为常量默认值。
 
 ## 公开成员
 
-| 名称                                  | 类型 | 定义位置 |
-| ------------------------------------- | ---- | -------- |
-| [`Signal`](#signal)                   | 类   | 本页     |
-| [`PyIrBuilder`](#pyirbuilder)         | 类   | 本页     |
-| [`BlockHandle`](#blockhandle)         | 类   | 本页     |
-| [`SubsystemHandle`](#subsystemhandle) | 类   | 本页     |
+| 名称                                  | 类型     | 定义位置 |
+| ------------------------------------- | -------- | -------- |
+| [`Signal`](#signal)                   | 类       | 本页     |
+| [`PyIrBuilder`](#pyirbuilder)         | 类       | 本页     |
+| [`BlockHandle`](#blockhandle)         | 类       | 本页     |
+| [`SubsystemHandle`](#subsystemhandle) | 类       | 本页     |
+| [`NumericValue`](#numericvalue)       | 类型别名 | 本页     |
+| [`ExpressionValue`](#expressionvalue) | 类型别名 | 本页     |
+| [`ArrayValue`](#arrayvalue)           | 类型别名 | 本页     |
 
 ## 定义
 
@@ -585,3 +590,39 @@ name: str
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:220`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:211`
+
+<a id="numericvalue"></a>
+
+### `NumericValue`
+
+```python
+type NumericValue = ArrayLike
+```
+
+可转换为实数或布尔数组的常量；限零至二维，不接受字符串、复数或对象数组。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:26`
+
+<a id="expressionvalue"></a>
+
+### `ExpressionValue`
+
+```python
+type ExpressionValue = Signal | NumericValue
+```
+
+一个符号 Signal 或数值常量；不会把未知对象视为标量。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:28`
+
+<a id="arrayvalue"></a>
+
+### `ArrayValue`
+
+```python
+type ArrayValue = NumericValue | Sequence[object]
+```
+
+vector/matrix 构造输入；额外允许含 Signal 的规则 Python 序列，由 FFI 校验元素。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:30`

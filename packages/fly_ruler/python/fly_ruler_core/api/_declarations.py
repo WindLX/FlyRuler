@@ -12,7 +12,7 @@ Rust `PyIrBuilder`，不需要 Python 侧 IR 聚合。
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Literal
+from typing import Literal, cast
 
 from fly_ruler_core._core import (
     PySignal,
@@ -31,15 +31,11 @@ from fly_ruler_core._core import (
     _get_current_builder,
     expr,
 )
-from fly_ruler_core.api.shape import (
-    DeclValue,
-    as_signal,
-    infer_dim,
-    infer_dtype,
-    normalize_dim,
-)
 from fly_ruler_core.model.payloads import PAYLOADS, normalize_default
 from fly_ruler_core.model.types import Dimension, DType, ManifoldType
+
+from ._values import _as_signal, _normalize_dim
+from .types import ExpressionValue, NumericValue
 
 # ---------------------------------------------------------------------------
 # 端口声明
@@ -65,9 +61,14 @@ def input(
 
     Returns:
         PySignal: 可作为下接线源或表达式的输入信号。
+
+    Raises:
+        TypeError: 维度不是零至二维非负整数，或包含 bool、浮点、字符串。
+        ValueError: 名称或当前 builder 作用域不允许该声明。
+
     """
     return _fr_input(
-        name, normalize_dim(dim), dtype=dtype, unit=unit, description=description
+        name, _normalize_dim(dim), dtype=dtype, unit=unit, description=description
     )
 
 
@@ -75,7 +76,7 @@ def state(
     name: str,
     dim: Dimension,
     *,
-    default: DeclValue | None = None,
+    default: NumericValue | None = None,
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
@@ -95,20 +96,25 @@ def state(
     Returns:
         PySignal: 作为 `fr.dynamics` 键与表达式的状态信号。
 
+    Raises:
+        TypeError: 维度含非整数，或数值输入的类型、秩、序列结构不受支持。
+        ValueError: 名称、作用域或显式形状与声明内容不一致。
+
     Note:
         矩阵状态不提供 sparse 声明或返回信号的稀疏结构设置接口。
         default 只定义初值，其中的零不定义结构零；载荷托管不改变此语义。
     """
-    normalized_dim = normalize_dim(dim)
+    normalized_dim = _normalize_dim(dim)
     builder = _get_current_builder()
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
+    normalized_default: object = default
     if default is not None:
-        default, normalized_dim = normalize_default(
+        normalized_default, normalized_dim = normalize_default(
             default, declaration="fr.state", dim=normalized_dim
         )
     stored_default = PAYLOADS.externalize(
-        default, kind="state", path=path, role="default"
+        normalized_default, kind="state", path=path, role="default"
     )
 
     return _fr_state(
@@ -126,7 +132,7 @@ def dstate(
     name: str,
     dim: Dimension,
     *,
-    default: DeclValue | None = None,
+    default: NumericValue | None = None,
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
@@ -144,20 +150,25 @@ def dstate(
     Returns:
         PySignal: 作为 `fr.next_step` 键与表达式的离散状态信号。
 
+    Raises:
+        TypeError: 维度含非整数，或数值输入的类型、秩、序列结构不受支持。
+        ValueError: 名称、作用域或显式形状与声明内容不一致。
+
     Note:
         矩阵状态不提供 sparse 声明或返回信号的稀疏结构设置接口。
         default 只定义初值，其中的零不定义结构零；载荷托管不改变此语义。
     """
-    normalized_dim = normalize_dim(dim)
+    normalized_dim = _normalize_dim(dim)
     builder = _get_current_builder()
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
+    normalized_default: object = default
     if default is not None:
-        default, normalized_dim = normalize_default(
+        normalized_default, normalized_dim = normalize_default(
             default, declaration="fr.dstate", dim=normalized_dim
         )
     stored_default = PAYLOADS.externalize(
-        default, kind="dstate", path=path, role="default"
+        normalized_default, kind="dstate", path=path, role="default"
     )
 
     return _fr_dstate(
@@ -174,7 +185,7 @@ def param(
     name: str,
     dim: Dimension | None = None,
     *,
-    default: DeclValue | None = None,
+    default: NumericValue | None = None,
     dtype: DType = "Float",
     unit: str = "",
     description: str = "",
@@ -200,9 +211,12 @@ def param(
         矩阵参数不提供 sparse 声明或返回信号的稀疏结构设置接口。
         default 只定义默认数值，其中的零不定义结构零；载荷托管不改变此语义。
     """
-    dim = normalize_dim(dim) if dim is not None else None
+    dim = _normalize_dim(dim) if dim is not None else None
+    normalized_default: object = default
     if default is not None:
-        default, dim = normalize_default(default, declaration="fr.param", dim=dim)
+        normalized_default, dim = normalize_default(
+            default, declaration="fr.param", dim=dim
+        )
     elif dim is None:
         raise TypeError("fr.param requires either dim or default to infer dimension")
 
@@ -210,7 +224,7 @@ def param(
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
     stored_default = PAYLOADS.externalize(
-        default, kind="param", path=path, role="default"
+        normalized_default, kind="param", path=path, role="default"
     )
 
     return _fr_param(
@@ -230,7 +244,7 @@ def param(
 
 def output(
     name: str,
-    value: DeclValue,
+    value: ExpressionValue,
     *,
     dim: Dimension | None = None,
     dtype: DType | None = None,
@@ -250,16 +264,20 @@ def output(
     Returns:
         PySignal: 写入 builder 后的输出信号。
 
+    Raises:
+        TypeError: 维度含非整数，或数值输入的类型、秩、序列结构不受支持。
+        ValueError: 名称或当前 builder 作用域不允许该声明。
+
     Examples:
         ```python
         fr.output("y", u)
         fr.output("z", x + u, dim=(1,))
         ```
     """
-    sig = as_signal(value)
-    dim = infer_dim(sig) if dim is None else normalize_dim(dim)
+    sig = _as_signal(value)
+    dim = tuple(sig.dim) if dim is None else _normalize_dim(dim)
     if dtype is None:
-        dtype = infer_dtype(sig)
+        dtype = cast(DType, sig.dtype)
 
     return _fr_output(
         name, sig, dim=dim, dtype=dtype, unit=unit, description=description
@@ -269,24 +287,6 @@ def output(
 # ---------------------------------------------------------------------------
 # 语义构造函数 — 直接写入 builder，返回 None
 # ---------------------------------------------------------------------------
-
-
-def effects(**items: DeclValue) -> None:
-    """声明按仿真步求值并记录的表达式，块内与系统内均可使用。
-
-    Args:
-        items: 关键字参数，名称到表达式值的映射。
-
-    Note:
-        块内声明的路径为 `<block>::<name>`，系统内为 `<system>::<name>`；
-        系统 effect 会降为 synthetic Effect Block 参与调度。
-
-    Examples:
-        ```python
-        fr.effects(energy=0.5 * m * v**2, speed=v)
-        ```
-    """
-    _fr_effects({name: as_signal(value) for name, value in items.items()})
 
 
 def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PySignal:
@@ -311,7 +311,7 @@ def jacobian(*, output: PySignal, wrt: PySignal, name: str | None = None) -> PyS
     return _fr_jacobian(output, wrt, name=name)
 
 
-def dynamics(items: Mapping[PySignal, DeclValue]) -> None:
+def dynamics(items: Mapping[PySignal, ExpressionValue]) -> None:
     """声明连续动力学映射，仅可在 `@fr.block` 函数体内使用。
 
     Args:
@@ -322,11 +322,13 @@ def dynamics(items: Mapping[PySignal, DeclValue]) -> None:
         fr.dynamics({x: -k * x, v: a})
         ```
     """
-    _fr_dynamics({state_sig: as_signal(value) for state_sig, value in items.items()})
+    _fr_dynamics({state_sig: _as_signal(value) for state_sig, value in items.items()})
 
 
 def next_step(
-    items: Mapping[PySignal, DeclValue], *, sample_at: Literal["start", "end"] = "end"
+    items: Mapping[PySignal, ExpressionValue],
+    *,
+    sample_at: Literal["start", "end"] = "end",
 ) -> None:
     """声明离散状态更新映射，仅可在 `@fr.block` 函数体内使用。
 
@@ -342,12 +344,12 @@ def next_step(
         ```
     """
     _fr_next_step(
-        {dstate_sig: as_signal(value) for dstate_sig, value in items.items()},
+        {dstate_sig: _as_signal(value) for dstate_sig, value in items.items()},
         sample_at=sample_at,
     )
 
 
-def constrain(items: Mapping[PySignal, DeclValue]) -> None:
+def constrain(items: Mapping[PySignal, ExpressionValue]) -> None:
     """声明状态约束映射，仅可在 `@fr.block` 函数体内使用。
 
     约束在积分后应用，把状态值替换为约束表达式的结果。
@@ -360,7 +362,25 @@ def constrain(items: Mapping[PySignal, DeclValue]) -> None:
         fr.constrain({q: q / fr.math.norm(q)})
         ```
     """
-    _fr_constrain({state_sig: as_signal(value) for state_sig, value in items.items()})
+    _fr_constrain({state_sig: _as_signal(value) for state_sig, value in items.items()})
+
+
+def effects(**items: ExpressionValue) -> None:
+    """声明按仿真步求值并记录的表达式，块内与系统内均可使用。
+
+    Args:
+        items: 关键字参数，名称到表达式值的映射。
+
+    Note:
+        块内声明的路径为 `<block>::<name>`，系统内为 `<system>::<name>`；
+        系统 effect 会降为 synthetic Effect Block 参与调度。
+
+    Examples:
+        ```python
+        fr.effects(energy=0.5 * m * v**2, speed=v)
+        ```
+    """
+    _fr_effects({name: _as_signal(value) for name, value in items.items()})
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +388,7 @@ def constrain(items: Mapping[PySignal, DeclValue]) -> None:
 # ---------------------------------------------------------------------------
 
 
-def export(**items: DeclValue) -> None:
+def export(**items: ExpressionValue) -> None:
     """声明系统输出端口，仅可在 `@fr.system` 函数体内使用。
 
     Args:
@@ -385,7 +405,7 @@ def export(**items: DeclValue) -> None:
         @fr.system
         def MySystem():
             u = fr.input("u", (1,))
-            plant = MyBlock(name="plant")
+            plant = MyBlock("plant")
             fr.connect(u, plant.u)
             fr.export(y=plant.y)
             fr.export(err=ref - plant.y)
@@ -396,7 +416,7 @@ def export(**items: DeclValue) -> None:
         raise RuntimeError("fr.export(...) is only valid inside an @fr.system body.")
 
     for name, value in items.items():
-        sig = as_signal(value)
+        sig = _as_signal(value)
         _fr_system_output(
             name,
             sig,

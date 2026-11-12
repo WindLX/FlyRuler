@@ -14,8 +14,9 @@ from typing import Literal
 from numpy.typing import ArrayLike
 
 from fly_ruler_core._core import PyResource, _fr_resource, _get_current_builder
-from fly_ruler_core.api.matrices import declare_matrix_table
 from fly_ruler_core.codegen.resources import prepare_interpolator
+
+from ._matrices import _declare_matrix_table
 
 
 class _ResourceNamespace:
@@ -55,7 +56,7 @@ class _ResourceNamespace:
         Raises:
             ValueError: 矩阵、网格或坐标形状不符合声明契约。
         """
-        return declare_matrix_table(
+        return _declare_matrix_table(
             name, grid_points, values, method=method, sparse=sparse
         )
 

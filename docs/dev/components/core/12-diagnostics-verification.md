@@ -33,7 +33,7 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 
 假设新增加的块出现输出维度错误，按以下顺序缩小问题：
 
-1. 确认声明的 shape、dtype 和表达式形状，定位 `api/declarations.py` 与 `api/shape.py` 中的输入处理。
+1. 确认声明的 shape、dtype 和表达式形状，定位 `api/_declarations.py` 与 `api/_values.py` 中的输入处理。
 2. 若进入了 Rust 编译，检查 `check/outputs.rs`、`check/op_dims.rs` 等对应检查，以及错误码和上下文位置。
 3. 检查 `compiler/preparation.py` 是否在 `plan.has_errors` 后抛出诊断，此时还没有完成后端生成，不应修改模板来掩盖结构问题。
 4. 若计划通过而能力检查失败，转到 `codegen/capabilities.py` 和相应 lowering；以 `.backend`、`.operation`、`.path`、`.reason` 定位被拒绝的表达式。

@@ -15,6 +15,7 @@ from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.model.target import TargetDescription, TargetKind
 
+from .description import _validate_effects_layout
 from .reader import ArtifactReader
 
 
@@ -80,6 +81,7 @@ def read_target(value: str | Path | ArtifactReader) -> TargetProgram:
     if not isinstance(prune, bool):
         raise ValueError("Target artifact has no pruning policy")
     program = read_program(reader)
+    _validate_effects_layout(program, metadata)
     return TargetProgram(
         program,
         artifact,

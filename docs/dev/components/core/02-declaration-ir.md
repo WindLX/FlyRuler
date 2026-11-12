@@ -6,11 +6,13 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `python/fly_ruler_core/api/declarations.py` | 用户可见的声明函数：`input`、`state`、`dstate`、`param`、`output`、`effects`、`jacobian`、`dynamics`、`next_step`、`constrain`、`export`、`connect` |
-| `python/fly_ruler_core/api/definitions.py` | `@fr.block` 与 `@fr.system`：`BlockDefinition`、`ConfiguredBlockDefinition`、`SystemDefinition`、`ConfiguredSystemDefinition` |
-| `python/fly_ruler_core/api/shape.py` | 形状与 dtype 推断：`normalize_dim`、`infer_dim`、`infer_sequence_dim`、`infer_dtype`、`as_signal` |
+| `python/fly_ruler_core/api/_declarations.py` | 用户可见的声明函数：`input`、`state`、`dstate`、`param`、`output`、`effects`、`jacobian`、`dynamics`、`next_step`、`constrain`、`export`、`connect` |
+| `python/fly_ruler_core/api/_definitions.py` | `@fr.block` 与 `@fr.system`：`BlockDefinition`、`ConfiguredBlockDefinition`、`SystemDefinition`、`ConfiguredSystemDefinition` |
+| `python/fly_ruler_core/api/_values.py` | 形状与 dtype 推断：`_normalize_dim`、`_numeric_array`、`_as_signal` |
 
-`api/math_namespace.py` 与 `api/resource_namespace.py` 是两个门面：前者把数学函数接到 Rust 暴露的表达式构造器上，后者实现 `fr.resource.*`（插值表等资源）。
+`api`、`api.types`、`api.build_limits` 是支持的公开入口；其余实现文件以下划线命名，不独立导出。`api.types` 中的 `NumericValue`、`ExpressionValue`、`ArrayValue` 分别说明常量、表达式与显式数组构造输入。
+
+`api/_math.py` 与 `api/_resources.py` 是两个门面：前者把数学函数接到 Rust 暴露的表达式构造器上，后者实现 `fr.resource.*`（插值表等资源）。
 
 ## 组件说明元数据
 
@@ -24,7 +26,7 @@
 
 `@fr.block` 的语义是「按签名实例化」：
 
-- `definitions.py` 用 `inspect.Signature` 读取函数签名（`_signature`），据此把位置参数、关键字参数与配置对象映射成调用参数；
+- `_definitions.py` 用 `inspect.Signature` 读取函数签名（`_signature`），构造用于检查与补全的实例调用签名；执行时位置参数、关键字参数与配置对象原样传给回调；
 - 带 `config=` 时走 `ConfiguredBlockDefinition`，用 `_validate_config` 检查配置类型（Pydantic 模型），配置字段在声明期就固定成常量；
 - 每次调用都会在 `PyIrBuilder` 上开一个新的块作用域；块函数体里调用的 `fr.state`、`fr.input`、`fr.output`、`fr.dynamics` 全部写进这个块。
 
@@ -42,6 +44,14 @@
 | `fr.constrain` | 每步之后的投影/裁剪 |
 
 错误分属声明与编译边界：配置、作用域、名称及部分形状错误会在调用时抛出；缺少方程、未连接端口等模型结构问题由 Rust 编译检查汇总。前置检查失败时不会继续所有后续 pass，不能假定一次调用能收集全部问题。
+
+## 输入转换与声明契约
+
+`_values.py` 统一解释声明值，而不是根据未知对象的 `shape` 或 `dtype` 属性猜测类型。数值输入通过 NumPy 的数组转换契约进入，检查为零至二维实数或布尔数据，再从同一个数组取得形状和类型；字符串、复数、对象数组与不规则序列报告 `TypeError`。数值标量仍使用 `(1,)` 存储约定，矩阵单例轴不被删除。
+
+显式维度只接受非负 Python 整数或其 list/tuple，拒绝 bool、浮点与字符串；不调用 `int()` 修正用户输入。默认值只能是数值常量，Signal 仅用于表达式。含 Signal 的序列通过 `fr.math.vector`、`fr.math.matrix` 显式构造，由 Rust 保留符号依赖。
+
+数组转换不建立第二份 IR，常量快照和默认值仍由既有 `model/payloads.py` 入口拥有。资源声明继续调用既有资源准备逻辑，矩阵布局、插值系数与后端算法不在输入归一化中重写。
 
 ## Rust 侧：构建器与语义 IR
 
@@ -70,7 +80,7 @@ Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，�
 
 ## 改这一层要注意什么
 
-- **新增声明函数**：同时改 `api/declarations.py`、Rust 的 `ffi/builder.rs` 与 `ir/`，并同步 `python/fly_ruler_core/_core.pyi`；漏掉 `.pyi` 会被 `just check` 抓住。
+- **新增声明函数**：同时改 `api/_declarations.py`、Rust 的 `ffi/builder.rs` 与 `ir/`，并同步 `python/fly_ruler_core/_core.pyi`；漏掉 `.pyi` 会被 `just check` 抓住。
 - **不要在后端分支**：声明函数里出现 `if backend == ...` 说明设计错了，差异应该落在 lowering。
 - **诊断优先**：能在编译期发现的错误就不要留到运行期；新增检查写进 `rust/src/compiler/check.rs` 并补 Rust 测试。
 - **形状推断保持唯一入口**：Rust `ir/metadata.rs` 是表达式维度与 dtype 校验的事实源，块实现不要自己写一套；用户算子的端口规格也在此校验。

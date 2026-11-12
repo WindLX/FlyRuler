@@ -79,6 +79,14 @@ effectiveness_jacobian = ca.jacobian(ca.vec(effectiveness), feedback)
 
 这里的 `ca` 是 `import casadi as ca`。把矩阵 `effectiveness` 用 `ca.vec` 展平后，Jacobian 的每列对应一个反馈分量。`model.mx` 与 SX 视图使用同一模型函数，切换视图不会改变查表或求导语义。查表节点处的分支选择见[查表与自动微分](02-expressions.md#查表与自动微分)。
 
+## 维度与声明值
+
+`dim` 以及 `fr.math.zeros`、`ones`、`reshape` 的形状参数使用非负 Python 整数或其 list/tuple，最多两维。`2.5`、`"3"`、`True` 和含这些元素的维度序列都会报 `TypeError`，不会截断、解析或当作整数使用。
+
+输出、方程右侧和导出值接受 Signal 或数值常量；状态与参数默认值只接受常量。数值常量包括实数、布尔标量、规则 Python 序列和支持 NumPy 数组转换的数值数组，保留矩阵单例轴，不接受字符串、复数、对象数组或不规则序列。未知对象不会默认当成标量；含 Signal 的列表请显式使用 `fr.math.vector` 或 `fr.math.matrix`。
+
+输入类型见 [NumericValue、ExpressionValue 与 ArrayValue](/api/core/api/types#numericvalue)。构建中的类型错误会释放作用域，修正输入后重新调用 `System.build()`。
+
 ## 边界与常见坑
 
 | 现象 | 先查什么 |

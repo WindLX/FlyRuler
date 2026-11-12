@@ -20,13 +20,15 @@ from fly_ruler_core._core import (
     PySubsystemHandle,
     _get_current_builder,
 )
-from fly_ruler_core.api.build_limits import _BUILD_LIMITS
+
+from .build_limits import _BUILD_LIMITS
 
 P = ParamSpec("P")
 C = TypeVar("C", bound=BaseModel)
 
 
 def _signature(fn: Callable[..., None]) -> inspect.Signature:
+    """在展示签名前补位置专用实例名，保留回调参数并避开同名业务参数。"""
     params = list(inspect.signature(fn).parameters.values())
     prefix = inspect.Parameter(
         "instance_name", inspect.Parameter.POSITIONAL_ONLY, annotation=str
@@ -39,6 +41,10 @@ def _signature(fn: Callable[..., None]) -> inspect.Signature:
 
 
 def _validate_config(fn: Callable[..., None], config: type[BaseModel]) -> None:
+    """要求首参数注解精确等于配置类；缺失或无法解析的注解报告 TypeError。
+
+    不转换调用时的配置对象，也不从无法解析的注解中猜测类型。
+    """
     params = list(inspect.signature(fn).parameters.values())
     if not params:
         raise TypeError("configured declaration callback must have a first parameter")
@@ -87,7 +93,24 @@ class BlockDefinition(Generic[P]):
     def __call__(
         self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs
     ) -> PyBlockHandle:
-        """在 system 或 subsystem 作用域内实例化组件。"""
+        """在 system 或 subsystem 作用域内实例化组件。
+
+        Args:
+            instance_name: 当前父作用域内唯一的实例名，必须以位置参数传入。
+            args: 原样传给声明回调的位置参数，配置对象也通过这里传入。
+            kwargs: 原样传给声明回调的关键字参数。
+
+        Returns:
+            已封口组件的端口句柄；表达式引用该组件的完整物理路径。
+
+        Raises:
+            RuntimeError: 当前活动作用域不是 system 或 subsystem。
+            ValueError: 没有活动 builder、名称非法或与已有实例冲突。
+
+        Note:
+            回调异常原样传播。清理失败不能替换原异常；即使父回调捕获异常，
+            builder 仍标记失败，不能交付半成品模型。
+        """
         builder = _get_current_builder()
         if builder.scope_kind not in ("system", "subsystem"):
             builder._mark_failed()
@@ -102,6 +125,7 @@ class BlockDefinition(Generic[P]):
             started = True
             self.fn(*args, **kwargs)
         except BaseException:
+            # 用户中断也必须释放作用域；清理错误不能掩盖原始异常。
             builder._mark_failed()
             if started:
                 with suppress(BaseException):
@@ -181,11 +205,8 @@ class SystemDefinition(Generic[P]):
         Note:
             声明回调抛出的异常原样传播，建模作用域仍会释放。
         """
-        try:
-            active = _get_current_builder()
-        except (RuntimeError, ValueError):
-            pass
-        else:
+        active = _get_current_builder(required=False)
+        if active is not None:
             active._mark_failed()
             raise RuntimeError("System.build() is only valid outside an active system")
         builder = PyIrBuilder()
@@ -200,6 +221,7 @@ class SystemDefinition(Generic[P]):
             self.fn(*args, **kwargs)
             builder.end_system()
         except BaseException:
+            # 用户中断也必须释放作用域；清理错误不能掩盖原始异常。
             builder._mark_failed()
             with suppress(BaseException):
                 builder.end_system()
@@ -209,7 +231,24 @@ class SystemDefinition(Generic[P]):
     def __call__(
         self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs
     ) -> PySubsystemHandle:
-        """在父 system 或 subsystem 中创建嵌套子系统。"""
+        """在父 system 或 subsystem 中创建嵌套子系统。
+
+        Args:
+            instance_name: 父作用域内唯一的子系统实例名，必须以位置参数传入。
+            args: 原样传给系统声明回调的位置参数。
+            kwargs: 原样传给系统声明回调的关键字参数。
+
+        Returns:
+            已封口子系统的接口句柄，用于父系统连接和导出。
+
+        Raises:
+            RuntimeError: 当前活动作用域不允许创建子系统。
+            ValueError: 没有活动 builder、名称非法或与已有实例冲突。
+
+        Note:
+            回调异常原样传播，当前 builder 标记失败并清理子作用域。
+            独立根系统应在活动作用域外使用 build() 构造。
+        """
         parent = _get_current_builder()
         if parent.scope_kind not in ("system", "subsystem"):
             parent._mark_failed()
@@ -222,6 +261,7 @@ class SystemDefinition(Generic[P]):
             started = True
             self.fn(*args, **kwargs)
         except BaseException:
+            # 用户中断也必须释放作用域；清理错误不能掩盖原始异常。
             parent._mark_failed()
             if started:
                 with suppress(BaseException):

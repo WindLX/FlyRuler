@@ -53,9 +53,11 @@ def bind[ArrayT](
         FileNotFoundError: 所需生成文件缺失。
     """
     from fly_ruler_core.artifacts.codec import read_target
+    from fly_ruler_core.artifacts.description import _validate_effects_layout
     from fly_ruler_core.runtime import providers
 
     target = value if isinstance(value, TargetProgram) else read_target(value)
+    _validate_effects_layout(target.program, target.artifact.metadata)
     _validate_calls(target)
     if backend is not None:
         if target.description.kind is not TargetKind.PYTHON:

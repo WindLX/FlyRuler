@@ -410,15 +410,22 @@ fn collect_param_defaults(ir: &SystemIr, param_defaults: &mut HashMap<String, se
 // ---------------------------------------------------------------------------
 /// 从 SystemIR 构建效应布局。
 ///
+/// 按完整公开路径的字典序分配槽位，覆盖普通 Block、系统级提升与递归子系统。
 /// 每个效应的形状通过遍历其表达式树到最外层的
 /// `ExprNode::Expr.shape` 或 `ExprNode::Literal.shape` 推断。
 pub(crate) fn build_effect_layout(ir: &SystemIr) -> EffectLayout {
+    let mut declarations = Vec::new();
+    collect_effect_layout(ir, &mut declarations);
+    // 先收集公开路径再全局排序，不能让 Block/子系统的哈希顺序成为扁平 ABI。
+    declarations.sort_by(|left, right| left.0.cmp(&right.0));
     let mut effects = EffectLayout::new();
-    collect_effect_layout(ir, &mut effects);
+    for (path, shape) in declarations {
+        effects.add(path, shape);
+    }
     effects
 }
 
-fn collect_effect_layout(ir: &SystemIr, effects: &mut EffectLayout) {
+fn collect_effect_layout(ir: &SystemIr, effects: &mut Vec<(String, Dimension)>) {
     for (block_path, block_ir) in &ir.blocks {
         for (effect_name, node) in &block_ir.effects {
             let shape = infer_dim(node);
@@ -427,7 +434,7 @@ fn collect_effect_layout(ir: &SystemIr, effects: &mut EffectLayout) {
                 .get(effect_name)
                 .cloned()
                 .unwrap_or_else(|| make_port_path(block_path, effect_name));
-            effects.add(public_path, shape);
+            effects.push((public_path, shape));
         }
     }
     for sub_ir in ir.subsystems.values() {
@@ -510,5 +517,73 @@ fn infer_dim(node: &ExprNode) -> Dimension {
         ExprNode::Signal { dim, .. } => *dim,
         ExprNode::List { .. } | ExprNode::Index { .. } => Dimension::Scalar(),
         ExprNode::Resource { .. } => Dimension::Scalar(),
+    }
+}
+
+#[cfg(test)]
+mod effects_layout_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn effects_abi_sorts_public_paths_across_recursive_scopes() {
+        let mut ir: SystemIr = serde_json::from_value(json!({
+            "schema": "fly-ruler.system-ir", "name": "Root",
+            "blocks": {"Root.hidden": {"name": "hidden", "type_id": "Effect"}},
+            "subsystems": {"Root.child": {
+                "schema": "fly-ruler.system-ir", "name": "child",
+                "blocks": {"Root.child.leaf": {"name": "leaf", "type_id": "Probe"}}
+            }}
+        }))
+        .unwrap();
+        let literal = |shape| {
+            let value = match shape {
+                Dimension::Scalar() => json!(0.0),
+                Dimension::Vector(n) => json!(vec![0.0; n]),
+                Dimension::Matrix(rows, columns) => json!(vec![vec![0.0; columns]; rows]),
+            };
+            ExprNode::Literal {
+                dtype: DType::Float,
+                shape,
+                value,
+            }
+        };
+        let block = ir.blocks.get_mut("Root.hidden").unwrap();
+        block
+            .effects
+            .insert("first".into(), literal(Dimension::Scalar()));
+        block
+            .effects
+            .insert("second".into(), literal(Dimension::Scalar()));
+        // 把实际哈希遍历顺序映射为 z、a，保证未排序实现必红而不依赖随机种子。
+        let keys: Vec<_> = block.effects.keys().cloned().collect();
+        block
+            .effects
+            .insert(keys[0].clone(), literal(Dimension::Vector(2)));
+        block
+            .effect_output_paths
+            .insert(keys[0].clone(), "Root::z".into());
+        block
+            .effect_output_paths
+            .insert(keys[1].clone(), "Root::a".into());
+        ir.subsystems
+            .get_mut("Root.child")
+            .unwrap()
+            .blocks
+            .get_mut("Root.child.leaf")
+            .unwrap()
+            .effects
+            .insert("matrix".into(), literal(Dimension::Matrix(2, 3)));
+        let layout = build_effect_layout(&ir);
+        let entries: Vec<_> = layout.iter().collect();
+        assert_eq!(
+            entries,
+            vec![
+                ("Root.child.leaf::matrix", 0, Dimension::Matrix(2, 3)),
+                ("Root::a", 6, Dimension::Scalar()),
+                ("Root::z", 7, Dimension::Vector(2)),
+            ]
+        );
+        assert_eq!(layout.total_size(), 9);
     }
 }

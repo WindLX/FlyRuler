@@ -36,6 +36,27 @@ __all__ = []
 
 默认不使用双下划线名字隐藏属性；`__init__`、`__post_init__` 等 Python 协议方法按协议命名。文件名、函数名和变量名使用 `snake_case`，类名使用 `PascalCase`，类型别名使用概念名，常量使用 `UPPER_CASE`；私有前缀加在这些名字之前。
 
+## 导入形式表达依赖方向
+
+同一功能包内的实现协作使用单点相对引用；跨子包、跨子系统和跨发行包使用绝对引用。用户教程、示例和外部调用方使用完整的受支持公开导入路径。
+
+```python
+# api/_declarations.py：同一功能包内相对引用。
+from ._values import _as_signal, _normalize_dim
+from .types import ExpressionValue, NumericValue
+
+# 跨到模型事实与资产职责，使用绝对路径。
+from fly_ruler_core.model.payloads import PAYLOADS, normalize_default
+```
+
+包入口从实现文件显式导出支持的对象，内部实现不反向引用包入口取回辅助对象。避免循环依赖，也不为了简写引入另一层重导出。例如 integrator 内部目录从 `._tableau` 导入定义，代码生成器则从 `fly_ruler_core.integrator._catalog` 引用内部查询；后者是跨子系统依赖，不写成多点相对路径。
+
+不使用 `..`、`...` 隐藏跨子包关系，不使用星号导入，不修改 `sys.path` 修复包结构问题。先按职责检查依赖是否合理，再选择书写形式；把反向依赖改成相对路径不会使它合理。
+
+import 放在模块顶部，由格式工具维护标准库、第三方、项目绝对引用与包内相对引用的分组。别名应表达稳定的领域含义或采用库的惯用缩写，不为少写字符给项目对象另起名字。
+
+纯静态类型依赖放入 `TYPE_CHECKING`；会被 `get_type_hints`、Pydantic 等在运行时解析的注解保留所需的运行时名字。仅在延迟可选依赖、避免已确认的循环或隔离运行阶段时使用函数内 import，不把函数内 import 当作一般排版方式。
+
 ## 辅助代码按依赖与所有者放置
 
 依赖实例状态，或负责维护对象不变量的操作，放在类中。与某个类没有状态关系的纯计算，放在所属模块中，不为了归类而增加 `staticmethod`。

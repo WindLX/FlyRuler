@@ -476,6 +476,10 @@ export default defineConfig({
                   link: "/dev/components/core/01-architecture",
                 },
                 {
+                  text: "系统架构与阶段契约",
+                  link: "/dev/components/core/19-system-architecture",
+                },
+                {
                   text: "声明与 IR",
                   link: "/dev/components/core/02-declaration-ir",
                   collapsed: false,

@@ -12,29 +12,22 @@ Python 字面量（int / float / list / ndarray），返回表达式 `PySignal`�
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
 from math import isfinite
 
-from numpy.typing import ArrayLike
-
 from fly_ruler_core._core import PySignal, expr, operator_call
-from fly_ruler_core.api.matrices import declare_matrix
-from fly_ruler_core.api.shape import as_signal, normalize_dim
 from fly_ruler_core.model.operators import OperatorDefinition, _call_schema
 from fly_ruler_core.model.types import Dimension
 
-# -- 数学运算可接受的运算数类型 --------------------------
-# 多数数学运算接受 PySignal（用于惰性符号追踪）或普通 Python
-# 字面量（int / float / list / tuple / ndarray），后者在
-# FFI 边界处被强制转换。
-type _MathOperand = PySignal | ArrayLike
-# `numpy.typing.ArrayLike` 有意排除嵌套在 Python 容器内的符号
-# `PySignal` 对象。`vector` 与 `matrix` 又是动态符号数组的
-# 公开构造器，因此它们的边界必须接受 `[signal[0], signal[1]]`
-# 这类序列以及嵌套的矩阵行。
-# `Sequence[object]` 是协变的，而 `list[object]` 不是，
-# 因此它既能描述这些容器，又不削弱 math API 其余部分的约束。
-type _ArrayConstructorInput = ArrayLike | Sequence[object]
+from ._matrices import _declare_matrix
+from ._values import _as_signal, _normalize_dim
+from .types import ArrayValue, ExpressionValue
+
+
+def _positive_epsilon(epsilon: float) -> float:
+    """检查正则化尺度为正有限数；所有光滑操作使用同一约束。"""
+    if not isfinite(epsilon) or epsilon <= 0.0:
+        raise ValueError("epsilon must be positive and finite")
+    return epsilon
 
 
 class _MathNamespace:
@@ -44,15 +37,9 @@ class _MathNamespace:
     CodeGen 决定。
     """
 
-    @staticmethod
-    def _positive_epsilon(epsilon: float) -> float:
-        if not isfinite(epsilon) or epsilon <= 0.0:
-            raise ValueError("epsilon must be positive and finite")
-        return epsilon
-
     # ---- 创建 ----
 
-    def vector(self, data: _ArrayConstructorInput) -> PySignal:
+    def vector(self, data: ArrayValue) -> PySignal:
         """把 Python 一维数组转换为后端向量信号。
 
         Args:
@@ -67,7 +54,7 @@ class _MathNamespace:
         """
         return expr("vector", data)
 
-    def matrix(self, data: _ArrayConstructorInput, *, sparse: bool = False) -> PySignal:
+    def matrix(self, data: ArrayValue, *, sparse: bool = False) -> PySignal:
         """把 Python 二维数组转换为后端矩阵信号。
 
         Args:
@@ -87,7 +74,7 @@ class _MathNamespace:
             作用域外的 matrix(data) 仍可创建表达式常量，数值数组同样参与载荷托管。
             稀疏常量的资源登记要求在模型构建作用域内进行。
         """
-        return declare_matrix(data, sparse=sparse)
+        return _declare_matrix(data, sparse=sparse)
 
     def scalar(self, value: float) -> PySignal:
         """把 Python 浮点数转换为后端标量信号。
@@ -109,10 +96,10 @@ class _MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        dim = normalize_dim(shape)
+        dim = _normalize_dim(shape)
         return expr("zeros", dim, shape=dim)
 
-    def zeros_like(self, x: _MathOperand) -> PySignal:
+    def zeros_like(self, x: ExpressionValue) -> PySignal:
         """创建与输入同形状的全零张量信号。
 
         Args:
@@ -132,10 +119,10 @@ class _MathNamespace:
         Returns:
             PySignal: 计算结果信号。
         """
-        dim = normalize_dim(shape)
+        dim = _normalize_dim(shape)
         return expr("ones", dim, shape=dim)
 
-    def ones_like(self, x: _MathOperand) -> PySignal:
+    def ones_like(self, x: ExpressionValue) -> PySignal:
         """创建与输入同形状的全一张量信号。
 
         Args:
@@ -159,7 +146,7 @@ class _MathNamespace:
 
     # ---- 形状操作 ----
 
-    def reshape(self, x: _MathOperand, shape: Dimension) -> PySignal:
+    def reshape(self, x: ExpressionValue, shape: Dimension) -> PySignal:
         """把输入重塑为指定形状。
 
         Args:
@@ -168,11 +155,16 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            按行优先顺序保留元素排列，元素总数必须不变。shape 必须为非负整数维度，
+            不使用 -1 推断轴长；标量、向量与矩阵的存储约定保持不变。
         """
-        dim = normalize_dim(shape)
+        dim = _normalize_dim(shape)
         return expr("reshape", x, dim, shape=dim)
 
-    def concatenate(self, arrays: list[_MathOperand], axis: int = 0) -> PySignal:
+    def concatenate(self, arrays: list[ExpressionValue], axis: int = 0) -> PySignal:
         """沿已有轴连接一组数组。
 
         Args:
@@ -184,7 +176,7 @@ class _MathNamespace:
         """
         return expr("concatenate", arrays, axis=axis)
 
-    def stack(self, arrays: list[_MathOperand], axis: int = 0) -> PySignal:
+    def stack(self, arrays: list[ExpressionValue], axis: int = 0) -> PySignal:
         """沿新轴堆叠一组数组。
 
         Args:
@@ -196,7 +188,7 @@ class _MathNamespace:
         """
         return expr("stack", arrays, axis=axis)
 
-    def flatten(self, x: _MathOperand) -> PySignal:
+    def flatten(self, x: ExpressionValue) -> PySignal:
         """把输入展平为一维数组。
 
         Args:
@@ -204,11 +196,15 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            按行优先顺序展开全部存储元素；矩阵 [[1, 2], [3, 4]] 得到 [1, 2, 3, 4]。
         """
         return expr("flatten", x)
 
     def split(
-        self, x: _MathOperand, indices_or_sections: int | list[int], axis: int = 0
+        self, x: ExpressionValue, indices_or_sections: int | list[int], axis: int = 0
     ) -> tuple[PySignal, ...]:
         """沿静态边界把向量或矩阵拆成多个信号。
 
@@ -224,7 +220,7 @@ class _MathNamespace:
             ValueError: 存储秩不是一维或二维、分片无法整除或轴越界时抛出。
             TypeError: 轴、分片数或分界索引类型不合法时抛出。
         """
-        signal = as_signal(x)
+        signal = _as_signal(x)
         shape = tuple(signal.dim)
         rank = len(shape)
         if rank not in (1, 2):
@@ -283,7 +279,7 @@ class _MathNamespace:
             return tuple(signal[item, :] for item in slices)
         return tuple(signal[:, item] for item in slices)
 
-    def squeeze(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def squeeze(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """删除长度为 1 的维度。
 
         Args:
@@ -295,7 +291,7 @@ class _MathNamespace:
         """
         return expr("squeeze", x, axis=axis)
 
-    def unsqueeze(self, x: _MathOperand, axis: int) -> PySignal:
+    def unsqueeze(self, x: ExpressionValue, axis: int) -> PySignal:
         """在指定位置插入一个长度为 1 的维度。
 
         Args:
@@ -307,7 +303,7 @@ class _MathNamespace:
         """
         return expr("unsqueeze", x, axis=axis)
 
-    def expand_dims(self, x: _MathOperand, axis: int) -> PySignal:
+    def expand_dims(self, x: ExpressionValue, axis: int) -> PySignal:
         """在指定位置扩展一个维度。
 
         Args:
@@ -321,7 +317,7 @@ class _MathNamespace:
 
     # ---- 三角函数 ----
 
-    def sin(self, x: _MathOperand) -> PySignal:
+    def sin(self, x: ExpressionValue) -> PySignal:
         """计算逐元素正弦。
 
         Args:
@@ -332,7 +328,7 @@ class _MathNamespace:
         """
         return expr("sin", x)
 
-    def cos(self, x: _MathOperand) -> PySignal:
+    def cos(self, x: ExpressionValue) -> PySignal:
         """计算逐元素余弦。
 
         Args:
@@ -343,7 +339,7 @@ class _MathNamespace:
         """
         return expr("cos", x)
 
-    def tan(self, x: _MathOperand) -> PySignal:
+    def tan(self, x: ExpressionValue) -> PySignal:
         """计算逐元素正切。
 
         Args:
@@ -354,7 +350,7 @@ class _MathNamespace:
         """
         return expr("tan", x)
 
-    def asin(self, x: _MathOperand) -> PySignal:
+    def asin(self, x: ExpressionValue) -> PySignal:
         """计算逐元素反正弦。
 
         Args:
@@ -365,7 +361,7 @@ class _MathNamespace:
         """
         return expr("asin", x)
 
-    def acos(self, x: _MathOperand) -> PySignal:
+    def acos(self, x: ExpressionValue) -> PySignal:
         """计算逐元素反余弦。
 
         Args:
@@ -376,7 +372,7 @@ class _MathNamespace:
         """
         return expr("acos", x)
 
-    def atan(self, x: _MathOperand) -> PySignal:
+    def atan(self, x: ExpressionValue) -> PySignal:
         """计算逐元素反正切。
 
         Args:
@@ -387,7 +383,7 @@ class _MathNamespace:
         """
         return expr("atan", x)
 
-    def atan2(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def atan2(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """计算逐元素两参数反正切 `atan2(x, y)`。
 
         首参是纵坐标、次参是横坐标，与标准 atan2 的参数顺序一致。
@@ -403,7 +399,7 @@ class _MathNamespace:
 
     # ---- 双曲函数 ----
 
-    def sinh(self, x: _MathOperand) -> PySignal:
+    def sinh(self, x: ExpressionValue) -> PySignal:
         """计算逐元素双曲正弦。
 
         Args:
@@ -414,7 +410,7 @@ class _MathNamespace:
         """
         return expr("sinh", x)
 
-    def cosh(self, x: _MathOperand) -> PySignal:
+    def cosh(self, x: ExpressionValue) -> PySignal:
         """计算逐元素双曲余弦。
 
         Args:
@@ -425,7 +421,7 @@ class _MathNamespace:
         """
         return expr("cosh", x)
 
-    def tanh(self, x: _MathOperand) -> PySignal:
+    def tanh(self, x: ExpressionValue) -> PySignal:
         """计算逐元素双曲正切。
 
         Args:
@@ -436,7 +432,7 @@ class _MathNamespace:
         """
         return expr("tanh", x)
 
-    def asinh(self, x: _MathOperand) -> PySignal:
+    def asinh(self, x: ExpressionValue) -> PySignal:
         """计算逐元素反双曲正弦。
 
         Args:
@@ -447,7 +443,7 @@ class _MathNamespace:
         """
         return expr("asinh", x)
 
-    def acosh(self, x: _MathOperand) -> PySignal:
+    def acosh(self, x: ExpressionValue) -> PySignal:
         """计算逐元素反双曲余弦。
 
         Args:
@@ -458,7 +454,7 @@ class _MathNamespace:
         """
         return expr("acosh", x)
 
-    def atanh(self, x: _MathOperand) -> PySignal:
+    def atanh(self, x: ExpressionValue) -> PySignal:
         """计算逐元素反双曲正切。
 
         Args:
@@ -471,7 +467,7 @@ class _MathNamespace:
 
     # ---- 指数 / 对数 ----
 
-    def exp(self, x: _MathOperand) -> PySignal:
+    def exp(self, x: ExpressionValue) -> PySignal:
         """计算逐元素自然指数。
 
         Args:
@@ -482,7 +478,7 @@ class _MathNamespace:
         """
         return expr("exp", x)
 
-    def log(self, x: _MathOperand) -> PySignal:
+    def log(self, x: ExpressionValue) -> PySignal:
         """计算逐元素自然对数。
 
         Args:
@@ -493,7 +489,7 @@ class _MathNamespace:
         """
         return expr("log", x)
 
-    def log10(self, x: _MathOperand) -> PySignal:
+    def log10(self, x: ExpressionValue) -> PySignal:
         """计算逐元素常用对数。
 
         Args:
@@ -504,7 +500,7 @@ class _MathNamespace:
         """
         return expr("log10", x)
 
-    def sqrt(self, x: _MathOperand) -> PySignal:
+    def sqrt(self, x: ExpressionValue) -> PySignal:
         """计算逐元素平方根。
 
         Args:
@@ -515,7 +511,7 @@ class _MathNamespace:
         """
         return expr("sqrt", x)
 
-    def smooth_abs(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+    def smooth_abs(self, x: ExpressionValue, *, epsilon: float) -> PySignal:
         """计算光滑近似的绝对值。
 
         Args:
@@ -524,10 +520,14 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
-        """
-        return expr("smooth_abs", x, _MathNamespace._positive_epsilon(epsilon))
 
-    def smooth_norm(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+
+        Note:
+            逐元素计算 sqrt(x² + epsilon²)，epsilon 与 x 采用同一数值尺度。
+        """
+        return expr("smooth_abs", x, _positive_epsilon(epsilon))
+
+    def smooth_norm(self, x: ExpressionValue, *, epsilon: float) -> PySignal:
         """计算光滑近似的欧几里得范数。
 
         Args:
@@ -536,10 +536,14 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
-        """
-        return expr("smooth_norm", x, _MathNamespace._positive_epsilon(epsilon))
 
-    def smooth_positive(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+
+        Note:
+            计算 sqrt(sum(x²) + epsilon²)，对全部元素求和，返回标量信号。
+        """
+        return expr("smooth_norm", x, _positive_epsilon(epsilon))
+
+    def smooth_positive(self, x: ExpressionValue, *, epsilon: float) -> PySignal:
         """计算光滑近似的 `max(x, 0)`。
 
         Args:
@@ -548,14 +552,18 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            逐元素计算 (x + sqrt(x² + epsilon²)) / 2，不使用硬截断。
         """
-        return expr("smooth_positive", x, _MathNamespace._positive_epsilon(epsilon))
+        return expr("smooth_positive", x, _positive_epsilon(epsilon))
 
     def smooth_clip(
         self,
-        x: _MathOperand,
-        lower: _MathOperand,
-        upper: _MathOperand,
+        x: ExpressionValue,
+        lower: ExpressionValue,
+        upper: ExpressionValue,
         *,
         epsilon: float,
     ) -> PySignal:
@@ -569,15 +577,18 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            令 P(z)=(z+sqrt(z²+epsilon²))/2，逐元素返回 lower+P(x-lower)-P(x-upper)。
+            lower 与 upper 应构成有效区间；epsilon 控制边界过渡尺度。
         """
-        return expr(
-            "smooth_clip", x, lower, upper, _MathNamespace._positive_epsilon(epsilon)
-        )
+        return expr("smooth_clip", x, lower, upper, _positive_epsilon(epsilon))
 
     def regularized_divide(
         self,
-        numerator: _MathOperand,
-        denominator: _MathOperand,
+        numerator: ExpressionValue,
+        denominator: ExpressionValue,
         *,
         epsilon: float,
     ) -> PySignal:
@@ -590,15 +601,20 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            逐元素计算 numerator*denominator/(denominator²+epsilon²)。
+            epsilon 与 denominator 同尺度；零分母时返回零，不等同于硬限幅后的除法。
         """
         return expr(
             "regularized_divide",
             numerator,
             denominator,
-            _MathNamespace._positive_epsilon(epsilon),
+            _positive_epsilon(epsilon),
         )
 
-    def smooth_sqrt(self, x: _MathOperand, *, epsilon: float) -> PySignal:
+    def smooth_sqrt(self, x: ExpressionValue, *, epsilon: float) -> PySignal:
         """计算被开方数经光滑正化后的平方根。
 
         Args:
@@ -607,10 +623,14 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
-        """
-        return expr("smooth_sqrt", x, _MathNamespace._positive_epsilon(epsilon))
 
-    def power(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+
+        Note:
+            令 P(x)=(x+sqrt(x²+epsilon²))/2，逐元素返回 sqrt(P(x))。
+        """
+        return expr("smooth_sqrt", x, _positive_epsilon(epsilon))
+
+    def power(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """计算逐元素幂。
 
         Args:
@@ -624,7 +644,7 @@ class _MathNamespace:
 
     # ---- 取整 / 绝对值 ----
 
-    def abs(self, x: _MathOperand) -> PySignal:
+    def abs(self, x: ExpressionValue) -> PySignal:
         """计算逐元素绝对值。
 
         Args:
@@ -635,7 +655,7 @@ class _MathNamespace:
         """
         return expr("abs", x)
 
-    def sign(self, x: _MathOperand) -> PySignal:
+    def sign(self, x: ExpressionValue) -> PySignal:
         """计算逐元素符号。
 
         Args:
@@ -646,7 +666,7 @@ class _MathNamespace:
         """
         return expr("sign", x)
 
-    def ceil(self, x: _MathOperand) -> PySignal:
+    def ceil(self, x: ExpressionValue) -> PySignal:
         """计算逐元素向上取整。
 
         Args:
@@ -657,7 +677,7 @@ class _MathNamespace:
         """
         return expr("ceil", x)
 
-    def floor(self, x: _MathOperand) -> PySignal:
+    def floor(self, x: ExpressionValue) -> PySignal:
         """计算逐元素向下取整。
 
         Args:
@@ -668,7 +688,7 @@ class _MathNamespace:
         """
         return expr("floor", x)
 
-    def round(self, x: _MathOperand) -> PySignal:
+    def round(self, x: ExpressionValue) -> PySignal:
         """计算逐元素最近整数舍入，半整数取偶数；CasADi 不支持。
 
         Args:
@@ -681,7 +701,7 @@ class _MathNamespace:
 
     # ---- 比较 ----
 
-    def max(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def max(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """计算逐元素较大值。
 
         Args:
@@ -693,7 +713,7 @@ class _MathNamespace:
         """
         return expr("max", x, y)
 
-    def min(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def min(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """计算逐元素较小值。
 
         Args:
@@ -706,7 +726,7 @@ class _MathNamespace:
         return expr("min", x, y)
 
     def clip(
-        self, x: _MathOperand, lower: _MathOperand, upper: _MathOperand
+        self, x: ExpressionValue, lower: ExpressionValue, upper: ExpressionValue
     ) -> PySignal:
         """把逐元素取值截断到 `[lower, upper]`。
 
@@ -722,7 +742,7 @@ class _MathNamespace:
 
     # ---- 线性代数 ----
 
-    def matmul(self, a: _MathOperand, b: _MathOperand) -> PySignal:
+    def matmul(self, a: ExpressionValue, b: ExpressionValue) -> PySignal:
         """计算矩阵乘法。
 
         Args:
@@ -734,7 +754,7 @@ class _MathNamespace:
         """
         return expr("matmul", a, b)
 
-    def transpose(self, x: _MathOperand) -> PySignal:
+    def transpose(self, x: ExpressionValue) -> PySignal:
         """计算矩阵转置。
 
         Args:
@@ -745,7 +765,7 @@ class _MathNamespace:
         """
         return expr("transpose", x)
 
-    def dot(self, a: _MathOperand, b: _MathOperand) -> PySignal:
+    def dot(self, a: ExpressionValue, b: ExpressionValue) -> PySignal:
         """计算向量点积。
 
         Args:
@@ -757,7 +777,7 @@ class _MathNamespace:
         """
         return expr("dot", a, b)
 
-    def cross(self, a: _MathOperand, b: _MathOperand) -> PySignal:
+    def cross(self, a: ExpressionValue, b: ExpressionValue) -> PySignal:
         """计算三维向量叉积。
 
         Args:
@@ -769,7 +789,7 @@ class _MathNamespace:
         """
         return expr("cross", a, b)
 
-    def hadamard(self, a: _MathOperand, b: _MathOperand) -> PySignal:
+    def hadamard(self, a: ExpressionValue, b: ExpressionValue) -> PySignal:
         """计算逐元素乘积。
 
         Args:
@@ -781,15 +801,20 @@ class _MathNamespace:
         """
         return expr("hadamard", a, b)
 
-    def norm(self, x: _MathOperand, ord: float = 2) -> PySignal:
+    def norm(self, x: ExpressionValue, ord: float = 2) -> PySignal:
         """计算向量范数。
 
         Args:
             x: 输入操作数，`PySignal` 或 Python 字面量。
-            ord: 范数阶数，默认 2。
+            ord: 1 表示绝对值之和，2 表示欧几里得范数，默认 2。
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            返回标量信号。跨 NumPy、CasADi、JAX 使用 ord=1 或 ord=2；
+            这里不把矩阵谱范数与向量范数混为同一约定。
         """
         return expr("norm", x, ord=ord)
 
@@ -798,7 +823,7 @@ class _MathNamespace:
     # 这些 op 在 CasADi 中或不存在 (svd, lu)、或仅 MX (pinv)、
     # 或 API 返回格式与 NumPy 不兼容 (eig, cholesky, qr)。
 
-    def det(self, x: _MathOperand) -> PySignal:
+    def det(self, x: ExpressionValue) -> PySignal:
         """计算矩阵行列式。
 
         Args:
@@ -809,7 +834,7 @@ class _MathNamespace:
         """
         return expr("det", x)
 
-    def inv(self, x: _MathOperand) -> PySignal:
+    def inv(self, x: ExpressionValue) -> PySignal:
         """计算矩阵逆。
 
         Args:
@@ -820,7 +845,7 @@ class _MathNamespace:
         """
         return expr("inv", x)
 
-    def solve(self, a: _MathOperand, b: _MathOperand) -> PySignal:
+    def solve(self, a: ExpressionValue, b: ExpressionValue) -> PySignal:
         """求解线性方程组 `a @ x = b`。
 
         Args:
@@ -829,12 +854,19 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            a 应为 (n,n) 方阵，b 为 (n,) 或 (n,k)，结果与 b 同形状。
+            不自动求伪逆或添加正则项；模型应保证系数矩阵可解。
         """
         return expr("solve", a, b)
 
     # ---- 逻辑 ----
 
-    def where(self, cond: _MathOperand, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def where(
+        self, cond: ExpressionValue, x: ExpressionValue, y: ExpressionValue
+    ) -> PySignal:
         """按条件在两个操作数间逐元素选择。
 
         Args:
@@ -844,11 +876,16 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            逐元素选择，不能代替 Python 短路控制流。两个候选表达式都会保留在图中，
+            应在输入域内均有定义，不能借条件掩盖 log、除法等非法定义域。
         """
         return expr("where", cond, x, y)
 
     def if_else(
-        self, cond: _MathOperand, if_true: _MathOperand, if_false: _MathOperand
+        self, cond: ExpressionValue, if_true: ExpressionValue, if_false: ExpressionValue
     ) -> PySignal:
         """按条件在真值与假值间逐元素选择。
 
@@ -859,10 +896,15 @@ class _MathNamespace:
 
         Returns:
             PySignal: 计算结果信号。
+
+
+        Note:
+            与 where 相同，表示表达式选择，不是 Python 分支或短路求值。
+            两个候选表达式均应在模型输入域内有定义。
         """
         return expr("if_else", cond, if_true, if_false)
 
-    def logic_and(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def logic_and(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """计算逐元素逻辑与。
 
         Args:
@@ -874,7 +916,7 @@ class _MathNamespace:
         """
         return expr("logic_and", x, y)
 
-    def logic_or(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def logic_or(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """计算逐元素逻辑或。
 
         Args:
@@ -886,7 +928,7 @@ class _MathNamespace:
         """
         return expr("logic_or", x, y)
 
-    def logic_not(self, x: _MathOperand) -> PySignal:
+    def logic_not(self, x: ExpressionValue) -> PySignal:
         """计算逐元素逻辑非。
 
         Args:
@@ -899,7 +941,7 @@ class _MathNamespace:
 
     # ---- 比较 ----
 
-    def greater_than(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def greater_than(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """逐元素比较 `x > y`，返回布尔信号。
 
         Args:
@@ -911,7 +953,7 @@ class _MathNamespace:
         """
         return expr("greater_than", x, y)
 
-    def less_than(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def less_than(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """逐元素比较 `x < y`，返回布尔信号。
 
         Args:
@@ -923,7 +965,7 @@ class _MathNamespace:
         """
         return expr("less_than", x, y)
 
-    def greater_equal(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def greater_equal(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """逐元素比较 `x >= y`，返回布尔信号。
 
         Args:
@@ -935,7 +977,7 @@ class _MathNamespace:
         """
         return expr("greater_equal", x, y)
 
-    def less_equal(self, x: _MathOperand, y: _MathOperand) -> PySignal:
+    def less_equal(self, x: ExpressionValue, y: ExpressionValue) -> PySignal:
         """逐元素比较 `x <= y`，返回布尔信号。
 
         Args:
@@ -949,7 +991,7 @@ class _MathNamespace:
 
     # ---- 归约 ----
 
-    def sum(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def sum(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """沿轴求和。
 
         Args:
@@ -957,11 +999,12 @@ class _MathNamespace:
             axis: 归约轴；省略时对所有元素归约，默认 `None`。
 
         Returns:
-            PySignal: 计算结果信号。
+            省略 axis 时对全部元素归约并返回标量；指定 axis 时删除该轴。
+            矩阵沿一个轴归约得到向量，不保留长度为 1 的归约轴。
         """
         return expr("sum", x, axis=axis)
 
-    def mean(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def mean(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """沿轴求平均。
 
         Args:
@@ -969,11 +1012,12 @@ class _MathNamespace:
             axis: 归约轴；省略时对所有元素归约，默认 `None`。
 
         Returns:
-            PySignal: 计算结果信号。
+            省略 axis 时对全部元素归约并返回标量；指定 axis 时删除该轴。
+            矩阵沿一个轴归约得到向量，不保留长度为 1 的归约轴。
         """
         return expr("mean", x, axis=axis)
 
-    def prod(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def prod(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """沿轴求乘积。
 
         Args:
@@ -981,11 +1025,12 @@ class _MathNamespace:
             axis: 归约轴；省略时对所有元素归约，默认 `None`。
 
         Returns:
-            PySignal: 计算结果信号。
+            省略 axis 时对全部元素归约并返回标量；指定 axis 时删除该轴。
+            矩阵沿一个轴归约得到向量，不保留长度为 1 的归约轴。
         """
         return expr("prod", x, axis=axis)
 
-    def max_reduce(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def max_reduce(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """沿轴求最大值。
 
         Args:
@@ -993,11 +1038,12 @@ class _MathNamespace:
             axis: 归约轴；省略时对所有元素归约，默认 `None`。
 
         Returns:
-            PySignal: 计算结果信号。
+            省略 axis 时对全部元素归约并返回标量；指定 axis 时删除该轴。
+            矩阵沿一个轴归约得到向量，不保留长度为 1 的归约轴。
         """
         return expr("max_reduce", x, axis=axis)
 
-    def min_reduce(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def min_reduce(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """沿轴求最小值。
 
         Args:
@@ -1005,11 +1051,12 @@ class _MathNamespace:
             axis: 归约轴；省略时对所有元素归约，默认 `None`。
 
         Returns:
-            PySignal: 计算结果信号。
+            省略 axis 时对全部元素归约并返回标量；指定 axis 时删除该轴。
+            矩阵沿一个轴归约得到向量，不保留长度为 1 的归约轴。
         """
         return expr("min_reduce", x, axis=axis)
 
-    def argmax(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def argmax(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """沿轴求最大值索引。
 
         Args:
@@ -1017,11 +1064,16 @@ class _MathNamespace:
             axis: 归约轴；省略时对所有元素归约，默认 `None`。
 
         Returns:
-            PySignal: 计算结果信号。
+            省略 axis 时对全部元素归约并返回标量；指定 axis 时删除该轴。
+            矩阵沿一个轴归约得到向量，不保留长度为 1 的归约轴。
+
+
+        Note:
+            返回所选轴内的索引；axis=None 时索引对应按行优先展平的元素。
         """
         return expr("argmax", x, axis=axis)
 
-    def argmin(self, x: _MathOperand, axis: int | None = None) -> PySignal:
+    def argmin(self, x: ExpressionValue, axis: int | None = None) -> PySignal:
         """沿轴求最小值索引。
 
         Args:
@@ -1029,13 +1081,18 @@ class _MathNamespace:
             axis: 归约轴；省略时对所有元素归约，默认 `None`。
 
         Returns:
-            PySignal: 计算结果信号。
+            省略 axis 时对全部元素归约并返回标量；指定 axis 时删除该轴。
+            矩阵沿一个轴归约得到向量，不保留长度为 1 的归约轴。
+
+
+        Note:
+            返回所选轴内的索引；axis=None 时索引对应按行优先展平的元素。
         """
         return expr("argmin", x, axis=axis)
 
     # ---- 索引操作 ----
 
-    def get_at(self, x: _MathOperand, indices: _MathOperand) -> PySignal:
+    def get_at(self, x: ExpressionValue, indices: ExpressionValue) -> PySignal:
         """按索引从输入中取值。
 
         Args:
@@ -1048,7 +1105,7 @@ class _MathNamespace:
         return expr("get_at", x, indices)
 
     def update_at(
-        self, x: _MathOperand, indices: _MathOperand, values: _MathOperand
+        self, x: ExpressionValue, indices: ExpressionValue, values: ExpressionValue
     ) -> PySignal:
         """按索引把值写入输入的副本。
 
@@ -1063,7 +1120,7 @@ class _MathNamespace:
         return expr("update_at", x, indices, values)
 
     def add_at(
-        self, x: _MathOperand, indices: _MathOperand, values: _MathOperand
+        self, x: ExpressionValue, indices: ExpressionValue, values: ExpressionValue
     ) -> PySignal:
         """按索引把值累加到输入的副本。
 
@@ -1079,7 +1136,7 @@ class _MathNamespace:
 
     # ---- 高级 ----
 
-    def polyval(self, coeffs: _MathOperand, x: _MathOperand) -> PySignal:
+    def polyval(self, coeffs: ExpressionValue, x: ExpressionValue) -> PySignal:
         """按系数序列计算多项式取值。
 
         Args:
@@ -1091,7 +1148,7 @@ class _MathNamespace:
         """
         return expr("polyval", coeffs, x)
 
-    def stop_gradient(self, x: _MathOperand) -> PySignal:
+    def stop_gradient(self, x: ExpressionValue) -> PySignal:
         """保留输入数值，阻断经过该节点的自动微分；CasADi 不支持。
 
         Args:
@@ -1103,7 +1160,7 @@ class _MathNamespace:
         return expr("stop_gradient", x)
 
     def ste(
-        self, forward_value: _MathOperand, backward_value: _MathOperand
+        self, forward_value: ExpressionValue, backward_value: ExpressionValue
     ) -> PySignal:
         """构造前向取真值、反向取梯度的直通估计。
 
@@ -1119,7 +1176,7 @@ class _MathNamespace:
     def call(
         self,
         definition: OperatorDefinition,
-        *inputs: _MathOperand,
+        *inputs: ExpressionValue,
         **attributes: object,
     ) -> PySignal:
         """声明显式注册的用户纯函数算子调用。
@@ -1145,7 +1202,7 @@ class _MathNamespace:
 
     # ---- 角度转换 ----
 
-    def radians(self, x: _MathOperand) -> PySignal:
+    def radians(self, x: ExpressionValue) -> PySignal:
         """把角度转换为弧度。
 
         Args:
@@ -1156,7 +1213,7 @@ class _MathNamespace:
         """
         return expr("radians", x)
 
-    def degrees(self, x: _MathOperand) -> PySignal:
+    def degrees(self, x: ExpressionValue) -> PySignal:
         """把弧度转换为角度。
 
         Args:

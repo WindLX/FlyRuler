@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
-from fly_ruler_core.api.resource_namespace import resource as _resource_ns
+from fly_ruler_core.api._resources import resource as _resource_ns
 
 # ============================================================================
 # Shared test infrastructure

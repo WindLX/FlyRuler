@@ -113,11 +113,12 @@ def export(source: ModelProgram | TargetProgram[object], *, target: CppTarget | 
 
 **异常**
 
-| 类型                           | 说明                           |
-| ------------------------------ | ------------------------------ |
-| <code>TypeError</code>         | 源程序或工程目标类型不受支持。 |
-| <code>FileExistsError</code>   | 输出目录非空且不允许覆盖。     |
-| <code>FileNotFoundError</code> | 只读缓存缺少必要阶段。         |
-| <code>RuntimeError</code>      | 工程lowering或生成失败。       |
+| 类型 | 说明 |
+| --- | --- |
+| <code>TypeError</code> | 源程序或工程目标类型不受支持。 |
+| <code>FileExistsError</code> | 输出目录非空且不允许覆盖。 |
+| <code>FileNotFoundError</code> | 只读缓存缺少必要阶段。 |
+| <code>RuntimeError</code> | 工程lowering或生成失败。 |
+| <code>ValueError</code> | 复用的目标函数图与模型的effects布局身份不一致。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:37`

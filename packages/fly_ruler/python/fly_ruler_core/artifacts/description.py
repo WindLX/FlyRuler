@@ -132,3 +132,36 @@ def describe_program(
         },
         "target": dict(target or {}),
     }
+
+
+def _effects_layout(program: ModelProgram) -> list[dict[str, object]]:
+    """投影实际 effects 槽位身份；保留旧模型程序已保存的存储顺序。"""
+    return [
+        {
+            "path": info.path,
+            "start": info.start,
+            "size": info.size,
+            "dim": list(info.dim),
+        }
+        for info in program.description.spaces["effects"].infos
+    ]
+
+
+def _validate_effects_layout(
+    program: ModelProgram, metadata: Mapping[str, object]
+) -> None:
+    """拒绝缺少身份或与当前模型描述错配的 effects 执行目标。
+
+    旧模型程序仍可读取并重新生成；无 effects 的旧目标不受此新增要求影响。
+    """
+    actual = _effects_layout(program)
+    stored = metadata.get("effects_layout")
+    if stored is None and not actual:
+        return
+    if stored is None:
+        raise ValueError(
+            "Target effects ABI has no layout identity; read the model with "
+            "artifacts.read_program() and regenerate it with compiler.compile()"
+        )
+    if stored != actual:
+        raise ValueError("Target effects ABI layout does not match the model program")

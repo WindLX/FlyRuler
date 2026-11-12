@@ -65,3 +65,17 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 - [编译与后端](/guide/components/core/03-compile)：缓存策略与编译报告
 - [代码生成与产物](/guide/components/core/05-codegen)：native、C++ 与 PX4 导出的前置条件
 - [核心概念：编译与后端](/guide/concepts/compilation)
+
+## effects 目标缺少布局身份
+
+出现 `Target effects ABI has no layout identity` 时，旧执行目标不能证明其诊断槽位与模型描述一致。读取它携带的模型程序，重新生成目标，不修改 Recorder 列名或手工重排结果：
+
+```python
+from fly_ruler_core import artifacts, compiler, runtime, targets
+
+program = artifacts.read_program("saved-target")
+target = compiler.compile(program, target=targets.casadi)
+model = runtime.bind(target)
+```
+
+选择原先需要的目标；native 使用原来的 `NativeTarget` 或 `NativeBatchTarget` 设置重新生成。模型程序中保存的历史布局可以保留，新目标身份会区分实际槽位。

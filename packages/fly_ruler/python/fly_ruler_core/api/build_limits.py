@@ -8,7 +8,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from fly_ruler_core._core import BuildBudgetError as BuildBudgetError
+from fly_ruler_core._core import BuildBudgetError
+
+__all__ = ["BuildBudgetError", "BuildLimits", "build_limits"]
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,7 @@ class BuildLimits:
     """每次 System.build() 的累计新建声明节点上限。"""
 
     def __post_init__(self) -> None:
+        """检查预算为平台可表示的正整数，拒绝 bool 和隐式数值转换。"""
         for name, value in (
             ("max_expression_nodes", self.max_expression_nodes),
             ("max_expression_depth", self.max_expression_depth),
@@ -64,6 +67,3 @@ def build_limits(limits: BuildLimits) -> Generator[None]:
         yield
     finally:
         _BUILD_LIMITS.reset(token)
-
-
-__all__ = ["BuildBudgetError", "BuildLimits", "build_limits"]

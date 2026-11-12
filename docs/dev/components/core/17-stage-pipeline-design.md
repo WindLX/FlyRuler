@@ -1,5 +1,7 @@
 # 按运行阶段组织 core：Torch 撤回与深层整理设计
 
+[系统架构与阶段契约](19-system-architecture.md)定义三个交接对象、数据所有权与模块依赖的目标架构。本章的具体实现入口与早期设计分工分别按其上下文阅读；目标职责以该架构章为准。
+
 本章规定 core 的目标结构、interface 和迁移契约：A 撤回 Torch，B 收敛模型事实，C 集中产物发布，D 分离生成与绑定。它深化[编译、产物与工程导出设计](16-model-artifact-export-design.md)的阶段所有权；模型语义、身份和闭合原则延续该设计，阶段 owner 与生成/绑定合同的结构调整以本章为目标。现行实现仍以[编译链](03-compile-plan.md)、[运行 ABI](10-runtime-abi.md)和[产物格式](11-artifact-lifecycle.md)为准。
 
 ## 方向：按生命周期收敛，不按类数量搬文件

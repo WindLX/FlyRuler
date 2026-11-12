@@ -1,0 +1,394 @@
+{
+  "compile_options": null,
+  "defaults": {
+    "p": {},
+    "x": {},
+    "xd": {}
+  },
+  "dt": 0.01,
+  "execution_order": [
+    "Root.a",
+    "Root.b",
+    "Root._expr_effect_root_1"
+  ],
+  "functions": {
+    "constrain": {
+      "arguments": [
+        "t0",
+        "x0",
+        "xd0",
+        "u",
+        "p"
+      ],
+      "available": true,
+      "results": [
+        "x"
+      ]
+    },
+    "continuous": {
+      "arguments": [
+        "t0",
+        "x0",
+        "xd0",
+        "u",
+        "p"
+      ],
+      "available": true,
+      "results": [
+        "xdot",
+        "xd_next",
+        "y",
+        "effects"
+      ]
+    },
+    "discrete": {
+      "arguments": [
+        "t0",
+        "x0",
+        "xd0",
+        "u",
+        "p"
+      ],
+      "available": true,
+      "results": [
+        "x_next",
+        "xd_next",
+        "y",
+        "effects"
+      ]
+    },
+    "flow": {
+      "arguments": [
+        "t0",
+        "x0",
+        "xd0",
+        "u",
+        "p",
+        "duration_s"
+      ],
+      "available": true,
+      "results": [
+        "x"
+      ]
+    },
+    "observe": {
+      "arguments": [
+        "t0",
+        "x0",
+        "xd0",
+        "u",
+        "p"
+      ],
+      "available": true,
+      "results": [
+        "y"
+      ]
+    }
+  },
+  "initial_values": {
+    "p": [],
+    "x": [
+      0.0,
+      0.0
+    ],
+    "xd": []
+  },
+  "integrator": "rk4",
+  "model_capabilities": {
+    "constrain": true,
+    "continuous": true,
+    "discrete": true,
+    "flow": true,
+    "observe": true
+  },
+  "name": "EffectsLayoutIssue",
+  "requirements": {
+    "generation": {
+      "operators": []
+    },
+    "runtime": {
+      "environment": {},
+      "operators": []
+    }
+  },
+  "settings": {
+    "dt": 0.01,
+    "integrator": "rk4",
+    "so3_integrator": "rkmk"
+  },
+  "so3_integrator": "rkmk",
+  "spaces": {
+    "effects": {
+      "kind": "effects",
+      "total_size": 7,
+      "variables": [
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "effects",
+          "manifold": null,
+          "name": "root",
+          "path": "Root::root",
+          "representation": null,
+          "size": 1,
+          "start": 0,
+          "unit": ""
+        },
+        {
+          "description": "",
+          "dim": [
+            2
+          ],
+          "has_default": false,
+          "kind": "effects",
+          "manifold": null,
+          "name": "a.second",
+          "path": "Root.a::second",
+          "representation": null,
+          "size": 2,
+          "start": 1,
+          "unit": ""
+        },
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "effects",
+          "manifold": null,
+          "name": "a.first",
+          "path": "Root.a::first",
+          "representation": null,
+          "size": 1,
+          "start": 3,
+          "unit": ""
+        },
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "effects",
+          "manifold": null,
+          "name": "b.first",
+          "path": "Root.b::first",
+          "representation": null,
+          "size": 1,
+          "start": 4,
+          "unit": ""
+        },
+        {
+          "description": "",
+          "dim": [
+            2
+          ],
+          "has_default": false,
+          "kind": "effects",
+          "manifold": null,
+          "name": "b.second",
+          "path": "Root.b::second",
+          "representation": null,
+          "size": 2,
+          "start": 5,
+          "unit": ""
+        }
+      ]
+    },
+    "p": {
+      "kind": "p",
+      "total_size": 0,
+      "variables": []
+    },
+    "u": {
+      "kind": "u",
+      "total_size": 1,
+      "variables": [
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "u",
+          "manifold": "Euclidean",
+          "name": "u",
+          "path": "Root::u",
+          "representation": null,
+          "size": 1,
+          "start": 0,
+          "unit": ""
+        }
+      ]
+    },
+    "x": {
+      "kind": "x",
+      "total_size": 2,
+      "variables": [
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "x",
+          "manifold": "Euclidean",
+          "name": "a.x",
+          "path": "Root.a::x",
+          "representation": null,
+          "size": 1,
+          "start": 0,
+          "unit": ""
+        },
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "x",
+          "manifold": "Euclidean",
+          "name": "b.x",
+          "path": "Root.b::x",
+          "representation": null,
+          "size": 1,
+          "start": 1,
+          "unit": ""
+        }
+      ]
+    },
+    "xd": {
+      "kind": "xd",
+      "total_size": 0,
+      "variables": []
+    },
+    "xdot": {
+      "kind": "xdot",
+      "total_size": 2,
+      "variables": [
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "xdot",
+          "manifold": "Euclidean",
+          "name": "a.x",
+          "path": "Root.a::x",
+          "representation": null,
+          "size": 1,
+          "start": 0,
+          "unit": ""
+        },
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "xdot",
+          "manifold": "Euclidean",
+          "name": "b.x",
+          "path": "Root.b::x",
+          "representation": null,
+          "size": 1,
+          "start": 1,
+          "unit": ""
+        }
+      ]
+    },
+    "y": {
+      "kind": "y",
+      "total_size": 1,
+      "variables": [
+        {
+          "description": "",
+          "dim": [
+            1
+          ],
+          "has_default": false,
+          "kind": "y",
+          "manifold": "Euclidean",
+          "name": "y",
+          "path": "Root::y",
+          "representation": null,
+          "size": 1,
+          "start": 0,
+          "unit": ""
+        }
+      ]
+    }
+  },
+  "state_pairs": [
+    {
+      "storage": {
+        "description": "",
+        "dim": [
+          1
+        ],
+        "has_default": false,
+        "kind": "x",
+        "manifold": "Euclidean",
+        "name": "a.x",
+        "path": "Root.a::x",
+        "representation": null,
+        "size": 1,
+        "start": 0,
+        "unit": ""
+      },
+      "tangent": {
+        "description": "",
+        "dim": [
+          1
+        ],
+        "has_default": false,
+        "kind": "xdot",
+        "manifold": "Euclidean",
+        "name": "a.x",
+        "path": "Root.a::x",
+        "representation": null,
+        "size": 1,
+        "start": 0,
+        "unit": ""
+      }
+    },
+    {
+      "storage": {
+        "description": "",
+        "dim": [
+          1
+        ],
+        "has_default": false,
+        "kind": "x",
+        "manifold": "Euclidean",
+        "name": "b.x",
+        "path": "Root.b::x",
+        "representation": null,
+        "size": 1,
+        "start": 1,
+        "unit": ""
+      },
+      "tangent": {
+        "description": "",
+        "dim": [
+          1
+        ],
+        "has_default": false,
+        "kind": "xdot",
+        "manifold": "Euclidean",
+        "name": "b.x",
+        "path": "Root.b::x",
+        "representation": null,
+        "size": 1,
+        "start": 1,
+        "unit": ""
+      }
+    }
+  ],
+  "target": {}
+}

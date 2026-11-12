@@ -59,9 +59,11 @@ def export(
         FileExistsError: 输出目录非空且不允许覆盖。
         FileNotFoundError: 只读缓存缺少必要阶段。
         RuntimeError: 工程lowering或生成失败。
+        ValueError: 复用的目标函数图与模型的effects布局身份不一致。
     """
     from fly_ruler_core import targets
     from fly_ruler_core.artifacts.casadi import read_graph
+    from fly_ruler_core.artifacts.description import _validate_effects_layout
     from fly_ruler_core.artifacts.publication import publish_project
     from fly_ruler_core.artifacts.types import ArtifactDraft
     from fly_ruler_core.codegen.casadi.blocks import restore_block_decisions
@@ -88,6 +90,7 @@ def export(
     )
     if reusable:
         assert isinstance(source, TargetProgram)
+        _validate_effects_layout(source.program, source.artifact.metadata)
         requirements = _restore_requirements(
             source.artifact.metadata.get("operators", ())
         )

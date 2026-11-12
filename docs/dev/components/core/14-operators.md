@@ -9,7 +9,7 @@ Python 路径相对 `packages/fly_ruler/python/fly_ruler_core/`：
 | 入口 | 职责 |
 | --- | --- |
 | `model/operators.py` | 公开定义/schema、注册、修订/能力校验、工厂绑定和三后端 adapter |
-| `api/math_namespace.py` | `fr.math.call` 的声明门面 |
+| `api/_math.py` | `fr.math.call` 的声明门面 |
 | `codegen/python/analysis.py` 与 `expression_program.py` | 后端需求解析、SSA/CSE 语义身份 |
 | `codegen/python/` 中的 `numpy_lowering.py`、`casadi_lowering.py`、`generator.py` | 调用表达式、生成源码与符号构建 |
 | `artifacts/store.py`、`publication.py` 与 `codec.py` | 分层内容键、闭包发布与保存、纯读解码 |

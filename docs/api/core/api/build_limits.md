@@ -54,7 +54,7 @@ max_expression_nodes: int = 1000000
 
 单个已登记表达式根可达的实际节点上限。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:28`
 
 <a id="buildlimits-max_expression_depth"></a>
 
@@ -66,7 +66,7 @@ max_expression_depth: int = 512
 
 最大依赖深度，包含透明信号包装。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:30`
 
 <a id="buildlimits-max_total_nodes"></a>
 
@@ -78,7 +78,7 @@ max_total_nodes: int = 20000000
 
 每次 System.build() 的累计新建声明节点上限。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:32`
 
 <a id="buildlimits-__init__"></a>
 
@@ -90,7 +90,7 @@ def __init__(max_expression_nodes: int = 1000000, max_expression_depth: int = 51
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:14`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:16`
 
 <a id="build_limits"></a>
 
@@ -120,4 +120,4 @@ def build_limits(limits: BuildLimits) -> Generator[None]
 | --- | --- |
 | <code>Generator[None]</code> | 无返回值；在上下文中调用原有 <code>System.build</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/build_limits.py:52`

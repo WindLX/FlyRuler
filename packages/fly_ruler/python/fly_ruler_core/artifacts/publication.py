@@ -22,7 +22,7 @@ from fly_ruler_core.operation import (
     _CompilationReporter,
 )
 
-from .description import describe_program
+from .description import _effects_layout, describe_program
 from .store import _ArtifactStore
 from .types import Artifact, ArtifactDraft, ArtifactFile
 
@@ -143,6 +143,7 @@ def _model_metadata(program: ModelProgram) -> dict[str, object]:
     return {
         "name": program.name,
         "plan_key": program.plan_key,
+        "effects_layout": _effects_layout(program),
         "dt": program.settings.dt,
         "integrator": program.settings.integrator,
         "so3_integrator": program.settings.so3_integrator,

@@ -34,6 +34,10 @@
 
 native 身份还包含平台、Python ABI、固定 batch size、线程与构建类型、资源模式、denormal 策略及工具链输入。交付目录、构建并发数、终端颜色和日志详细程度不改变模型数学身份。工程缓存身份不含最终输出目录；复制后生成的路径提示必须指向本次交付目录。
 
+effects 的扁平 ABI 按完整公开路径的字典序分配，包含系统级路径提升与递归子系统，不依赖 HashMap 遍历或用户声明先后。目标身份还记录实际 effects 的 path/start/size/dim，因此读取旧模型程序后保留的不同历史布局也生成不同目标与 native 模块名。
+
+生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。存在 effects、却缺少该身份的旧执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts.read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。没有 effects 的旧目标继续沿原契约绑定。
+
 表达式根使用 DAG v1 拓扑节点表，保留共享引用而不展开表达式树。编号按结构生成、关键字排序、会话 `expr_id` 不进入规范身份。格式细节见[编译资源章节](15-compilation-resources.md)。
 
 ## 操作环境决定存储位置

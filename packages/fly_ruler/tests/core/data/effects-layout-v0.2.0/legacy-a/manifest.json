@@ -1,0 +1,36 @@
+{
+  "dependencies": {},
+  "files": {
+    "compiled_plan": {
+      "checksum": "1d10f6aee47d799767f8828e2a8f7b524b115dc5b5d6d785279e95ae2f9a6ce1",
+      "path": "model/compiled_plan.bin.zst",
+      "size": 1847
+    },
+    "layout": {
+      "checksum": "e155ddf003ea404ff885f1b40068f790713f9b6f96af1c85ea9d260da428c75a",
+      "path": "model/layout.json",
+      "size": 4009
+    },
+    "model_info": {
+      "checksum": "3814166886d869a47e078ee33b5fe7aafa0edda2ac5410f5e0faaea7540c3ab4",
+      "path": "model/description.json",
+      "size": 7590
+    },
+    "system_ir": {
+      "checksum": "cc2c721e90a92747a4467f7c13a380f16082e4a44fb41b228c329ab3de29e295",
+      "path": "model/system_ir.json",
+      "size": 18505
+    }
+  },
+  "key": "b22f3d7e4245355467065febd2789180df8d0ff60a8f46cf2a1da4bb9fa5546e",
+  "kind": "model-program",
+  "layout_version": 2,
+  "metadata": {
+    "dt": 0.01,
+    "integrator": "rk4",
+    "name": "EffectsLayoutIssue",
+    "plan_key": "9eb77dffbcd2768cd973d2f893148a0039a886057a250b7f2a06924151a2f8b2",
+    "so3_integrator": "rkmk"
+  },
+  "schema_version": 7
+}

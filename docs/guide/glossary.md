@@ -100,14 +100,15 @@
 
 ## 编译生命周期设计术语
 
-以下术语用于[编译、产物与工程导出重构设计](../dev/components/core/16-model-artifact-export-design.md)及[阶段化整理设计](../dev/components/core/17-stage-pipeline-design.md)，设计中的目标名称与现行类名分开解释。
+以下术语用于[系统架构与阶段契约](../dev/components/core/19-system-architecture.md)，设计中的目标名称与现行类名分开解释。
 
 | 术语 | 英文别名 | 定义 |
 | --- | --- | --- |
+| 模型声明 | ModelDeclaration | 拥有封口 Rust 声明、源资产快照及所用算子数学契约的独立声明结果。 |
 | 模型描述 | ModelDescription | 模型路径、变量空间、执行顺序与状态配对等稳定事实的只读描述，不持有执行工作区。 |
 | 目标描述 | TargetDescription | 确定目标的种类、后端、数值配置、能力和依赖要求的不可变描述，不持有 provider 工厂或执行句柄。 |
-| 模型程序 | ModelProgram | 聚合已有计划、数值设置、布局、初始化数据、资产及算子要求的不可变模型描述，不持有后端运行句柄。 |
-| 目标程序 | TargetProgram | 一个模型程序面向一个确定目标生成的代码、能力与依赖要求。 |
+| 模型程序 | ModelProgram | 聚合检查后的计划、数值设置、规范布局、准备资源、资产及算子契约的后端无关模型程序。 |
+| 目标程序 | TargetProgram | 一个模型程序面向确定目标生成并发布的文件闭包、有效配置与执行契约。 |
 | 运行实例 | RuntimeInstance | 已绑定目标函数、后端运行对象、求值工作区和资源所有权的一次运行上下文。 |
 | 操作上下文 | OperationContext | 本次编译或导出使用的显式 store、缓存模式与报告呈现设置，不属于模型数值语义。 |
 

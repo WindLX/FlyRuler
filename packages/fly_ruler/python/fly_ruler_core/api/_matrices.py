@@ -19,6 +19,8 @@ from fly_ruler_core._core import (
 from fly_ruler_core.codegen.resources import InterpolatorData, prepare_interpolator
 from fly_ruler_core.model.payloads import PAYLOADS
 
+from .types import ArrayValue
+
 
 @dataclass(frozen=True)
 class _PreparedMatrix:
@@ -32,6 +34,11 @@ class _PreparedMatrix:
     def prepare(
         cls, values: ArrayLike, grid_axes: int, sparse: bool
     ) -> _PreparedMatrix:
+        """校验 (*grid_shape, rows, columns) 实数矩阵，并持有系数快照。
+
+        grid_axes 指前导插值轴数；sparse 按所有节点的严格非零并集提取结构，
+        不根据阈值删项。返回对象不绑定 builder，非法类型或形状立即报错。
+        """
         matrix_values = np.asarray(values)
         if matrix_values.dtype.kind not in "fiu":
             raise TypeError("Matrix resources require finite real numerical data")
@@ -101,7 +108,7 @@ class _PreparedMatrix:
         )
 
 
-def declare_matrix(data: ArrayLike | Sequence[object], *, sparse: bool) -> PySignal:
+def _declare_matrix(data: ArrayValue, *, sparse: bool) -> PySignal:
     """保留符号/Bool/作用域外表达式；作用域内实数常量共用资源路径。"""
     if type(sparse) is not bool:
         raise TypeError("sparse must be a bool")
@@ -124,7 +131,7 @@ def declare_matrix(data: ArrayLike | Sequence[object], *, sparse: bool) -> PySig
     return resource()
 
 
-def declare_matrix_table(
+def _declare_matrix_table(
     name: str,
     grids: Sequence[ArrayLike],
     values: ArrayLike,

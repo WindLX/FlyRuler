@@ -6,9 +6,9 @@ Python DSL 在用户写声明时就执行校验和表达式元数据推断，再
 
 | 源码（相对 `packages/fly_ruler`） | 阅读重点 |
 | --- | --- |
-| `python/fly_ruler_core/api/definitions.py` | `@block`、`@system`、`ConfiguredBlockDefinition`、`SystemDefinition.build` 的调用与退出路径 |
-| `python/fly_ruler_core/api/declarations.py`、`shape.py` | 各类变量和方程声明、shape/dtype 推断、输入边界校验 |
-| `python/fly_ruler_core/api/resource_namespace.py`、`model/payloads.py` | 资源值如何外置并留下引用 |
+| `python/fly_ruler_core/api/_definitions.py` | `@block`、`@system`、`ConfiguredBlockDefinition`、`SystemDefinition.build` 的调用与退出路径 |
+| `python/fly_ruler_core/api/_declarations.py`、`_values.py` | 各类变量和方程声明、shape/dtype 推断、输入边界校验 |
+| `python/fly_ruler_core/api/_resources.py`、`model/payloads.py` | 资源值如何外置并留下引用 |
 | `rust/src/ffi/builder.rs` | Rust thread-local 当前 builder、scope stack、重复名检查、IR 写入 |
 | `rust/src/ffi/authoring.rs` | `PySignal` 表达式节点、块/子系统句柄及 Signal 真值判断 |
 | `rust/src/ir/system.rs`、`interface.rs`、`port.rs`、`expr.rs` | 持久化声明结构与路径化表达式 |
@@ -34,7 +34,7 @@ Rust 的 `CURRENT_BUILDER` 是线程局部槽位。`begin_system` 设置它，`e
 
 ## 即时检查、配置分支与表达式
 
-校验分布在不同边界，声明并非只保存未经检查的调用，也不能假定所有错误都会等到同一次 Rust 诊断中汇总。Python `shape.py` 会归一化 0–2 维 shape、推断部分字面量 shape/dtype 并拒绝不规则嵌套序列；`fr.state`/`fr.dstate` 会检查默认初值是数值且 shape 相符；`fr.param` 要求给出 dim 或可推断的 default。资源声明会当场验证插值方式和网格/值 shape。`PyIrBuilder` 也即时拒绝非法作用域、空名/含 `.` 或 `::` 的局部名及父作用域重名。后续 Rust `check` 负责更完整的跨声明检查，某些 lowering/物化错误则会直接终止后续阶段。
+校验分布在不同边界，声明并非只保存未经检查的调用，也不能假定所有错误都会等到同一次 Rust 诊断中汇总。Python `_values.py` 会归一化 0–2 维 shape、推断部分字面量 shape/dtype 并拒绝不规则嵌套序列；`fr.state`/`fr.dstate` 会检查默认初值是数值且 shape 相符；`fr.param` 要求给出 dim 或可推断的 default。资源声明会当场验证插值方式和网格/值 shape。`PyIrBuilder` 也即时拒绝非法作用域、空名/含 `.` 或 `::` 的局部名及父作用域重名。后续 Rust `check` 负责更完整的跨声明检查，某些 lowering/物化错误则会直接终止后续阶段。
 
 配置对象通常由调用者先构造，Pydantic 在那里验证字段；`@fr.block(config=Config)` 还要求回调首参数精确标注为该类型。配置字段可在回调中用普通 Python 分支选择端口、维数、参数暴露和方程，因此结构分支在构建时已经固定；改配置结构后要重新 build/compile。配置值本身不是运行期信号，能否运行期覆盖取决于回调是否把值声明成 `fr.param` 或 `fr.input`。
 
