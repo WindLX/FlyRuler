@@ -10,7 +10,7 @@
 | `python/fly_ruler_core/api/_definitions.py` | `@fr.block` 与 `@fr.system`：`BlockDefinition`、`ConfiguredBlockDefinition`、`SystemDefinition`、`ConfiguredSystemDefinition` |
 | `python/fly_ruler_core/api/_values.py` | 形状与 dtype 推断：`_normalize_dim`、`_numeric_array`、`_as_signal` |
 
-`api`、`api.types`、`api.build_limits` 是支持的公开入口；其余实现文件以下划线命名，不独立导出。`api.types` 中的 `NumericValue`、`ExpressionValue`、`ArrayValue` 分别说明常量、表达式与显式数组构造输入。
+`api`、`api.types` 是支持的公开入口；`BuildOptions`、`build_options`、`BuildBudgetError` 从 `api` 导出；其余实现文件以下划线命名，不独立导出。`api.types` 中的 `NumericValue`、`ExpressionValue`、`ArrayValue` 分别说明常量、表达式与显式数组构造输入。
 
 `api/_math.py` 与 `api/_resources.py` 是两个门面：前者把数学函数接到 Rust 暴露的表达式构造器上，后者实现 `fr.resource.*`（插值表等资源）。
 
@@ -30,7 +30,7 @@
 - 带 `config=` 时走 `ConfiguredBlockDefinition`，用 `_validate_config` 检查配置类型（Pydantic 模型），配置字段在声明期就固定成常量；
 - 每次调用都会在 `PyIrBuilder` 上开一个新的块作用域；块函数体里调用的 `fr.state`、`fr.input`、`fr.output`、`fr.dynamics` 全部写进这个块。
 
-`@fr.system` 与之平行：`SystemDefinition.build(...)` 返回可交给编译器的 `PyIrBuilder`，`SystemDefinition.__call__` 在父作用域中组装子系统。可按配置常量选择结构；依赖运行期 Signal 的分支应使用表达式操作，不能以 Python 布尔分支求值。系统作用域里的 `fr.connect` 连接子系统端口，`fr.export` 决定根系统的输出。
+`@fr.system` 与之平行：`SystemDefinition.build(...)` 返回可交给准备流程的 `ModelDeclaration`，`SystemDefinition.__call__` 在父作用域中组装子系统。可按配置常量选择结构；依赖运行期 Signal 的分支应使用表达式操作，不能以 Python 布尔分支求值。系统作用域里的 `fr.connect` 连接子系统端口，`fr.export` 决定根系统的输出。
 
 ## 声明函数写进 IR 的内容
 
@@ -51,7 +51,7 @@
 
 显式维度只接受非负 Python 整数或其 list/tuple，拒绝 bool、浮点与字符串；不调用 `int()` 修正用户输入。默认值只能是数值常量，Signal 仅用于表达式。含 Signal 的序列通过 `fr.math.vector`、`fr.math.matrix` 显式构造，由 Rust 保留符号依赖。
 
-数组转换不建立第二份 IR，常量快照和默认值仍由既有 `model/payloads.py` 入口拥有。资源声明继续调用既有资源准备逻辑，矩阵布局、插值系数与后端算法不在输入归一化中重写。
+数组转换不建立第二份 IR；`api/_assets.py` 在声明作用域收集快照，封口后由 `ModelDeclaration.assets` 独立拥有，默认值输入校验位于 `api/_values.py`。资源声明继续调用既有资源准备逻辑，矩阵布局、插值系数与后端算法不在输入归一化中重写。
 
 ## Rust 侧：构建器与语义 IR
 
@@ -68,7 +68,7 @@
 | `rust/src/ir/analysis.rs` | IR 的静态分析 |
 | `rust/src/ffi/authoring.rs`、`builder.rs` | `PySignal`、`PyResource`、`PyBlockHandle`、`PySubsystemHandle` 与 `PyIrBuilder` |
 
-Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，声明结束后交给 `PyCompiler`。
+Python 不维护第二份模型图：`PyIrBuilder.finalize()` 返回只读 `PySystemIr`；`System.build()` 把它与独立源资产组合为 `ModelDeclaration`，准备流程通过 `PyCompiler.compile_from_ir()` 消费封口 IR。
 
 ## 表达式复用保留共享
 
@@ -76,7 +76,7 @@ Python 不再持有第二份模型：`PyIrBuilder` 是 Rust 对象的句柄，�
 
 ## 资源与载荷
 
-`fr.resource.*` 的值不进 IR，只留引用。`model/payloads.py` 的 `PAYLOADS`（`PayloadRegistry`）在 `externalize` 时把大于阈值（`DEFAULT_EXTERNALIZE_THRESHOLD = 1024`）的数组替换成 `PayloadRef`，真正的数组由 `collect` 收集、`save`/`load` 持久化，lowering 时用 `resolve` 还原。这样跨 FFI 传递的只有元数据。
+`fr.resource.*` 的大数组不进 IR，只留引用。`api/_assets.py` 的声明收集器保存数值快照，默认超过 1024 个元素的物理数组外置，声明封口时只移交实际引用的资产。`model/assets.py` 提供不可写的 `SourceAssets` 和无状态引用解析；外置引用必须显式传入所属资产。`artifacts/_assets.py` 负责 NPZ 读写，准备与生成不读取全局声明注册表。作用域外创建的常量随表达式内联，允许稍后的多个声明独立复用。
 
 ## 改这一层要注意什么
 

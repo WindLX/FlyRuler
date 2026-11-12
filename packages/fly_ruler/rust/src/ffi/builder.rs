@@ -127,16 +127,6 @@ fn validate_declaration_name(name: &str) -> PyResult<()> {
 // ---------------------------------------------------------------------------
 
 impl PyIrBuilder {
-    pub(crate) fn ensure_usable(&self) -> PyResult<()> {
-        if self.failed {
-            return Err(FlyRulerError::BuilderError {
-                message: "system construction failed; its IR cannot be compiled.".into(),
-            }
-            .into());
-        }
-        Ok(())
-    }
-
     fn current_block_path(&self) -> Result<&str, PyErr> {
         match self.scope_stack.last() {
             Some(ScopeFrame::Block { path, .. }) => Ok(path),

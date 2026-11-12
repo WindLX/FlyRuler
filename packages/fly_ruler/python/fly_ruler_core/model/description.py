@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
-from fly_ruler_core.model.types import ManifoldType, SO3Representation
+from .types import ManifoldType, SO3Representation
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import (
@@ -16,6 +16,16 @@ if TYPE_CHECKING:
         PyVariableRefPlan,
         PyVariableSpacePlan,
     )
+
+__all__ = [
+    "ModelDescription",
+    "VariableInfo",
+    "VariableSpaceDescription",
+    "StatePairInfo",
+    "EntryOptimization",
+    "OptimizationReport",
+    "RemovedBranch",
+]
 
 
 @dataclass(frozen=True)
@@ -78,7 +88,7 @@ class VariableInfo:
         return slice(self.start, self.stop)
 
 
-def variable_infos(refs: list[PyVariableRefPlan]) -> tuple[VariableInfo, ...]:
+def _variable_infos(refs: list[PyVariableRefPlan]) -> tuple[VariableInfo, ...]:
     raw_names = [ref.name for ref in refs]
     duplicate_names = {name for name in raw_names if raw_names.count(name) > 1}
     infos: list[VariableInfo] = []
@@ -175,7 +185,7 @@ class ModelDescription:
         spaces: dict[str, VariableSpaceDescription] = {}
         for key, space_plan in plans.items():
             if space_plan is not None:
-                infos = variable_infos(space_plan.refs)
+                infos = _variable_infos(space_plan.refs)
                 if key in default_paths:
                     paths = default_paths[key]
                     infos = tuple(
@@ -234,7 +244,7 @@ class OptimizationReport:
     """各生成入口的表达式根统计。"""
 
 
-def optimization_report(plan: PyCompiledPlan, *, enabled: bool) -> OptimizationReport:
+def _optimization_report(plan: PyCompiledPlan, *, enabled: bool) -> OptimizationReport:
     roots: set[tuple[str, str, str]] = set()
     for path, program in plan.block_programs.items():
         for kind, names in (
@@ -295,14 +305,3 @@ def optimization_report(plan: PyCompiledPlan, *, enabled: bool) -> OptimizationR
         else ()
     )
     return OptimizationReport(enabled, removed, tuple(entries))
-
-
-__all__ = [
-    "ModelDescription",
-    "VariableInfo",
-    "VariableSpaceDescription",
-    "StatePairInfo",
-    "EntryOptimization",
-    "OptimizationReport",
-    "RemovedBranch",
-]

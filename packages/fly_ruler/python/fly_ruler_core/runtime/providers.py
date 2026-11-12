@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
-from fly_ruler_core.model.initial import pack_initial, resolve_defaults
+from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
 from fly_ruler_core.model.program import TargetProgram
 from fly_ruler_core.runtime.backend import CasadiDMArray, JaxArray, NumpyArray
 from fly_ruler_core.runtime.bound import BoundProgram
@@ -33,9 +33,9 @@ def _bind_casadi(target: TargetProgram[object]) -> BoundProgram[CasadiDMArray]:
     from fly_ruler_core.runtime.casadi import bind_graph
 
     program = target.program
-    defaults = pack_initial(
+    defaults = _pack_initial(
         program.description.spaces["p"],
-        resolve_defaults(program.plan.param_defaults, program.assets),
+        _resolve_defaults(program.plan.param_defaults, program.assets),
     )
 
     def default_p() -> CasadiDMArray:

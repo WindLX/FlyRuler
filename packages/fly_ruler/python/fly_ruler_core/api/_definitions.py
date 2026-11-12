@@ -20,8 +20,10 @@ from fly_ruler_core._core import (
     PySubsystemHandle,
     _get_current_builder,
 )
+from fly_ruler_core.model.declaration import ModelDeclaration
 
-from .build_limits import _BUILD_LIMITS
+from ._assets import _collect_assets
+from ._build import _BUILD_OPTIONS
 
 P = ParamSpec("P")
 C = TypeVar("C", bound=BaseModel)
@@ -187,8 +189,8 @@ class SystemDefinition(Generic[P]):
 
     def build(
         self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs
-    ) -> PyIrBuilder:
-        """创建新的顶层系统 IR builder。
+    ) -> ModelDeclaration:
+        """构造并封口独立的顶层系统声明。
 
         Args:
             instance_name: 系统实例名，形成完整变量路径的根。
@@ -196,7 +198,7 @@ class SystemDefinition(Generic[P]):
             kwargs: 传给声明回调的关键字参数。
 
         Returns:
-            已封口的 Rust `PyIrBuilder`，可交给 `compiler.prepare()`。
+            独立的 `ModelDeclaration`，可交给 `compiler.prepare()`。
 
         Raises:
             RuntimeError: 调用时已有活动建模作用域。
@@ -209,24 +211,28 @@ class SystemDefinition(Generic[P]):
         if active is not None:
             active._mark_failed()
             raise RuntimeError("System.build() is only valid outside an active system")
-        builder = PyIrBuilder()
-        limits = _BUILD_LIMITS.get()
-        builder.set_build_limits(
-            limits.max_expression_nodes,
-            limits.max_expression_depth,
-            limits.max_total_nodes,
-        )
-        builder.begin_system(instance_name, description=self.description)
-        try:
-            self.fn(*args, **kwargs)
-            builder.end_system()
-        except BaseException:
-            # 用户中断也必须释放作用域；清理错误不能掩盖原始异常。
-            builder._mark_failed()
-            with suppress(BaseException):
+        options = _BUILD_OPTIONS.get()
+        with _collect_assets(options.externalize_threshold) as collector:
+            builder = PyIrBuilder()
+            builder.set_build_limits(
+                options.max_expression_nodes,
+                options.max_expression_depth,
+                options.max_total_nodes,
+            )
+            builder.begin_system(instance_name, description=self.description)
+            try:
+                self.fn(*args, **kwargs)
                 builder.end_system()
-            raise
-        return builder
+            except BaseException:
+                # 用户中断也必须释放作用域；清理错误不能掩盖原始异常。
+                builder._mark_failed()
+                with suppress(BaseException):
+                    builder.end_system()
+                raise
+            ir = builder.finalize()
+            return ModelDeclaration(
+                ir, collector.snapshot(ir._artifact_schema()), builder.build_stats
+            )
 
     def __call__(
         self, instance_name: str, /, *args: P.args, **kwargs: P.kwargs

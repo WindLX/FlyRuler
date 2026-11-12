@@ -1,4 +1,4 @@
-"""声明资产清单：归档与目标派生共用来源，数值仍由 PAYLOADS 持有。"""
+"""目标资产清单：从计划选择引用，数值由显式模型资产拥有。"""
 
 from __future__ import annotations
 
@@ -10,15 +10,15 @@ from numpy.typing import NDArray
 
 from fly_ruler_core._core import PyCompiledPlan
 from fly_ruler_core.codegen.expressions import PlanExpressions
-from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays, PayloadRef
+from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays, _PayloadRef
 
 
 @dataclass(frozen=True)
 class AssetManifest:
     """只保存引用及角色；不复制运行表，也不推断可变矩阵结构。"""
 
-    references: Mapping[str, PayloadRef]
-    literals: Mapping[str, PayloadRef]
+    references: Mapping[str, _PayloadRef]
+    literals: Mapping[str, _PayloadRef]
     source_arrays: AssetArrays | None = None
 
     @classmethod
@@ -30,15 +30,15 @@ class AssetManifest:
         resources: object | None = None,
         assets: AssetArrays | None = None,
     ) -> AssetManifest:
-        """归档扫描完整计划；后端传入执行切片和活资源完成同源选择。"""
+        """按完整计划或执行切片收集引用；外置数值从显式 assets 读取。"""
         if expressions is None:
             expressions = PlanExpressions(plan, prune_unused=False)
-        literals = PAYLOADS.references(
+        literals = _PAYLOADS.references(
             tuple(
                 node.value for node, _ in expressions.walk() if node.kind == "literal"
             )
         )
-        references = PAYLOADS.references(
+        references = _PAYLOADS.references(
             (
                 plan.param_defaults,
                 plan.state_defaults,
@@ -51,6 +51,6 @@ class AssetManifest:
 
     def arrays(self) -> dict[str, NDArray[np.generic]]:
         """归档只写外置编码；inline 数值随 IR 保存。"""
-        return PAYLOADS.collect(
+        return _PAYLOADS.collect(
             tuple(self.references.values()), assets=self.source_arrays
         )

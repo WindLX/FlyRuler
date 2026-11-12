@@ -5,12 +5,13 @@ from typing import Any
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import PyCompiler
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 
-def _compile(builder: _core.PyIrBuilder) -> runtime.RuntimeInstance[Any]:
+def _compile(builder: ModelDeclaration) -> runtime.RuntimeInstance[Any]:
     return runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(builder, settings=core.ModelSettings(dt=0.01)),
@@ -73,7 +74,7 @@ def test_component_requires_explicit_key_and_stable_paths() -> None:
         fr.export(y=g.y)
 
     sys = Good.build("good")
-    d = sys._artifact_schema()
+    d = sys.ir._artifact_schema()
     assert d["blocks"]["Root.g"]["outputs"]["y"]["path"] == "Root.g::y"
 
 
@@ -91,11 +92,11 @@ def test_system_ir_can_compile_through_rust_owned_object_entry() -> None:
         fr.export(y=g.y)
 
     sys = Sys.build("rust_ir_entry")
-    builder = sys  # Now returns PyIrBuilder
-    plan = PyCompiler.compile_from_builder(builder)
+    builder = sys  # Now returns ModelDeclaration
+    plan = PyCompiler.compile_from_ir((builder).ir)
 
     assert builder.name == "rust_ir_entry"
-    assert builder.block_count == 1
+    assert builder.ir.block_count == 1
     assert plan.block_programs
     program = next(iter(plan.block_programs.values()))
     assert program.path == "Root.g"

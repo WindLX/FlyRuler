@@ -9,14 +9,15 @@ from pathlib import Path
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, artifacts, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.artifacts.store import (
     LAYOUT_VERSION,
     SCHEMA_VERSION,
     _ArtifactStore,
 )
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 
 @fr.block
@@ -63,7 +64,7 @@ def test_backend_artifact_round_trip(tmp_path: Path, backend: str) -> None:
 
 @pytest.mark.parametrize("change", ["expression", "table", "default"])
 def test_semantic_ir_changes_invalidate_cache(tmp_path: Path, change: str) -> None:
-    def build(*, changed: bool) -> _core.PyIrBuilder:
+    def build(*, changed: bool) -> ModelDeclaration:
         @fr.block
         def Plant() -> None:
             q = fr.input("q", 1)

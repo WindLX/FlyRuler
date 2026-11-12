@@ -32,7 +32,7 @@ from fly_ruler_core import (
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core import runtime as rt
-from fly_ruler_core._core import PyIrBuilder
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.runtime.functions import DiscreteResult
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fr_gtm import GTMConfig, GTMSystem
@@ -43,7 +43,7 @@ type JaxRolloutResult = tuple[
 ]
 
 
-def table_system(method: str, dimension: int) -> PyIrBuilder:
+def table_system(method: str, dimension: int) -> ModelDeclaration:
     """构造含表值及公开 Jacobian 的三输出测试系统。"""
     sizes = (32, 27, 4, 6)[:dimension]
     grids = [np.linspace(0.0, 1.0, n) ** 1.15 for n in sizes]
@@ -73,7 +73,7 @@ def table_system(method: str, dimension: int) -> PyIrBuilder:
     return System.build("Root")
 
 
-def aero_system(cfg: GTMConfig) -> PyIrBuilder:
+def aero_system(cfg: GTMConfig) -> ModelDeclaration:
     """用真实 Aero 组合求气动力/力矩对舵面的效能。"""
 
     @fr.system

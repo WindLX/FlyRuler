@@ -49,7 +49,7 @@ class _MathNamespace:
             PySignal: 计算结果信号。
 
         Note:
-            数值数组保存为统一资产快照，按当前 PayloadPolicy 选择内联或外置；
+            数值数组保存为统一资产快照，按本次 BuildOptions 选择内联或外置；
             符号序列保留依赖，作用域外创建的常量可在之后的模型中使用。
         """
         return expr("vector", data)

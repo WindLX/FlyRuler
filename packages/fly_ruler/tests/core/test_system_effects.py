@@ -12,6 +12,7 @@ import pytest
 from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = (
@@ -64,9 +65,7 @@ def test_system_effects_execute_with_public_system_paths(
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(
-                cast(
-                    _core.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel")
-                )
+                cast(ModelDeclaration, _SystemEffectsModel.build("_SystemEffectsModel"))
             ),
             target=backend,
         )
@@ -138,8 +137,8 @@ def test_system_effects_execute_with_public_system_paths(
 
 
 def test_system_effects_are_explicit_synthetic_blocks_in_artifact_schema() -> None:
-    builder = cast(_core.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel"))
-    schema = builder._artifact_schema()
+    builder = cast(ModelDeclaration, _SystemEffectsModel.build("_SystemEffectsModel"))
+    schema = builder.ir._artifact_schema()
     effect_blocks = [
         block for block in schema["blocks"].values() if block["type_id"] == "Effect"
     ]
@@ -159,7 +158,7 @@ def test_system_effects_are_preserved_by_native_codegen(tmp_path: Path) -> None:
         core.compiler.compile(
             core.compiler.prepare(
                 cast(
-                    _core.PyIrBuilder, _SystemEffectsModel.build("_SystemEffectsModel")
+                    ModelDeclaration, _SystemEffectsModel.build("_SystemEffectsModel")
                 ),
                 context=core.OperationContext(store=tmp_path / "artifacts"),
             ),

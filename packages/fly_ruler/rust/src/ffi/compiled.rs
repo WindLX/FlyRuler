@@ -25,7 +25,6 @@ use crate::compiler::plan::ExecutionPlan;
 use crate::compiler::route::RoutingTable;
 use crate::compiler::schedule::ExecutionSchedule;
 use crate::ffi::block_interface::PyBlockInterface;
-use crate::ffi::builder::PyIrBuilder;
 use crate::ffi::diagnostic::PyDiagnostic;
 use crate::ffi::runtime::{
     PyBlockContext, PyEffectLayout, PyExecutionSchedule, PyRouting, PySlicePlan,
@@ -641,11 +640,12 @@ impl PyCompiler {
         Self
     }
 
-    /// 直接从 `PyIrBuilder` 当前的 IR 编译，跳过 JSON 往返。
+    /// 从封口声明编译；不访问 builder、Python 回调或数值注册表。
     #[staticmethod]
-    pub fn compile_from_builder(builder: PyRef<'_, PyIrBuilder>) -> PyResult<PyCompiledPlan> {
-        builder.ensure_usable()?;
-        compile_system_ir_inner(builder.ir.clone())
+    pub fn compile_from_ir(
+        ir: PyRef<'_, crate::ffi::authoring::PySystemIr>,
+    ) -> PyResult<PyCompiledPlan> {
+        compile_system_ir_inner(ir.ir.clone())
     }
 
     /// 显示编译器名。

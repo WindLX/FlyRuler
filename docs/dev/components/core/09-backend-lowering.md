@@ -55,7 +55,7 @@ Python generator 负责变量解包、block phase 调度、系统函数、积分
 
 `_PythonPlanAnalysis` 拥有共同表达式视图、能力集合、`ResourceCatalog`、`MatrixAnalysis`、阶段 SSA 程序和 CasADi Block 编译决策。本次生成操作通过局部变量显式传递这份分析，以便从 canonical 图生成 fused C 图时复用；`RuntimeFunctions` 和 `CasadiFunctionSet` 只承载执行函数，不携带编译上下文。归档不保存这些分析对象，恢复后需要 C 冷构建时才按 plan 重建。
 
-数值 intake 集中在 `model/payloads.py`：`PayloadRegistry.externalize` 为数值数组创建含来源角色的 inline/external 引用，`normalize_default` 统一参数、连续和离散状态的数值及 shape 校验。Python 声明直接写 Rust builder；FFI 的数值操作数转换调用 `_literal_payload`，只传递资产元数据，不借用当前 builder、不维护平行建模图。静态 shape/axis 属性保持普通 IR 字面量，算法构造不物化成大表；作用域外表达式仍可在之后的模型中使用。
+数值 intake 位于 `api/_assets.py` 和 `api/_values.py`：声明作用域收集器为数值数组创建含来源角色的 inline/external 引用，`_normalize_default` 统一参数、连续和离散状态的数值及 shape 校验。Python 声明直接写 Rust builder；FFI 的数值操作数转换调用 `_literal_payload`，只传递资产元数据；资产由本次声明收集器拥有，不维护平行建模图。静态 shape/axis 属性保持普通 IR 字面量，算法构造不物化成大表；作用域外表达式仍可在之后的模型中使用。
 
 `AssetManifest.from_plan` 统一收集默认值、资源 payload 和表达式字面量的资产引用；完整计划用于系统归档，执行切片与活资源映射用于目标选择。inline 与 external 编码均保留身份，只有 external 数组进入 `assets.npz`。普通 Python 目标将字面量数组放在模块初始化的 `_LITERAL_ASSETS` 中，不在每次计算时加载或重建。
 
@@ -67,7 +67,7 @@ native 专用 lowerer 将活字面量与既有固定表绑定到同一资源输�
 
 ## 逻辑矩阵与紧凑存储
 
-`fr.math.matrix` 只转发到 `api/_matrices.py::declare_matrix`。这一层保留符号、Bool 和作用域外表达式的原有契约；作用域内实数常量与矩阵表共用 `_PreparedMatrix`：先确定逻辑 shape 与系数布局，再登记资源。`prepare_interpolator` 统一校验网格并准备插值，不在两个声明入口各写一套查表校验。静态资源登记为 `ResourceKind::Matrix`，Rust 的输出维度为 `Dimension::Matrix(m,n)`。资源持久化逻辑 shape、可选 CSR 结构和紧凑系数来源；`ResourceCatalog` 解码为 `MatrixResource`，其插值部分仍是既有 `InterpolationResource/CubicResource`。常量与表不新增平行查表算法，也不把长度 `nnz` 的 Signal 假装成二维矩阵。矩阵输入/端口维持原数组 ABI。
+`fr.math.matrix` 只转发到 `api/_matrices.py::declare_matrix`。这一层保留符号、Bool 和作用域外表达式的原有契约；作用域内实数常量与矩阵表共用 `_PreparedMatrix`：先确定逻辑 shape 与系数布局，再登记资源。`api/_interpolation.py::_prepare_interpolator` 统一校验网格并准备插值，不在两个声明入口各写一套查表校验。静态资源登记为 `ResourceKind::Matrix`，Rust 的输出维度为 `Dimension::Matrix(m,n)`。资源持久化逻辑 shape、可选 CSR 结构和紧凑系数来源；`ResourceCatalog` 解码为 `MatrixResource`，其插值部分仍是既有 `InterpolationResource/CubicResource`。常量与表不新增平行查表算法，也不把长度 `nnz` 的 Signal 假装成二维矩阵。矩阵输入/端口维持原数组 ABI。
 
 对表值 $V$，静态结构为 $S_{ij}=\bigvee_{k\in\text{grid}}(V_{kij}\ne0)$；只归并网格轴，不归并矩阵轴，不做阈值近似。每个可能非零位置形成一个插值通道，查询、系数过零和状态链式项仍参与原生 AD。未知符号项和参数默认值不用于证明恒零；现有完整矩阵表达继续有效。
 

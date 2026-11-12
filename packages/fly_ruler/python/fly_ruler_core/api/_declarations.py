@@ -31,10 +31,10 @@ from fly_ruler_core._core import (
     _get_current_builder,
     expr,
 )
-from fly_ruler_core.model.payloads import PAYLOADS, normalize_default
 from fly_ruler_core.model.types import Dimension, DType, ManifoldType
 
-from ._values import _as_signal, _normalize_dim
+from ._assets import _externalize
+from ._values import _as_signal, _normalize_default, _normalize_dim
 from .types import ExpressionValue, NumericValue
 
 # ---------------------------------------------------------------------------
@@ -110,10 +110,10 @@ def state(
     path = f"{block_path}::{name}"
     normalized_default: object = default
     if default is not None:
-        normalized_default, normalized_dim = normalize_default(
+        normalized_default, normalized_dim = _normalize_default(
             default, declaration="fr.state", dim=normalized_dim
         )
-    stored_default = PAYLOADS.externalize(
+    stored_default = _externalize(
         normalized_default, kind="state", path=path, role="default"
     )
 
@@ -164,10 +164,10 @@ def dstate(
     path = f"{block_path}::{name}"
     normalized_default: object = default
     if default is not None:
-        normalized_default, normalized_dim = normalize_default(
+        normalized_default, normalized_dim = _normalize_default(
             default, declaration="fr.dstate", dim=normalized_dim
         )
-    stored_default = PAYLOADS.externalize(
+    stored_default = _externalize(
         normalized_default, kind="dstate", path=path, role="default"
     )
 
@@ -214,7 +214,7 @@ def param(
     dim = _normalize_dim(dim) if dim is not None else None
     normalized_default: object = default
     if default is not None:
-        normalized_default, dim = normalize_default(
+        normalized_default, dim = _normalize_default(
             default, declaration="fr.param", dim=dim
         )
     elif dim is None:
@@ -223,7 +223,7 @@ def param(
     builder = _get_current_builder()
     block_path = builder.scope_path
     path = f"{block_path}::{name}"
-    stored_default = PAYLOADS.externalize(
+    stored_default = _externalize(
         normalized_default, kind="param", path=path, role="default"
     )
 

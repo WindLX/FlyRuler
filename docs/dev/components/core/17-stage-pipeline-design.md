@@ -146,7 +146,7 @@ native batch 的 num_threads 是已构建目标的执行配置，不等于 CMake
 
 只保留一个 host 初值打包实现：按相同布局解析显式默认，其余按现有零填充规则，生成 x/xd/p；JSON projection 和运行视图都调用它。`has_default` 与数值零填充分开，不自行归一化姿态；矩阵、SO3 存储/切空间和 batch 维度不变。不要同时保存三份可独立修改的“默认向量”。
 
-ModelProgram 的资产映射显式拥有内存快照或保存物中的文件来源，可按键读取。复用现有 PayloadRegistry、引用格式与惰性映射的解析/校验，不新建平行注册平台：全局登记只服务声明收集，prepare 固定本模型所需引用，恢复不得通过修改全局 PAYLOADS 使其他模型偶然可用。
+ModelProgram 的资产映射显式拥有内存快照或保存物中的文件来源，可按键读取。复用现有 PayloadRegistry、引用格式与惰性映射的解析/校验，不新建平行注册平台：全局登记只服务声明收集，prepare 固定本模型所需引用，恢复不得通过修改全局 _PAYLOADS 使其他模型偶然可用。
 
 native 绑定只加载默认值与其实际部署资源；读取 TargetProgram 不得为了给它挂回 ModelProgram 而提取全部固定源表。显式重新生成或保存完整 ModelProgram 才请求完整源资产闭包。
 
@@ -270,7 +270,7 @@ fly_ruler_core/
 ├── backends.py                 # Backend 配对与内置 adapter 选择
 ├── operation.py                # OperationContext、事件与报告
 ├── _filesystem.py              # 现有具体路径/文件操作，不是通用 utils
-├── api/                       # 声明；types 与 build_limits 归此
+├── api/                       # 声明；types 与统一声明选项 归此
 ├── model/                     # 程序、描述、初值、模型资产与算子
 ├── compiler/                  # prepare、generate、生成 options
 ├── artifacts/                 # reader、codec、publication、store、文件角色
@@ -289,14 +289,14 @@ fly_ruler_core/
 | `__init__.py` | 保留规范入口索引，不承载业务、不动态补旧属性 |
 | `basic.py` | model/types：已有领域枚举/别名，不汇总所有类 |
 | `modeling_types.py` | api/types：声明句柄；不使纯读入口导入 Rust |
-| `compilation.py` | api/build_limits：声明预算，不与目标生成 options 混同 |
+| `compilation.py` | api/_build：声明预算，不与目标生成 options 混同 |
 | `numeric.py` | model/numeric：数值序列与宿主转换；移除对运行 adapter 的反向依赖，NumPy adapter 复用宿主转换规则，数学与拷贝行为保持 |
 | `program.py` | model/program：ModelProgram / TargetProgram 与事实引用 |
 | `settings.py` | ModelSettings→model；CompileOptions→compiler/options；OperationContext→operation |
 | `casadi_options.py` | compiler/options；保留真实 CasADi 表示选择 |
 | `progress.py` | operation：事件/报告与本次呈现设置 |
 | `ops.py` | model/operators：数学定义与提供者规则；先去 Torch，不为每个定义拆文件 |
-| `payloads.py` | model/payloads：声明登记与显式资产解析；与归档存储分责 |
+| `assets.py` | model/assets：独立源资产与显式解析；声明收集归 api，归档存储归 artifacts |
 | `backend_spec.py` | Backend→backends；生成协议→codegen；RuntimeOps→runtime，移除只转发数组操作的重复 surface |
 | `backends.py` | 保留真实后端配对，不挂在运行实例上；删除 Torch 工厂 |
 | `jax_runtime.py` | runtime 的显式 JAX 配置入口，仍在导入 JAX 前生效 |

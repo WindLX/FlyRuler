@@ -23,14 +23,14 @@ from numpy.typing import ArrayLike
 from fly_ruler_core.artifacts import Artifact
 from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
 from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.model._initial import _resolve_defaults
 from fly_ruler_core.model.description import (
     ModelDescription,
     OptimizationReport,
     StatePairInfo,
     VariableInfo,
-    optimization_report,
+    _optimization_report,
 )
-from fly_ruler_core.model.initial import resolve_defaults
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.model.target import TargetKind
@@ -850,10 +850,10 @@ class BatchModel(Generic[ArrayT]):
             if self.functions.default_p_fn is not None
             else None
         )
-        state_defaults = resolve_defaults(
+        state_defaults = _resolve_defaults(
             self.program.plan.state_defaults, self.program.assets
         )
-        discrete_state_defaults = resolve_defaults(
+        discrete_state_defaults = _resolve_defaults(
             self.program.plan.discrete_state_defaults, self.program.assets
         )
         for name in ("x", "xdot", "xd", "u", "p", "y", "effects"):
@@ -886,7 +886,9 @@ class BatchModel(Generic[ArrayT]):
     @property
     def optimization(self) -> OptimizationReport:
         """返回与单样本布局相同的只读依赖裁切报告。"""
-        return optimization_report(self.program.plan, enabled=self.options.prune_unused)
+        return _optimization_report(
+            self.program.plan, enabled=self.options.prune_unused
+        )
 
     @property
     def dt(self) -> float:

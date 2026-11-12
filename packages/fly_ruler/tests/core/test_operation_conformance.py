@@ -19,10 +19,11 @@ import fly_ruler_core as core
 import jax
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import PySignal, registered_ops_json
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = (
@@ -322,7 +323,7 @@ def NativeOperationSystem() -> None:
     fr.export(**exports)
 
 
-def _operation_system(case: OperationCase) -> _core.PyIrBuilder:
+def _operation_system(case: OperationCase) -> ModelDeclaration:
     @fr.block
     def Operation() -> None:
         a = fr.input("a", 3)

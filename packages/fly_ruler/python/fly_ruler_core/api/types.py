@@ -9,13 +9,13 @@ from collections.abc import Sequence
 from numpy.typing import ArrayLike
 
 from fly_ruler_core._core import PyBlockHandle as BlockHandle
-from fly_ruler_core._core import PyIrBuilder
 from fly_ruler_core._core import PySignal as Signal
 from fly_ruler_core._core import PySubsystemHandle as SubsystemHandle
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 __all__ = [
     "Signal",
-    "PyIrBuilder",
+    "ModelDeclaration",
     "BlockHandle",
     "SubsystemHandle",
     "NumericValue",

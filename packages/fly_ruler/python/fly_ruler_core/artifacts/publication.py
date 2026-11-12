@@ -12,9 +12,9 @@ from tempfile import mkdtemp
 from typing import TYPE_CHECKING
 
 from fly_ruler_core._filesystem import copy_file, filesystem_path, normalized_path
+from fly_ruler_core.artifacts._assets import read_assets, write_assets
 from fly_ruler_core.compiler.options import CompileOptions
 from fly_ruler_core.model.operators import _CallRequirement
-from fly_ruler_core.model.payloads import PAYLOADS
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.operation import (
     CompilationReport,
@@ -27,7 +27,8 @@ from .store import _ArtifactStore
 from .types import Artifact, ArtifactDraft, ArtifactFile
 
 if TYPE_CHECKING:
-    from fly_ruler_core._core import PyCompiledPlan, PyIrBuilder
+    from fly_ruler_core._core import PyCompiledPlan
+    from fly_ruler_core.model.declaration import ModelDeclaration
     from fly_ruler_core.model.settings import ModelSettings
     from fly_ruler_core.targets import CppTarget, Px4Target
 
@@ -199,7 +200,7 @@ def _write_model(
     )
     if program.assets:
         arrays = directory / "assets.npz"
-        PAYLOADS.save(arrays, program.assets)
+        write_assets(arrays, program.assets)
         files[ArtifactFile.ASSETS] = arrays
     return files
 
@@ -276,7 +277,7 @@ def _target_inputs(
         Path(__file__).with_name("casadi.py"),
         codegen.parent / "model" / "operators.py",
         codegen.parent / "model" / "description.py",
-        codegen.parent / "model" / "payloads.py",
+        codegen.parent / "model" / "assets.py",
         codegen.parent / "compiler" / "generation.py",
     )
     return metadata, requirements, fingerprints
@@ -592,18 +593,17 @@ def publish_project(
 
 
 def prepare_model(
-    definition: PyIrBuilder,
+    definition: ModelDeclaration,
     settings: ModelSettings,
-    compile_plan: Callable[[PyIrBuilder], PyCompiledPlan],
+    compile_plan: Callable[[ModelDeclaration], PyCompiledPlan],
     context: OperationContext,
 ) -> ModelProgram:
     """Prepare/cache the closed plan; target generation is not involved."""
     from tempfile import TemporaryDirectory
 
     from fly_ruler_core._core import PyCompiledPlan
-    from fly_ruler_core.codegen.assets import AssetManifest
+    from fly_ruler_core.model.assets import SourceAssets
     from fly_ruler_core.model.description import ModelDescription
-    from fly_ruler_core.model.payloads import SourceAssets
 
     with TemporaryDirectory(prefix="flyruler-prepare-") as temporary:
         store = _ArtifactStore(context.store or Path(temporary))
@@ -644,10 +644,10 @@ def prepare_model(
                         store.write_json(
                             files[ArtifactFile.SYSTEM_IR], location.system_ir
                         )
-                        arrays = AssetManifest.from_plan(plan).arrays()
+                        arrays = definition.assets
                         if arrays:
                             files[ArtifactFile.ASSETS] = stage / "assets.npz"
-                            PAYLOADS.save(files[ArtifactFile.ASSETS], arrays)
+                            write_assets(files[ArtifactFile.ASSETS], arrays)
                         store.publish(
                             stage,
                             kind="plan",
@@ -659,10 +659,10 @@ def prepare_model(
                     artifact = store.open(destination, expected_kind="plan")
         plan_bytes = artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
         plan = PyCompiledPlan.from_artifact_bytes(plan_bytes)
-        assets = SourceAssets(
-            dict(SourceAssets(artifact.file(ArtifactFile.ASSETS)))
+        assets = (
+            SourceAssets(read_assets(artifact.file(ArtifactFile.ASSETS)))
             if ArtifactFile.ASSETS in artifact.files
-            else {}
+            else SourceAssets({})
         )
         return ModelProgram(
             plan,

@@ -141,7 +141,7 @@ def test_provider_compiles_caches_and_loads_each_backend(
             )
         )
     assert cached.artifact is not None and cached.artifact.cache_hit
-    schema = json.loads(provider.SquareSystem.build("Root").to_json())
+    schema = json.loads(provider.SquareSystem.build("Root").ir.to_json())
     graph = schema["blocks"]["Root.square"]["output_exprs"]["y"]
     assert any(
         node.get("call", {}).get("definition", {}).get("id") == provider.DEFINITION.id

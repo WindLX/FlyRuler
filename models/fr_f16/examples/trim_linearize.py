@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 
@@ -28,8 +28,8 @@ def main() -> None:
     # 固定工作点来自默认配置：初值给出位置、速度与姿态，控制给出配平初猜。
     cfg = F16Config.default()
     builder = F16System.build("Root", cfg)
-    # 顶层必须是 PyIrBuilder，下面的求解器才能按完整路径取符号变量。
-    if not isinstance(builder, PyIrBuilder):
+    # 顶层必须是 ModelDeclaration，下面的求解器才能按完整路径取符号变量。
+    if not isinstance(builder, ModelDeclaration):
         raise TypeError("expected top-level F-16 builder")
 
     # 目标必须选 CasADi；TrimSolver 与 LinearizationSolver 都在符号图上工作。

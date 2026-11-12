@@ -15,15 +15,16 @@ from functools import partial
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, artifacts, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
+from fly_ruler_core.model.assets import _PAYLOADS
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.description import ModelDescription
-from fly_ruler_core.model.payloads import PAYLOADS
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 CasADiGenerator = partial(_PythonModuleGenerator, _PythonBackend.CASADI)
@@ -35,7 +36,7 @@ JAXGenerator = partial(_PythonModuleGenerator, _PythonBackend.JAX)
 
 
 def _compile_model(
-    builder: _core.PyIrBuilder,
+    builder: ModelDeclaration,
 ) -> runtime.RuntimeInstance[runtime.NumpyArray]:
     """Compile with codegen, return RuntimeInstance."""
     return runtime.bind(
@@ -47,13 +48,13 @@ def _compile_model(
 
 
 def _compile_source(
-    builder: _core.PyIrBuilder,
+    builder: ModelDeclaration,
     backend_cls: type = None,
 ) -> str:
     """Compile with codegen, return source string only."""
     if backend_cls is None:
         backend_cls = NumPyGenerator
-    plan = PyCompiler.compile_from_builder(builder)
+    plan = PyCompiler.compile_from_ir((builder).ir)
     gen = backend_cls()
     description = ModelDescription.from_plan(plan, name=builder.name)
     return gen._render_source(plan, description)
@@ -81,7 +82,7 @@ def _make_simple_resource_data(
 # =============================================================================
 
 
-def _make_interpolator_system(method: str = "linear") -> _core.PyIrBuilder:
+def _make_interpolator_system(method: str = "linear") -> ModelDeclaration:
     """Build a system with an interpolator resource.
 
     Block: input alpha → lookup table cl(alpha) → output cl
@@ -108,7 +109,7 @@ def _make_interpolator_system(method: str = "linear") -> _core.PyIrBuilder:
     return S.build("S")
 
 
-def _make_multi_resource_system() -> _core.PyIrBuilder:
+def _make_multi_resource_system() -> ModelDeclaration:
     """Build a system with two interpolator resources."""
 
     @fr.block
@@ -137,7 +138,7 @@ def _make_multi_resource_system() -> _core.PyIrBuilder:
     return S.build("S")
 
 
-def _make_nd_interpolator_system() -> _core.PyIrBuilder:
+def _make_nd_interpolator_system() -> ModelDeclaration:
     """Build a 2-D interpolator with two outputs."""
 
     @fr.block
@@ -171,7 +172,7 @@ def _make_nd_interpolator_system() -> _core.PyIrBuilder:
         fr.export(value=lookup.value)
 
     builder = S.build("S")
-    assert isinstance(builder, _core.PyIrBuilder)
+    assert isinstance(builder, ModelDeclaration)
     return builder
 
 
@@ -507,7 +508,7 @@ class TestCasADiResourceRuntime:
             },
         }
 
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         gen = CasADiGenerator()
         module = gen.build_graph(
             plan,
@@ -544,7 +545,7 @@ class TestCasADiResourceRuntime:
             },
         }
 
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         gen = CasADiGenerator()
         module = gen.build_graph(
             plan,
@@ -708,41 +709,41 @@ class TestResourceEdgeCases:
         assert "_build_interpolator" not in src
 
     def test_resource_paths_in_builder(self):
-        """PyIrBuilder.resource_paths should list declared resources."""
+        """ModelDeclaration.ir.resource_paths should list declared resources."""
         builder = _make_interpolator_system()
-        assert any("cl" in p for p in builder.resource_paths), (
-            f"resource_paths should contain 'cl': {builder.resource_paths}"
+        assert any("cl" in p for p in builder.ir.resource_paths), (
+            f"resource_paths should contain 'cl': {builder.ir.resource_paths}"
         )
 
     def test_resource_paths_for_multi_resource(self):
         """Multiple resources should all appear in resource_paths."""
         builder = _make_multi_resource_system()
-        paths = builder.resource_paths
+        paths = builder.ir.resource_paths
         assert any("cl" in p for p in paths), f"Missing 'cl' in {paths}"
         assert any("cd" in p for p in paths), f"Missing 'cd' in {paths}"
 
     def test_resource_payload_lives_in_schema_and_plan(self):
         """Resource table data is carried by Rust-owned IR/plan."""
         builder = _make_interpolator_system()
-        schema = builder._artifact_schema()
-        path = next(path for path in builder.resource_paths if "cl" in path)
+        schema = builder.ir._artifact_schema()
+        path = next(path for path in builder.ir.resource_paths if "cl" in path)
 
         schema_resource = schema["resources"][path]
-        assert PAYLOADS.for_json(
+        assert _PAYLOADS.for_json(
             schema_resource["data"]["grid_points"], mode="inline"
         ) == [[0.0, 1.0, 2.0]]
-        assert PAYLOADS.for_json(schema_resource["data"]["values"], mode="inline") == [
+        assert _PAYLOADS.for_json(schema_resource["data"]["values"], mode="inline") == [
             10.0,
             20.0,
             30.0,
         ]
 
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         plan_resource = plan.resources[path]
-        assert PAYLOADS.for_json(plan_resource["grid_points"], mode="inline") == [
+        assert _PAYLOADS.for_json(plan_resource["grid_points"], mode="inline") == [
             [0.0, 1.0, 2.0]
         ]
-        assert PAYLOADS.for_json(plan_resource["values"], mode="inline") == [
+        assert _PAYLOADS.for_json(plan_resource["values"], mode="inline") == [
             10.0,
             20.0,
             30.0,
@@ -843,7 +844,7 @@ class TestResourceEdgeCases:
             fr.export(y=lk.y)
 
         builder = S.build("Root")
-        schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
+        schema = _PAYLOADS.for_json(builder.ir._artifact_schema(include_exprs=False))
         resource = schema["resources"]["Root.lk::tbl"]
         assert resource["data"]["values"]["__flyruler_payload__"] == "external_array"
 

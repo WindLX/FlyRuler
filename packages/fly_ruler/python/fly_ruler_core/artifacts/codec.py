@@ -32,10 +32,16 @@ def read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
     plan_bytes = reader.file("compiled_plan").read_bytes()
     plan = PyCompiledPlan.from_artifact_bytes(plan_bytes)
+    from fly_ruler_core.model.assets import SourceAssets
     from fly_ruler_core.model.description import ModelDescription
-    from fly_ruler_core.model.payloads import SourceAssets
 
-    assets = SourceAssets(reader.file("assets") if reader.has_file("assets") else {})
+    from ._assets import read_assets
+
+    assets = (
+        read_assets(reader.file("assets"))
+        if reader.has_file("assets")
+        else SourceAssets({})
+    )
     metadata = reader.metadata
     dt, integrator, so3 = (
         metadata.get("dt"),

@@ -8,13 +8,13 @@ import pytest
 from fly_ruler_core import ModelSettings, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
 from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
 from fly_ruler_std.blocks.continous import StateSpace
 
 
-def _make_env_ir() -> PyIrBuilder:
+def _make_env_ir() -> ModelDeclaration:
     @fr.system
     def EnvironmentSystem() -> None:
         u = fr.input("control_input", (1,))

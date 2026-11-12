@@ -2,6 +2,8 @@
 
 > 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
+模型声明与数值设置共享的基础领域类型。
+
 ## 公开成员
 
 | 名称                                      | 类型     | 定义位置 |
@@ -22,7 +24,7 @@
 type DType = Literal['Float', 'Bool']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:3`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:13`
 
 <a id="dimension"></a>
 
@@ -32,7 +34,7 @@ type DType = Literal['Float', 'Bool']
 type Dimension = int | tuple[int, ...] | list[int]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:5`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:15`
 
 <a id="manifoldtype"></a>
 
@@ -42,7 +44,7 @@ type Dimension = int | tuple[int, ...] | list[int]
 type ManifoldType = Literal['Euclidean', 'SO3']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:7`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:17`
 
 <a id="so3representation"></a>
 
@@ -52,7 +54,7 @@ type ManifoldType = Literal['Euclidean', 'SO3']
 type SO3Representation = Literal['Quaternion', 'RotationMatrix']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:8`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:18`
 
 <a id="so3integrator"></a>
 
@@ -62,4 +64,4 @@ type SO3Representation = Literal['Quaternion', 'RotationMatrix']
 type SO3Integrator = Literal['rkmk', 'projected']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:9`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:19`

@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     GroundContact,
@@ -39,7 +39,7 @@ def compile_ground(
         ],
     )
     model_program = compilation.prepare(
-        cast(PyIrBuilder, GroundContact.build("Root", cfg)),
+        cast(ModelDeclaration, GroundContact.build("Root", cfg)),
         settings=ModelSettings(integrator="euler", dt=0.01),
     )
     model_target = compilation.compile(model_program, target=targets.casadi)
@@ -212,7 +212,7 @@ def test_ground_contact_native_matches_casadi(tmp_path: Path) -> None:
         ],
     )
     model_program = compilation.prepare(
-        cast(PyIrBuilder, GroundContact.build("Root", cfg)),
+        cast(ModelDeclaration, GroundContact.build("Root", cfg)),
         settings=ModelSettings(integrator="euler", dt=0.01),
         context=OperationContext(store=tmp_path / "cache"),
     )

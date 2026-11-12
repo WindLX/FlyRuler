@@ -218,7 +218,7 @@ fn convert_to_expr_node(
     let value = if managed {
         // The Python intake owns numeric storage; FFI retains only typed metadata.
         // It never borrows CURRENT_BUILDER, including inside equation registration.
-        let payloads = py.import("fly_ruler_core.model.payloads")?;
+        let payloads = py.import("fly_ruler_core.api._assets")?;
         let normalized = payloads.getattr("_literal_payload")?.call1((obj,))?;
         py_to_json_value(py, &normalized)?
     } else {
@@ -965,7 +965,7 @@ impl PySubsystemHandle {
 #[pyclass(name = "PySystemIr")]
 #[derive(Clone)]
 pub struct PySystemIr {
-    ir: SystemIr,
+    pub(crate) ir: SystemIr,
     original_json: Option<String>,
 }
 
@@ -995,6 +995,14 @@ impl PySystemIr {
     #[getter]
     fn block_count(&self) -> usize {
         self.ir.blocks.len()
+    }
+
+    /// 按完整路径排序返回已封口声明的资源路径。
+    #[getter]
+    fn resource_paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = self.ir.all_resources().into_keys().collect();
+        paths.sort();
+        paths
     }
 
     /// 返回 IR 的 JSON 字符串；若由 `from_json` 构造则直接返回原始文本。

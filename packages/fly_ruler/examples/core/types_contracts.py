@@ -27,7 +27,6 @@ from fly_ruler_core import (
 )
 from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyBlockHandle as BlockHandle
-from fly_ruler_core._core import PyIrBuilder
 from fly_ruler_core._core import PySubsystemHandle as SubsystemHandle
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.backend_spec import (
@@ -39,6 +38,7 @@ from fly_ruler_core.backend_spec import (
 from fly_ruler_core.backends import ArtifactDraft
 from fly_ruler_core.codegen import ResourceMap
 from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 
 # 这些回调协议定义运行时函数的精确签名，下面逐项断言。
@@ -199,13 +199,13 @@ def declaration_param_spec_contract() -> None:
     )
     assert_type(
         ConfiguredChild.build("root", PlantConfig(gain=2.0), label="root"),
-        PyIrBuilder,
+        ModelDeclaration,
     )
-    assert_type(RootSystem.build("root", 2.0, label="aircraft"), PyIrBuilder)
+    assert_type(RootSystem.build("root", 2.0, label="aircraft"), ModelDeclaration)
 
 
 def compiler_return_contract(
-    source: PyIrBuilder,
+    source: ModelDeclaration,
     artifact: str,
     custom_backend: Backend[NDArray[np.float64]],
 ) -> None:

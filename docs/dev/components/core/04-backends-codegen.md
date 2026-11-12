@@ -49,7 +49,7 @@
 
 ## 资源载荷怎么进生成代码
 
-资源值（插值表等）留在 Python 侧：`model/payloads.py` 的 `PAYLOADS` 把大数组外置成 `PayloadRef`，编译时 `collect` 收集、`resolve` 还原，`ResourceCatalog` 从活资源解码一次形状与固定布局，`codegen/python/resources.py::render_resources` 生成各后端初始化与共享轴。通用模块生成器不读取 cubic 特有字段，也不选择资源实现模块。Rust 只接收元数据，所以 FFI 不会传大数组。
+资源值（插值表等）留在 Python 侧：`api/_assets.py` 把大数组外置成 `PayloadRef`，封口声明拥有其 `SourceAssets`；编译时从模型资产显式解析，`ResourceCatalog` 从活资源解码一次形状与固定布局，`codegen/python/resources.py::render_resources` 生成各后端初始化与共享轴。通用模块生成器不读取 cubic 特有字段，也不选择资源实现模块。Rust 只接收元数据，所以 FFI 不会传大数组。
 
 ## 生成器怎么消费执行切片
 

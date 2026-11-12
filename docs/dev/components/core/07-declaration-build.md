@@ -8,7 +8,7 @@ Python DSL 在用户写声明时就执行校验和表达式元数据推断，再
 | --- | --- |
 | `python/fly_ruler_core/api/_definitions.py` | `@block`、`@system`、`ConfiguredBlockDefinition`、`SystemDefinition.build` 的调用与退出路径 |
 | `python/fly_ruler_core/api/_declarations.py`、`_values.py` | 各类变量和方程声明、shape/dtype 推断、输入边界校验 |
-| `python/fly_ruler_core/api/_resources.py`、`model/payloads.py` | 资源值如何外置并留下引用 |
+| `python/fly_ruler_core/api/_resources.py`、`model/assets.py` | 资源值如何外置并留下引用 |
 | `rust/src/ffi/builder.rs` | Rust thread-local 当前 builder、scope stack、重复名检查、IR 写入 |
 | `rust/src/ffi/authoring.rs` | `PySignal` 表达式节点、块/子系统句柄及 Signal 真值判断 |
 | `rust/src/ir/system.rs`、`interface.rs`、`port.rs`、`expr.rs` | 持久化声明结构与路径化表达式 |
@@ -23,12 +23,12 @@ flowchart LR
   C --> D[fr.input/state/param/output/connect]
   D --> E[PySignal ExprNode + Rust SystemIr]
   E --> F[PyBlockHandle / PySubsystemHandle]
-  F --> G[SystemDefinition.build 返回 builder]
+  F --> G[SystemDefinition.build 返回 ModelDeclaration]
   G --> H[compiler.prepare / ModelProgram]
   H --> I[compiler.compile / TargetProgram]
 ```
 
-`@fr.block` 和 `@fr.system` 先包装声明回调，不在装饰时执行模型函数。顶层 `SystemDefinition.build("Root", ...)` 创建 builder、进入 system 作用域、调用回调，正常返回时封口并返回 `PyIrBuilder`；嵌套系统调用则进入子系统作用域并返回 `PySubsystemHandle`。在 system/subsystem 回调中调用 `BlockDefinition("plant", ...)` 会开始块作用域、执行块回调并返回 `PyBlockHandle`。实例名是调用的第一个位置参数，所以 `Plant("plant")` 的完整状态路径形如 `Root.plant::x`。
+`@fr.block` 和 `@fr.system` 先包装声明回调，不在装饰时执行模型函数。顶层 `SystemDefinition.build("Root", ...)` 创建 builder 和独立资产收集作用域、进入 system 作用域、调用回调，正常返回时封口 Rust IR，并把源资产快照一并交付为 `ModelDeclaration`；嵌套系统调用则进入子系统作用域并返回 `PySubsystemHandle`。在 system/subsystem 回调中调用 `BlockDefinition("plant", ...)` 会开始块作用域、执行块回调并返回 `PyBlockHandle`。实例名是调用的第一个位置参数，所以 `Plant("plant")` 的完整状态路径形如 `Root.plant::x`。
 
 Rust 的 `CURRENT_BUILDER` 是线程局部槽位。`begin_system` 设置它，`end_system` 清除它；声明函数通过 `_get_current_builder` 和 `_fr_*` 入口找到同一个 Rust 对象。`scope_stack` 决定此刻允许的声明种类和路径；嵌套 subsystem 临时保存父 `SystemIr`，在子回调完成后恢复父 IR 并插入子 IR。Python 端的 `BlockDefinition` 与 `SystemDefinition` 用异常清理作用域，并把失败标记到 builder，避免回调异常后意外编译半份声明。
 
@@ -79,7 +79,7 @@ builder = System.build("Root")
 
 ## 修改影响与窄回归
 
-改变 decorator 参数约定或配置注解时同步 typing contract 和 `.pyi`；改变 shape/dtype inference 时检查字面量、数组和空维边界；改变 builder scope/path 时覆盖嵌套 subsystem、重名和失败清理；改变 Signal 节点或合成表达式块时继续检查 Rust IR、连接路由、codegen 与序列化。资源值若改变外置格式，还需同步 `PayloadRegistry` 和 artifact 读写。
+改变 decorator 参数约定或配置注解时同步 typing contract 和 `.pyi`；改变 shape/dtype inference 时检查字面量、数组和空维边界；改变 builder scope/path 时覆盖嵌套 subsystem、重名和失败清理；改变 Signal 节点或合成表达式块时继续检查 Rust IR、连接路由、codegen 与序列化。资源值若改变外置格式，还需同步声明收集器、`SourceAssets` 和 artifact 读写。
 
 | 变更 | 最窄回归命令（在 `packages/fly_ruler/`） |
 | --- | --- |

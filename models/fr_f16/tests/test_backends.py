@@ -8,7 +8,7 @@ import casadi as ca
 import numpy as np
 import pytest
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_std.libs.units import Force, Length, Speed
 
@@ -27,9 +27,9 @@ BACKEND_REFERENCE = np.load(
 TRAJECTORY_BACKENDS = ("numpy", "casadi", "native", "jax")
 
 
-def _builder(*, enable_ground: bool = False) -> PyIrBuilder:
+def _builder(*, enable_ground: bool = False) -> ModelDeclaration:
     builder = F16System.build("Root", F16Config.default(enable_ground=enable_ground))
-    if not isinstance(builder, PyIrBuilder):
+    if not isinstance(builder, ModelDeclaration):
         raise TypeError("expected top-level F-16 builder")
     return builder
 

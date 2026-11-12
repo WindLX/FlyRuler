@@ -1,4 +1,4 @@
-"""One host-side default resolver and row-major initial buffer packer."""
+"""规范布局上的默认值解析与行优先初始缓冲区打包。"""
 
 from __future__ import annotations
 
@@ -7,24 +7,24 @@ from collections.abc import Mapping
 import numpy as np
 from numpy.typing import NDArray
 
+from .assets import _PAYLOADS, AssetArrays
 from .description import VariableSpaceDescription
-from .payloads import PAYLOADS, AssetArrays
 
 
-def resolve_defaults(
+def _resolve_defaults(
     defaults: Mapping[str, object], assets: AssetArrays
 ) -> dict[str, NDArray[np.float64]]:
-    """Resolve explicit defaults without adding implicit manifold normalization."""
+    """从显式资产解析默认值，不隐式归一化流形状态。"""
     return {
-        path: np.asarray(PAYLOADS.resolve(value, assets=assets), dtype=np.float64)
+        path: np.asarray(_PAYLOADS.resolve(value, assets=assets), dtype=np.float64)
         for path, value in defaults.items()
     }
 
 
-def pack_initial(
+def _pack_initial(
     space: VariableSpaceDescription, defaults: Mapping[str, NDArray[np.float64]]
 ) -> NDArray[np.float64]:
-    """Pack explicit values and zero-fill missing slices in the canonical layout."""
+    """按规范布局打包已有默认值；未声明的切片填零。"""
     values = np.zeros(space.total_size, dtype=np.float64)
     for info in space.infos:
         if info.path in defaults:

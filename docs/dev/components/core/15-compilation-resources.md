@@ -2,6 +2,12 @@
 
 声明层限制实际 DAG 的节点数与依赖深度，编译器在阶段边界提供表达式规模与耗时观测。进程生命周期与内存隔离由调用方管理。用户入口与示例见[编译资源指南](../../../guide/components/core/10-compilation-resources.md)。
 
+## 一次声明固定一份选项
+
+`api/_build.py` 定义公开的 `BuildOptions` 与 `build_options`，由 `api` 入口导出。前者是不可变配置，后者仅临时设置随后顶层构建的默认值。`System.build()` 开始时读取一次：三个预算交给 Rust builder，数组外置阈值传给本次资产收集器。数组登记不再逐项查询另一份环境策略。
+
+外层上下文可以涵盖多个顺序构建，也可以在构建之外嵌套覆盖；退出时通过 ContextVar token 恢复。活动声明内进入上下文明示失败，不把局部 with 误认为子树选项。全局累计预算不会因进入嵌套系统重置。ContextVar 只隔离绑定，不赋予 Rust 线程局部 builder 异步并发构建能力。
+
 ## 预算与共享存储使用同一 DAG 口径
 
 `PySignal.expr` 和 `ExprNode::Signal.expr` 以不可变 `Arc<ExprNode>` 持有表达式体。复用信号只克隆引用和小型包装元数据，不复制整个子图。声明层不增加第二套 Python 图，也不使用全局节点仓库；句柄和 IR 的生命周期共同管理共享内存。
@@ -16,7 +22,7 @@ $$
 
 `max_total_nodes` 在创建声明节点前累计预留新节点，包含之后丢弃的临时表达式，暴露为 `created_nodes`。共享引用只计新建的 Signal 包装，句柄克隆不收费，纯数值容器按一个 literal 计数。`stored_expression_nodes` 则统计完成的 IR 保留的唯一节点；它不包含已丢弃的临时表达式，但包含系统表达式装配生成的节点，可能大于 `created_nodes`。封口时同样以 `max_total_nodes` 独立限制 IR 保留总量，不与创建量相加；错误后先清理上下文，再拒绝封口。这些计数针对声明表达式，不是编译器中所有临时对象或内存分配次数。
 
-预算状态与 builder 的可变借用分离，放在线程局部上下文中，避免在已经借用 builder 的声明函数内再次借用。进入顶层系统重置计数，嵌套块/系统更新诊断路径，退出顶层取回统计并清理。发生预算错误后状态保持失败，即便用户吞掉异常，builder 也不能正常封口。Python `ContextVar` 只负责为新构建选择 `BuildLimits`，不会改模型回调参数。
+预算状态与 builder 的可变借用分离，放在线程局部上下文中，避免在已经借用 builder 的声明函数内再次借用。进入顶层系统重置计数，嵌套块/系统更新诊断路径，退出顶层取回统计并清理。发生预算错误后状态保持失败，即便用户吞掉异常，builder 也不能正常封口。Python `ContextVar` 只负责为新构建选择 `BuildOptions`，不会改模型回调参数。
 
 默认单根一百万可达节点、深度 512、累计两千万新建声明节点；这是模型构建规模限制，不是内存字节预测。payload 大小、第三方图和编译优化器可能在很少 IR 节点下占用大量内存，需要由调用方的运行环境管理。预算与统计不写入持久化 IR，不改变相同数值模型的 artifact key。
 
@@ -48,7 +54,7 @@ $$
 | `rust/src/ir/budget.rs` | 实际可达节点数与最长依赖路径 |
 | `rust/src/ffi/budget.rs` | 当前声明预算、路径、累计预留与错误 |
 | `rust/src/ffi/authoring.rs`、`builder.rs` | 新节点预留、根登记检查、作用域生命周期与统计 |
-| `python/fly_ruler_core/api/build_limits.py` | Python 声明策略上下文 |
+| `python/fly_ruler_core/api/_build.py` | Python 声明策略上下文 |
 
 回归覆盖小型共享递推不被虚拟展开量误拦、实际根节点超限拒绝、深度/累计预算、嵌套上下文与失败清理、call/容器输入、相同模型的缓存和数值，以及编译报告的阶段进入与完成。`test_expression_dag.py` 覆盖重复引用规模、五后端值、缓存命中、保存/加载与新进程加载；Rust DAG 测试核对共享指针恢复和无效引用拒绝。
 

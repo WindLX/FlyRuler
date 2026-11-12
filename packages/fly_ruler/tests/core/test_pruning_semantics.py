@@ -8,10 +8,11 @@ from typing import Literal, cast
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
 from fly_ruler_core.targets import _BuiltinTarget
 
@@ -97,7 +98,7 @@ def InvalidStructureSystem() -> None:
 
 
 def _compile_with_pruning(
-    builder: _core.PyIrBuilder, target: BuiltinTarget, prune_unused: bool
+    builder: ModelDeclaration, target: BuiltinTarget, prune_unused: bool
 ) -> RuntimeModel:
     compiler_settings, compiler_options, compiler_context = (
         core.ModelSettings(dt=0.1),
@@ -140,7 +141,7 @@ def _compile_with_pruning(
 def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
     target: BuiltinTarget,
 ) -> None:
-    source = cast(_core.PyIrBuilder, RootedSystem.build("Root"))
+    source = cast(ModelDeclaration, RootedSystem.build("Root"))
     full = _compile_with_pruning(source, target, prune_unused=False)
     pruned = _compile_with_pruning(source, target, prune_unused=True)
 
@@ -223,7 +224,7 @@ def test_dead_backend_unsupported_branch_is_skipped_but_live_branch_errors() -> 
         runtime.bind(
             core.compiler.compile(
                 core.compiler.prepare(
-                    cast(_core.PyIrBuilder, InvalidStructureSystem.build("Root"))
+                    cast(ModelDeclaration, InvalidStructureSystem.build("Root"))
                 ),
                 target=targets.casadi,
                 options=core.CompileOptions(prune_unused=True),
@@ -231,7 +232,7 @@ def test_dead_backend_unsupported_branch_is_skipped_but_live_branch_errors() -> 
         )
 
     pruned = _compile_with_pruning(
-        cast(_core.PyIrBuilder, DeadUnsupportedSystem.build("Root")),
+        cast(ModelDeclaration, DeadUnsupportedSystem.build("Root")),
         targets.casadi,
         prune_unused=True,
     )
@@ -244,7 +245,7 @@ def test_dead_backend_unsupported_branch_is_skipped_but_live_branch_errors() -> 
         runtime.bind(
             core.compiler.compile(
                 core.compiler.prepare(
-                    cast(_core.PyIrBuilder, DeadUnsupportedSystem.build("Root"))
+                    cast(ModelDeclaration, DeadUnsupportedSystem.build("Root"))
                 ),
                 target=targets.casadi,
                 options=core.CompileOptions(prune_unused=False),
@@ -256,7 +257,7 @@ def test_dead_backend_unsupported_branch_is_skipped_but_live_branch_errors() -> 
         runtime.bind(
             core.compiler.compile(
                 core.compiler.prepare(
-                    cast(_core.PyIrBuilder, LiveUnsupportedSystem.build("Root"))
+                    cast(ModelDeclaration, LiveUnsupportedSystem.build("Root"))
                 ),
                 target=targets.casadi,
                 options=core.CompileOptions(prune_unused=True),
@@ -291,7 +292,7 @@ def test_unused_jacobian_is_pruned_but_live_jacobian_remains_a_root() -> None:
         fr.export(response=plant.response, derivative=derivative)
 
     unused = _compile_with_pruning(
-        cast(_core.PyIrBuilder, UnusedQuery.build("Root")),
+        cast(ModelDeclaration, UnusedQuery.build("Root")),
         targets.casadi,
         prune_unused=True,
     )
@@ -303,7 +304,7 @@ def test_unused_jacobian_is_pruned_but_live_jacobian_remains_a_root() -> None:
         ArtifactFile.BACKEND_SOURCE
     ).read_text(encoding="utf-8")
     unused_full = _compile_with_pruning(
-        cast(_core.PyIrBuilder, UnusedQuery.build("Root")),
+        cast(ModelDeclaration, UnusedQuery.build("Root")),
         targets.casadi,
         prune_unused=False,
     )
@@ -317,7 +318,7 @@ def test_unused_jacobian_is_pruned_but_live_jacobian_remains_a_root() -> None:
         ArtifactFile.BACKEND_SOURCE
     ).read_text(encoding="utf-8")
     used = _compile_with_pruning(
-        cast(_core.PyIrBuilder, UsedQuery.build("Root")),
+        cast(ModelDeclaration, UsedQuery.build("Root")),
         targets.casadi,
         prune_unused=True,
     )

@@ -80,7 +80,7 @@ shape: tuple[int, ...] = ()
 
 静态形状；空元组表示标量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:93`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:106`
 
 <a id="tensorspec-dtype"></a>
 
@@ -92,7 +92,7 @@ dtype: DType = 'Float'
 
 逻辑数据类型；不覆盖后端的浮点精度策略。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:95`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:108`
 
 <a id="tensorspec-__init__"></a>
 
@@ -104,7 +104,7 @@ def __init__(shape: tuple[int, ...] = (), dtype: DType = 'Float') -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:84`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:97`
 
 <a id="attributespec"></a>
 
@@ -135,7 +135,7 @@ kind: Literal['float', 'int', 'bool', 'str']
 
 静态标量类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:139`
 
 <a id="attributespec-default"></a>
 
@@ -147,7 +147,7 @@ default: StaticValue | None = None
 
 属性默认值；None 表示必填。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:128`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:141`
 
 <a id="attributespec-minimum"></a>
 
@@ -159,7 +159,7 @@ minimum: float | None = None
 
 数值属性的闭区间下界。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:130`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:143`
 
 <a id="attributespec-maximum"></a>
 
@@ -171,7 +171,7 @@ maximum: float | None = None
 
 数值属性的闭区间上界。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:132`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:145`
 
 <a id="attributespec-__init__"></a>
 
@@ -183,7 +183,7 @@ def __init__(kind: Literal['float', 'int', 'bool', 'str'], default: StaticValue 
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:115`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:128`
 
 <a id="operatordefinition"></a>
 
@@ -216,7 +216,7 @@ id: str
 
 稳定的算子 ID。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:196`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:209`
 
 <a id="operatordefinition-version"></a>
 
@@ -228,7 +228,7 @@ version: str
 
 数学语义版本。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:198`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:211`
 
 <a id="operatordefinition-inputs"></a>
 
@@ -240,7 +240,7 @@ inputs: tuple[TensorSpec, ...]
 
 有序输入规格。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:200`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:213`
 
 <a id="operatordefinition-output"></a>
 
@@ -252,7 +252,7 @@ output: TensorSpec
 
 唯一输出规格。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:202`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:215`
 
 <a id="operatordefinition-contract"></a>
 
@@ -264,7 +264,7 @@ contract: str
 
 数学与定义域说明。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:204`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:217`
 
 <a id="operatordefinition-attributes"></a>
 
@@ -276,7 +276,7 @@ attributes: Mapping[str, AttributeSpec] = field(default_factory=dict)
 
 静态属性 schema；不包含运行期数组。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:206`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:219`
 
 <a id="operatordefinition-__init__"></a>
 
@@ -288,7 +288,7 @@ def __init__(id: str, version: str, inputs: tuple[TensorSpec, ...], output: Tens
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:183`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:196`
 
 <a id="backendimplementation"></a>
 
@@ -319,7 +319,7 @@ factory: Callable[[Mapping[str, StaticValue]], OperatorFunction[ArrayT]]
 
 创建并绑定该调用的后端函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:255`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:268`
 
 <a id="backendimplementation-revision"></a>
 
@@ -331,7 +331,7 @@ revision: str
 
 求值及导数实现的修订号。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:257`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:270`
 
 <a id="backendimplementation-capabilities"></a>
 
@@ -343,7 +343,7 @@ capabilities: frozenset[OperatorCapability] = frozenset({'value'})
 
 明确声明且由提供者验证的后端能力。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:259`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:272`
 
 <a id="backendimplementation-max_derivative_order"></a>
 
@@ -355,7 +355,7 @@ max_derivative_order: int | None = 1
 
 最高导数阶数；None 表示不限。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:261`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:274`
 
 <a id="backendimplementation-__init__"></a>
 
@@ -367,7 +367,7 @@ def __init__(factory: Callable[[Mapping[str, StaticValue]], OperatorFunction[Arr
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:244`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:257`
 
 <a id="operatorfunction"></a>
 
@@ -379,7 +379,7 @@ type OperatorFunction = Callable[..., ArrayT]
 
 接收定义中有序 Tensor 输入、返回单个 Tensor 的后端纯函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:80`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:93`
 
 <a id="operatorerror"></a>
 
@@ -411,7 +411,7 @@ operator_id: str = operator_id
 
 涉及的用户算子 ID。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:334`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:347`
 
 <a id="operatorerror-path"></a>
 
@@ -423,7 +423,7 @@ path: str = path
 
 具体模型节点路径或声明位置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:335`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:348`
 
 <a id="operatorerror-backend"></a>
 
@@ -435,7 +435,7 @@ backend: str = backend
 
 请求的目标后端。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:336`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:349`
 
 <a id="operatorerror-capability"></a>
 
@@ -447,7 +447,7 @@ capability: str = capability
 
 缺失或不匹配的定义、能力或修订。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:337`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:350`
 
 <a id="operatorerror-code"></a>
 
@@ -459,7 +459,7 @@ code = 'flyruler.operator.contract'
 
 稳定错误码。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:319`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:332`
 
 <a id="operatorerror-__init__"></a>
 
@@ -481,9 +481,9 @@ def __init__(operator_id: str, path: str, backend: str, capability: str, reason:
 | <code>capability</code> | <code>str</code> | <code>—</code> | 缺失或不匹配的能力。 |
 | <code>reason</code> | <code>str</code> | <code>—</code> | 失败原因。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:322`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:335`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:299`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:312`
 
 <a id="staticvalue"></a>
 
@@ -495,7 +495,7 @@ type StaticValue = bool | int | float | str
 
 可持久化的静态标量属性值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:69`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:82`
 
 <a id="operatorbackend"></a>
 
@@ -507,7 +507,7 @@ type OperatorBackend = Literal['numpy', 'jax', 'casadi']
 
 首版用户算子支持的后端名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:84`
 
 <a id="operatorcapability"></a>
 
@@ -519,7 +519,7 @@ type OperatorCapability = Literal['value', 'jvp', 'vjp', 'jit', 'vmap', 'symboli
 
 提供者明确声明的求值、变换与生成能力。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:86`
 
 <a id="register"></a>
 
@@ -544,4 +544,4 @@ def register(definition: OperatorDefinition, implementations: Mapping[OperatorBa
 | ----------------------- | ------------------------------------- |
 | <code>ValueError</code> | 定义/实现冲突、后端名非法或实现为空。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:344`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/operators.py:357`

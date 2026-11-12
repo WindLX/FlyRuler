@@ -6,8 +6,8 @@ import fly_ruler_core as core
 import numpy as np
 import pytest
 from fly_ruler_core import _core, runtime, targets
+from fly_ruler_core import api as compilation
 from fly_ruler_core import api as fr
-from fly_ruler_core.api import build_limits as compilation
 from fly_ruler_core.model import operators as ops
 
 
@@ -29,7 +29,7 @@ def Root(iterations: int = 4) -> None:
 
 def test_actual_root_nodes_rejected_before_backend_is_called() -> None:
     with (
-        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=50)),
+        compilation.build_options(compilation.BuildOptions(max_expression_nodes=50)),
         pytest.raises(
             compilation.BuildBudgetError,
             match=r"path=Root.recurrence.*operation=.*metric=expression_nodes.*actual=.*limit=50",
@@ -42,11 +42,11 @@ def test_actual_root_nodes_rejected_before_backend_is_called() -> None:
 
 def test_depth_and_total_are_independent_budgets() -> None:
     for limits, metric in (
-        (compilation.BuildLimits(max_expression_depth=8), "expression_depth"),
-        (compilation.BuildLimits(max_total_nodes=20), "total_nodes"),
+        (compilation.BuildOptions(max_expression_depth=8), "expression_depth"),
+        (compilation.BuildOptions(max_total_nodes=20), "total_nodes"),
     ):
         with (
-            compilation.build_limits(limits),
+            compilation.build_options(limits),
             pytest.raises(compilation.BuildBudgetError, match=metric),
         ):
             Root.build("Root", 4)
@@ -55,12 +55,12 @@ def test_depth_and_total_are_independent_budgets() -> None:
 @pytest.mark.parametrize("value", [0, -1, True, 1.5])
 def test_invalid_budget_rejected(value: int) -> None:
     with pytest.raises(ValueError):
-        compilation.BuildLimits(max_expression_nodes=value)
+        compilation.BuildOptions(max_expression_nodes=value)
 
 
 def test_limits_do_not_change_ir_cache_or_values(tmp_path: Path) -> None:
     ordinary = Root.build("Root")
-    with compilation.build_limits(compilation.BuildLimits(max_expression_nodes=2000)):
+    with compilation.build_options(compilation.BuildOptions(max_expression_nodes=2000)):
         bounded = Root.build("Root")
     compiler_settings, compiler_options, compiler_context = (
         core.ModelSettings(),
@@ -135,16 +135,18 @@ def test_budget_applies_to_user_call_inputs() -> None:
         Large("large")
 
     with (
-        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=14)),
+        compilation.build_options(compilation.BuildOptions(max_expression_nodes=14)),
         pytest.raises(compilation.BuildBudgetError),
     ):
         Calls.build("Root")
 
 
 def test_nested_policy_and_caught_failure_do_not_leave_usable_ir() -> None:
-    with compilation.build_limits(compilation.BuildLimits(max_expression_nodes=1000)):
+    with compilation.build_options(compilation.BuildOptions(max_expression_nodes=1000)):
         with (
-            compilation.build_limits(compilation.BuildLimits(max_expression_nodes=10)),
+            compilation.build_options(
+                compilation.BuildOptions(max_expression_nodes=10)
+            ),
             pytest.raises(compilation.BuildBudgetError),
         ):
             Root.build("Root", 4)
@@ -166,7 +168,7 @@ def test_nested_policy_and_caught_failure_do_not_leave_usable_ir() -> None:
         Catches("catches")
 
     with (
-        compilation.build_limits(compilation.BuildLimits(max_total_nodes=50)),
+        compilation.build_options(compilation.BuildOptions(max_total_nodes=50)),
         pytest.raises(ValueError, match="construction failed"),
     ):
         Swallowed.build("Root")
@@ -183,7 +185,7 @@ def test_literal_arrays_are_not_counted_as_symbolic_subtrees() -> None:
     def Literals() -> None:
         Literal("literal")
 
-    with compilation.build_limits(compilation.BuildLimits(max_expression_nodes=10)):
+    with compilation.build_options(compilation.BuildOptions(max_expression_nodes=10)):
         source = Literals.build("Root")
     assert source.build_stats["largest_expression_nodes"] <= 10
 
@@ -202,7 +204,7 @@ def test_symbolic_container_counts_shared_nodes_at_root() -> None:
         Container("container")
 
     with (
-        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=8)),
+        compilation.build_options(compilation.BuildOptions(max_expression_nodes=8)),
         pytest.raises(compilation.BuildBudgetError),
     ):
         Containers.build("Root")
@@ -247,7 +249,7 @@ def test_discarded_temporary_nodes_still_consume_creation_budget() -> None:
         Temporaries("temporary")
 
     with (
-        compilation.build_limits(compilation.BuildLimits(max_total_nodes=12)),
+        compilation.build_options(compilation.BuildOptions(max_total_nodes=12)),
         pytest.raises(compilation.BuildBudgetError, match="metric=total_nodes"),
     ):
         TemporaryRoot.build("Root")
@@ -283,7 +285,7 @@ def test_final_ir_includes_nodes_created_by_system_expression_assembly() -> None
     assert ordinary.build_stats["created_nodes"] == 3
     assert ordinary.build_stats["stored_expression_nodes"] == 6
     with (
-        compilation.build_limits(compilation.BuildLimits(max_total_nodes=4)),
+        compilation.build_options(compilation.BuildOptions(max_total_nodes=4)),
         pytest.raises(
             compilation.BuildBudgetError,
             match=r"operation=finalize.*metric=stored_expression_nodes.*actual=6.*limit=4",
@@ -342,7 +344,7 @@ def test_all_expression_registration_boundaries_apply_actual_root_budget(
                 fr.export(y=value)
 
     with (
-        compilation.build_limits(compilation.BuildLimits(max_expression_nodes=50)),
+        compilation.build_options(compilation.BuildOptions(max_expression_nodes=50)),
         pytest.raises(compilation.BuildBudgetError, match="metric=expression_nodes"),
     ):
         AllRoots.build("Root")

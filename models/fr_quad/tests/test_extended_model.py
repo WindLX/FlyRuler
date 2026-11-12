@@ -10,7 +10,7 @@ from typing import Any, Literal, TypeVar, cast, overload
 import numpy as np
 import pytest
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.model.description import VariableInfo
 from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
 from fly_ruler_core.runtime.instance import CasadiModel, NativeModel, RuntimeInstance
@@ -49,7 +49,7 @@ def compile_model(
     backend: Literal["numpy", "casadi", "jax"] = "numpy",
 ) -> RuntimeInstance[NumpyArray] | CasadiModel | RuntimeInstance[JaxArray]:
     builder = QuadSystem.build("Root", config)
-    if not isinstance(builder, PyIrBuilder):
+    if not isinstance(builder, ModelDeclaration):
         raise TypeError("expected top-level QuadSystem builder")
     compiler_settings = ModelSettings(integrator="rk4", dt=DT)
     if backend == "numpy":

@@ -5,7 +5,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from fly_ruler_core.model.types import SO3Integrator
+from .types import SO3Integrator
+
+__all__ = ["ModelSettings"]
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,3 @@ class ModelSettings:
             raise ValueError(
                 "ModelSettings.so3_integrator must be 'rkmk' or 'projected'"
             )
-
-
-__all__ = ["ModelSettings"]

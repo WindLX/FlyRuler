@@ -100,17 +100,14 @@ from fly_ruler_core import api as fr
 target = {"numpy": targets.numpy, "casadi": targets.casadi, "jax": targets.jax}[
     sys.argv[2]
 ]
-from fly_ruler_core.model.payloads import PAYLOADS
-
-with patch.object(PAYLOADS, "load", wraps=PAYLOADS.load) as load_assets:
-    if sys.argv[2] == "casadi":
-        with patch(
-            "fly_ruler_core.runtime.python.bind_source",
-            side_effect=AssertionError("CasADi must not execute generated source"),
-        ):
-            model = runtime.bind(sys.argv[1])
-    else:
+if sys.argv[2] == "casadi":
+    with patch(
+        "fly_ruler_core.runtime.python.bind_source",
+        side_effect=AssertionError("CasADi must not execute generated source"),
+    ):
         model = runtime.bind(sys.argv[1])
+else:
+    model = runtime.bind(sys.argv[1])
 x = model.x.build({"Root.plant::x": [1.0]})
 xd = model.xd.build({"Root.plant::memory": [0.5]})
 u = model.u.build({"Root::u": [0.25]})

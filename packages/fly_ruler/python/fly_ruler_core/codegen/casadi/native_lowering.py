@@ -40,7 +40,7 @@ from fly_ruler_core.codegen.resources import (
     ResourceCatalog,
 )
 from fly_ruler_core.compiler.options import CompileOptions
-from fly_ruler_core.model.payloads import PAYLOADS, PayloadRef
+from fly_ruler_core.model.assets import _PAYLOADS, _PayloadRef
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import PyCompiledPlan
@@ -80,13 +80,13 @@ class NativeBindings:
                 self.matrix_shapes[path] = resource.shape
                 if resource.sparsity is not None:
                     pointers = np.asarray(
-                        PAYLOADS.resolve(
+                        _PAYLOADS.resolve(
                             resource.sparsity.row_ptr, assets=assets.source_arrays
                         ),
                         dtype=np.int64,
                     )
                     columns = np.asarray(
-                        PAYLOADS.resolve(
+                        _PAYLOADS.resolve(
                             resource.sparsity.columns, assets=assets.source_arrays
                         ),
                         dtype=np.int64,
@@ -107,7 +107,7 @@ class NativeBindings:
                         path,
                         "values",
                         np.asarray(
-                            PAYLOADS.resolve(
+                            _PAYLOADS.resolve(
                                 resource.values, assets=assets.source_arrays
                             ),
                             dtype=np.float64,
@@ -134,7 +134,7 @@ class NativeBindings:
                     path,
                     [
                         np.asarray(
-                            PAYLOADS.resolve(v, assets=assets.source_arrays),
+                            _PAYLOADS.resolve(v, assets=assets.source_arrays),
                             dtype=np.float64,
                         )
                         for v in resource.grids
@@ -161,7 +161,7 @@ class NativeBindings:
             self.literal_entries[key] = self.plan.add(
                 f"literal::{key}",
                 "values",
-                np.asarray(PAYLOADS.resolve(ref, assets=assets.source_arrays)),
+                np.asarray(_PAYLOADS.resolve(ref, assets=assets.source_arrays)),
                 source=ref,
             )
         self.plan.seal()
@@ -171,7 +171,7 @@ class NativeBindings:
                 build_shared_cubic_axis(
                     f"native_shared_{index}_axis_{axis}",
                     np.asarray(
-                        PAYLOADS.resolve(geometry, assets=assets.source_arrays),
+                        _PAYLOADS.resolve(geometry, assets=assets.source_arrays),
                         dtype=np.float64,
                     ),
                 )(q[axis])
@@ -293,8 +293,8 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
         self.sparse_shapes = {p: m.shape for p, m in bindings.matrices.items()}
 
     def literal(self, value: object) -> str:
-        if PAYLOADS.is_ref(value):
-            key = cast(PayloadRef, value)["asset_key"]
+        if _PAYLOADS.is_ref(value):
+            key = cast(_PayloadRef, value)["asset_key"]
             if key in self.literal_entries:
                 return f"_NATIVE_BINDINGS.literal({key!r})"
         return super().literal(value)

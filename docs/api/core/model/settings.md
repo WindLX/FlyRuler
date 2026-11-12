@@ -32,7 +32,7 @@ dt: float = 0.01
 
 离散化步长，单位秒，必须有限且大于零。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:15`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:17`
 
 <a id="modelsettings-integrator"></a>
 
@@ -44,7 +44,7 @@ integrator: str = 'euler'
 
 连续状态积分方法名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:19`
 
 <a id="modelsettings-so3_integrator"></a>
 
@@ -56,7 +56,7 @@ so3_integrator: SO3Integrator = 'rkmk'
 
 SO(3)状态推进方式。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:21`
 
 <a id="modelsettings-__init__"></a>
 
@@ -68,4 +68,4 @@ def __init__(dt: float = 0.01, integrator: str = 'euler', so3_integrator: SO3Int
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:11`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/settings.py:13`

@@ -9,11 +9,12 @@ from typing import Any
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 
-def _compile(ir: _core.PyIrBuilder) -> runtime.RuntimeInstance[Any]:
+def _compile(ir: ModelDeclaration) -> runtime.RuntimeInstance[Any]:
     return runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(ir, settings=core.ModelSettings(dt=0.01)),
@@ -139,7 +140,7 @@ def test_variable_space_qualifies_conflicting_auto_names() -> None:
     np.testing.assert_allclose(p_flat.reshape(-1), np.array([1.0, 3.0]))
 
 
-def _matrix_io_system() -> _core.PyIrBuilder:
+def _matrix_io_system() -> ModelDeclaration:
     @fr.system
     def Sys() -> None:
         fr.input("vector", (2,))

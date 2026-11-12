@@ -3,7 +3,8 @@
 from typing import assert_type
 
 from fly_ruler_core import api as fr
-from fly_ruler_core._core import PyBlockHandle, PyIrBuilder, PySubsystemHandle
+from fly_ruler_core._core import PyBlockHandle, PySubsystemHandle
+from fly_ruler_core.model.declaration import ModelDeclaration
 from pydantic import BaseModel
 
 
@@ -36,7 +37,7 @@ def check_declaration_types() -> None:
     assert_type(configured_block.Config, type[Settings])
     assert_type(configured_system.Config, type[Settings])
     assert_type(plant("child", 1.0, label="inner"), PySubsystemHandle)
-    assert_type(plant.build("root", 1.0, label="aircraft"), PyIrBuilder)
+    assert_type(plant.build("root", 1.0, label="aircraft"), ModelDeclaration)
 
 
 def check_configured_declaration_base_members() -> None:
@@ -48,6 +49,6 @@ def check_configured_declaration_base_members() -> None:
     assert_type(
         configured_system("child", settings=Settings(gain=2.0)), PySubsystemHandle
     )
-    assert_type(configured_system.build("root", Settings(gain=2.0)), PyIrBuilder)
+    assert_type(configured_system.build("root", Settings(gain=2.0)), ModelDeclaration)
     configured_block.fn(Settings(gain=2.0), scale=3.0)
     configured_system.fn(settings=Settings(gain=2.0))

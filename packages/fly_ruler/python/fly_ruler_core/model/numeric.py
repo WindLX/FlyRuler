@@ -12,7 +12,18 @@ from typing import Protocol, overload
 import numpy as np
 from numpy.typing import NDArray
 
-type NumpyArray = NDArray[np.float64]
+__all__ = [
+    "RealSequence",
+    "SupportsMultiply",
+    "SupportsDivide",
+    "SupportsAdd",
+    "SupportsSubtract",
+    "multiply",
+    "divide",
+    "add",
+    "subtract",
+]
+
 
 type RealSequence = Sequence[float | RealSequence]
 """由实数或嵌套实数序列组成的规则序列；字符串不属于数值序列。"""
@@ -72,7 +83,7 @@ def multiply(value: float, constant: float) -> float: ...
 
 
 @overload
-def multiply(value: RealSequence, constant: float) -> NumpyArray: ...
+def multiply(value: RealSequence, constant: float) -> NDArray[np.float64]: ...
 
 
 @overload
@@ -81,7 +92,7 @@ def multiply[R](value: SupportsMultiply[R], constant: float) -> R: ...
 
 def multiply[R](
     value: float | RealSequence | SupportsMultiply[R], constant: float
-) -> float | NumpyArray | R:
+) -> float | NDArray[np.float64] | R:
     """执行逐元素算术，只对普通数值序列进行数组化。
 
     Args:
@@ -107,7 +118,7 @@ def divide(value: float, constant: float) -> float: ...
 
 
 @overload
-def divide(value: RealSequence, constant: float) -> NumpyArray: ...
+def divide(value: RealSequence, constant: float) -> NDArray[np.float64]: ...
 
 
 @overload
@@ -116,7 +127,7 @@ def divide[R](value: SupportsDivide[R], constant: float) -> R: ...
 
 def divide[R](
     value: float | RealSequence | SupportsDivide[R], constant: float
-) -> float | NumpyArray | R:
+) -> float | NDArray[np.float64] | R:
     """执行逐元素算术，只对普通数值序列进行数组化。
 
     Args:
@@ -142,7 +153,7 @@ def add(value: float, constant: float) -> float: ...
 
 
 @overload
-def add(value: RealSequence, constant: float) -> NumpyArray: ...
+def add(value: RealSequence, constant: float) -> NDArray[np.float64]: ...
 
 
 @overload
@@ -151,7 +162,7 @@ def add[R](value: SupportsAdd[R], constant: float) -> R: ...
 
 def add[R](
     value: float | RealSequence | SupportsAdd[R], constant: float
-) -> float | NumpyArray | R:
+) -> float | NDArray[np.float64] | R:
     """执行逐元素算术，只对普通数值序列进行数组化。
 
     Args:
@@ -177,7 +188,7 @@ def subtract(value: float, constant: float) -> float: ...
 
 
 @overload
-def subtract(value: RealSequence, constant: float) -> NumpyArray: ...
+def subtract(value: RealSequence, constant: float) -> NDArray[np.float64]: ...
 
 
 @overload
@@ -186,7 +197,7 @@ def subtract[R](value: SupportsSubtract[R], constant: float) -> R: ...
 
 def subtract[R](
     value: float | RealSequence | SupportsSubtract[R], constant: float
-) -> float | NumpyArray | R:
+) -> float | NDArray[np.float64] | R:
     """执行逐元素算术，只对普通数值序列进行数组化。
 
     Args:
@@ -205,16 +216,3 @@ def subtract[R](
     if isinstance(value, Sequence):
         return np.asarray(_sequence_data(value), dtype=np.float64) - constant
     return value - constant
-
-
-__all__ = [
-    "RealSequence",
-    "SupportsMultiply",
-    "SupportsDivide",
-    "SupportsAdd",
-    "SupportsSubtract",
-    "multiply",
-    "divide",
-    "add",
-    "subtract",
-]

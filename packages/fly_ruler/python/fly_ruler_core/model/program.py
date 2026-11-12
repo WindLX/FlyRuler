@@ -11,16 +11,20 @@ from typing import TYPE_CHECKING, Generic, cast
 from typing_extensions import TypeVar
 
 from fly_ruler_core.compiler.options import CompileOptions
-from fly_ruler_core.model.description import ModelDescription
-from fly_ruler_core.model.settings import ModelSettings
-from fly_ruler_core.model.target import TargetDescription
+
+from .description import ModelDescription
+from .settings import ModelSettings
+from .target import TargetDescription
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import PyCompiledPlan
     from fly_ruler_core.artifacts import Artifact
-    from fly_ruler_core.model.payloads import SourceAssets
     from fly_ruler_core.operation import CompilationReport
     from fly_ruler_core.runtime.loading import LoadedRuntime
+
+    from .assets import SourceAssets
+
+__all__ = ["ModelProgram", "TargetProgram"]
 
 
 @dataclass(frozen=True, init=False)
@@ -122,6 +126,3 @@ class TargetProgram(Generic[RuntimeT]):
     def path(self) -> Path:
         """返回闭合目标产物目录。"""
         return self.artifact.path
-
-
-__all__ = ["ModelProgram", "TargetProgram"]

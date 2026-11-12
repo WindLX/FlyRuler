@@ -7,10 +7,11 @@ from typing import Literal
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
 
@@ -75,7 +76,7 @@ def ConstraintJacobianSystem() -> None:
     fr.export(response=plant.response)
 
 
-def _source(builder: _core.PyIrBuilder, *, prune_unused: bool) -> str:
+def _source(builder: ModelDeclaration, *, prune_unused: bool) -> str:
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(builder),

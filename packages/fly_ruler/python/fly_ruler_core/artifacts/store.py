@@ -28,7 +28,6 @@ from typing import TypeVar, cast
 from filelock import FileLock
 
 from fly_ruler_core import _core
-from fly_ruler_core._core import PyIrBuilder
 from fly_ruler_core._filesystem import filesystem_path, normalized_path, path_failure
 from fly_ruler_core.artifacts import Artifact, ArtifactFile, ArtifactKind
 from fly_ruler_core.artifacts.manifest import (
@@ -36,6 +35,7 @@ from fly_ruler_core.artifacts.manifest import (
     SCHEMA_VERSION,
     read_manifest,
 )
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 PLAN_SCHEMA_VERSION = 9
 """编译计划 artifact 的 schema 版本。"""
@@ -202,7 +202,7 @@ class _ArtifactStore:
         )
 
     def system_schema(
-        self, source: PyIrBuilder, *, include_exprs: bool
+        self, source: ModelDeclaration, *, include_exprs: bool
     ) -> dict[str, object]:
         """返回剥离载荷、且内容键稳定的 SystemIR 字典。
 
@@ -222,7 +222,7 @@ class _ArtifactStore:
         """
         return cast(
             dict[str, object],
-            source._artifact_schema(include_exprs=include_exprs, canonical=True),
+            source.ir._artifact_schema(include_exprs=include_exprs, canonical=True),
         )
 
     def publish(
@@ -446,7 +446,7 @@ class _ArtifactStore:
             )
         return artifact
 
-    def locate_plan(self, source: PyIrBuilder) -> PlanArtifactLocation:
+    def locate_plan(self, source: ModelDeclaration) -> PlanArtifactLocation:
         """规范化一次声明，定位与注册表无关的系统及计划。"""
         canonical_ir = self.system_schema(source, include_exprs=True)
         system_key = self.content_key(

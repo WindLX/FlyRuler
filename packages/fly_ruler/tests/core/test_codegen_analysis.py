@@ -10,13 +10,14 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core._core import PyCompiler, PyIrBuilder
+from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.capabilities import validate_backend_capabilities
 from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
 from fly_ruler_core.codegen.errors import BackendCapabilityError
 from fly_ruler_core.codegen.python.analysis import analyze_plan
 from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 from fly_ruler_core.codegen.resources import CubicResource
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.description import ModelDescription
 
 
@@ -50,7 +51,7 @@ def _visits(profile: cProfile.Profile, function: str) -> int:
 
 
 def test_capability_walk_is_linear_in_shared_expression_nodes() -> None:
-    plan = PyCompiler.compile_from_builder(RepeatedSystem.build("Root"))
+    plan = PyCompiler.compile_from_ir((RepeatedSystem.build("Root")).ir)
     profile = cProfile.Profile()
     with profile:
         operations = validate_backend_capabilities(plan, "numpy")
@@ -61,7 +62,7 @@ def test_capability_walk_is_linear_in_shared_expression_nodes() -> None:
 
 
 def test_resource_walk_is_linear_and_retains_each_block_resource() -> None:
-    plan = PyCompiler.compile_from_builder(RepeatedSystem.build("Root"))
+    plan = PyCompiler.compile_from_ir((RepeatedSystem.build("Root")).ir)
     profile = cProfile.Profile()
     generator = _PythonModuleGenerator("numpy")
     with profile:
@@ -100,14 +101,14 @@ def test_signal_wrapper_does_not_hide_unsupported_inner_operation() -> None:
         value >> block.value
         fr.export(index=block.index)
 
-    plan = PyCompiler.compile_from_builder(Root.build("Root"))
+    plan = PyCompiler.compile_from_ir((Root.build("Root")).ir)
     with pytest.raises(BackendCapabilityError) as caught:
         validate_backend_capabilities(plan, "casadi")
     assert caught.value.operation == "argmax"
     assert caught.value.path == "Root.unsupported::index"
 
 
-def _cubic_builder() -> PyIrBuilder:
+def _cubic_builder() -> ModelDeclaration:
     @fr.block
     def Cubic() -> None:
         q = fr.input("q", 1)
@@ -127,7 +128,7 @@ def _cubic_builder() -> PyIrBuilder:
 
 @pytest.mark.parametrize("prune_unused", [True, False])
 def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -> None:
-    plan = PyCompiler.compile_from_builder(_cubic_builder())
+    plan = PyCompiler.compile_from_ir((_cubic_builder()).ir)
     description = ModelDescription.from_plan(plan, name="Root")
     analysis = analyze_plan(plan, "casadi", prune_unused=prune_unused)
     canonical = _PythonModuleGenerator("casadi")
@@ -157,7 +158,7 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
         canonical._render_source(
             plan, description, prune_unused=not prune_unused, analysis=analysis
         )
-    other = PyCompiler.compile_from_builder(RepeatedSystem.build("Other"))
+    other = PyCompiler.compile_from_ir((RepeatedSystem.build("Other")).ir)
     with pytest.raises(ValueError, match="different plan or codegen policy"):
         canonical._render_source(
             other, description, prune_unused=prune_unused, analysis=analysis
@@ -165,7 +166,7 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
 
 
 def test_symbolic_generation_reuses_explicit_analysis() -> None:
-    plan = PyCompiler.compile_from_builder(_cubic_builder())
+    plan = PyCompiler.compile_from_ir((_cubic_builder()).ir)
     description = ModelDescription.from_plan(plan, name="Root")
     analysis = analyze_plan(plan, "casadi")
     program = _PythonModuleGenerator("casadi").build_graph(

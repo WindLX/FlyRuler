@@ -1,16 +1,18 @@
 """提供生成、读取和执行共用的模型事实。"""
 
-from fly_ruler_core.model.description import (
+from .declaration import ModelDeclaration
+from .description import (
     ModelDescription,
     StatePairInfo,
     VariableInfo,
     VariableSpaceDescription,
 )
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
-from fly_ruler_core.model.settings import ModelSettings
-from fly_ruler_core.model.target import TargetDescription, TargetKind
+from .program import ModelProgram, TargetProgram
+from .settings import ModelSettings
+from .target import TargetDescription, TargetKind
 
 __all__ = [
+    "ModelDeclaration",
     "TargetDescription",
     "TargetKind",
     "ModelProgram",

@@ -7,7 +7,7 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_std.libs.atmosphere import atmos76
 from fly_ruler_std.libs.coordinates import (
     body_vel_to_aero_regularized,
@@ -56,7 +56,7 @@ def AtmosphereSystem() -> None:
 
 def test_regularized_kinematics_are_finite_at_zero_speed() -> None:
     model_program = compilation.prepare(
-        cast(PyIrBuilder, KinematicsSystem.build("Root")),
+        cast(ModelDeclaration, KinematicsSystem.build("Root")),
     )
     model_target = compilation.compile(model_program, target=targets.numpy)
     model = runtime.bind(model_target)
@@ -73,7 +73,7 @@ def test_regularized_kinematics_are_finite_at_zero_speed() -> None:
 def test_regularized_kinematics_casadi_jacobian_is_finite() -> None:
     ca = pytest.importorskip("casadi")
     model_program = compilation.prepare(
-        cast(PyIrBuilder, KinematicsSystem.build("Root")),
+        cast(ModelDeclaration, KinematicsSystem.build("Root")),
     )
     model_target = compilation.compile(model_program, target=targets.casadi)
     model = runtime.bind(model_target)
@@ -95,7 +95,7 @@ def test_regularized_kinematics_jax_jacobian_is_finite() -> None:
     jax = pytest.importorskip("jax")
     jnp = pytest.importorskip("jax.numpy")
     model_program = compilation.prepare(
-        cast(PyIrBuilder, KinematicsSystem.build("Root")),
+        cast(ModelDeclaration, KinematicsSystem.build("Root")),
     )
     model_target = compilation.compile(model_program, target=targets.jax)
     model = runtime.bind(model_target)
@@ -111,7 +111,7 @@ def test_regularized_kinematics_jax_jacobian_is_finite() -> None:
 def test_atmosphere_values_and_one_sided_boundary_derivatives_are_finite() -> None:
     ca = pytest.importorskip("casadi")
     model_program = compilation.prepare(
-        cast(PyIrBuilder, AtmosphereSystem.build("Root")),
+        cast(ModelDeclaration, AtmosphereSystem.build("Root")),
     )
     model_target = compilation.compile(model_program, target=targets.casadi)
     model = runtime.bind(model_target)

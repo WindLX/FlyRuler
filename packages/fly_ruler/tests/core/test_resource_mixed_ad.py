@@ -8,11 +8,12 @@ import casadi as ca
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 
-def _definition(grids: list[np.ndarray], values: np.ndarray) -> _core.PyIrBuilder:
+def _definition(grids: list[np.ndarray], values: np.ndarray) -> ModelDeclaration:
     @fr.block
     def Lookup():
         coords = fr.input("coords", len(grids))

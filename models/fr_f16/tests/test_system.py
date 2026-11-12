@@ -8,7 +8,7 @@ import pytest
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.api.types import PyIrBuilder, SubsystemHandle
+from fly_ruler_core.api.types import ModelDeclaration, SubsystemHandle
 from fly_ruler_core.model.description import VariableInfo
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.libs.units import Force, Pressure
@@ -26,7 +26,7 @@ from fr_f16 import (
 
 def _compile(cfg: F16Config) -> RuntimeInstance:
     builder = F16System.build("Root", cfg)
-    assert isinstance(builder, PyIrBuilder)
+    assert isinstance(builder, ModelDeclaration)
     return runtime.bind(
         compiler.compile(
             compiler.prepare(
@@ -83,7 +83,7 @@ def test_system_level_control_effectiveness_query_resolves_through_plant() -> No
         fr.export(control_effectiveness=effectiveness)
 
     builder = ControlledPlant.build("ControlledPlant")
-    plan = PyCompiler.compile_from_builder(builder)
+    plan = PyCompiler.compile_from_ir((builder).ir)
     assert len(plan.jacobian_plans) == 1
     query = plan.jacobian_plans[0]
     assert query.output_path == "Root.plant::moment_aero"

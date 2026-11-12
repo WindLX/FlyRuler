@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core.model.assets import _PAYLOADS
 
 
 def _mapping(value: object) -> Mapping[str, object]:
@@ -48,7 +48,7 @@ def StateDefaultsSystem() -> None:
 
 def test_state_defaults_are_separate_path_maps_and_port_metadata() -> None:
     builder = StateDefaultsSystem.build("Root")
-    schema = _mapping(PAYLOADS.for_json(builder._artifact_schema(), mode="inline"))
+    schema = _mapping(_PAYLOADS.for_json(builder.ir._artifact_schema(), mode="inline"))
     blocks = _mapping(schema["blocks"])
     block = _mapping(blocks["Root.plant"])
     states = _mapping(block["states"])
@@ -68,14 +68,14 @@ def test_state_defaults_are_separate_path_maps_and_port_metadata() -> None:
         )
     )
     plan = model.program.plan
-    assert PAYLOADS.for_json(plan.state_defaults, mode="inline") == {
+    assert _PAYLOADS.for_json(plan.state_defaults, mode="inline") == {
         "Root.plant::position": [1.5, -2.0],
         "Root.plant::altitude": 0.0,
     }
-    assert PAYLOADS.for_json(plan.discrete_state_defaults, mode="inline") == {
+    assert _PAYLOADS.for_json(plan.discrete_state_defaults, mode="inline") == {
         "Root.plant::counter": [3.0, 4.0]
     }
-    assert PAYLOADS.for_json(plan.param_defaults, mode="inline") == {
+    assert _PAYLOADS.for_json(plan.param_defaults, mode="inline") == {
         "Root.plant::gain": [2.0]
     }
 
@@ -87,12 +87,12 @@ def test_state_defaults_are_separate_path_maps_and_port_metadata() -> None:
     assert altitude_metadata is not None
     assert counter_metadata is not None
     assert no_default_metadata is not None
-    assert PAYLOADS.for_json(position_metadata.default_value, mode="inline") == [
+    assert _PAYLOADS.for_json(position_metadata.default_value, mode="inline") == [
         1.5,
         -2.0,
     ]
     assert altitude_metadata.default_value == 0.0
-    assert PAYLOADS.for_json(counter_metadata.default_value, mode="inline") == [
+    assert _PAYLOADS.for_json(counter_metadata.default_value, mode="inline") == [
         3.0,
         4.0,
     ]
@@ -148,7 +148,7 @@ def test_state_defaults_share_large_payload_externalization() -> None:
         fr.export()
 
     builder = LargeStateSystem.build("Root")
-    schema = _mapping(PAYLOADS.for_json(builder._artifact_schema()))
+    schema = _mapping(_PAYLOADS.for_json(builder.ir._artifact_schema()))
     blocks = _mapping(schema["blocks"])
     block = _mapping(blocks["Root.plant"])
     states = _mapping(block["states"])
@@ -171,7 +171,7 @@ def test_state_defaults_share_large_payload_externalization() -> None:
         key: value for key, value in reference.items() if key != "summary"
     }
     assert plan_reference_without_summary == schema_reference_without_summary
-    payloads = PAYLOADS.collect(plan.state_defaults)
+    payloads = _PAYLOADS.collect(plan.state_defaults, assets=builder.assets)
     asset_key = reference["asset_key"]
     assert isinstance(asset_key, str)
     np.testing.assert_array_equal(payloads[asset_key], large_initial)

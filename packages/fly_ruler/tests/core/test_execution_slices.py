@@ -6,9 +6,10 @@ from typing import cast
 
 import fly_ruler_core as core
 import numpy as np
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 
 @fr.block
@@ -38,7 +39,7 @@ def SlicedSystem() -> None:
 
 
 def test_rust_plan_slices_observation_from_rk_dynamics() -> None:
-    builder = cast(_core.PyIrBuilder, SlicedSystem.build("Root"))
+    builder = cast(ModelDeclaration, SlicedSystem.build("Root"))
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(

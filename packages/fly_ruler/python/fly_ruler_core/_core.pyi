@@ -256,9 +256,23 @@ class PySystemIr:
         """
         ...
 
+    @staticmethod
+    def from_json(ir_json: str) -> PySystemIr:
+        """从 Rust IR JSON 恢复只读声明句柄。"""
+        ...
+
+    def to_json(self) -> str:
+        """返回独立的声明 JSON 编码。"""
+        ...
+
     @property
     def name(self) -> str:
         """系统名。"""
+        ...
+
+    @property
+    def resource_paths(self) -> list[str]:
+        """封口声明中按完整路径排序的资源路径。"""
         ...
 
     @property
@@ -2026,15 +2040,8 @@ class PyCompiler:
     """编译入口，把构建完成的 IR 交给 Rust 编译器。"""
 
     @staticmethod
-    def compile_from_builder(builder: PyIrBuilder) -> PyCompiledPlan:
-        """编译给定构建器中的系统 IR。
-
-        Args:
-            builder: 已填写声明的构建器。
-
-        Returns:
-            包含调度、布局与诊断的编译计划。
-        """
+    def compile_from_ir(ir: PySystemIr) -> PyCompiledPlan:
+        """编译封口的 Rust 声明，不访问 Python 声明环境。"""
         ...
 
 # ===================== Error =====================

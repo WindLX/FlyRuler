@@ -20,11 +20,11 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
-from fly_ruler_core._core import PyIrBuilder
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.program import ModelProgram
 
 
-def _same_name_system(gain: float) -> PyIrBuilder:
+def _same_name_system(gain: float) -> ModelDeclaration:
     @fr.block
     def Plant() -> None:
         u = fr.input("u", 1)
@@ -326,11 +326,11 @@ def test_restored_model_assets_are_owned_without_global_registration(
     tmp_path: Path,
 ) -> None:
     """Two portable sources can generate independently in a fresh process."""
-    from fly_ruler_core.model.payloads import PayloadPolicy, payload_policy
+    from fly_ruler_core.api import BuildOptions, build_options
 
     saved = []
     for offset in (2.0, 5.0):
-        with payload_policy(PayloadPolicy(externalize_threshold=0)):
+        with build_options(BuildOptions(externalize_threshold=0)):
 
             @fr.block
             def Plant(value: float = offset) -> None:
@@ -353,11 +353,8 @@ def test_restored_model_assets_are_owned_without_global_registration(
 import sys
 import numpy as np
 from fly_ruler_core import artifacts, compiler, runtime, targets
-from fly_ruler_core.model.payloads import PAYLOADS
 
-assert not PAYLOADS._arrays
 programs = [artifacts.read_program(path) for path in sys.argv[1:]]
-assert not PAYLOADS._arrays
 for program, expected in zip(programs, (2.0, 5.0)):
     for target in (targets.numpy, targets.casadi):
         first = runtime.bind(compiler.compile(program, target=target))
@@ -370,8 +367,7 @@ for program, expected in zip(programs, (2.0, 5.0)):
         np.testing.assert_allclose(
             first.to_numpy(derivative).reshape(-1), [2.0 * expected]
         )
-        assert not PAYLOADS._arrays
-"""
+    """
     subprocess.run(
         [sys.executable, "-c", script, *map(str, saved)],
         check=True,

@@ -8,15 +8,15 @@
 from fly_ruler_core import runtime
 
 from fly_ruler_core import ModelSettings, artifacts, compiler, targets
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 
 cfg = F16Config.default()
 builder = F16System.build("Root", cfg)
-if not isinstance(builder, PyIrBuilder):
-    raise TypeError("expected top-level F-16 builder")
+if not isinstance(builder, ModelDeclaration):
+    raise TypeError("expected top-level F-16 declaration")
 
 program = compiler.prepare(builder, settings=ModelSettings(integrator="rk4", dt=0.01))
 target_program = compiler.compile(program, target=targets.casadi)

@@ -10,6 +10,9 @@
 
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
+| [`BuildOptions`](#buildoptions) | 类 | 本页 |
+| [`build_options`](#build_options) | 函数 | 本页 |
+| [`BuildBudgetError`](#buildbudgeterror) | 类 | 本页 |
 | [`BlockDefinition`](#blockdefinition) | 类 | 本页 |
 | [`ConfiguredBlockDefinition`](#configuredblockdefinition) | 类 | 本页 |
 | [`ConfiguredSystemDefinition`](#configuredsystemdefinition) | 类 | 本页 |
@@ -33,6 +36,134 @@
 | [`resource`](#resource) | 属性 | 本页 |
 
 ## 定义
+
+<a id="buildoptions"></a>
+
+### `BuildOptions`
+
+```python
+class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024)
+```
+
+一次顶层声明的规模预算与资产编码选项。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>max_expression_nodes</code> | <code>int</code> | <code>1000000</code> | 单个表达式根可达的去重节点上限。 |
+| <code>max_expression_depth</code> | <code>int</code> | <code>512</code> | 表达式依赖深度上限，包含透明信号包装。 |
+| <code>max_total_nodes</code> | <code>int</code> | <code>20000000</code> | 整次声明累计创建的节点上限，含丢弃的临时节点。 |
+| <code>externalize_threshold</code> | <code>int</code> | <code>1024</code> | 单个物理数组的内联元素上限；严格超过才外置。 0 表示声明内所有非空数组外置；作用域外常量仍自包含内联。 |
+
+<a id="buildoptions-max_expression_nodes"></a>
+
+#### `max_expression_nodes`
+
+```python
+max_expression_nodes: int = 1000000
+```
+
+单个已登记表达式根的去重节点上限。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:26`
+
+<a id="buildoptions-max_expression_depth"></a>
+
+#### `max_expression_depth`
+
+```python
+max_expression_depth: int = 512
+```
+
+依赖深度上限，不是 Python 调用栈深度。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:28`
+
+<a id="buildoptions-max_total_nodes"></a>
+
+#### `max_total_nodes`
+
+```python
+max_total_nodes: int = 20000000
+```
+
+整次构建预算，不因进入 Block 或 Subsystem 重置。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:30`
+
+<a id="buildoptions-externalize_threshold"></a>
+
+#### `externalize_threshold`
+
+```python
+externalize_threshold: int = 1024
+```
+
+单个物理数组的内联元素上限，不是内存字节数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:32`
+
+<a id="buildoptions-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:14`
+
+<a id="build_options"></a>
+
+### `build_options`
+
+```python
+def build_options(options: BuildOptions) -> Generator[None]
+```
+
+为随后启动的顶层声明设置选项，退出时恢复外层值。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>options</code> | <code>BuildOptions</code> | <code>—</code> | 不可变声明选项；每次 System.build 开始时固定快照。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>Generator[None]</code> | 用于 with 的声明选项上下文管理器；退出时恢复外层值。 |
+
+**生成**
+
+| 类型                         | 说明                                     |
+| ---------------------------- | ---------------------------------------- |
+| <code>Generator[None]</code> | 无返回值；作用域内可以顺序构建多个模型。 |
+
+**异常**
+
+| 类型                      | 说明                                             |
+| ------------------------- | ------------------------------------------------ |
+| <code>TypeError</code>    | options 不是 BuildOptions。                      |
+| <code>RuntimeError</code> | 在活动声明回调中试图切换选项；本接口不覆盖子树。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:57`
+
+<a id="buildbudgeterror"></a>
+
+### `BuildBudgetError`
+
+```python
+class BuildBudgetError(ValueError)
+```
+
+声明表达式的实际 DAG 节点数或依赖深度超过配置预算。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/_core.pyi:14`
 
 <a id="blockdefinition"></a>
 
@@ -74,7 +205,7 @@ def __init__(fn: Callable[P, None]) -> None
 | --- | --- | --- | --- |
 | <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 在组件实例化时执行的声明回调。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:76`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:78`
 
 <a id="blockdefinition-fn"></a>
 
@@ -86,7 +217,7 @@ fn = fn
 
 在组件实例化时执行的声明回调。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:82`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:84`
 
 <a id="blockdefinition-type_id"></a>
 
@@ -98,7 +229,7 @@ type_id = fn.__name__
 
 用于诊断与 IR 标识的组件类型名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:84`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:86`
 
 <a id="blockdefinition-description"></a>
 
@@ -110,9 +241,9 @@ description = inspect.cleandoc(fn.__doc__ or '')
 
 去除声明缩进的组件说明，随实例写入 IR 与编译产物。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:88`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:90`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:64`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:66`
 
 <a id="configuredblockdefinition"></a>
 
@@ -141,7 +272,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:160`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:162`
 
 <a id="configuredblockdefinition-__init__"></a>
 
@@ -166,9 +297,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:148`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:150`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:137`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:139`
 
 <a id="configuredsystemdefinition"></a>
 
@@ -197,7 +328,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:296`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:302`
 
 <a id="configuredsystemdefinition-__init__"></a>
 
@@ -222,9 +353,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:284`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:290`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:273`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:279`
 
 <a id="systemdefinition"></a>
 
@@ -266,7 +397,7 @@ def __init__(fn: Callable[P, None]) -> None
 | --- | --- | --- | --- |
 | <code>fn</code> | <code>Callable[P, None]</code> | <code>—</code> | 声明系统根端口和子组件的回调。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:173`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:175`
 
 <a id="systemdefinition-fn"></a>
 
@@ -278,7 +409,7 @@ fn = fn
 
 构建系统 IR 或子系统实例时执行的声明回调。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:179`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:181`
 
 <a id="systemdefinition-description"></a>
 
@@ -290,17 +421,17 @@ description = inspect.cleandoc(fn.__doc__ or '')
 
 去除声明缩进的组件说明，随实例写入 IR 与编译产物。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:183`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:185`
 
 <a id="systemdefinition-build"></a>
 
 #### `build`
 
 ```python
-def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuilder
+def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> ModelDeclaration
 ```
 
-创建新的顶层系统 IR builder。
+构造并封口独立的顶层系统声明。
 
 **参数**
 
@@ -314,7 +445,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>PyIrBuilder</code> | 已封口的 Rust <code>PyIrBuilder</code>，可交给 <code>compiler.prepare()</code>。 |
+| <code>ModelDeclaration</code> | 独立的 <code>ModelDeclaration</code>，可交给 <code>compiler.prepare()</code>。 |
 
 **异常**
 
@@ -327,9 +458,9 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 >
 > 声明回调抛出的异常原样传播，建模作用域仍会释放。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:188`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:190`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:163`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:165`
 
 <a id="block"></a>
 
@@ -363,7 +494,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:309`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:315`
 
 <a id="system"></a>
 
@@ -397,7 +528,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> PyIrBuild
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:341`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:347`
 
 <a id="time"></a>
 
@@ -840,7 +971,7 @@ def vector(data: ArrayValue) -> PySignal
 
 > [!NOTE]
 >
-> 数值数组保存为统一资产快照，按当前 PayloadPolicy 选择内联或外置；符号序列保留依赖，作用域外创建的常量可在之后的模型中使用。
+> 数值数组保存为统一资产快照，按本次 BuildOptions 选择内联或外置；符号序列保留依赖，作用域外创建的常量可在之后的模型中使用。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_math.py:42`
 

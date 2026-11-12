@@ -37,7 +37,7 @@ cd docs && just api
 
 | 任务 | 精确接口 |
 | --- | --- |
-| 声明预算与规模诊断 | [编译资源](./core/api/build_limits.md)：`BuildLimits`、`build_limits`、`BuildBudgetError` |
+| 声明预算与规模诊断 | [编译资源](./core/api/index.md#build_options)：`BuildOptions`、`build_options`、`BuildBudgetError` |
 | 准备模型与生成目标 | [编译](./core/compiler/index.md)：`prepare`、`compile`；[模型设置](./core/model/settings.md)：`ModelSettings`；[生成选项](./core/compiler/options.md)：`CompileOptions`；[操作环境](./core/operation.md)：`OperationContext` |
 | 保存、只读检查与恢复 | [产物](./core/artifacts/index.md)：`save`、`open`、`read_program`、`read_target`；执行绑定用 [runtime.bind](./core/runtime/loading.md#bind) |
 | 导出源码工程 | [工程](./core/projects.md)：`export`、`SourceProject` |

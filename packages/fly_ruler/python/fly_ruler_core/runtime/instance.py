@@ -13,13 +13,13 @@ from typing import TYPE_CHECKING, Generic, Self, TypeVar, cast
 from fly_ruler_core.artifacts import Artifact
 from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
 from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.model._initial import _resolve_defaults
 from fly_ruler_core.model.description import (
     ModelDescription,
     OptimizationReport,
     StatePairInfo,
-    optimization_report,
+    _optimization_report,
 )
-from fly_ruler_core.model.initial import resolve_defaults
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.model.target import TargetKind
@@ -66,7 +66,9 @@ class RuntimeInstance(Generic[ArrayT]):
     @property
     def optimization(self) -> OptimizationReport:
         """返回只读依赖裁切报告；统计按表达式根计数。"""
-        return optimization_report(self.program.plan, enabled=self.options.prune_unused)
+        return _optimization_report(
+            self.program.plan, enabled=self.options.prune_unused
+        )
 
     _target_program: TargetProgram[object] = field(repr=False)
     """The immutable generated target retained for this instance's lifetime."""
@@ -143,10 +145,10 @@ class RuntimeInstance(Generic[ArrayT]):
                 "such as fr.backends.numpy, fr.backends.casadi, or fr.backends.jax."
             )
         object.__setattr__(self, "xdot", self._view("xdot"))
-        state_defaults = resolve_defaults(
+        state_defaults = _resolve_defaults(
             self.program.plan.state_defaults, self.program.assets
         )
-        discrete_state_defaults = resolve_defaults(
+        discrete_state_defaults = _resolve_defaults(
             self.program.plan.discrete_state_defaults, self.program.assets
         )
         object.__setattr__(self, "x", self._view("x", defaults=state_defaults))
@@ -553,10 +555,10 @@ class CasadiModel(RuntimeInstance[CasadiDMArray]):
             functions=self.function_set.sx,
             description=self.description,
             runtime=CasADiSXRuntime,
-            _state_defaults=resolve_defaults(
+            _state_defaults=_resolve_defaults(
                 self.program.plan.state_defaults, self.program.assets
             ),
-            _discrete_state_defaults=resolve_defaults(
+            _discrete_state_defaults=_resolve_defaults(
                 self.program.plan.discrete_state_defaults, self.program.assets
             ),
         )
@@ -568,10 +570,10 @@ class CasadiModel(RuntimeInstance[CasadiDMArray]):
             functions=self.function_set.mx,
             description=self.description,
             runtime=CasADiMXRuntime,
-            _state_defaults=resolve_defaults(
+            _state_defaults=_resolve_defaults(
                 self.program.plan.state_defaults, self.program.assets
             ),
-            _discrete_state_defaults=resolve_defaults(
+            _discrete_state_defaults=_resolve_defaults(
                 self.program.plan.discrete_state_defaults, self.program.assets
             ),
         )

@@ -16,9 +16,10 @@ from fly_ruler_core._core import (
     _get_current_builder,
     expr,
 )
-from fly_ruler_core.codegen.resources import InterpolatorData, prepare_interpolator
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core.codegen.resources import InterpolatorData
 
+from ._assets import _externalize
+from ._interpolation import _prepare_interpolator
 from .types import ArrayValue
 
 
@@ -86,14 +87,14 @@ class _PreparedMatrix:
         }
         if self.sparsity is not None:
             row_ptr, columns = self.sparsity
-            data["row_ptr"] = PAYLOADS.externalize(
+            data["row_ptr"] = _externalize(
                 row_ptr, kind="resource", path=path, role="row_ptr"
             )
-            data["columns"] = PAYLOADS.externalize(
+            data["columns"] = _externalize(
                 columns, kind="resource", path=path, role="columns"
             )
         if table is None:
-            data["values"] = PAYLOADS.externalize(
+            data["values"] = _externalize(
                 self.coefficients, kind="resource", path=path, role="values"
             )
         else:
@@ -146,7 +147,7 @@ def _declare_matrix_table(
         raise ValueError("matrix_table requires at least one grid axis")
     builder = _get_current_builder()
     matrix = _PreparedMatrix.prepare(values, len(grids), sparse)
-    table = prepare_interpolator(
+    table = _prepare_interpolator(
         f"{builder.scope_path}::{name}", grids, matrix.coefficients, method, None
     )
     return matrix.register(builder, name, table)

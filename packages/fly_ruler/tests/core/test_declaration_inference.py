@@ -39,7 +39,7 @@ def test_output_infers_signal_and_expression_metadata() -> None:
         Gain("gain")
         fr.export()
 
-    schema = Sys.build("Root")._artifact_schema()
+    schema = Sys.build("Root").ir._artifact_schema()
     outputs = schema["blocks"]["Root.gain"]["outputs"]
 
     assert outputs["passthrough"]["dim"] == [3]
@@ -64,7 +64,7 @@ def test_math_shape_ops_use_same_dimension_normalization() -> None:
         ShapeOps("shape")
         fr.export()
 
-    outputs = Sys.build("Root")._artifact_schema()["blocks"]["Root.shape"]["outputs"]
+    outputs = Sys.build("Root").ir._artifact_schema()["blocks"]["Root.shape"]["outputs"]
     assert outputs["z"]["dim"] == [2, 3]
     assert outputs["o"]["dim"] == [2]
     assert outputs["r"]["dim"] == [3, 2]
@@ -84,7 +84,7 @@ def test_output_infers_constant_metadata() -> None:
         Constants("constants")
         fr.export()
 
-    outputs = Sys.build("Root")._artifact_schema()["blocks"]["Root.constants"][
+    outputs = Sys.build("Root").ir._artifact_schema()["blocks"]["Root.constants"][
         "outputs"
     ]
 
@@ -109,7 +109,7 @@ def test_param_infers_dimension_from_default() -> None:
         Params("params")
         fr.export()
 
-    params = Sys.build("Root")._artifact_schema()["blocks"]["Root.params"]["params"]
+    params = Sys.build("Root").ir._artifact_schema()["blocks"]["Root.params"]["params"]
 
     assert params["scalar"]["dim"] == [1]
     assert params["vector"]["dim"] == [3]

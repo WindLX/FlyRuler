@@ -144,7 +144,7 @@ def _native_model(
     target: TargetProgram[object],
 ) -> NativeModel | BatchModel[NumpyArray]:
     from fly_ruler_core.artifacts.types import ArtifactFile
-    from fly_ruler_core.model.initial import pack_initial, resolve_defaults
+    from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
     from fly_ruler_core.runtime import providers
     from fly_ruler_core.runtime.native import load_native_functions
 
@@ -169,9 +169,9 @@ def _native_model(
         ):
             raise ValueError("Unsupported native resource ABI/layout version")
     program = target.program
-    defaults = pack_initial(
+    defaults = _pack_initial(
         program.description.spaces["p"],
-        resolve_defaults(program.plan.param_defaults, program.assets),
+        _resolve_defaults(program.plan.param_defaults, program.assets),
     )
 
     def default_p() -> NumpyArray:

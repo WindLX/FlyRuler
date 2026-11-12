@@ -49,8 +49,8 @@ from fly_ruler_core.codegen.resources import (
 )
 from fly_ruler_core.compiler.options import CasadiOptions, CompileOptions
 from fly_ruler_core.integrator._catalog import _available_methods, _get_tableau
+from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays
 from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
-from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.types import SO3Integrator
 from fly_ruler_core.runtime.backend import CasadiArray, CasadiDMArray
@@ -385,8 +385,10 @@ class _PythonModuleGenerator:
                     "key": repr(key),
                     "expression": self.lowering.parameter_value(
                         ref
-                        if PAYLOADS.is_external(ref)
-                        else PAYLOADS.resolve(ref, assets=analysis.assets.source_arrays)
+                        if _PAYLOADS.is_external(ref)
+                        else _PAYLOADS.resolve(
+                            ref, assets=analysis.assets.source_arrays
+                        )
                     ),
                 }
                 for key, ref in analysis.assets.literals.items()

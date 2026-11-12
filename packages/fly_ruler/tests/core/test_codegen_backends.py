@@ -15,13 +15,14 @@ from typing import Literal, cast
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.description import ModelDescription
 from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.targets import _BuiltinTarget
@@ -79,7 +80,7 @@ type BuiltinTarget = (
 
 def _compile_with(
     target: BuiltinTarget,
-    builder: _core.PyIrBuilder,
+    builder: ModelDeclaration,
     *,
     dt: float = 0.01,
     integrator: str = "euler",
@@ -210,7 +211,7 @@ class TestBackendSourceStructure:
     def test_all_backends_produce_compilable_python(self):
         """Generated source from all backends must be valid Python syntax."""
         builder = _make_identity_system()
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         description = ModelDescription.from_plan(plan, name=builder.name)
 
         for backend_cls in [NumPyGenerator, JAXGenerator, CasADiGenerator]:
@@ -584,7 +585,7 @@ class TestDiscreteFnCrossBackend:
     def test_casadi_source_uses_casadi_api(self):
         """CasADi generated source uses ca.norm_2 not ca.linalg.norm."""
         builder = _make_simple_ode()
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         gen = CasADiGenerator()
         description = ModelDescription.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description, integrator="euler")
@@ -593,7 +594,7 @@ class TestDiscreteFnCrossBackend:
     def test_jax_source_uses_single_step_discrete_fn(self):
         """JAX generated discrete_fn is single-step and does not scan."""
         builder = _make_simple_ode()
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         gen = JAXGenerator()
         description = ModelDescription.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description, integrator="euler")

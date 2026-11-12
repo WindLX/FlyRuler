@@ -3,7 +3,7 @@
 from typing import assert_type
 
 import numpy as np
-from fly_ruler_core.api.types import BlockHandle, PyIrBuilder, SubsystemHandle
+from fly_ruler_core.api.types import BlockHandle, ModelDeclaration, SubsystemHandle
 from fly_ruler_std.blocks import discrete as discrete_blocks
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous import (
@@ -128,7 +128,7 @@ def check_standard_config_types() -> None:
     assert_type(StateSpace("plant", cfg=StateSpace.Config(xdim=2)), BlockHandle)
     assert_type(GroundContactPoint("nose", point, 0.1, enabled=True), BlockHandle)
     assert_type(GroundContact("ground", ground), SubsystemHandle)
-    assert_type(GroundContact.build("Root", cfg=ground), PyIrBuilder)
+    assert_type(GroundContact.build("Root", cfg=ground), ModelDeclaration)
     assert_type(
         LPVStateSpace(
             "lpv",

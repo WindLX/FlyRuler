@@ -24,8 +24,8 @@ from fly_ruler_core.codegen.resources import (
     ResourceMap,
     resource_map_from_plan,
 )
+from fly_ruler_core.model.assets import AssetArrays
 from fly_ruler_core.model.operators import _CallRequirement, _requirements
-from fly_ruler_core.model.payloads import AssetArrays
 
 
 @dataclass

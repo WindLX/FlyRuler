@@ -24,7 +24,7 @@ from fly_ruler_core.codegen.python.expression_program import (
     LoweredResult,
     build_expression_program,
 )
-from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays, PayloadRef
+from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays, _PayloadRef
 
 
 class NumPyLikeExpressionLowerer:
@@ -114,14 +114,14 @@ class NumPyLikeExpressionLowerer:
         Returns:
             构造该字面量的源码片段。
         """
-        if PAYLOADS.is_ref(value):
-            key = cast(PayloadRef, value)["asset_key"]
+        if _PAYLOADS.is_ref(value):
+            key = cast(_PayloadRef, value)["asset_key"]
             if key in self.literal_keys:
                 return f"_LITERAL_ASSETS[{key!r}]"
-        if PAYLOADS.is_external(value):
+        if _PAYLOADS.is_external(value):
             return self.parameter_value(value)
-        if PAYLOADS.is_ref(value):
-            value = PAYLOADS.resolve(value, assets=self.assets)
+        if _PAYLOADS.is_ref(value):
+            value = _PAYLOADS.resolve(value, assets=self.assets)
         if isinstance(value, bool | int | str):
             return repr(value)
         if isinstance(value, float):
@@ -141,8 +141,8 @@ class NumPyLikeExpressionLowerer:
         Returns:
             字面量源码，或读取外部数组的加载表达式。
         """
-        if PAYLOADS.is_external(value):
-            key = cast(PayloadRef, value)["asset_key"]
+        if _PAYLOADS.is_external(value):
+            key = cast(_PayloadRef, value)["asset_key"]
             return self._asarray(f"_load_payload_array({key!r})")
         return self.literal(value)
 
@@ -163,15 +163,15 @@ class NumPyLikeExpressionLowerer:
         Returns:
             资源数组的源码表达式。
         """
-        if PAYLOADS.is_external(value):
-            key = cast(PayloadRef, value)["asset_key"]
+        if _PAYLOADS.is_external(value):
+            key = cast(_PayloadRef, value)["asset_key"]
             expression = self._asarray(f"_load_payload_array({key!r})")
             return f"{expression}.reshape({reshape})" if reshape else expression
         literal = (
             inline_value
             if inline_value is not None
             else np.asarray(
-                PAYLOADS.resolve(value, assets=self.assets), dtype=float
+                _PAYLOADS.resolve(value, assets=self.assets), dtype=float
             ).tolist()
         )
         expression = f"{self._alias}.array({literal!r})"

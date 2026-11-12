@@ -6,13 +6,13 @@ from typing import assert_type
 
 from fly_ruler_core import ModelSettings, artifacts, compiler, projects, targets
 from fly_ruler_core import runtime as execution
-from fly_ruler_core._core import PyIrBuilder
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.projects import SourceProject
 from fly_ruler_core.runtime.instance import CasadiModel
 
 
-def check_pipeline_types(source: PyIrBuilder, path: Path) -> None:
+def check_pipeline_types(source: ModelDeclaration, path: Path) -> None:
     program = compiler.prepare(source, settings=ModelSettings(dt=0.02))
     assert_type(program, ModelProgram)
     generated = compiler.compile(program, target=targets.casadi)

@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 
+__all__ = ["TargetKind", "TargetDescription"]
+
 
 class TargetKind(StrEnum):
     """模型产物使用的运行目标类别。"""
@@ -54,6 +56,3 @@ class TargetDescription:
                 raise ValueError("native batch provenance requires batch_size >= 1")
         elif self.batch_size is not None:
             raise ValueError("batch_size is only valid for batch provenance")
-
-
-__all__ = ["TargetKind", "TargetDescription"]

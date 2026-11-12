@@ -19,7 +19,7 @@ import casadi as ca
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core.model.assets import _PAYLOADS
 
 RESOURCE_ABI_VERSION = 1
 RESOURCE_LAYOUT_VERSION = 1
@@ -76,7 +76,7 @@ class NativeResourcePlan:
             array.shape,
             offset,
             array.size,
-            tuple(sorted(PAYLOADS.references(source))),
+            tuple(sorted(_PAYLOADS.references(source))),
         )
         self.entries.append(entry)
         self._arrays.append(np.ascontiguousarray(array).reshape(-1))

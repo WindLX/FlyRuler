@@ -45,7 +45,7 @@ plan: PyCompiledPlan
 
 生成与检查共用的 Rust 编译计划。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:40`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:44`
 
 <a id="modelprogram-settings"></a>
 
@@ -57,7 +57,7 @@ settings: ModelSettings
 
 随模型保存的数值语义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:46`
 
 <a id="modelprogram-plan_bytes"></a>
 
@@ -69,7 +69,7 @@ plan_bytes: bytes = field(repr=False, compare=False)
 
 原始计划编码；构造对象时保留既有字节。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:44`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:48`
 
 <a id="modelprogram-plan_key"></a>
 
@@ -81,7 +81,7 @@ plan_key: str
 
 准备或恢复阶段提供的计划语义身份。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:46`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:50`
 
 <a id="modelprogram-description"></a>
 
@@ -93,7 +93,7 @@ description: ModelDescription
 
 规范变量布局与状态存储/切空间配对。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:48`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:52`
 
 <a id="modelprogram-assets"></a>
 
@@ -105,7 +105,7 @@ assets: SourceAssets = field(repr=False, compare=False)
 
 模型拥有的只读源资产，可按键延迟读取。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:50`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:54`
 
 <a id="modelprogram-system_ir"></a>
 
@@ -117,7 +117,7 @@ system_ir: Mapping[str, object]
 
 返回独立的 JSON 拓扑副本。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:93`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:97`
 
 <a id="modelprogram-name"></a>
 
@@ -129,9 +129,9 @@ name: str
 
 返回准备或恢复阶段固定的根模型名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:98`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:102`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:30`
 
 <a id="targetprogram"></a>
 
@@ -153,7 +153,7 @@ program: ModelProgram
 
 生成此目标的后端无关模型程序。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:110`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:114`
 
 <a id="targetprogram-artifact"></a>
 
@@ -165,7 +165,7 @@ artifact: Artifact
 
 包含生成文件完整闭包的不可变产物视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:112`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:116`
 
 <a id="targetprogram-description"></a>
 
@@ -177,7 +177,7 @@ description: TargetDescription
 
 生成或恢复阶段提供的目标事实。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:114`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:118`
 
 <a id="targetprogram-options"></a>
 
@@ -189,7 +189,7 @@ options: CompileOptions = field(default_factory=CompileOptions)
 
 此目标实际使用的生成选项。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:116`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:120`
 
 <a id="targetprogram-compilation_report"></a>
 
@@ -201,7 +201,7 @@ compilation_report: CompilationReport | None = None
 
 生成过程报告；从路径恢复时可为空。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:118`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:122`
 
 <a id="targetprogram-path"></a>
 
@@ -213,6 +213,6 @@ path: Path
 
 返回闭合目标产物目录。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:122`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:126`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:106`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:110`

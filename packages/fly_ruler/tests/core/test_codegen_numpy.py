@@ -14,14 +14,15 @@ from functools import partial
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, artifacts, backends, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, backends, runtime, targets
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen.python.generator import (
     _PythonBackend,
     _PythonModuleGenerator,
 )
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.description import ModelDescription
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
@@ -32,7 +33,7 @@ NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 
 
 def _compile_codegen(
-    builder: _core.PyIrBuilder,
+    builder: ModelDeclaration,
 ) -> tuple[runtime.RuntimeInstance[runtime.NumpyArray], str]:
     """Compile with codegen, return model + generated source."""
     model = runtime.bind(
@@ -1049,7 +1050,7 @@ class TestEdgeCases:
             fr.export(y=b.y)
 
         builder = S.build("test")
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         gen = NumPyGenerator()
         description = ModelDescription.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description, integrator="rk4")
@@ -1431,7 +1432,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         builder = self._make_matrix_rotor_system()
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         description = ModelDescription.from_plan(plan, name=builder.name)
         source = NumPyGenerator()._render_source(
             plan, description, so3_integrator=so3_integrator
@@ -1562,7 +1563,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         builder = self._make_rotor_system()
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         gen = NumPyGenerator()
         description = ModelDescription.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description)
@@ -1577,7 +1578,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         builder = self._make_rotor_system()
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         description = ModelDescription.from_plan(plan, name=builder.name)
         src = NumPyGenerator()._render_source(
             plan, description, so3_integrator="projected"
@@ -1647,7 +1648,7 @@ class TestSO3Integration:
         from fly_ruler_core._core import PyCompiler
 
         builder = self._make_rotor_system()
-        plan = PyCompiler.compile_from_builder(builder)
+        plan = PyCompiler.compile_from_ir((builder).ir)
         description = ModelDescription.from_plan(plan, name=builder.name)
         with pytest.raises(ValueError, match="so3_integrator"):
             NumPyGenerator()._render_source(plan, description, so3_integrator="bad")

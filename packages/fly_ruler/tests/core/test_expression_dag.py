@@ -8,8 +8,9 @@ from pathlib import Path
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 
 @fr.block
@@ -28,7 +29,7 @@ def Root(iterations: int) -> None:
     fr.export(y=block.y)
 
 
-def build(iterations: int) -> _core.PyIrBuilder:
+def build(iterations: int) -> ModelDeclaration:
     return Root.build("Root", iterations)
 
 
@@ -37,7 +38,7 @@ def test_repeated_operands_have_linear_serialized_size() -> None:
     counts = []
     for iterations in (8, 16, 24):
         source = build(iterations)
-        encoded = source.to_json()
+        encoded = source.ir.to_json()
         graph = json.loads(encoded)["blocks"]["Root.recurrence"]["output_exprs"]["y"]
         assert graph["kind"] == "dag" and graph["version"] == 1
         assert graph["root"] == len(graph["nodes"]) - 1

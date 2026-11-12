@@ -3,10 +3,8 @@ from __future__ import annotations
 import inspect
 import json
 
-import fly_ruler_core as core
 import pytest
 from fly_ruler_core import api as fr
-from fly_ruler_core import runtime
 from fly_ruler_core._core import PyIrBuilder, _get_current_builder
 from pydantic import BaseModel
 
@@ -81,8 +79,8 @@ def test_caught_nested_failure_invalidates_root_and_releases_builder() -> None:
     with pytest.raises(ValueError, match="construction failed"):
         catches.build("failed-root")
 
-    with pytest.raises(ValueError, match="cannot be compiled"):
-        runtime.bind(core.compiler.compile(core.compiler.prepare(captured_builders[0])))
+    with pytest.raises(ValueError, match="cannot be finalized"):
+        captured_builders[0].finalize()
 
     @fr.system
     def healthy() -> None:
@@ -286,13 +284,13 @@ def test_declaration_descriptions_preserve_docs_and_normalize_indentation() -> N
     assert root.description == "根系统说明。"
     assert child.description == "子系统说明。"
     builder = root.build("root")
-    raw = json.loads(builder.to_json())
+    raw = json.loads(builder.ir.to_json())
     assert raw["description"] == root.description
     assert raw["subsystems"]["child"]["description"] == child.description
     for block in raw["subsystems"]["child"]["blocks"].values():
         assert block["description"] == expected
     for include_exprs in (False, True):
-        artifact = builder._artifact_schema(include_exprs=include_exprs)
+        artifact = builder.ir._artifact_schema(include_exprs=include_exprs)
         assert artifact["description"] == root.description
         subsystem = artifact["subsystems"][0]
         assert subsystem["description"] == child.description
@@ -320,7 +318,7 @@ def test_configured_and_undocumented_declaration_descriptions() -> None:
         undocumented_system("plain")
 
     builder = configured_system.build("root", Options())
-    schema = builder._artifact_schema(include_exprs=False)
+    schema = builder.ir._artifact_schema(include_exprs=False)
     assert configured_block.description == "带配置的块。"
     assert configured_system.description == schema["description"] == "带配置的系统。"
     assert schema["blocks"]["Root.configured"]["description"] == "带配置的块。"

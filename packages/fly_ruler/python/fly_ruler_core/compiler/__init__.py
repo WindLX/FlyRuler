@@ -11,7 +11,7 @@ from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.operation import OperationContext, _CompilationReporter
 
 if TYPE_CHECKING:
-    from fly_ruler_core._core import PyIrBuilder
+    from fly_ruler_core.model.declaration import ModelDeclaration
     from fly_ruler_core.model.program import ModelProgram, TargetProgram
     from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
     from fly_ruler_core.runtime.batch import BatchModel
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 
 def prepare(
-    definition: PyIrBuilder,
+    definition: ModelDeclaration,
     *,
     settings: ModelSettings | None = None,
     context: OperationContext | None = None,
@@ -37,7 +37,7 @@ def prepare(
     """将已封口声明准备为后端无关模型程序。
 
     Args:
-        definition: SystemDefinition.build返回的已封口IR。
+        definition: SystemDefinition.build返回的独立ModelDeclaration。
         settings: 模型数值语义，省略使用ModelSettings默认值。
         context: 本次准备的存储与缓存策略，省略使用临时工作目录。
 
@@ -45,12 +45,16 @@ def prepare(
         包含现有Rust计划、拓扑、资源引用与数值设置的ModelProgram。
 
     Raises:
+        TypeError: 输入不是ModelDeclaration或模型设置类型不受支持。
         ValueError: 模型存在编译诊断错误。
         FileNotFoundError: 只读缓存缺少所需计划。
     """
     from fly_ruler_core.artifacts.publication import prepare_model
     from fly_ruler_core.compiler.preparation import compile_plan
+    from fly_ruler_core.model.declaration import ModelDeclaration
 
+    if not isinstance(definition, ModelDeclaration):
+        raise TypeError("prepare requires a ModelDeclaration returned by System.build")
     settings = settings or ModelSettings()
     context = context or OperationContext()
     if not isinstance(settings, ModelSettings):
@@ -149,13 +153,13 @@ def compile(
     def emit(
         stage: Path, identity: str, reporter: _CompilationReporter
     ) -> ArtifactDraft:
-        from fly_ruler_core.model.description import optimization_report
+        from fly_ruler_core.model.description import _optimization_report
 
         draft = emit_target(
             program, selected, options, context, stage, identity, reporter
         )
         if options.prune_unused:
-            pruning = optimization_report(program.plan, enabled=True)
+            pruning = _optimization_report(program.plan, enabled=True)
             removed = sum(entry.total - entry.retained for entry in pruning.entries)
             if removed:
                 warnings.warn(

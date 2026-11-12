@@ -21,9 +21,8 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
-from fly_ruler_core.api.build_limits import BuildBudgetError, BuildLimits, build_limits
+from fly_ruler_core.api import BuildBudgetError, BuildOptions, build_options
 from fly_ruler_core.artifacts import ArtifactFile
-from fly_ruler_core.model.payloads import PayloadPolicy, payload_policy
 
 
 @fr.block
@@ -47,7 +46,7 @@ def Root(iterations: int) -> None:
 # #region build-limits
 def demonstrate_budget() -> None:
     """构图超限时立即停止；退出上下文后恢复默认预算。"""
-    with build_limits(BuildLimits(max_expression_nodes=50)):
+    with build_options(BuildOptions(max_expression_nodes=50)):
         try:
             Root.build("Root", 10)
         except BuildBudgetError as error:
@@ -78,8 +77,8 @@ def demonstrate_payload_policy(output: Path) -> None:
     """调整外置阈值，验证参数可变且模型归档包含源资产。"""
     # #region payload-policy
     # 在数值创建和构建时选择策略；退出上下文不会改变已经声明的模型。
-    policy = PayloadPolicy(externalize_threshold=8)
-    with payload_policy(policy):
+    policy = BuildOptions(externalize_threshold=8)
+    with build_options(policy):
         source = CalibrationSystem.build("Calibration")
     settings = ModelSettings()
     options = CompileOptions()

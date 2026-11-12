@@ -9,13 +9,14 @@ from typing import Literal
 import fly_ruler_core as core
 import numpy as np
 import pytest
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
+from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.runtime.instance import RuntimeInstance
 
 
-def sampling_source(sample_at: Literal["start", "end"] = "start") -> _core.PyIrBuilder:
+def sampling_source(sample_at: Literal["start", "end"] = "start") -> ModelDeclaration:
     @fr.block
     def SamplingPlant() -> None:
         u = fr.input("u", 1)
@@ -159,7 +160,7 @@ def test_phase_metadata_round_trip_and_cache_identity(tmp_path: Path) -> None:
         core.OperationContext(store=tmp_path / "cache"),
     )
     source = sampling_source()
-    schema = source._artifact_schema(include_exprs=True)
+    schema = source.ir._artifact_schema(include_exprs=True)
     assert (
         schema["blocks"]["Root.plant"]["next_step_sample_at"]["Root.plant::h"]
         == "start"

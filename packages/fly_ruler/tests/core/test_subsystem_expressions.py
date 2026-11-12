@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core.model.assets import _PAYLOADS
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = (
@@ -41,7 +42,7 @@ def test_vector_subsystem_output_can_participate_in_parent_expression() -> None:
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(
-                cast(_core.PyIrBuilder, RootSystem.build("Root")),
+                cast(ModelDeclaration, RootSystem.build("Root")),
                 settings=core.ModelSettings(integrator="euler", dt=0.01),
             )
         )
@@ -85,8 +86,8 @@ def test_nested_matrix_subsystem_expression_uses_scoped_synthetic_blocks() -> No
         value >> outer.value
         fr.export(result=outer.result + np.eye(2))
 
-    builder = cast(_core.PyIrBuilder, RootSystem.build("Root"))
-    schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
+    builder = cast(ModelDeclaration, RootSystem.build("Root"))
+    schema = _PAYLOADS.for_json(builder.ir._artifact_schema(include_exprs=False))
     outer_schema = next(
         item for item in schema["subsystems"] if item["name"] == "outer"
     )
@@ -149,8 +150,8 @@ def test_identity_export_does_not_create_synthetic_block() -> None:
         value = fr.input("value", (3,))
         fr.export(result=value)
 
-    schema = PAYLOADS.for_json(
-        cast(_core.PyIrBuilder, RootSystem.build("Root"))._artifact_schema(
+    schema = _PAYLOADS.for_json(
+        cast(ModelDeclaration, RootSystem.build("Root")).ir._artifact_schema(
             include_exprs=False
         )
     )
@@ -194,7 +195,7 @@ def test_nested_feedback_routes_are_available_to_constraints(
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(
-                cast(_core.PyIrBuilder, ClosedLoop.build("Root")),
+                cast(ModelDeclaration, ClosedLoop.build("Root")),
                 settings=core.ModelSettings(integrator="euler", dt=0.1),
             ),
             target=backend,

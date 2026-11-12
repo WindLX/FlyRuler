@@ -34,7 +34,7 @@ flowchart TB
 | 数值运行时 | `python/fly_ruler_core/runtime/` | 绑定目标文件，创建变量视图、独立工作区与批量执行实例 | 源码生成、发布产物、重新检查结构 |
 | 产物存储 | `python/fly_ruler_core/artifacts/` | 内容寻址存储、manifest、布局与归档 | 后端数值执行、导入未知提供者 |
 
-Python 与 Rust 的分工有一条硬边界：**声明层只写 `PyIrBuilder`，Rust 不读 Python 对象**。信号、端口与资源的载荷由 Python 侧处理（`model/payloads.py` 的 `PAYLOADS`），Rust 只接收编译元数据。
+Python 与 Rust 的分工有一条硬边界：**声明层只写 `PyIrBuilder`，Rust 不读 Python 对象**。信号、端口与资源的载荷由 Python 侧处理（`api/_assets.py` 的声明收集与 `model/assets.py` 的只读资产），Rust 只接收编译元数据。
 
 ## 不变量
 
@@ -46,7 +46,7 @@ Python 与 Rust 的分工有一条硬边界：**声明层只写 `PyIrBuilder`，
 
 ## 从声明到执行的六个阶段
 
-1. **声明期**（Python）：块与系统的函数体执行一次，`api/_declarations.py` 把信号、方程与连接交给 `PyIrBuilder`。构造后端无关的共享 DAG，配置常量和默认值可以是数值，不执行仿真；`BuildLimits` 按实际节点与深度限制声明规模，不接管进程内存。
+1. **声明期**（Python）：块与系统的函数体执行一次，`api/_declarations.py` 把信号、方程与连接交给 `PyIrBuilder`。封口后交付 `ModelDeclaration`，其 Rust IR 与源资产独立于声明作用域。构造后端无关的共享 DAG，配置常量和默认值可以是数值，不执行仿真；`BuildOptions` 按实际节点与深度限制声明规模，不接管进程内存。
 2. **IR 构建**（Rust）：`ffi/builder.rs` 把调用累加成 `SystemIr`，`ir/analysis.rs` 做静态分析，`ffi/diagnostic.rs` 收集诊断。
 3. **静态检查与规划**（Rust）：`compiler/check.rs` 校验结构，`compiler/materialize.rs` 物化，`compiler/plan.rs` 产出 `CompiledPlan`（变量空间、布局、`layout.rs`、`schedule.rs`、`execution_slice.rs`、`jacobian.rs`、`lower.rs`）。
 4. **lowering 与代码生成**（Python）：`PlanExpressions` 从计划切片建立共同阶段根，能力、资源和 SSA 消费同一事实；`compiler/generation.py` 按 target 调用 `codegen/` 生成 `ArtifactDraft`。CasADi 以 MX 系统图装配自动选择的 SX/MX Block，标准图用于持久化与 AD，融合图只供 C 目标生成。

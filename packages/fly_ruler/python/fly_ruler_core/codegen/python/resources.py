@@ -15,7 +15,7 @@ from fly_ruler_core.codegen.resources import (
     MatrixResource,
     ResourceCatalog,
 )
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core.model.assets import _PAYLOADS
 
 _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
 
@@ -135,7 +135,7 @@ def render_resources(
                 coefficient_source,
                 reshape=repr((*grid_shape, n_out)),
                 inline_value=None
-                if PAYLOADS.is_ref(coefficient_source)
+                if _PAYLOADS.is_ref(coefficient_source)
                 else coefficient_grid.tolist(),
             )
             if channel_order is not None:
@@ -169,7 +169,7 @@ def render_resources(
             spec.values,
             reshape=repr((*grid_shape, -1)),
             inline_value=None
-            if PAYLOADS.is_ref(spec.values)
+            if _PAYLOADS.is_ref(spec.values)
             else spec.values_grid.tolist(),
         )
 

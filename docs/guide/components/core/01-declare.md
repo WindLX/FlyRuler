@@ -85,6 +85,8 @@ effectiveness_jacobian = ca.jacobian(ca.vec(effectiveness), feedback)
 
 输出、方程右侧和导出值接受 Signal 或数值常量；状态与参数默认值只接受常量。数值常量包括实数、布尔标量、规则 Python 序列和支持 NumPy 数组转换的数值数组，保留矩阵单例轴，不接受字符串、复数、对象数组或不规则序列。未知对象不会默认当成标量；含 Signal 的列表请显式使用 `fr.math.vector` 或 `fr.math.matrix`。
 
+`System.build()` 返回 `ModelDeclaration`：封口的 Rust IR 与独立源资产。把该对象直接交给 `compiler.prepare()`；后续修改声明时传入的 NumPy 数组不会改变已构造模型。
+
 输入类型见 [NumericValue、ExpressionValue 与 ArrayValue](/api/core/api/types#numericvalue)。构建中的类型错误会释放作用域，修正输入后重新调用 `System.build()`。
 
 ## 边界与常见坑

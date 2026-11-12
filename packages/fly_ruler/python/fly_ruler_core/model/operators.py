@@ -61,10 +61,23 @@ from math import isfinite
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal, TypeVar, cast
 
-from fly_ruler_core.model.types import DType
+from .types import DType
 
 if TYPE_CHECKING:
     from fly_ruler_core.runtime.backend import CasadiArray, JaxArray, NumpyArray
+
+__all__ = [
+    "TensorSpec",
+    "AttributeSpec",
+    "OperatorDefinition",
+    "BackendImplementation",
+    "OperatorFunction",
+    "OperatorError",
+    "StaticValue",
+    "OperatorBackend",
+    "OperatorCapability",
+    "register",
+]
 
 type StaticValue = bool | int | float | str
 """可持久化的静态标量属性值。"""
@@ -714,17 +727,3 @@ def _checked_function(
         return output
 
     return numpy_function
-
-
-__all__ = [
-    "TensorSpec",
-    "AttributeSpec",
-    "OperatorDefinition",
-    "BackendImplementation",
-    "OperatorFunction",
-    "OperatorError",
-    "StaticValue",
-    "OperatorBackend",
-    "OperatorCapability",
-    "register",
-]

@@ -13,7 +13,7 @@ import pytest
 from fly_ruler_core import OperationContext, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.model.description import VariableInfo
 from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
 from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
@@ -40,7 +40,7 @@ def _numeric_params() -> dict[str | VariableInfo, ArrayLike]:
     }
 
 
-def _default_state_builder() -> PyIrBuilder:
+def _default_state_builder() -> ModelDeclaration:
     @fr.block
     def DefaultStatePlant() -> None:
         position = fr.state("position", (2,), default=[2.0, 3.0])
@@ -60,7 +60,7 @@ def _default_state_builder() -> PyIrBuilder:
     return DefaultStateSystem.build("DefaultStateSystem")
 
 
-def _delay_builder() -> PyIrBuilder:
+def _delay_builder() -> ModelDeclaration:
     @fr.system
     def DelaySystem() -> None:
         command = fr.input("command", (1,))

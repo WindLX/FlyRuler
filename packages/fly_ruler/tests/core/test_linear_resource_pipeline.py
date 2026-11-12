@@ -9,7 +9,7 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core.model.assets import _PAYLOADS
 
 from .codegen.compiler_support import compile_c
 
@@ -197,7 +197,7 @@ def test_one_axis_shared_layouts_and_internal_schedule_high_order_ad(symbol, tmp
     data = model.program.plan.resources["Root.lookup::A"]["data"]
     rows, columns = np.nonzero(np.any(VALUES != 0, axis=0))
     np.testing.assert_array_equal(
-        PAYLOADS.resolve(data["values"]), VALUES[:, rows, columns]
+        _PAYLOADS.resolve(data["values"]), VALUES[:, rows, columns]
     )
 
 

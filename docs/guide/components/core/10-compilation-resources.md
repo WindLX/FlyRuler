@@ -10,9 +10,9 @@
 from fly_ruler_core import runtime
 
 from fly_ruler_core import ModelSettings, artifacts, compiler, targets
-from fly_ruler_core.api.build_limits import BuildLimits, build_limits
+from fly_ruler_core.api import BuildOptions, build_options
 
-with build_limits(BuildLimits(max_expression_nodes=200_000)):
+with build_options(BuildOptions(max_expression_nodes=200_000)):
     source = Aircraft.build("Root", cfg)
 program = compiler.prepare(source, settings=ModelSettings())
 target_program = compiler.compile(program, target=targets.numpy)
@@ -33,7 +33,7 @@ model = runtime.bind(target_program)
 
 这些计数不是字节数：一个 literal 可以持有大数组，后端也可能展开很大的符号图。后端展开应在对应生成或编译阶段评估，声明预算不预先按展开树收费。预算与观测不进入数值 IR 或缓存身份。
 
-上下文只影响其中新启动的构建，支持嵌套，退出时恢复外层策略，不占用模型回调的关键字参数。直接使用低层 `PyIrBuilder` 时，在 `begin_system()` 前调用 `set_build_limits()`；普通 `System.build()` 已自动应用默认或当前上下文预算。
+`BuildOptions` 同时包含声明预算和 `externalize_threshold` 数组编码阈值，不需要再嵌套另一种策略上下文。`build_options` 只影响其中新启动的顶层构建：在构建之外可以嵌套，内层值整体替换外层值，退出或异常时恢复；每次 build 开始固定一份配置，不能在 Block/Subsystem 回调中切换。它不占用模型回调的关键字参数。直接使用低层 `PyIrBuilder` 时，在 `begin_system()` 前调用 `set_build_limits()`；普通 `System.build()` 已自动应用默认或当前上下文预算。
 
 下面的可执行示例故意声明一个过大的递归表达式，捕获错误后再编译正常模型：
 
@@ -53,7 +53,7 @@ FlyRuler 不创建受限进程或管理系统服务。需要内存隔离时由�
 
 ## 导出与加载不会恢复成展开树
 
-`source.to_json()` 和 `Signal.to_expr_dict()` 中的表达式使用局部节点表：`kind="dag"`、`version=1`、`nodes` 与 `root`。表内整数引用表达式子节点，避免 JSON 重复嵌套同一子图。保存的 artifact、缓存定位和 `program.system_ir` 使用相同的紧凑表示；加载后恢复共享表达式。
+`source.ir.to_json()` 和 `Signal.to_expr_dict()` 中的表达式使用局部节点表：`kind="dag"`、`version=1`、`nodes` 与 `root`。表内整数引用表达式子节点，避免 JSON 重复嵌套同一子图。保存的 artifact、缓存定位和 `program.system_ir` 使用相同的紧凑表示；加载后恢复共享表达式。
 
 正常使用 `compiler.prepare`、`compiler.compile`、`artifacts.save` 与 `runtime.bind` 不需要手工解析节点表。已有模型的端口、配置和数值行为不变。旧版本编译计划不能混用；遇到计划版本错误时，从模型声明重新 `prepare`、`compile`，再保存产物。
 
@@ -63,4 +63,4 @@ FlyRuler 不创建受限进程或管理系统服务。需要内存隔离时由�
 
 模型运行时的迭代是另一种数学操作，需要明确迭代状态、停止条件和导数语义。已有 [`fr.math.call`](08-operators.md) 允许用户在 provider 内用后端循环实现这样的算子，并声明各后端能力。不需要为了构建期循环引入通用循环算子；只有真实运行时模型需求出现时，再设计相应控制流接口。
 
-实现原理见[开发者章节](../../../dev/components/core/15-compilation-resources.md)，精确接口见[编译资源 API](../../../api/core/api/build_limits.md)。
+实现原理见[开发者章节](../../../dev/components/core/15-compilation-resources.md)，精确接口见[编译资源 API](../../../api/core/api/index.md#build_options)。

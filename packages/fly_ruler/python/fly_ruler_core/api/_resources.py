@@ -14,8 +14,8 @@ from typing import Literal
 from numpy.typing import ArrayLike
 
 from fly_ruler_core._core import PyResource, _fr_resource, _get_current_builder
-from fly_ruler_core.codegen.resources import prepare_interpolator
 
+from ._interpolation import _prepare_interpolator
 from ._matrices import _declare_matrix_table
 
 
@@ -110,7 +110,7 @@ class _ResourceNamespace:
         builder = _get_current_builder()
         path = f"{builder.scope_path}::{name}"
 
-        prepared = prepare_interpolator(
+        prepared = _prepare_interpolator(
             path, grid_points, values, method, n_out, extrapolation=extrapolation
         )
 

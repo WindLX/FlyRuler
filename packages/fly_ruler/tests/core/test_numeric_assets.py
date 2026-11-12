@@ -12,65 +12,65 @@ import fly_ruler_core as core
 import numpy as np
 import pytest
 from fly_ruler_core import api as fr
+from fly_ruler_core import api as payloads
 from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core._core import expr
+from fly_ruler_core.artifacts._assets import read_assets, write_assets
 from fly_ruler_core.codegen.assets import AssetManifest
-from fly_ruler_core.model import payloads as payloads
-from fly_ruler_core.model.payloads import PAYLOADS, PayloadRegistry
+from fly_ruler_core.model.assets import _PAYLOADS
 
 
 def test_policy_threshold_identity_snapshot_and_context_isolation(tmp_path):
     values = np.arange(4.0)
-    registry = PayloadRegistry()
-    inline = registry.externalize(values, kind="constant", path="same", role="values")
-    with payloads.payload_policy(payloads.PayloadPolicy(externalize_threshold=3)):
-        external = registry.externalize(
-            values, kind="constant", path="same", role="values"
-        )
-        with payloads.payload_policy(payloads.PayloadPolicy(externalize_threshold=4)):
-            assert not registry.is_external(
-                registry.externalize(
-                    values, kind="constant", path="same", role="values"
-                )
-            )
-    assert registry.is_ref(inline) and not registry.is_external(inline)
-    assert registry.is_external(external)
-    assert inline["asset_key"] == external["asset_key"]
-    values[:] = -1
-    np.testing.assert_array_equal(registry.resolve(inline), np.arange(4.0))
-    np.testing.assert_array_equal(registry.resolve(external), np.arange(4.0))
-    assert len(registry.collect([inline, external])) == 1
-    for refs in ([inline, external], [external, inline]):
-        assert registry.is_external(next(iter(registry.references(refs).values())))
 
+    @fr.block
+    def Block():
+        p = fr.param("p", default=values)
+        fr.output("y", p)
+
+    @fr.system
+    def System():
+        block = Block("block")
+        fr.export(y=block.y)
+
+    inline = System.build("Root")
+    with fr.build_options(fr.BuildOptions(externalize_threshold=3)):
+        external = System.build("Root")
+        with fr.build_options(fr.BuildOptions(externalize_threshold=4)):
+            assert not System.build("Root").assets
+    assert not inline.assets
+    assert external.assets
+    inline_ref = next(iter(_PAYLOADS.references(inline.ir._artifact_schema()).values()))
+    external_ref = next(
+        iter(_PAYLOADS.references(external.ir._artifact_schema()).values())
+    )
+    assert inline_ref["asset_key"] == external_ref["asset_key"]
+    values[:] = -1
+    np.testing.assert_array_equal(_PAYLOADS.resolve(inline_ref), np.arange(4.0))
+    np.testing.assert_array_equal(
+        _PAYLOADS.resolve(external_ref, assets=external.assets), np.arange(4.0)
+    )
     archive = tmp_path / "assets.npz"
-    registry.save(archive, registry.collect(external))
-    restored = PayloadRegistry()
-    restored.load(archive)
-    assert not restored.resolve(external).flags.writeable
-    np.testing.assert_array_equal(restored.resolve(external), np.arange(4.0))
+    write_assets(archive, external.assets)
+    restored = read_assets(archive)
+    assert not _PAYLOADS.resolve(external_ref, assets=restored).flags.writeable
+    np.testing.assert_array_equal(
+        _PAYLOADS.resolve(external_ref, assets=restored), np.arange(4.0)
+    )
 
     def selected(limit):
-        with payloads.payload_policy(payloads.PayloadPolicy(limit)):
-            return registry.is_external(
-                registry.externalize(
-                    np.arange(4), kind="constant", path="thread", role="values"
-                )
-            )
+        with fr.build_options(fr.BuildOptions(externalize_threshold=limit)):
+            return bool(System.build("Thread").assets)
 
     with ThreadPoolExecutor(2) as pool:
         assert list(pool.map(selected, [3, 4])) == [True, False]
-    assert not registry.is_external(
-        registry.externalize(
-            np.arange(4), kind="constant", path="restored", role="values"
-        )
-    )
+    assert not System.build("Root").assets
 
 
 @pytest.mark.parametrize("limit", [-1, 1.5, True])
 def test_policy_rejects_invalid_threshold(limit):
     with pytest.raises(ValueError, match="non-negative integer"):
-        payloads.PayloadPolicy(limit)
+        payloads.BuildOptions(externalize_threshold=limit)
 
 
 @pytest.mark.parametrize("declaration", ["param", "state", "dstate"])
@@ -150,7 +150,7 @@ def test_all_numeric_paths_defaults_and_relocated_archive(backend, tmp_path):
     target = {"numpy": targets.numpy, "casadi": targets.casadi, "jax": targets.jax}[
         backend
     ]
-    with payloads.payload_policy(payloads.PayloadPolicy(2)):
+    with payloads.build_options(payloads.BuildOptions(externalize_threshold=2)):
         system = make_system()
         source = system.build("Root")
     compiler_settings, compiler_options, compiler_context = (
@@ -193,7 +193,7 @@ def test_all_numeric_paths_defaults_and_relocated_archive(backend, tmp_path):
 
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
-    with payloads.payload_policy(payloads.PayloadPolicy(2)):
+    with payloads.build_options(payloads.BuildOptions(externalize_threshold=2)):
         system = make_system()
         source = system.build("Root")
     compiler_settings, compiler_options, compiler_context = (
@@ -223,6 +223,7 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
     # Verify the native symbolic graph, including first and second query derivatives.
     import casadi as ca
     from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
+    from fly_ruler_core.codegen.python.analysis import analyze_plan
 
     functions, layout = lower_native_program(
         reference.program.plan,
@@ -230,10 +231,13 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
         reference.settings,
         reference.function_set.graph,
         options=reference.options,
+        analysis=analyze_plan(
+            reference.program.plan, "casadi", assets=reference.program.assets
+        ),
     )
     assert layout is not None
     assert all(entry.source_assets for entry in layout.entries)
-    defaults = PAYLOADS.references(
+    defaults = _PAYLOADS.references(
         (
             reference.program.plan.param_defaults,
             reference.program.plan.state_defaults,
@@ -301,6 +305,7 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
     import casadi as ca
     from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
     from fly_ruler_core.codegen.casadi.units import emit_c_units
+    from fly_ruler_core.codegen.python.analysis import analyze_plan
 
     values = np.sin(np.arange(4096) * 0.37)
     constant = fr.math.vector(values)
@@ -331,6 +336,9 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
         reference.settings,
         reference.function_set.graph,
         options=reference.options,
+        analysis=analyze_plan(
+            reference.program.plan, "casadi", assets=reference.program.assets
+        ),
     )
     assert layout is not None
     assert (
@@ -379,7 +387,7 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
 
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
 def test_literal_resources_batch_workspaces(mode, tmp_path):
-    with payloads.payload_policy(payloads.PayloadPolicy(2)):
+    with payloads.build_options(payloads.BuildOptions(externalize_threshold=2)):
         source = make_system().build("Root")
     compiler_settings, compiler_options, compiler_context = (
         core.ModelSettings(),

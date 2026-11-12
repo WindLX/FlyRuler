@@ -7,7 +7,7 @@ import numpy as np
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.runtime.record import Loader, Recorder
 
@@ -29,7 +29,7 @@ def test_recorder_loader_roundtrip_resolves_canonical_and_duplicate_paths(
         fr.export(left=left.state_out, right=right.state_out)
 
     model_program = compilation.prepare(
-        cast(PyIrBuilder, System.build("Root")),
+        cast(ModelDeclaration, System.build("Root")),
     )
     model_target = compilation.compile(model_program, target=targets.casadi)
     model: RuntimeInstance = runtime.bind(model_target)

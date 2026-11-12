@@ -14,8 +14,8 @@ from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
 from fly_ruler_core.codegen.casadi.blocks import initialize_block_functions
 from fly_ruler_core.compiler import options as casadi_options
+from fly_ruler_core.model.assets import _PAYLOADS
 from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
-from fly_ruler_core.model.payloads import PAYLOADS
 
 
 def _system(size=1, *, matrix=False, duplicate=False, prune=False):
@@ -68,7 +68,11 @@ def _decision(model, path="Root.calc"):
 
 
 def _kernels(model):
-    namespace = {"_EXTERNAL_PAYLOADS": PAYLOADS.collect(model.program.plan.resources)}
+    namespace = {
+        "_EXTERNAL_PAYLOADS": _PAYLOADS.collect(
+            model.program.plan.resources, assets=model.program.assets
+        )
+    }
     exec(
         model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(encoding="utf-8"),
         namespace,

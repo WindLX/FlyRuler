@@ -12,7 +12,7 @@
 | `python/fly_ruler_core/artifacts/store.py`、`publication.py` | 内容身份、缓存发布、目标运行文件与 staging |
 | `python/fly_ruler_core/compiler/` | Rust 准备与仅文件的目标生成 |
 | `python/fly_ruler_core/projects.py` | C++/PX4 工程导出与部署描述 |
-| `python/fly_ruler_core/artifacts/casadi.py`、`model/payloads.py` | 既有函数图和固定数值载荷格式 |
+| `python/fly_ruler_core/artifacts/casadi.py`、`model/assets.py` | 既有函数图和固定数值载荷格式 |
 
 ## 三种可交付对象
 

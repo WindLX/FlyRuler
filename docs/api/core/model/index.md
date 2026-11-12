@@ -8,6 +8,7 @@
 
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
+| [`ModelDeclaration`](declaration.md#modeldeclaration) | 类 | [fly_ruler_core.model.declaration](declaration.md) |
 | [`TargetDescription`](target.md#targetdescription) | 类 | [fly_ruler_core.model.target](target.md) |
 | [`TargetKind`](target.md#targetkind) | 类 | [fly_ruler_core.model.target](target.md) |
 | [`ModelProgram`](program.md#modelprogram) | 类 | [fly_ruler_core.model.program](program.md) |

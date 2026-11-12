@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 
 from fly_ruler_core.compiler.options import CompileOptions
-from fly_ruler_core.model.initial import pack_initial, resolve_defaults
+from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
 from fly_ruler_core.model.program import ModelProgram
 
 
@@ -20,16 +20,16 @@ def describe_program(
     description = program.description
     plan = program.plan
     resolved = {
-        "x": resolve_defaults(plan.state_defaults, program.assets),
-        "xd": resolve_defaults(plan.discrete_state_defaults, program.assets),
-        "p": resolve_defaults(plan.param_defaults, program.assets),
+        "x": _resolve_defaults(plan.state_defaults, program.assets),
+        "xd": _resolve_defaults(plan.discrete_state_defaults, program.assets),
+        "p": _resolve_defaults(plan.param_defaults, program.assets),
     }
     defaults = {
         kind: {path: value.tolist() for path, value in values.items()}
         for kind, values in resolved.items()
     }
     initial_values = {
-        kind: pack_initial(description.spaces[kind], values).tolist()
+        kind: _pack_initial(description.spaces[kind], values).tolist()
         for kind, values in resolved.items()
     }
     deployed_project = target is not None and target.get("kind") in (

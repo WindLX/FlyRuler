@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder, SubsystemHandle
+from fly_ruler_core.api.types import ModelDeclaration, SubsystemHandle
 
 from fr_quad.blocks import QuadRotorConfig
 from fr_quad.system import QuadSystem, build_initial_state
@@ -14,8 +14,8 @@ def rotor_config() -> QuadRotorConfig:
     return QuadRotorConfig()
 
 
-def _compile(ir: PyIrBuilder | SubsystemHandle):
-    if not isinstance(ir, PyIrBuilder):
+def _compile(ir: ModelDeclaration | SubsystemHandle):
+    if not isinstance(ir, ModelDeclaration):
         raise TypeError("expected a top-level system builder")
     return runtime.bind(
         compiler.compile(

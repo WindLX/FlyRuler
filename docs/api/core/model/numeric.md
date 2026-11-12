@@ -32,7 +32,7 @@ type RealSequence = Sequence[float | RealSequence]
 
 由实数或嵌套实数序列组成的规则序列；字符串不属于数值序列。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:28`
 
 <a id="supportsmultiply"></a>
 
@@ -50,7 +50,7 @@ class SupportsMultiply(Protocol)
 | --- | --- | --- |
 | <code>*</code> | <code>&#95;&#95;mul&#95;&#95;</code> | 返回算术结果，不要求结果类型等于输入类型。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:32`
 
 <a id="supportsdivide"></a>
 
@@ -68,7 +68,7 @@ class SupportsDivide(Protocol)
 | --- | --- | --- |
 | <code>/</code> | <code>&#95;&#95;truediv&#95;&#95;</code> | 返回算术结果，不要求结果类型等于输入类型。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:29`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:40`
 
 <a id="supportsadd"></a>
 
@@ -86,7 +86,7 @@ class SupportsAdd(Protocol)
 | --- | --- | --- |
 | <code>+</code> | <code>&#95;&#95;add&#95;&#95;</code> | 返回算术结果，不要求结果类型等于输入类型。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:48`
 
 <a id="supportssubtract"></a>
 
@@ -104,7 +104,7 @@ class SupportsSubtract(Protocol)
 | --- | --- | --- |
 | <code>-</code> | <code>&#95;&#95;sub&#95;&#95;</code> | 返回算术结果，不要求结果类型等于输入类型。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:56`
 
 <a id="multiply"></a>
 
@@ -115,7 +115,7 @@ class SupportsSubtract(Protocol)
 | 调用形式 | 返回类型 |
 | --- | --- |
 | <code>multiply(value: float, constant: float)</code> | <code>float</code> |
-| <code>multiply(value: RealSequence, constant: float)</code> | <code>NumpyArray</code> |
+| <code>multiply(value: RealSequence, constant: float)</code> | <code>NDArray[np.float64]</code> |
 | <code>multiply(value: SupportsMultiply[R], constant: float)</code> | <code>R</code> |
 
 执行逐元素算术，只对普通数值序列进行数组化。
@@ -131,7 +131,7 @@ class SupportsSubtract(Protocol)
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>float \| NumpyArray \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
+| <code>float \| NDArray[np.float64] \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
 
 **异常**
 
@@ -140,7 +140,7 @@ class SupportsSubtract(Protocol)
 | <code>TypeError</code>  | 序列包含字符串、符号或其他非实数元素。 |
 | <code>ValueError</code> | 嵌套序列形状不规则。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:82`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:93`
 
 <a id="divide"></a>
 
@@ -151,7 +151,7 @@ class SupportsSubtract(Protocol)
 | 调用形式 | 返回类型 |
 | --- | --- |
 | <code>divide(value: float, constant: float)</code> | <code>float</code> |
-| <code>divide(value: RealSequence, constant: float)</code> | <code>NumpyArray</code> |
+| <code>divide(value: RealSequence, constant: float)</code> | <code>NDArray[np.float64]</code> |
 | <code>divide(value: SupportsDivide[R], constant: float)</code> | <code>R</code> |
 
 执行逐元素算术，只对普通数值序列进行数组化。
@@ -167,7 +167,7 @@ class SupportsSubtract(Protocol)
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>float \| NumpyArray \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
+| <code>float \| NDArray[np.float64] \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
 
 **异常**
 
@@ -176,7 +176,7 @@ class SupportsSubtract(Protocol)
 | <code>TypeError</code>  | 序列包含字符串、符号或其他非实数元素。 |
 | <code>ValueError</code> | 嵌套序列形状不规则。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:117`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:128`
 
 <a id="add"></a>
 
@@ -187,7 +187,7 @@ class SupportsSubtract(Protocol)
 | 调用形式 | 返回类型 |
 | --- | --- |
 | <code>add(value: float, constant: float)</code> | <code>float</code> |
-| <code>add(value: RealSequence, constant: float)</code> | <code>NumpyArray</code> |
+| <code>add(value: RealSequence, constant: float)</code> | <code>NDArray[np.float64]</code> |
 | <code>add(value: SupportsAdd[R], constant: float)</code> | <code>R</code> |
 
 执行逐元素算术，只对普通数值序列进行数组化。
@@ -203,7 +203,7 @@ class SupportsSubtract(Protocol)
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>float \| NumpyArray \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
+| <code>float \| NDArray[np.float64] \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
 
 **异常**
 
@@ -212,7 +212,7 @@ class SupportsSubtract(Protocol)
 | <code>TypeError</code>  | 序列包含字符串、符号或其他非实数元素。 |
 | <code>ValueError</code> | 嵌套序列形状不规则。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:152`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:163`
 
 <a id="subtract"></a>
 
@@ -223,7 +223,7 @@ class SupportsSubtract(Protocol)
 | 调用形式 | 返回类型 |
 | --- | --- |
 | <code>subtract(value: float, constant: float)</code> | <code>float</code> |
-| <code>subtract(value: RealSequence, constant: float)</code> | <code>NumpyArray</code> |
+| <code>subtract(value: RealSequence, constant: float)</code> | <code>NDArray[np.float64]</code> |
 | <code>subtract(value: SupportsSubtract[R], constant: float)</code> | <code>R</code> |
 
 执行逐元素算术，只对普通数值序列进行数组化。
@@ -239,7 +239,7 @@ class SupportsSubtract(Protocol)
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>float \| NumpyArray \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
+| <code>float \| NDArray[np.float64] \| R</code> | 标量返回 float，序列返回 float64 数组；其他输入返回其原生算术结果。 |
 
 **异常**
 
@@ -248,4 +248,4 @@ class SupportsSubtract(Protocol)
 | <code>TypeError</code>  | 序列包含字符串、符号或其他非实数元素。 |
 | <code>ValueError</code> | 嵌套序列形状不规则。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:187`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/numeric.py:198`

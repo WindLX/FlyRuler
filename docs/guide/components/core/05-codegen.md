@@ -174,15 +174,15 @@ native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力�
 from fly_ruler_core import runtime
 
 from fly_ruler_core import artifacts, compiler
-from fly_ruler_core.model.payloads import PayloadPolicy, payload_policy
+from fly_ruler_core.api import BuildOptions, build_options
 
-with payload_policy(PayloadPolicy(externalize_threshold=256)):
+with build_options(BuildOptions(externalize_threshold=256)):
     builder = System.build("Root")
 program = compiler.prepare(builder)
 model = runtime.bind(compiler.compile(program))
 ```
 
-默认阈值为 1024，严格超过才外置；恰好达到阈值仍内联。阈值按每个准备后的物理数组的元素数计算，不是字节数、逻辑矩阵面积或模型总数；稀疏矩阵系数和各索引数组分别判断。上下文退出后恢复外层策略，并发构建互不改变策略。作用域外预先创建的常量在创建时选择编码，随后仍可被模型消费；策略属于声明载荷编码，不属于模型数值设置或部署 target。
+默认阈值为 1024，严格超过才外置；恰好达到阈值仍内联。阈值按每个准备后的物理数组的元素数计算，不是字节数、逻辑矩阵面积或模型总数；稀疏矩阵系数和各索引数组分别判断。上下文退出后恢复外层策略，并发构建互不改变策略。作用域外预先创建的常量内联保存数值，随后可被多个声明独立消费；策略属于声明载荷编码，不属于模型数值设置或部署 target。
 
 每个数组先获得包含 dtype、shape、用途和内容身份的引用，再选择 inline 或 external 编码。声明时保存数值快照，之后修改调用者数组不改变模型。阈值不改变数学语义、稀疏结构或 native 资源绑定。
 
@@ -196,7 +196,7 @@ model = runtime.bind(compiler.compile(program))
 
 含符号的表达式仍保持符号依赖，不根据 default 判定结构零；`zeros/ones/eye` 等算法构造不会为托管而展开为大数组。形状、轴等静态算子属性也不当作数值资源。默认值只初始化 `p/x/xd`，这些空间之后仍可改变；例如 list `[[1.], [2.]]` 与同值 NumPy 数组都保留 `(2, 1)`。
 
-归档与运行包从同一资产清单选择数据，但用途不同：
+完整归档从声明/模型拥有的资产保存数据，目标运行包从计划筛选活资产；两者用途不同：
 
 - **系统源资产 `assets.npz`**：系统 artifact 发布或 `artifacts.save(program)` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
 - **native 运行资源 `resources/native_resources.npz`**：native/native_batch 转换及 C++/PX4 工程导出时，选择活的固定资源和字面量，派生内核消费布局。这里没有大小阈值：linear 网格/节点、cubic 几何/系数、固定矩阵值及必要索引、固定字面量统一绑定资源。用户参数、默认值和状态初值不进入此只读区。embedded 使用同一布局生成 BIN，再转换成只读对象，不生成运行 NPZ。

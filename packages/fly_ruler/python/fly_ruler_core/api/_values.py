@@ -81,3 +81,29 @@ def _as_signal(value: object) -> PySignal:
         shape=tuple(array.shape) or (1,),
         dtype="Bool" if array.dtype.kind == "b" else "Float",
     )
+
+
+def _normalize_default(
+    value: object, *, declaration: str, dim: tuple[int, ...] | None
+) -> tuple[object, tuple[int, ...]]:
+    """校验三个可变空间共用的数值初值，保留显式 shape 和参数推断。"""
+    if isinstance(value, PySignal):
+        raise TypeError(
+            f"{declaration} default must be a numeric constant, not a Signal"
+        )
+    try:
+        array = np.asarray(value)
+    except (TypeError, ValueError) as error:
+        raise TypeError(
+            f"{declaration} default must be a regular numeric array "
+            "without ragged shapes"
+        ) from error
+    if array.dtype.kind not in "biuf":
+        raise TypeError(f"{declaration} default must contain numeric values")
+    if array.ndim > 2:
+        raise TypeError("defaults support only scalar/vector/matrix values")
+    shape = tuple(array.shape) or (1,)
+    if dim is not None and shape != (dim or (1,)):
+        raise ValueError(f"{declaration} default has shape {shape}, expected {dim}")
+    normalized: object = array.item() if array.ndim == 0 else array
+    return normalized, shape if dim is None else dim

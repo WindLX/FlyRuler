@@ -118,7 +118,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 | **PyO3 公共入口与类型声明**：`rust/src/ffi/`、`python/fly_ruler_core/_core.pyi` | `just _test-rust`、`just check` |
 | **NumPy、JAX lowering 与模板**：`python/fly_ruler_core/codegen/python/` | `just test-python-one tests/core/codegen` |
 | **CasADi、native 与 C++ codegen**：`python/fly_ruler_core/codegen/casadi/` | `just test-python-one tests/core/codegen` |
-| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/publication.py`、`model/payloads.py`、`runtime/` | `just test` |
+| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/publication.py`、`model/assets.py`、`runtime/` | `just test` |
 | **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`backend_spec.py` | `just test` |
 | **JAX 进程级配置**：`python/fly_ruler_core/runtime/jax_config.py` | `just test` |
 

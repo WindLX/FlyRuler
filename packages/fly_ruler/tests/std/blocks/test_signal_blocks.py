@@ -7,7 +7,7 @@ import pytest
 from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.continous import StateSpace, StateSpaceConfig
@@ -30,7 +30,7 @@ from fly_ruler_std.blocks.wind import (
 
 
 def _compile(builder) -> "RuntimeInstance":
-    """Compile a PyIrBuilder."""
+    """Compile a ModelDeclaration."""
     compiler_settings = ModelSettings(integrator="euler", dt=0.01)
     compiler_context = OperationContext()
     model_program = compilation.prepare(
@@ -79,7 +79,7 @@ def test_quaternion_and_matrix_rigid_body_trajectories_match() -> None:
         fr.export(quat_dcm=quat_body.DCM, matrix_dcm=matrix_body.DCM)
 
     model_program = compilation.prepare(
-        cast(PyIrBuilder, Sys.build("Sys")),
+        cast(ModelDeclaration, Sys.build("Sys")),
         settings=ModelSettings(integrator="rk4", dt=0.01, so3_integrator="rkmk"),
     )
     model_target = compilation.compile(model_program, target=targets.casadi)
@@ -562,7 +562,7 @@ def test_dryden_zero_airspeed_casadi_jacobian_is_finite() -> None:
         fr.export(gust=dryden.gust_vel_body)
 
     model_program = compilation.prepare(
-        cast(PyIrBuilder, Sys.build("Root")),
+        cast(ModelDeclaration, Sys.build("Root")),
     )
     model_target = compilation.compile(model_program, target=targets.casadi)
     model = runtime.bind(model_target)

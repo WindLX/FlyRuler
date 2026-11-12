@@ -8,12 +8,13 @@ from typing import Any
 
 import fly_ruler_core as core
 import numpy as np
-from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core import runtime, targets
+from fly_ruler_core.model.assets import _PAYLOADS
+from fly_ruler_core.model.declaration import ModelDeclaration
 
 
-def _compile(ir: _core.PyIrBuilder) -> runtime.RuntimeInstance[Any]:
+def _compile(ir: ModelDeclaration) -> runtime.RuntimeInstance[Any]:
     return runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(ir, settings=core.ModelSettings(dt=0.01)),
@@ -66,7 +67,7 @@ def test_large_param_default_is_externalized_but_builds_normally() -> None:
         fr.export()
 
     builder = Sys.build("Root")
-    schema = PAYLOADS.for_json(builder._artifact_schema(include_exprs=False))
+    schema = _PAYLOADS.for_json(builder.ir._artifact_schema(include_exprs=False))
     default_value = schema["blocks"]["Root.block"]["params"]["big"]["default_value"]
     assert default_value["__flyruler_payload__"] == "external_array"
     assert default_value["size"] == 2000

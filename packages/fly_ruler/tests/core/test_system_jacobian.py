@@ -13,6 +13,7 @@ import pytest
 from fly_ruler_core import _core, artifacts, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
 type BuiltinTarget = _BuiltinTarget[Literal["casadi"]] | _BuiltinTarget[Literal["jax"]]
@@ -57,7 +58,7 @@ def test_euclidean_query_executes_and_uses_matrix_layout(
         core.compiler.compile(
             core.compiler.prepare(
                 cast(
-                    _core.PyIrBuilder,
+                    ModelDeclaration,
                     _EuclideanQuerySystem.build("_EuclideanQuerySystem"),
                 )
             ),
@@ -99,7 +100,7 @@ def test_numpy_reports_automatic_differentiation_capability_error() -> None:
             core.compiler.compile(
                 core.compiler.prepare(
                     cast(
-                        _core.PyIrBuilder,
+                        ModelDeclaration,
                         _EuclideanQuerySystem.build("_EuclideanQuerySystem"),
                     )
                 ),
@@ -132,7 +133,7 @@ def test_direct_export_is_a_derivative_cut_at_the_consumed_output(
 
     model = runtime.bind(
         core.compiler.compile(
-            core.compiler.prepare(cast(_core.PyIrBuilder, Query.build("Query"))),
+            core.compiler.prepare(cast(ModelDeclaration, Query.build("Query"))),
             target=backend,
         )
     )
@@ -184,7 +185,7 @@ def test_equal_valued_expression_export_is_not_a_shared_derivative_cut(
     with pytest.raises(ValueError, match="jacobian_no_dependency"):
         runtime.bind(
             core.compiler.compile(
-                core.compiler.prepare(cast(_core.PyIrBuilder, Query.build("Query"))),
+                core.compiler.prepare(cast(ModelDeclaration, Query.build("Query"))),
                 target=targets.casadi,
             )
         )
@@ -223,7 +224,7 @@ def test_query_rejects_block_scope_and_unrelated_signals() -> None:
         runtime.bind(
             core.compiler.compile(
                 core.compiler.prepare(
-                    cast(_core.PyIrBuilder, InvalidSystem.build("InvalidSystem"))
+                    cast(ModelDeclaration, InvalidSystem.build("InvalidSystem"))
                 )
             )
         )
@@ -260,7 +261,7 @@ def test_query_resolves_signals_through_nested_subsystem_boundaries() -> None:
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(
-                cast(_core.PyIrBuilder, ClosedSystem.build("ClosedSystem"))
+                cast(ModelDeclaration, ClosedSystem.build("ClosedSystem"))
             ),
             target=targets.casadi,
         )
@@ -304,7 +305,7 @@ def test_query_declared_inside_subsystem_stops_at_its_public_input() -> None:
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(
-                cast(_core.PyIrBuilder, OuterSystem.build("OuterSystem"))
+                cast(ModelDeclaration, OuterSystem.build("OuterSystem"))
             ),
             target=targets.casadi,
         )
@@ -371,7 +372,7 @@ def test_nested_query_uses_local_inputs_for_external_operating_point(
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(
-                cast(_core.PyIrBuilder, RootSystem.build("RootSystem"))
+                cast(ModelDeclaration, RootSystem.build("RootSystem"))
             ),
             target=targets.casadi,
         )
@@ -418,7 +419,7 @@ def test_so3_subsystem_output_proxy_preserves_tangent_representation() -> None:
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(
-                cast(_core.PyIrBuilder, OuterSystem.build("OuterSystem"))
+                cast(ModelDeclaration, OuterSystem.build("OuterSystem"))
             ),
             target=targets.casadi,
         )
@@ -460,7 +461,7 @@ def test_query_preserves_real_operating_point_feedback_dependency() -> None:
         runtime.bind(
             core.compiler.compile(
                 core.compiler.prepare(
-                    cast(_core.PyIrBuilder, FeedbackSystem.build("FeedbackSystem"))
+                    cast(ModelDeclaration, FeedbackSystem.build("FeedbackSystem"))
                 ),
                 target=targets.casadi,
             )
@@ -477,7 +478,7 @@ def test_jacobian_artifact_round_trip(tmp_path: Path) -> None:
         core.compiler.compile(
             core.compiler.prepare(
                 cast(
-                    _core.PyIrBuilder,
+                    ModelDeclaration,
                     _EuclideanQuerySystem.build("_EuclideanQuerySystem"),
                 ),
                 settings=spec_settings,
@@ -492,7 +493,7 @@ def test_jacobian_artifact_round_trip(tmp_path: Path) -> None:
         core.compiler.compile(
             core.compiler.prepare(
                 cast(
-                    _core.PyIrBuilder,
+                    ModelDeclaration,
                     _EuclideanQuerySystem.build("_EuclideanQuerySystem"),
                 ),
                 settings=spec_settings,
@@ -532,7 +533,7 @@ def test_jacobian_is_available_in_native_codegen(tmp_path: Path) -> None:
         core.compiler.compile(
             core.compiler.prepare(
                 cast(
-                    _core.PyIrBuilder,
+                    ModelDeclaration,
                     _EuclideanQuerySystem.build("_EuclideanQuerySystem"),
                 ),
                 context=core.OperationContext(store=tmp_path),
@@ -606,7 +607,7 @@ def test_so3_queries_use_right_tangent_coordinates(
 
     model = runtime.bind(
         core.compiler.compile(
-            core.compiler.prepare(cast(_core.PyIrBuilder, System.build("System"))),
+            core.compiler.prepare(cast(ModelDeclaration, System.build("System"))),
             target=backend,
         )
     )
@@ -647,7 +648,7 @@ def test_quaternion_sign_does_not_change_tangent_jacobian() -> None:
 
     model = runtime.bind(
         core.compiler.compile(
-            core.compiler.prepare(cast(_core.PyIrBuilder, System.build("System"))),
+            core.compiler.prepare(cast(ModelDeclaration, System.build("System"))),
             target=targets.jax,
         )
     )

@@ -19,7 +19,7 @@ from fly_ruler_core.codegen.python.analysis import analyze_plan
 from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
 from fly_ruler_core.codegen.python.resources import render_resources
 from fly_ruler_core.compiler import options as casadi_options
-from fly_ruler_core.model.payloads import PAYLOADS
+from fly_ruler_core.model.assets import _PAYLOADS
 
 from .codegen.compiler_support import compile_c
 
@@ -334,7 +334,7 @@ def test_rank_and_exact_structure(shape, sparse):
         resource = model.program.plan.resources["Root.b::table"]
         # A coefficient that is zero at the first node must still be stored.
         np.testing.assert_array_equal(
-            PAYLOADS.resolve(resource["data"]["columns"]), [0]
+            _PAYLOADS.resolve(resource["data"]["columns"]), [0]
         )
 
 

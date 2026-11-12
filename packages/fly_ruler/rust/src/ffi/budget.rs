@@ -57,7 +57,7 @@ impl Budget {
         if value > limit {
             self.failed = true;
             return Err(BuildBudgetError::new_err(format!(
-                "declaration_budget_exceeded: stage=declaration path={} operation={operation} metric={metric} actual={value} limit={limit}; reduce the declared graph or explicitly raise BuildLimits",
+                "declaration_budget_exceeded: stage=declaration path={} operation={operation} metric={metric} actual={value} limit={limit}; reduce the declared graph or explicitly raise BuildOptions budgets",
                 self.path
             )));
         }

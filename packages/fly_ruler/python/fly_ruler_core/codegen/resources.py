@@ -12,11 +12,11 @@ from dataclasses import dataclass
 from typing import Literal, cast
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import NDArray
 from scipy.interpolate import make_interp_spline
 
 from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core.model.payloads import PAYLOADS, AssetArrays
+from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays
 
 type ResourceMap = Mapping[str, Mapping[str, object]]
 
@@ -163,121 +163,6 @@ def prepare_cubic(
     )
 
 
-def prepare_interpolator(
-    path: str,
-    grid_points: Sequence[ArrayLike],
-    values: ArrayLike,
-    method: str,
-    n_out: int | None,
-    *,
-    extrapolation: Literal["polynomial", "linear"] = "polynomial",
-) -> InterpolatorData:
-    """校验固定表并准备共享 payload，不依赖后端构图或模板。
-
-    Args:
-        path: 资源在模型中的完整路径。
-        grid_points: 每轴数据节点。
-        values: 前导网格轴与尾部输出轴组成的表值。
-        method: linear 或 cubic。
-        n_out: 显式输出通道数；None 表示从尾部轴推断。
-        extrapolation: cubic的端胞策略；默认polynomial，linear选择边界切线延拓。
-
-    Returns:
-        用于 Rust 声明注册的元数据与可序列化 payload。
-
-    Raises:
-        ValueError: 方法、节点、表值或输出通道数不符合声明契约。
-    """
-    if extrapolation not in ("polynomial", "linear"):
-        raise ValueError(f"Unsupported extrapolation: {extrapolation!r}")
-    if method not in {"linear", "cubic"}:
-        raise ValueError(f"Unsupported interpolator method: {method!r}")
-    grids = [np.asarray(grid, dtype=float) for grid in grid_points]
-    if not grids:
-        raise ValueError("Interpolator requires at least one grid dimension")
-    if any(grid.ndim != 1 or grid.size < 2 for grid in grids):
-        raise ValueError(
-            "Each interpolator grid must be a 1-D array with at least two points"
-        )
-    if method == "linear" and any(
-        not np.all(np.isfinite(grid)) or not np.all(np.diff(grid) > 0) for grid in grids
-    ):
-        raise ValueError("Linear grids must be finite and strictly increasing")
-    array = np.asarray(values, dtype=float)
-    grid_shape = tuple(grid.size for grid in grids)
-    if array.ndim < len(grids):
-        raise ValueError("Interpolator values must include one leading axis per grid")
-    if array.shape[: len(grids)] != grid_shape:
-        raise ValueError(
-            "Interpolator values leading dimensions must match grid lengths"
-        )
-    output_shape = list(array.shape[len(grids) :])
-    inferred_n_out = int(np.prod(output_shape)) if output_shape else 1
-    if n_out is not None and n_out != inferred_n_out:
-        raise ValueError(
-            f"n_out={n_out} does not match values output size {inferred_n_out}"
-        )
-    data: dict[str, object] = {
-        "grid_points": [
-            PAYLOADS.externalize(
-                grid, kind="resource", path=path, role=f"grid_points_{axis}"
-            )
-            for axis, grid in enumerate(grids)
-        ],
-        "values": PAYLOADS.externalize(
-            array, kind="resource", path=path, role="values"
-        ),
-        "method": method,
-        "n_out": inferred_n_out,
-        "output_shape": output_shape,
-    }
-    if method == "cubic":
-        cubic = prepare_cubic(grids, array, extrapolation=extrapolation)
-        data.update(
-            coefficients=PAYLOADS.externalize(
-                cubic.coefficients,
-                kind="resource",
-                path=path,
-                role="cubic_coefficients",
-            ),
-            cubic_breaks=[
-                PAYLOADS.externalize(
-                    breaks, kind="resource", path=path, role=f"cubic_breaks_{axis}"
-                )
-                for axis, breaks in enumerate(cubic.breaks)
-            ],
-            cubic_shared_coefficients=PAYLOADS.externalize(
-                cubic.shared_coefficients,
-                kind="resource",
-                path=path,
-                role="cubic_shared_coefficients",
-            ),
-            cubic_shared_axes=[
-                PAYLOADS.externalize(
-                    axis, kind="resource", path=path, role=f"cubic_shared_axis_{i}"
-                )
-                for i, axis in enumerate(cubic.shared_axes)
-            ],
-            cubic_basis=[
-                PAYLOADS.externalize(
-                    basis, kind="resource", path=path, role=f"cubic_basis_{axis}"
-                )
-                for axis, basis in enumerate(cubic.basis)
-            ],
-        )
-    return InterpolatorData(
-        payload=data,
-        method=cast(Literal["linear", "cubic"], method),
-        input_dims=[list(grid.shape) for grid in grids],
-        value_shape=list(array.shape) if array.ndim <= 2 else [int(array.size)],
-        grid_shape=list(grid_shape)
-        if len(grid_shape) <= 2
-        else [int(np.prod(grid_shape))],
-        output_shape=output_shape or [1],
-        n_out=inferred_n_out,
-    )
-
-
 def resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
     """读取编译计划中原有的资源数据，不引入后端专属表示。
 
@@ -384,12 +269,12 @@ def _decode_interpolation(
     """共用固定表的形状/样条解码，矩阵与普通通道使用相同数学。"""
     grids = tuple(cast(Sequence[object], data.get("grid_points", ())))
     grid_shape = tuple(
-        np.asarray(PAYLOADS.resolve(grid, assets=assets)).size for grid in grids
+        np.asarray(_PAYLOADS.resolve(grid, assets=assets)).size for grid in grids
     )
     if not grids:
         raise ValueError(f"Resource {path!r}: missing interpolation grid")
     values = data.get("values", [])
-    array = np.asarray(PAYLOADS.resolve(values, assets=assets), dtype=np.float64)
+    array = np.asarray(_PAYLOADS.resolve(values, assets=assets), dtype=np.float64)
     if array.shape[: len(grids)] != grid_shape:
         raise ValueError(f"Resource {path!r}: values leading shape does not match grid")
     values_grid = array.reshape((*grid_shape, -1))
@@ -403,11 +288,11 @@ def _decode_interpolation(
         breaks = tuple(cast(Sequence[object], data["cubic_breaks"]))
         basis = tuple(cast(Sequence[object], data["cubic_basis"]))
         nodes = tuple(
-            np.asarray(PAYLOADS.resolve(g, assets=assets), dtype=np.float64)
+            np.asarray(_PAYLOADS.resolve(g, assets=assets), dtype=np.float64)
             for g in breaks
         )
         polynomials = tuple(
-            np.asarray(PAYLOADS.resolve(g, assets=assets), dtype=np.float64)
+            np.asarray(_PAYLOADS.resolve(g, assets=assets), dtype=np.float64)
             for g in basis
         )
         # 同一轴几何生成同一共享函数；这是去重身份，不是文件完整性校验。
@@ -429,12 +314,12 @@ def _decode_interpolation(
             groups,
             coefficients,
             np.asarray(
-                PAYLOADS.resolve(coefficients, assets=assets), dtype=np.float64
+                _PAYLOADS.resolve(coefficients, assets=assets), dtype=np.float64
             ).reshape((*(int(g.size + 2) for g in nodes), n_out)),
             tuple(cast(Sequence[object], data["cubic_shared_axes"])),
             data["cubic_shared_coefficients"],
             np.asarray(
-                PAYLOADS.resolve(data["cubic_shared_coefficients"], assets=assets),
+                _PAYLOADS.resolve(data["cubic_shared_coefficients"], assets=assets),
                 dtype=np.float64,
             ).reshape((*grid_shape, n_out)),
         )

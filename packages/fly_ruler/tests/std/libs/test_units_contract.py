@@ -10,7 +10,7 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder, Signal
+from fly_ruler_core.api.types import ModelDeclaration, Signal
 from fly_ruler_core.model.numeric import RealSequence
 from fly_ruler_core.runtime import NumpyArray
 from fly_ruler_std.libs.units import (
@@ -243,7 +243,7 @@ def test_signal_numpy_compilation(case: Case) -> None:
         fr.export(converted=block.converted)
 
     model_program = compilation.prepare(
-        cast(PyIrBuilder, System.build("Root")),
+        cast(ModelDeclaration, System.build("Root")),
     )
     model_target = compilation.compile(model_program, target=targets.numpy)
     model = runtime.bind(model_target)

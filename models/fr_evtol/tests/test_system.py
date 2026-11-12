@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core.api.types import PyIrBuilder
+from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_core.runtime.instance import RuntimeInstance
 
 from fr_evtol.config import eVTOLConfig
@@ -19,8 +19,8 @@ _STEPS = 5
 def _compile(config: eVTOLConfig) -> RuntimeInstance[Any]:
     """编译顶层 `eVTOLSystem`，确保每个块输入都有来源连接。"""
     builder = eVTOLSystem.build("Root", config)
-    if not isinstance(builder, PyIrBuilder):
-        raise TypeError("eVTOLSystem 应返回顶层 PyIrBuilder")
+    if not isinstance(builder, ModelDeclaration):
+        raise TypeError("eVTOLSystem 应返回顶层 ModelDeclaration")
     return runtime.bind(
         compiler.compile(
             compiler.prepare(builder, settings=ModelSettings(integrator="rk4", dt=_DT)),
