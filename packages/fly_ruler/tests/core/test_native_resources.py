@@ -14,9 +14,10 @@ from fly_ruler_core.codegen.casadi.native_resources import (
     _NativeResourcePlan,
 )
 from fly_ruler_core.codegen.casadi.resources import (
-    build_cubic_interpolant,
-    build_linear_interpolant,
+    _build_cubic_interpolant,
+    _build_linear_interpolant,
 )
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _analyze_plan
 from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 
@@ -32,12 +33,12 @@ def test_resource_input_value_and_mixed_ad(method, shape, tmp_path):
         layout = _add_interpolation(
             plan, "Root::table", cubic.breaks, cubic.coefficients, basis=cubic.basis
         )
-        reference = build_cubic_interpolant(
+        reference = _build_cubic_interpolant(
             "reference", cubic.breaks, cubic.basis, cubic.coefficients, shape, 3
         )
     else:
         layout = _add_interpolation(plan, "Root::table", grids, values)
-        reference = build_linear_interpolant(
+        reference = _build_linear_interpolant(
             "reference", grids, values.reshape((-1, 3), order="F").T
         )
     plan.seal()
@@ -206,7 +207,9 @@ def test_public_native_matrix_resource_modes(mode, method, tmp_path):
             reference.program,
             target=targets.NativeTarget(resource_mode=mode),
             context=compiler_context,
-            options=reference.target_program.options,
+            options=CompileOptions(
+                prune_unused=reference.target_program.description.prune_unused
+            ),
         )
     )
     for q in (-2.0, 0.0, 0.5, 1.0, 5.0):
@@ -258,7 +261,9 @@ def test_batch_resources_remain_isolated_across_models_and_threads(mode, tmp_pat
                     batch_size=4, num_threads=2, resource_mode=mode
                 ),
                 context=compiler_context,
-                options=reference.target_program.options,
+                options=CompileOptions(
+                    prune_unused=reference.target_program.description.prune_unused
+                ),
             )
         )
         for reference in references
@@ -337,7 +342,9 @@ def test_resource_binding_reaches_dynamics_constraint_history_and_flow(
             reference.program,
             target=target,
             context=compiler_context,
-            options=reference.target_program.options,
+            options=CompileOptions(
+                prune_unused=reference.target_program.description.prune_unused
+            ),
         )
     )
     for gain in (0.7, 1.3):
@@ -414,7 +421,9 @@ def test_fresh_native_restore_does_not_load_python_runtime_tables(tmp_path):
             reference.program,
             target=targets.NativeTarget(),
             context=compiler_context,
-            options=reference.target_program.options,
+            options=CompileOptions(
+                prune_unused=reference.target_program.description.prune_unused
+            ),
         )
     )
     saved = core.artifacts.save(native.target_program, output_dir=tmp_path / "saved")
@@ -507,10 +516,12 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
         analysis=_analyze_plan(
             reference.program.plan,
             "casadi",
-            prune_unused=reference.options.prune_unused,
+            prune_unused=reference.target_program.description.prune_unused,
             assets=reference.program.assets,
         ),
-        options=reference.options,
+        options=CompileOptions(
+            prune_unused=reference.target_program.description.prune_unused
+        ),
     )
     assert resource_plan is not None
     z = np.r_[0.41, np.cos(np.arange(size) * 0.1)]

@@ -149,7 +149,7 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
 
     assert model.backend.name == "numpy-adapter"
     assert model.artifact is not None
-    assert model.target_program.options.prune_unused is prune_unused
+    assert model.target_program.description.prune_unused is prune_unused
     assert model.optimization.enabled is prune_unused
     source = model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
         encoding="utf-8"
@@ -170,7 +170,7 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
     moved = tmp_path / "moved"
     shutil.move(output, moved)
     restored = runtime.bind(moved, backend=backend.runtime_factory())
-    assert restored.target_program.options.prune_unused is prune_unused
+    assert restored.target_program.description.prune_unused is prune_unused
     assert restored.optimization == model.optimization
     assert (
         "unused_diagnostic"

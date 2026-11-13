@@ -407,7 +407,6 @@ def main() -> None:
                 reference.program,
                 target=targets.NativeTarget(),
                 context=compiler_context,
-                options=reference.target_program.options,
             )
         )
         core.artifacts.save(native.target_program, output_dir=work / "native-bundle")
@@ -572,7 +571,6 @@ def main() -> None:
             core.compiler.compile(
                 casadi_model.program,
                 target=targets.NativeTarget(),
-                options=casadi_model.target_program.options,
             )
         )
         native_x = native.x.build({"Root.plant::position": [1.0]})
@@ -684,7 +682,6 @@ np.testing.assert_allclose(r.x_next, json.loads(sys.argv[2]))
                 casadi_model.program,
                 target=batch_target,
                 context=compiler_context,
-                options=casadi_model.target_program.options,
             )
         )
         batch_saved = core.artifacts.save(

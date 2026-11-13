@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import cast
 
+from fly_ruler_core.artifacts.target import TargetProgram
 from fly_ruler_core.artifacts.types import ArtifactFile
-from fly_ruler_core.model.program import TargetProgram
 from fly_ruler_core.operators._binding import _bind_calls
 from fly_ruler_core.operators._requirements import _restore_requirements
 

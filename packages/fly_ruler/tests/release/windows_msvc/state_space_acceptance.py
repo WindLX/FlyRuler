@@ -105,7 +105,6 @@ def run(output: Path, build: targets.NativeBuildOptions):
                 reference.program,
                 target=target,
                 context=compiler_context,
-                options=reference.target_program.options,
             )
         )
         assert model.artifact is not None
@@ -118,7 +117,6 @@ def run(output: Path, build: targets.NativeBuildOptions):
                 reference.program,
                 target=target,
                 context=compiler_context,
-                options=reference.target_program.options,
             )
         )
         assert warm.artifact is not None and warm.artifact.cache_hit

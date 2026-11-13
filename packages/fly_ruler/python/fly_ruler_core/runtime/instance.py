@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, Self, TypeVar, cast
 
 from fly_ruler_core.artifacts import Artifact
-from fly_ruler_core.codegen.options import CompileOptions
+from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
 from fly_ruler_core.model._initial import _resolve_defaults
 from fly_ruler_core.model.description import (
     ModelDescription,
@@ -19,9 +19,8 @@ from fly_ruler_core.model.description import (
     StatePairInfo,
     _optimization_report,
 )
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
+from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.settings import ModelSettings
-from fly_ruler_core.model.target import TargetKind
 from fly_ruler_core.operation import CompilationReport
 
 from .backend import (
@@ -69,7 +68,7 @@ class RuntimeInstance(Generic[ArrayT]):
     def optimization(self) -> OptimizationReport:
         """返回只读依赖裁切报告；统计按表达式根计数。"""
         return _optimization_report(
-            self.program.plan, enabled=self.options.prune_unused
+            self.program.plan, enabled=self.target_program.description.prune_unused
         )
 
     _target_program: TargetProgram[object] = field(repr=False)
@@ -98,11 +97,6 @@ class RuntimeInstance(Generic[ArrayT]):
     def settings(self) -> ModelSettings:
         """返回模型的数值设置。"""
         return self.program.settings
-
-    @property
-    def options(self) -> CompileOptions:
-        """返回随目标保存的生成选项。"""
-        return self._target_program.options
 
     @property
     def artifact(self) -> Artifact:

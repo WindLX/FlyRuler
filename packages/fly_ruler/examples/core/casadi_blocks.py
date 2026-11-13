@@ -90,7 +90,6 @@ def run(output: Path) -> None:
         models[-1].target_program, output_dir=output / "saved", overwrite=True
     )
     restored = runtime.bind(saved)
-    assert restored.target_program.options.casadi == overridden
     assert restored.compilation_report is not None
     assert any(e.stage == "casadi_block" for e in restored.compilation_report.events)
 

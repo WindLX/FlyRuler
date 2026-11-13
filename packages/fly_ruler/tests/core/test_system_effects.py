@@ -12,6 +12,7 @@ import pytest
 from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
@@ -177,7 +178,9 @@ def test_system_effects_are_preserved_by_native_codegen(tmp_path: Path) -> None:
         core.compiler.compile(
             casadi_model.program,
             target=targets.NativeTarget(),
-            options=casadi_model.target_program.options,
+            options=CompileOptions(
+                prune_unused=casadi_model.target_program.description.prune_unused
+            ),
         )
     )
     assert casadi_model.n_e == 6

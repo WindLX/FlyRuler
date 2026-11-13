@@ -13,6 +13,7 @@ from fly_ruler_core.codegen.casadi.native_resources import (
     _NativeResourcePlan,
 )
 from fly_ruler_core.codegen.casadi.units import _emit_c_units
+from fly_ruler_core.codegen.options import CompileOptions
 
 from .codegen.compiler_support import compile_c
 
@@ -127,7 +128,9 @@ def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_pat
         base.description,
         base.settings,
         base.function_set.graph,
-        options=base.options,
+        options=CompileOptions(
+            prune_unused=base.target_program.description.prune_unused
+        ),
     )
     assert plan is not None
     assert lowered.observe is not None
@@ -150,7 +153,9 @@ def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_pat
             base.program,
             target=targets.NativeTarget(resource_mode=mode),
             context=compiler_context,
-            options=base.target_program.options,
+            options=CompileOptions(
+                prune_unused=base.target_program.description.prune_unused
+            ),
         )
     )
     for p in [2.0, 3.0]:
@@ -180,7 +185,9 @@ def test_shared_matrix_consumers_are_not_blindly_fused(observe_matrix, double):
         base.description,
         base.settings,
         base.function_set.graph,
-        options=base.options,
+        options=CompileOptions(
+            prune_unused=base.target_program.description.prune_unused
+        ),
     )
     assert plan is not None
     assert lowered.observe is not None

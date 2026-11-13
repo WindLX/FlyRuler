@@ -85,7 +85,7 @@ context = OperationContext(parallel_jobs=2, build_verbose=True, stream_output=Tr
 native = runtime.bind(
     compiler.compile(
         model.program, target=targets.NativeTarget(),
-        options=model.target_program.options, context=context,
+        context=context,
     )
 )
 ```

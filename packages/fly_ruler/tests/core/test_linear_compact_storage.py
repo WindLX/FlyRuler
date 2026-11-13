@@ -9,7 +9,7 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
-from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant
+from fly_ruler_core.codegen.casadi.resources import _build_linear_interpolant
 
 
 @pytest.mark.parametrize("shape", [(26,), (4, 5, 6)])
@@ -17,7 +17,7 @@ def test_original_nodes_not_all_cell_corners(shape, tmp_path):
     n_out = 1000
     grids = [np.linspace(-1, 2, n).tolist() for n in shape]
     values = np.sin(np.arange(np.prod(shape) * n_out) * 0.1).reshape(-1, n_out)
-    function = build_linear_interpolant("compact", grids, values.T.tolist())
+    function = _build_linear_interpolant("compact", grids, values.T.tolist())
     assert function.n_nodes() < 100
     generator = ca.CodeGenerator("compact.c")
     generator.add(function)
@@ -62,7 +62,7 @@ def test_many_output_payload_has_one_load_not_one_per_channel():
 def test_one_axis_direct_table_keeps_right_cell_and_end_extrapolation():
     grid = [-1.0, 0.2, 2.0]
     values = np.array([[0.0, 2.0], [1.0, -1.0], [5.0, 3.0]])
-    table = build_linear_interpolant("one_axis", [grid], values.T.tolist())
+    table = _build_linear_interpolant("one_axis", [grid], values.T.tolist())
     q = ca.MX.sym("q")
     value = table(q)
     evaluate = ca.Function("check", [q], [value, ca.jacobian(value, q)])

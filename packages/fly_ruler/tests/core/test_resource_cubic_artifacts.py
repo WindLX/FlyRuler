@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import artifacts, runtime, targets
+from fly_ruler_core.codegen.options import CompileOptions
 
 from .test_resource_cubic import (
     analytic,
@@ -46,7 +47,9 @@ def test_public_native_batch_and_generated_hessian(d, tmp_path):
             symbolic.program,
             target=targets.NativeTarget(),
             context=compiler_context,
-            options=symbolic.target_program.options,
+            options=CompileOptions(
+                prune_unused=symbolic.target_program.description.prune_unused
+            ),
         )
     )
     batch = runtime.bind(
@@ -54,7 +57,9 @@ def test_public_native_batch_and_generated_hessian(d, tmp_path):
             symbolic.program,
             target=targets.NativeBatchTarget(batch_size=3, num_threads=1),
             context=compiler_context,
-            options=symbolic.target_program.options,
+            options=CompileOptions(
+                prune_unused=symbolic.target_program.description.prune_unused
+            ),
         )
     )
     points = (
@@ -286,7 +291,9 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
             model.description,
             model.settings,
             model.function_set.graph,
-            options=model.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
         fused_next = lowered.discrete(0.0, x, [], [], [])[0]
         compiled_jvp = ca.Function(
@@ -329,7 +336,9 @@ def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
             model.program,
             target=targets.NativeTarget(),
             context=compiler_context,
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     from fly_ruler_core.codegen.casadi import native
@@ -351,7 +360,9 @@ def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
                 model.program,
                 target=targets.NativeTarget(),
                 context=compiler_context,
-                options=model.target_program.options,
+                options=CompileOptions(
+                    prune_unused=model.target_program.description.prune_unused
+                ),
             )
         )
     assert second.artifact.key != first.artifact.key
@@ -393,7 +404,9 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
         loaded.description,
         loaded.settings,
         loaded.function_set,
-        options=loaded.options,
+        options=CompileOptions(
+            prune_unused=loaded.target_program.description.prune_unused
+        ),
     )
     q = ca.SX.sym("q", 4)
     _, _, output, _ = lowered.continuous(0.0, [], [], q, [])
@@ -439,7 +452,9 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
             loaded.program,
             target=targets.NativeTarget(),
             context=compiler_context,
-            options=loaded.target_program.options,
+            options=CompileOptions(
+                prune_unused=loaded.target_program.description.prune_unused
+            ),
         )
     )
     native_sources = native.artifact.file(

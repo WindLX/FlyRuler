@@ -89,11 +89,13 @@ python packages/fly_ruler/examples/core/discrete_sampling.py --backend all
 | `resolve(name)`、`slice_for(path)` | 由变量名查路径列表、由路径查切片 |
 | `layout_rows()` | 遍历全部变量的元数据 |
 
-`VariableInfo` 上带着 `name`、`path`、`dim`、`unit`、`description`、`start`、`stop`、`size`、`slice`、`has_default`、`manifold`、`representation`——声明时写的单位与描述会一路保留到这里，界面与记录文件直接复用它们。模型层面还有一批直接的读数：`model.backend.name`、`model.dt`、`model.n_x` / `n_xd` / `n_xdot` / `n_u` / `n_p` / `n_y` / `n_e`，以及 `model.param_defaults`、`model.state_pairs`、`model.settings`、`model.optimization`、`model.artifact`。`model.target_program.options.prune_unused` 与只读的 `model.optimization` 报告说明这份生成代码保留了多少计算，详见[编译与后端](03-compile.md#依赖裁切与优化报告)。
+`VariableInfo` 上带着 `name`、`path`、`dim`、`unit`、`description`、`start`、`stop`、`size`、`slice`、`has_default`、`manifold`、`representation`——声明时写的单位与描述会一路保留到这里，界面与记录文件直接复用它们。模型层面还有一批直接的读数：`model.backend.name`、`model.dt`、`model.n_x` / `n_xd` / `n_xdot` / `n_u` / `n_p` / `n_y` / `n_e`，以及 `model.param_defaults`、`model.state_pairs`、`model.settings`、`model.optimization`、`model.artifact`。`model.target_program.description.prune_unused` 与只读的 `model.optimization` 报告说明这份生成代码保留了多少计算，详见[编译与后端](03-compile.md#依赖裁切与优化报告)。
 
 ## 模型自省与 CasADi 符号视图
 
-`model.description` 给出规范模型名、执行顺序与变量空间，来自 `model.program.description`；`model.target_program.description` 给出确定目标、后端、ABI 与内容身份。源码和运行文件从 `model.artifact.files` 定位，计划与独立资产从 `model.program.plan/assets` 读取，`model.dump()` 返回摘要。`.program` 与 `.target_program` 都只返回已有引用，不隐式编译或保存。
+`model.description` 给出规范模型名、执行顺序与变量空间，来自 `model.program.description`；`model.target_program.description` 给出确定目标、后端、ABI 与内容身份。`TargetProgram` 与目标描述从 `fly_ruler_core.artifacts` 导入。`target.description.entries["flow"]` 可在绑定之前检查入口是否可用，并读取参数顺序、规范 shape、单位和时间语义。纯模型程序只描述数学能力，没有可执行目标入口。
+
+源码和运行文件从 `model.artifact.files` 定位，计划与独立资产从 `model.program.plan/assets` 读取，`model.dump()` 返回摘要。`.program` 与 `.target_program` 都只返回已有引用，不隐式编译或保存。
 
 CasADi 后端额外提供 `model.sx` 与 `model.mx` 两个符号视图：它们的 `x` / `u` / `p` 视图可以 build 出 `ca.SX.sym(...)` / `ca.MX.sym(...)` 符号量，再调用同一套 `discrete_fn` / `continuous_fn` / `constrain_fn` / `flow_fn`，用来做线性化、求解器集成或把它嵌进更大的 CasADi 图。`model.functions` 与 `model.function_set` 则给出更底层的函数对象（`numeric`、`sx`、`mx`、`continuous`、`constrain`、`discrete`、`flow`）。
 

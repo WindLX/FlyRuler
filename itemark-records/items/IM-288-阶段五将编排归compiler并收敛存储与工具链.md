@@ -38,3 +38,7 @@ depends_on:
 
 仅完成计划，未开始实现。
 2026-11-13架构复核：确认剩余职责包括artifacts/publication的_target_inputs/工具链探测/emit回调、store.locate_plan/plan_key的编译身份，以及codegen/casadi/builder的CMake执行；codegen/python/generator仍直接使用runtime.backend和runtime.functions，须落实本项codegen不依赖runtime的既有验收。新功能IM-293依赖本项完成工具链归属，但不作为本项或IM-283的新增完成条件；先迁移既有行为，不提前实现任意CMake参数。
+
+## 迁移交接
+
+IM-287已交付artifacts.target的目标对象与显式执行契约；model不再持有目标或生成请求，codec不依赖codegen/compiler/runtime。publication仍拥有_target_inputs/_publish_target及工具链探测，保留至本阶段迁移；运行辅助数学生成入口现为私有名，目标格式版本1负责旧目标失效。等待用户授权，不自动开始。

@@ -343,9 +343,17 @@ def _emit_project(
                 resource_root / "resources" / "native_resources.npz"
             )
 
+    from fly_ruler_core.artifacts.target import _execution_metadata
+
     return ArtifactDraft(
         published_files,
         {
+            "execution": _execution_metadata(
+                program,
+                backend="numpy",
+                observe_available=lowered.observe is not None,
+                source_project=True,
+            ),
             "target": project_target,
             "project_name": project_name,
             "module_name": module_name,

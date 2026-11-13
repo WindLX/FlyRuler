@@ -45,7 +45,7 @@ from .native_resources import (
     _NativeResourceEntry,
     _NativeResourcePlan,
 )
-from .resources import build_shared_cubic_axis
+from .resources import _build_shared_cubic_axis
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import PyCompiledPlan
@@ -179,7 +179,7 @@ class _NativeBindings:
         for index, (path, (resource, entry)) in enumerate(shared.items()):
             q = ca.MX.sym(f"shared_cubic_{index}_point", len(resource.knots))
             prepared = [
-                build_shared_cubic_axis(
+                _build_shared_cubic_axis(
                     f"native_shared_{index}_axis_{axis}",
                     np.concatenate(
                         (

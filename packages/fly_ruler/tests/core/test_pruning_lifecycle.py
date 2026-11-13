@@ -17,6 +17,7 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.codegen.options import CompileOptions
 
 
 @fr.block
@@ -180,7 +181,7 @@ def test_cache_off_bundle_move_and_fresh_process_preserve_pruning_policy(
                 context=compiler_context,
             )
         )
-    assert model.target_program.options.prune_unused is prune_unused
+    assert model.target_program.description.prune_unused is prune_unused
     assert model.optimization.enabled is prune_unused
     if prune_unused:
         assert model.optimization.removed_branches
@@ -207,7 +208,7 @@ def test_cache_off_bundle_move_and_fresh_process_preserve_pruning_policy(
     moved = tmp_path / "moved-bundle"
     shutil.move(saved, moved)
     restored = runtime.bind(moved)
-    assert restored.target_program.options.prune_unused is prune_unused
+    assert restored.target_program.description.prune_unused is prune_unused
     assert restored.optimization == model.optimization
     assert (
         "unused_diagnostic"
@@ -225,7 +226,7 @@ from fly_ruler_core.artifacts import ArtifactFile
 import sys
 
 m = runtime.bind(sys.argv[1])
-assert m.target_program.options.prune_unused is (sys.argv[2] == "true")
+assert m.target_program.description.prune_unused is (sys.argv[2] == "true")
 assert m.optimization.enabled is (sys.argv[2] == "true")
 assert bool(m.optimization.removed_branches) is (sys.argv[2] == "true")
 source = m.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text()
@@ -305,12 +306,6 @@ def test_native_convert_batch_sizes_and_cpp_export_inherit_pruned_plan(
         context=exporter_context,
     )
     assert project.artifact is not None
-    assert (
-        core.artifacts.open(project.output_dir).describe()["compile_options"][
-            "prune_unused"
-        ]
-        is True
-    )
 
     converter_context = core.OperationContext()
     for batch_size in (1, 4):
@@ -319,11 +314,13 @@ def test_native_convert_batch_sizes_and_cpp_export_inherit_pruned_plan(
                 casadi_model.program,
                 target=targets.NativeBatchTarget(batch_size=batch_size),
                 context=converter_context,
-                options=casadi_model.target_program.options,
+                options=CompileOptions(
+                    prune_unused=casadi_model.target_program.description.prune_unused
+                ),
             )
         )
         assert batch.batch_size == batch_size
-        assert batch.target_program.options.prune_unused is True
+        assert batch.target_program.description.prune_unused is True
         assert batch.optimization == casadi_model.optimization
         x = batch.x.build(
             {"Root.plant::state": np.full((batch_size, 1), 1.0, dtype=float)}
@@ -401,7 +398,7 @@ def test_native_scalar_and_batches_match_both_pruning_policies_and_restore(
             )
             is prune_unused
         )
-        assert model.target_program.options.prune_unused is prune_unused
+        assert model.target_program.description.prune_unused is prune_unused
         compiled[prune_unused] = model
 
     native_models: dict[
@@ -423,10 +420,12 @@ def test_native_scalar_and_batches_match_both_pruning_policies_and_restore(
                     model.program,
                     target=target,
                     context=converter_context,
-                    options=model.target_program.options,
+                    options=CompileOptions(
+                        prune_unused=model.target_program.description.prune_unused
+                    ),
                 )
             )
-            assert native.target_program.options.prune_unused is prune_unused
+            assert native.target_program.description.prune_unused is prune_unused
             assert native.optimization == model.optimization
             native_models[prune_unused, batch_size] = native
 
@@ -435,7 +434,7 @@ def test_native_scalar_and_batches_match_both_pruning_policies_and_restore(
             moved = tmp_path / f"moved-{prune_unused}-{batch_size}"
             shutil.move(saved, moved)
             restored = runtime.bind(moved)
-            assert restored.target_program.options.prune_unused is prune_unused
+            assert restored.target_program.description.prune_unused is prune_unused
             assert restored.optimization == native.optimization
             for expected, actual in zip(
                 _native_observables(native, batch_size),

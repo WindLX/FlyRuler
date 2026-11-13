@@ -15,7 +15,7 @@ from time import perf_counter
 
 import casadi as ca
 import numpy as np
-from fly_ruler_core.codegen.casadi.resources import build_cubic_interpolant
+from fly_ruler_core.codegen.casadi.resources import _build_cubic_interpolant
 from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 from numpy.typing import NDArray
 
@@ -116,7 +116,7 @@ for (int code=0;code<256;++code) {
     )
     q = ca.SX.sym("q", 4)
     v = ca.SX.sym("v", 4)
-    ref = build_cubic_interpolant(
+    ref = _build_cubic_interpolant(
         "reference",
         [[float(node) for node in axis] for axis in data.breaks],
         data.basis,

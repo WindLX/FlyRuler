@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fly_ruler_core.codegen.options import CompileOptions
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
-from fly_ruler_core.model.target import TargetKind
+from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
+from fly_ruler_core.codegen.options import CasadiOptions, CompileOptions
+from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operators._requirements import (
     _requirements,
     _restore_requirements,
@@ -87,7 +87,14 @@ def export(
         raise TypeError("export requires ModelProgram or TargetProgram")
     if not isinstance(target, targets.CppTarget | targets.Px4Target):
         raise TypeError("export requires CppTarget or Px4Target")
-    options = source.options if isinstance(source, TargetProgram) else CompileOptions()
+    options = (
+        CompileOptions(
+            source.description.prune_unused,
+            CasadiOptions(overrides=source.description.block_modes),
+        )
+        if isinstance(source, TargetProgram)
+        else CompileOptions()
+    )
     reusable = (
         isinstance(source, TargetProgram)
         and source.description.backend == "casadi"

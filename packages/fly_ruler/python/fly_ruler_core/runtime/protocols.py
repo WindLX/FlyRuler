@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 if TYPE_CHECKING:
-    from fly_ruler_core.model.program import TargetProgram
+    from fly_ruler_core.artifacts.target import TargetProgram
 
     from .backend import BuildValue, NumpyArray
     from .bound import BoundProgram

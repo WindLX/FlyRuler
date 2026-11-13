@@ -1,31 +1,22 @@
-"""定义模型程序与闭合的生成目标程序。"""
+"""定义后端无关的已准备模型程序。"""
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import TYPE_CHECKING, Generic, cast
-
-from typing_extensions import TypeVar
-
-from fly_ruler_core.codegen.options import CompileOptions
+from typing import TYPE_CHECKING, cast
 
 from .description import ModelDescription
 from .settings import ModelSettings
-from .target import TargetDescription
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import PyCompiledPlan
-    from fly_ruler_core.artifacts import Artifact
-    from fly_ruler_core.operation import CompilationReport
-    from fly_ruler_core.runtime.loading import LoadedRuntime
 
     from .assets import SourceAssets
     from .resources import PreparedResources
 
-__all__ = ["ModelProgram", "TargetProgram"]
+__all__ = ["ModelProgram"]
 
 
 @dataclass(frozen=True, init=False)
@@ -115,27 +106,3 @@ class ModelProgram:
     def name(self) -> str:
         """返回准备或恢复阶段固定的根模型名。"""
         return self.description.name
-
-
-RuntimeT = TypeVar("RuntimeT", covariant=True, default="LoadedRuntime")
-
-
-@dataclass(frozen=True)
-class TargetProgram(Generic[RuntimeT]):
-    """将模型程序与确定目标的生成文件闭包关联。"""
-
-    program: ModelProgram
-    """生成此目标的后端无关模型程序。"""
-    artifact: Artifact
-    """包含生成文件完整闭包的不可变产物视图。"""
-    description: TargetDescription
-    """生成或恢复阶段提供的目标事实。"""
-    options: CompileOptions = field(default_factory=CompileOptions)
-    """此目标实际使用的生成选项。"""
-    compilation_report: CompilationReport | None = None
-    """生成过程报告；从路径恢复时可为空。"""
-
-    @property
-    def path(self) -> Path:
-        """返回闭合目标产物目录。"""
-        return self.artifact.path

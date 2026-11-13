@@ -86,7 +86,7 @@ prune_unused: bool = True
 
 是否移除不参与公开执行结果的计算。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/options.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/options.py:57`
 
 <a id="compileoptions-casadi"></a>
 
@@ -98,7 +98,7 @@ casadi: CasadiOptions = field(default_factory=CasadiOptions)
 
 CasADi目标的Block表示选择。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/options.py:76`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/options.py:59`
 
 <a id="compileoptions-__init__"></a>
 
@@ -110,4 +110,4 @@ def __init__(prune_unused: bool = True, casadi: CasadiOptions = CasadiOptions())
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/options.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/options.py:70`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/options.py:53`

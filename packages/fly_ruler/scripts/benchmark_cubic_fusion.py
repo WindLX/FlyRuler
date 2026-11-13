@@ -221,7 +221,7 @@ def main() -> None:
                 model.description,
                 model.settings,
                 model.function_set.graph,
-                options=model.options,
+                options=compiler_options,
             )
         )
         build_s = perf_counter() - started

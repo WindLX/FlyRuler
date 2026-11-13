@@ -20,7 +20,7 @@ from numpy.typing import ArrayLike
 
 from fly_ruler_core.codegen.options import CompileOptions
 
-from .resources import build_cubic_interpolant as symbolic_interpolant
+from .resources import _build_cubic_interpolant as _symbolic_interpolant
 
 if TYPE_CHECKING:
     from casadi.casadi import _GenericType
@@ -112,7 +112,7 @@ def _cubic_kernel_body(
     )
 
 
-def build_cubic_interpolant(
+def _build_cubic_interpolant(
     name: str,
     breaks: Sequence[Sequence[float]],
     basis: Sequence[ArrayLike],
@@ -139,7 +139,7 @@ def build_cubic_interpolant(
     direction = ca.SX.sym("direction", d)
     q_dot = ca.SX.sym("q_dot", d)
     direction_dot = ca.SX.sym("direction_dot", d)
-    symbolic = symbolic_interpolant(
+    symbolic = _symbolic_interpolant(
         name + "_reference", breaks, basis, coefficients, grid_sizes, n_out
     )(q)
     gradient = ca.jacobian(symbolic, q)

@@ -7,8 +7,8 @@ import casadi as ca
 import numpy as np
 import pytest
 from fly_ruler_core.codegen.casadi.resources import (
-    build_cubic_recurrence,
-    build_shared_cubic_axis,
+    _build_cubic_recurrence,
+    _build_shared_cubic_axis,
 )
 
 
@@ -75,7 +75,7 @@ def test_shared_axis_exact_real_c1_after_casadi_folding(count, linear, mirror):
     coefficients = np.array([0.13, -0.4, 0.7, 1.2, -0.6, 0.2, 0.8])[:count]
     # 核对实际 wrapper 序列化后的闭包：单 span 也保留六 knot 输入，
     # 递推体中的浮点字面量仅为代数整数，不含任何预折叠逆宽。
-    axis = build_shared_cubic_axis(
+    axis = _build_shared_cubic_axis(
         "compiled_axis", np.concatenate(([float(linear)], knots))
     )
     body = ca.Function.deserialize(axis.serialize()).find_function(
@@ -88,7 +88,7 @@ def test_shared_axis_exact_real_c1_after_casadi_folding(count, linear, mirror):
         if body.instruction_id(i) == ca.OP_CONST
     }
     assert constants_in_body <= {0.0, 1.0, 2.0, 3.0}
-    recurrence = build_cubic_recurrence(
+    recurrence = _build_cubic_recurrence(
         "exact_recurrence", linear=linear, preserve_call=False
     )
     restored = ca.Function.deserialize(recurrence.serialize())

@@ -15,6 +15,7 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import operators as operator_providers
 from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import operator_call
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model import operators as ops
 from fly_ruler_core.operators import _registry as operator_registry
 from fly_ruler_core.operators._requirements import _restore_requirements
@@ -359,8 +360,7 @@ if backend == "casadi" and mode == "missing":
     from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
     saved_target = model.target_program
-    assert saved_target.options.prune_unused is False
-    assert saved_target.options.casadi.block_mode == "mx"
+    assert saved_target.description.prune_unused is False
     assert saved_target.program.settings == core.ModelSettings(
         dt=0.037, integrator="rk4"
     )
@@ -557,7 +557,9 @@ def test_missing_backend_jvp_and_codegen_capabilities(tmp_path: Path) -> None:
             core.compiler.compile(
                 model.program,
                 target=targets.NativeTarget(),
-                options=model.target_program.options,
+                options=CompileOptions(
+                    prune_unused=model.target_program.description.prune_unused
+                ),
             )
         )
     with pytest.raises(ops.OperatorError, match="capability=codegen"):
@@ -1008,7 +1010,9 @@ def test_symbolic_provider_exports_projects_and_native_batch(tmp_path: Path) -> 
                 batch_size=4, build=targets.NativeBuildOptions()
             ),
             context=compiler_context,
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     args = (

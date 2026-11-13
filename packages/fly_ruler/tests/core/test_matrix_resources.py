@@ -15,10 +15,11 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.codegen import options as casadi_options
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _analyze_plan
 from fly_ruler_core.codegen.python.casadi_lowering import _CasADiExpressionLowerer
 from fly_ruler_core.codegen.python.resources import _render_resources
-from fly_ruler_core.compiler import options as casadi_options
 from fly_ruler_core.model.assets import _PAYLOADS
 
 from .codegen.compiler_support import compile_c
@@ -465,7 +466,9 @@ def test_native_batch_and_saved_native(method, tmp_path):
             model.program,
             target=targets.NativeTarget(),
             context=compiler_context,
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     batch = runtime.bind(
@@ -473,7 +476,9 @@ def test_native_batch_and_saved_native(method, tmp_path):
             model.program,
             target=targets.NativeBatchTarget(batch_size=2, num_threads=2),
             context=compiler_context,
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     saved = core.artifacts.save(scalar.target_program, output_dir=tmp_path / "saved")

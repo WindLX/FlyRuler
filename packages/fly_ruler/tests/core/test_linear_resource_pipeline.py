@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant
+from fly_ruler_core.codegen.casadi.resources import _build_linear_interpolant
 from fly_ruler_core.model.assets import _PAYLOADS
 
 from .codegen.compiler_support import compile_c
@@ -92,7 +92,7 @@ def reference_outputs(model, variables, point):
 def test_one_axis_has_one_data_interpolant_and_no_gather_map(nodes, channels):
     grid = np.linspace(0, 1, nodes) ** 2
     values = np.sin(np.arange(nodes * channels).reshape(nodes, channels) * 0.1)
-    table = build_linear_interpolant("direct", [grid], values.T.tolist())
+    table = _build_linear_interpolant("direct", [grid], values.T.tolist())
     dependencies = table.find_functions(-1)
     assert [(f.class_name(), f.name()) for f in dependencies] == [
         ("LinearInterpolant", "direct_nodes")

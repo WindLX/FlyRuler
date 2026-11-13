@@ -19,6 +19,7 @@ from fly_ruler_core.codegen.casadi.units import (
     _opaque_parse_view,
     _restore_c_units,
 )
+from fly_ruler_core.codegen.options import CompileOptions
 
 from ..scenarios import (
     MATRIX_COEFFICIENTS,
@@ -170,7 +171,9 @@ def test_native_unit_inventory_build_flags_and_thread_workspaces(tmp_path):
             model.program,
             target=targets.NativeTarget(build=targets.NativeBuildOptions()),
             context=compiler_context,
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     artifact = native.artifact

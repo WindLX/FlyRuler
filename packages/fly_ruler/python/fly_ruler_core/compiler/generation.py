@@ -129,9 +129,19 @@ def _emit_native(
         if analysis.casadi is None
         else analysis.casadi.finish([q.block_path for q in analysis.jacobian_plans])
     )
+    from fly_ruler_core.artifacts.target import _execution_metadata
+
     return ArtifactDraft(
         files,
         {
+            "execution": _execution_metadata(
+                program,
+                backend="numpy",
+                batch_size=target.batch_size
+                if isinstance(target, NativeBatchTarget)
+                else None,
+                observe_available=graph.observe is not None,
+            ),
             "module_name": module_name,
             "observe_available": graph.observe is not None,
             "operators": [item.metadata() for item in analysis.operator_requirements],

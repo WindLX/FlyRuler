@@ -16,8 +16,9 @@ from tempfile import TemporaryDirectory, mkdtemp
 from typing import TYPE_CHECKING
 
 from fly_ruler_core._filesystem import _copy_file, _filesystem_path, _normalized_path
+from fly_ruler_core.artifacts.target import TargetProgram
 from fly_ruler_core.codegen.options import CompileOptions
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
+from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operation import (
     CompilationReport,
     OperationContext,
@@ -30,8 +31,9 @@ from fly_ruler_core.operators._requirements import (
 )
 
 from ._assets import _write_assets
-from .description import _describe_program, _effects_layout
+from .description import _describe_program, _effects_layout, _model_layout
 from .store import _ArtifactStore
+from .target import _TARGET_PROGRAM_VERSION
 from .types import Artifact, ArtifactDraft, ArtifactFile
 
 if TYPE_CHECKING:
@@ -160,7 +162,6 @@ def _write_model(
     program: ModelProgram,
     stage: Path,
     *,
-    options: CompileOptions | None = None,
     target: Mapping[str, object] | None = None,
     model_dir: Path | None = None,
     description_path: Path | None = None,
@@ -183,29 +184,9 @@ def _write_model(
     )
     store.write_json(
         files[ArtifactFile.MODEL_INFO],
-        _describe_program(program, options=options, target=target),
+        _describe_program(program, target=target),
     )
-    store.write_json(
-        files[ArtifactFile.LAYOUT],
-        {
-            kind: {
-                "kind": space.kind,
-                "total_size": space.total_size,
-                "variables": [
-                    {
-                        **{
-                            key: value
-                            for key, value in asdict(info).items()
-                            if key != "dim"
-                        },
-                        "shape": info.dim,
-                    }
-                    for info in space.infos
-                ],
-            }
-            for kind, space in program.description.spaces.items()
-        },
-    )
+    store.write_json(files[ArtifactFile.LAYOUT], _model_layout(program))
     if program.assets:
         arrays = directory / "assets.npz"
         _write_assets(arrays, program.assets)
@@ -282,6 +263,7 @@ def _target_inputs(
         )
     ) + (
         Path(__file__).with_name("description.py"),
+        Path(__file__).with_name("target.py"),
         Path(__file__).with_name("casadi.py"),
         codegen.parent / "model" / "operators.py",
         codegen.parent / "model" / "description.py",
@@ -310,6 +292,7 @@ def _publish_target(
         root = context.store
     store = _ArtifactStore(root)
     metadata, requirements, fingerprints = _target_inputs(program, target, options)
+    metadata["target_program_version"] = _TARGET_PROGRAM_VERSION
     key = store.content_key(
         {
             **_model_metadata(program),
@@ -384,7 +367,10 @@ def _publish_target(
                 prune_unused=options.prune_unused,
                 casadi_options=options.casadi._metadata(),
             )
-            files = _write_model(program, stage, options=options, target=metadata)
+            from .codec import _target_description
+
+            _target_description(metadata, key=key, program=program)
+            files = _write_model(program, stage, target=metadata)
             repeated = files.keys() & draft.files.keys()
             if repeated:
                 raise ValueError(
@@ -569,7 +555,6 @@ def _publish_project(
                     files = _write_model(
                         program,
                         stage,
-                        options=options,
                         target=metadata,
                         model_dir=stage / ".flyruler" / "model",
                         description_path=stage / "flyruler_model.json",

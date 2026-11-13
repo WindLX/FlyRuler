@@ -5,7 +5,7 @@ from math import prod
 import casadi as ca
 import numpy as np
 import pytest
-from fly_ruler_core.codegen.casadi.cubic_kernel import build_cubic_interpolant
+from fly_ruler_core.codegen.casadi.cubic_kernel import _build_cubic_interpolant
 from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 
 
@@ -21,7 +21,7 @@ def test_fused_probe_exact_nested_ad_and_standalone_c(dimension, symbol, tmp_pat
         axis=-1,
     )
     data = _prepare_cubic(grids, values)
-    f = build_cubic_interpolant(
+    f = _build_cubic_interpolant(
         "fused", data.breaks, data.basis, data.coefficients, [len(g) for g in grids], 2
     )
     q = ca.SX.sym("q", dimension) if symbol == "SX" else ca.MX.sym("q", dimension)
@@ -145,7 +145,7 @@ def test_fused_nonpolynomial_reference_and_c2(dimension):
         solver=spsolve,
     )
     data = _prepare_cubic(grids, values)
-    function = build_cubic_interpolant(
+    function = _build_cubic_interpolant(
         "nonpolynomial",
         data.breaks,
         data.basis,

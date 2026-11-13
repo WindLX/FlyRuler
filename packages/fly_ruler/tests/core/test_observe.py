@@ -15,6 +15,7 @@ from fly_ruler_core.artifacts.casadi import (
     _persist_graph,
     _read_graph,
 )
+from fly_ruler_core.codegen.options import CompileOptions
 
 
 def system():
@@ -152,7 +153,9 @@ def test_observe_native_batch_and_moved_new_process(mode, batch, tmp_path):
             base.program,
             target=target,
             context=compiler_context,
-            options=base.target_program.options,
+            options=CompileOptions(
+                prune_unused=base.target_program.description.prune_unused
+            ),
         )
     )
     x = np.array([[2.0], [4.0]]) if batch else np.array([2.0])

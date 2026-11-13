@@ -14,6 +14,7 @@ from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.capabilities import _validate_backend_capabilities
 from fly_ruler_core.codegen.casadi.cubic_kernel import _lower_cubic_program
 from fly_ruler_core.codegen.errors import BackendCapabilityError
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _analyze_plan
 from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 from fly_ruler_core.codegen.resources import _CubicResource
@@ -224,7 +225,7 @@ def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
     analysis = _analyze_plan(
         model.program.plan,
         "casadi",
-        prune_unused=model.target_program.options.prune_unused,
+        prune_unused=model.target_program.description.prune_unused,
     )
     assert not analysis.resources.has_cubic
     assert not analysis.resources.specs
@@ -235,7 +236,9 @@ def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
             model.settings,
             model.function_set.graph,
             analysis=analysis,
-            options=model.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
         is model.function_set.graph
     )

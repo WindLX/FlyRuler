@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import asdict
+from typing import cast
 
-from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
 from fly_ruler_core.model.program import ModelProgram
 
@@ -14,7 +14,6 @@ from fly_ruler_core.model.program import ModelProgram
 def _describe_program(
     program: ModelProgram,
     *,
-    options: CompileOptions | None = None,
     target: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """把模型事实与可选目标事实投影为可序列化描述，不创建执行函数或工作区。"""
@@ -47,7 +46,7 @@ def _describe_program(
     }
     calls: object = json.loads(
         plan._operator_calls_json(
-            prune_unused=(options.prune_unused if options else False)
+            prune_unused=bool(target and target.get("prune_unused", False))
         )
     )
     target_description = dict(target or {})
@@ -94,33 +93,9 @@ def _describe_program(
             "observe": plan.has_output_slice,
         },
         "state_pairs": [asdict(pair) for pair in description.state_pairs],
-        "functions": {
-            "continuous": {
-                "available": True,
-                "arguments": ["t0", "x0", "xd0", "u", "p"],
-                "results": ["xdot", "xd_next", "y", "effects"],
-            },
-            "discrete": {
-                "available": True,
-                "arguments": ["t0", "x0", "xd0", "u", "p"],
-                "results": ["x_next", "xd_next", "y", "effects"],
-            },
-            "flow": {
-                "available": not deployed_project,
-                "arguments": ["t0", "x0", "xd0", "u", "p", "duration_s"],
-                "results": ["x"],
-            },
-            "constrain": {
-                "available": True,
-                "arguments": ["t0", "x0", "xd0", "u", "p"],
-                "results": ["x"],
-            },
-            "observe": {
-                "available": plan.has_output_slice,
-                "arguments": ["t0", "x0", "xd0", "u", "p"],
-                "results": ["y"],
-            },
-        },
+        "functions": cast(
+            Mapping[str, object], target_description.get("execution", {})
+        ).get("entries", {}),
         "requirements": {
             "generation": {"operators": calls},
             "runtime": {
@@ -128,12 +103,12 @@ def _describe_program(
                 "environment": runtime_environment,
             },
         },
-        "compile_options": None
-        if options is None
-        else {
-            "prune_unused": options.prune_unused,
-            "casadi_options": options.casadi._metadata(),
+        "generation_provenance": {
+            key: value
+            for key, value in (target or {}).items()
+            if key in ("casadi_options", "toolchain", "operators", "casadi_blocks")
         },
+        "execution": (target or {}).get("execution"),
         "target": dict(target or {}),
     }
 
@@ -169,3 +144,25 @@ def _validate_effects_layout(
         )
     if stored != actual:
         raise ValueError("Target effects ABI layout does not match the model program")
+
+
+def _model_layout(program: ModelProgram) -> dict[str, object]:
+    """序列化规范空间及变量切片；保存和恢复对照同一投影。"""
+    return {
+        kind: {
+            "kind": space.kind,
+            "total_size": space.total_size,
+            "variables": [
+                {
+                    **{
+                        key: value
+                        for key, value in asdict(info).items()
+                        if key != "dim"
+                    },
+                    "shape": info.dim,
+                }
+                for info in space.infos
+            ],
+        }
+        for kind, space in program.description.spaces.items()
+    }

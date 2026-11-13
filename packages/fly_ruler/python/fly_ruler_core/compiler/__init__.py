@@ -12,7 +12,8 @@ from fly_ruler_core.operation import OperationContext, _CompilationReporter
 from ._prepare import prepare
 
 if TYPE_CHECKING:
-    from fly_ruler_core.model.program import ModelProgram, TargetProgram
+    from fly_ruler_core.artifacts.target import TargetProgram
+    from fly_ruler_core.model.program import ModelProgram
     from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
     from fly_ruler_core.runtime.batch import BatchModel
     from fly_ruler_core.runtime.instance import (
@@ -103,8 +104,9 @@ def compile(
     """
     from fly_ruler_core import targets
     from fly_ruler_core.artifacts.publication import _publish_target
+    from fly_ruler_core.artifacts.target import TargetProgram
     from fly_ruler_core.artifacts.types import ArtifactDraft
-    from fly_ruler_core.model.program import ModelProgram, TargetProgram
+    from fly_ruler_core.model.program import ModelProgram
 
     from .generation import _emit_target
 
@@ -145,7 +147,6 @@ def compile(
     return TargetProgram(
         program,
         artifact,
-        _target_description(artifact.metadata, key=artifact.key),
-        options,
+        _target_description(artifact.metadata, key=artifact.key, program=program),
         report,
     )

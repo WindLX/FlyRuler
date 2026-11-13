@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Literal, cast
+from typing import Literal
 
 __all__ = ["CasadiOptions", "CompileOptions"]
 
@@ -48,23 +48,6 @@ class CasadiOptions:
             "overrides": dict(sorted(self.overrides.items())),
             "policy_version": _POLICY_VERSION,
         }
-
-
-def _restore_options(metadata: Mapping[str, object]) -> CasadiOptions:
-    """从保存元数据恢复受支持的 CasADi 表示请求；字段缺失使用明确的默认策略。"""
-    raw = metadata.get("casadi_options")
-    if raw is None:
-        return CasadiOptions()
-    if not isinstance(raw, dict):
-        raise ValueError("Artifact has invalid CasADi options")
-    mode = raw.get("block_mode")
-    overrides = raw.get("overrides")
-    if mode not in ("auto", "mx", "sx") or not isinstance(overrides, dict):
-        raise ValueError("Artifact has invalid CasADi Block policy")
-    return CasadiOptions(
-        cast(Literal["auto", "mx", "sx"], mode),
-        cast(dict[str, Literal["mx", "sx"]], overrides),
-    )
 
 
 @dataclass(frozen=True)

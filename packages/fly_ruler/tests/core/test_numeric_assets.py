@@ -17,6 +17,7 @@ from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core._core import expr
 from fly_ruler_core.artifacts._assets import _read_assets, _write_assets
 from fly_ruler_core.codegen.assets import _AssetManifest
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.assets import _PAYLOADS
 
 
@@ -216,7 +217,9 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
             reference.program,
             target=targets.NativeTarget(resource_mode=mode),
             context=compiler_context,
-            options=reference.target_program.options,
+            options=CompileOptions(
+                prune_unused=reference.target_program.description.prune_unused
+            ),
         )
     )
     np.testing.assert_allclose(evaluate(native), evaluate(reference))
@@ -230,7 +233,9 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
         reference.description,
         reference.settings,
         reference.function_set.graph,
-        options=reference.options,
+        options=CompileOptions(
+            prune_unused=reference.target_program.description.prune_unused
+        ),
         analysis=_analyze_plan(
             reference.program.plan, "casadi", assets=reference.program.assets
         ),
@@ -335,7 +340,9 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
         reference.description,
         reference.settings,
         reference.function_set.graph,
-        options=reference.options,
+        options=CompileOptions(
+            prune_unused=reference.target_program.description.prune_unused
+        ),
         analysis=_analyze_plan(
             reference.program.plan, "casadi", assets=reference.program.assets
         ),
@@ -409,7 +416,9 @@ def test_literal_resources_batch_workspaces(mode, tmp_path):
             reference.program,
             target=targets.NativeBatchTarget(3, num_threads=2, resource_mode=mode),
             context=compiler_context,
-            options=reference.target_program.options,
+            options=CompileOptions(
+                prune_unused=reference.target_program.description.prune_unused
+            ),
         )
     )
     q = np.array([[0.25], [0.5], [-0.25]])

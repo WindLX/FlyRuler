@@ -105,7 +105,6 @@ def prepare_case(output, reference, mode, batch_size, build, *, require_msvc=Tru
             reference.program,
             target=target(mode, batch_size, build),
             context=compiler_context,
-            options=reference.target_program.options,
         )
     )
     assert model.artifact is not None

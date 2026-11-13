@@ -23,6 +23,7 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import PySignal, registered_ops_json
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
@@ -636,7 +637,9 @@ def test_all_casadi_supported_operation_families_run_through_native(tmp_path) ->
         core.compiler.compile(
             casadi_model.program,
             target=targets.NativeTarget(),
-            options=casadi_model.target_program.options,
+            options=CompileOptions(
+                prune_unused=casadi_model.target_program.description.prune_unused
+            ),
         )
     )
     inputs = {

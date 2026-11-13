@@ -7,16 +7,12 @@ from .description import (
     VariableInfo,
     VariableSpaceDescription,
 )
-from .program import ModelProgram, TargetProgram
+from .program import ModelProgram
 from .settings import ModelSettings
-from .target import TargetDescription, TargetKind
 
 __all__ = [
     "ModelDeclaration",
-    "TargetDescription",
-    "TargetKind",
     "ModelProgram",
-    "TargetProgram",
     "ModelSettings",
     "ModelDescription",
     "StatePairInfo",

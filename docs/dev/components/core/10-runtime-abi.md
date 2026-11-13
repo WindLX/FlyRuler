@@ -14,6 +14,12 @@
 | `python/fly_ruler_core/codegen/python/templates/discrete_fn.jinja2`、`so3_helpers.jinja2` | 可变时长流、RK 离散推进与流形积分实现 |
 | `python/fly_ruler_core/integrator/_tableau.py`、`_catalog.py` | RK 数学定义与只读方法目录，供生成期使用 |
 
+## 已发布目标的执行契约
+
+`TargetProgram.description.entries` 是绑定前可读的入口事实，JSON 描述中的 `functions` 与 `execution.entries` 使用同一投影。每个 `EntryContract` 给出 `available`、`symbol`、按顺序的 `arguments/results`、`time_semantics` 和 `duration_constraint`；每个 `ArgumentContract` 给出名字、规范空间键、shape、共享 shape、dtype 和单位。`space=None` 表示时间参数，不是另一个变量空间。纯 `ModelProgram` 只有数学能力，没有已发布入口。
+
+形状描述运行适配层的规范调用边界：NumPy/JAX 和标量 native 为 `(N,)`，CasADi 为 `(N, 1)`，native batch 为 `(B, N)`。批量 u/p 支持 `(N,)` 共享输入，t0 支持共享标量；批量 flow 的 duration_s 严格为 `(B, 1)`，不提供共享形状。JAX 浮点精度由运行环境配置，契约标为 `jax_float`；其他内置入口为 float64。C++ 工程记录方法名及扁平缓冲形状，并明确将未交付的 flow 标记为不可用。
+
 ## 路径、布局与行优先数组
 
 编译计划是布局事实源。每个变量记录 `path`、原始声明 `dim`、`start`、`size` 和元数据；`VariableView.build` 按这些连续切片打包，`read` 按同一切片还原。N 维值 reshape 使用 NumPy/CasADi/JAX 的行优先约定：对形状 `(2, 3)` 的矩阵，扁平顺序是第一行三个元素再接第二行三个元素。向量 ABI 是一维 `(D,)`，不是列向量 `(D, 1)`；后端内部需要列向量时由 CasADi 适配，不改变公共变量视图。

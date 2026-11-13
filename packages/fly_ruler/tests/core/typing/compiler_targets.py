@@ -6,10 +6,12 @@ from typing import assert_type
 
 from fly_ruler_core import ModelSettings, artifacts, compiler, projects, targets
 from fly_ruler_core import runtime as execution
+from fly_ruler_core.artifacts.target import TargetProgram
 from fly_ruler_core.model.declaration import ModelDeclaration
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
+from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.projects import SourceProject
 from fly_ruler_core.runtime.instance import CasadiModel
+from fly_ruler_core.runtime.loading import LoadedRuntime
 
 
 def check_pipeline_types(source: ModelDeclaration, path: Path) -> None:
@@ -19,6 +21,7 @@ def check_pipeline_types(source: ModelDeclaration, path: Path) -> None:
     assert_type(generated, TargetProgram[CasadiModel])
     assert_type(artifacts.save(generated, output_dir=path), Path)
     assert_type(artifacts.read_program(path), ModelProgram)
+    assert_type(execution.bind(artifacts.read_target(path)), LoadedRuntime)
     assert_type(artifacts.open(path).describe(), Mapping[str, object])
     assert_type(artifacts.open(path).topology(), Mapping[str, object])
     assert_type(

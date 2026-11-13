@@ -6,7 +6,7 @@
 
 | 源码（相对 `packages/fly_ruler`） | 阅读重点 |
 | --- | --- |
-| `python/fly_ruler_core/model/program.py`、`model/settings.py`、`codegen/options.py`、`operation.py` | ModelProgram、TargetProgram 与三类设置 |
+| `python/fly_ruler_core/model/program.py`、`model/settings.py`、`artifacts/target.py`、`codegen/options.py`、`operation.py` | ModelProgram、TargetProgram 与三类设置 |
 | `python/fly_ruler_core/artifacts/reader.py`、`manifest.py` | 只读打开、版本边界、文件角色与依赖遍历 |
 | `python/fly_ruler_core/artifacts/codec.py`、`description.py` | 恢复模型/目标事实与描述投影 |
 | `python/fly_ruler_core/artifacts/store.py`、`publication.py` | 内容身份、缓存发布、目标运行文件与 staging |
@@ -18,8 +18,8 @@
 
 | 对象 | 保存内容 | 消费方式 |
 | --- | --- | --- |
-| `ModelProgram` | 规范拓扑、现有 Rust plan、模型设置、准备资源、完整身份、默认值与资产 | `_read_program` 后再次生成支持的目标 |
-| `TargetProgram` | 模型依赖闭包、目标设置、生成文件、算子与运行要求 | `runtime.bind` 绑定已有实现；`_read_program` 取回模型 |
+| `ModelProgram` | 规范拓扑、现有 Rust plan、模型设置、准备资源、完整身份、默认值与资产 | `read_program` 后再次生成支持的目标 |
+| `TargetProgram` | 模型依赖闭包、目标设置、生成文件、算子与运行要求 | `runtime.bind` 绑定已有实现；`read_program` 取回模型 |
 | `SourceProject` | 工程源码、模型闭包与 `flyruler_model.json` 部署描述 | 使用目标工具链构建；ROS2 等下游消费描述，不补写第二套布局 |
 
 外层清单使用 schema 7、layout_version 2，公开交付种类分别为 `model-program`、`target-program` 与 `source-project`。内部缓存按 plan、target-program、source-project 组织；这些阶段标签不是新的公共对象类型。旧公共产物格式拒绝读取，需从声明重新生成；不会扫描、搬迁或删除用户旧缓存。
@@ -34,6 +34,14 @@
 
 缺少版本 2 闭包的旧模型程序明确要求从声明重新生成；`open` 仍可读取支持的外层清单和拓扑。读取不会隐式运行准备或使用当前算法补齐旧结果。模型程序保存格式与 Rust 计划编码版本分别管理，不要求改变计划数学或迁移底层 Rust 算法。
 
+## 目标程序版本 1
+
+`TargetProgram`、`TargetDescription`、`TargetKind`、`EntryContract` 与 `ArgumentContract` 归 `artifacts/target.py`，公共导入入口为 `fly_ruler_core.artifacts`。模型层不拥有目标；目标读取器不依赖 codegen 选项，也不构造 `CompileOptions`。`description.prune_unused` 和 `description.block_modes` 是有效生成事实；历史表示请求、提供者修订和工具链记录留在生成来源与产物元数据中。
+
+目标 metadata 保存 `target_program_version=1` 与 `execution`。执行契约关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
+
+不带此目标版本的旧生成目标不能绑定，因为其源码可能引用已更名的内部运行入口。若其模型程序仍为版本 2，可用 `artifacts.read_program(path)` 恢复数学事实，再用 `compiler.compile(program, target=...)` 生成新目标；无需重新构造 Python 模型。该边界不改变外层 manifest 或 Rust 计划版本。
+
 ## 内容身份覆盖实际模型
 
 内容身份覆盖规范 IR、计划、模型设置、默认值、资产、有效算子要求与目标生成输入。两个模型即使名称和设置相同，只要方程不同，就不能共用目标数值代码。例如初态为零、输入为 1、dt 为 0.02 时，`x_dot=2u` 与 `x_dot=3u` 一步分别得到 0.04 与 0.06，保存、恢复和共享导出缓存必须保持这个区别。
@@ -44,7 +52,7 @@ native 身份还包含平台、Python ABI、固定 batch size、线程与构建�
 
 effects 的扁平 ABI 按完整公开路径的字典序分配，包含系统级路径提升与递归子系统，不依赖 HashMap 遍历或用户声明先后。目标身份还记录实际 effects 的 path/start/size/dim，因此在当前闭包中保留的不同历史 Rust 布局也生成不同目标与 native 模块名。
 
-生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。在模型程序版本 2 内，存在 effects、却缺少该身份的执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts._read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。模型程序版本 2 内没有 effects 的目标不因缺少该标记而失效；更早的模型程序外壳仍受版本 2 闭包要求约束。
+生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。在模型程序版本 2 内，存在 effects、却缺少该身份的执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts.read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。模型程序版本 2 内没有 effects 的目标不因缺少该标记而失效；更早的模型程序外壳仍受版本 2 闭包要求约束。
 
 表达式根使用 DAG v1 拓扑节点表，保留共享引用而不展开表达式树。编号按结构生成、关键字排序、会话 `expr_id` 不进入规范身份。格式细节见[编译资源章节](15-compilation-resources.md)。
 
@@ -66,13 +74,13 @@ from fly_ruler_core import artifacts
 reader = artifacts.open("saved-target")
 description = reader.describe()
 topology = reader.topology()
-program = artifacts._read_program(reader.path)
+program = artifacts.read_program(reader.path)
 model = runtime.bind("saved-target")
 ```
 
 `open` 校验清单边界；`describe` 读取描述投影，`topology` 只定位并校验拓扑角色，不读取计划、独立资产、生成源码或 DLL。Graph 直接使用这条轻量路径；构建目录自动发现属于 std Graph，不属于 core 格式解释层。
 
-`_read_program` 解码既有 Rust plan、恢复模型数值设置和所需资产，返回可再次生成目标的 `ModelProgram`。它不执行生成代码，也不建立 backend 运行对象。读取描述、恢复模型、恢复执行是不同深度的操作，不能用一次完整加载替代全部需求。
+`read_program` 解码既有 Rust plan、恢复模型数值设置和所需资产，返回可再次生成目标的 `ModelProgram`。它不执行生成代码，也不建立 backend 运行对象。读取描述、恢复模型、恢复执行是不同深度的操作，不能用一次完整加载替代全部需求。
 
 `runtime.bind` 只接受目标程序或其路径。backend device/dtype、native batch size 与 denormal 策略来自保存目标，不允许加载时覆盖模型设置或偷偷重新编译。CasADi 直接反序列化共享 `function_graph.casadi`；NumPy、JAX 恢复生成模块；native 加载已编译扩展。JAX 模块恢复不是 XLA executable 恢复，首次显式 JIT 需独立计时。
 
@@ -87,6 +95,8 @@ model = runtime.bind("saved-target")
 | `requirements.generation.operators` | 计划中的算子调用；从模型程序或因资源绑定重新生成表达式时检查相应提供者与生成能力 |
 | `requirements.runtime.operators` | 恢复 Python 生成模块时需要绑定的真实提供者要求；完全降低的 CasADi/native 目标以及 C++/PX4 工程为空 |
 | `requirements.runtime.environment` | backend、backend_options、target、batch_size、platform、machine、python_abi 等已记录运行环境要求 |
+| `functions` / `execution.entries` | 已生成入口的同一执行契约投影；纯模型程序没有目标入口，只有 model_capabilities |
+| `generation_provenance` | 原始表示策略、工具链和提供者来源，不作为运行时请求重新解释 |
 | `target` | 实际目标配置；C++/PX4 保留 project_name、module_name（适用时）、resource_mode、denormal_mode，其他目标按其配置记录 |
 
 完全降低的目标从保存的函数图或二进制恢复执行，不因历史算子调用要求重新注册提供者。读取模型程序后再次编译或导出，按生成需求检查；向导出入口传入已有 CasADi 目标程序时，可以按下述条件复用保存图，不能把这一能力外推到所有 native 目标。
@@ -100,12 +110,12 @@ from pathlib import Path
 
 from fly_ruler_core import artifacts
 
-saved: Path = artifacts._save(model.target_program, output_dir="saved-target")
+saved: Path = artifacts.save(model.target_program, output_dir="saved-target")
 model_copy = runtime.bind(saved)
-artifacts._save(model.program, output_dir="saved-program")
+artifacts.save(model.program, output_dir="saved-program")
 ```
 
-`_save` 接受 `ModelProgram` 或 `TargetProgram`，返回目的目录的 `Path`。运行实例通过 `.target_program` 提供已有目标，通过 `.program` 提供可再次生成的模型；不要把运行实例当作保存对象。保存不记录当前仿真 `x/xd/u/p`，不是 checkpoint。
+`save` 接受 `ModelProgram` 或 `TargetProgram`，返回目的目录的 `Path`。运行实例通过 `.target_program` 提供已有目标，通过 `.program` 提供可再次生成的模型；不要把运行实例当作保存对象。保存不记录当前仿真 `x/xd/u/p`，不是 checkpoint。
 
 保存将清单声明的依赖闭包带入目的目录，不能留下指向原缓存或临时目录的引用。接收方移走原 store 后仍可读取描述、恢复执行或再次生成支持的目标。大型数组使用 NPZ，加载禁止 pickle；模型默认值与固定资源都沿现有 payload 描述保存，不根据默认零值推断结构。
 
@@ -115,7 +125,7 @@ artifacts._save(model.program, output_dir="saved-program")
 
 `projects.export(program_or_target, target=CppTarget(...)或Px4Target(...), output_dir=...)` 返回 `SourceProject`。导出单点调用现有 codegen，并统一生成部署描述、默认初始化数据和变量布局。描述的 `defaults` 保留显式声明，`initial_values` 给出按零填充规则补齐的完整 `x/xd/p` 向量；`model_capabilities` 描述模型能力，`functions.<入口>.available` 才说明当前交付物真正提供的入口。C++/PX4 目前不提供 flow，因此其 available 为 false。下游不从头重建这些模型事实。数值模板、现有 C 符号与资源 ABI 仍由稳定生成器负责。
 
-仅 CasADi `TargetProgram` 可以直接复用保存函数图。选中图没有活资源，且没有元素数大于零的固定 literal 载荷时，导出不重新解析表达式，也不要求原算子提供者。存在这些载荷时，native 资源绑定需要重新 lowering，仍须注册匹配提供者并满足 `codegen` 能力。native `TargetProgram` 不属于这条图复用入口。目标程序的生成选项随复用保留；工程从来源模型程序写入规范模型源闭包，生成 C 时消费已有函数图，不绑定数值 runtime。图中实际外部函数若不能生成 C，仍由 CasADi 发射器报错。
+仅 CasADi `TargetProgram` 可以直接复用保存函数图。选中图没有活资源，且没有元素数大于零的固定 literal 载荷时，导出不重新解析表达式，也不要求原算子提供者。存在这些载荷时，native 资源绑定需要重新 lowering，仍须注册匹配提供者并满足 `codegen` 能力。native `TargetProgram` 不属于这条图复用入口。复用目标的有效裁切选择与实际 Block 表示；不重新解释历史 auto 策略或原请求。工程从来源模型程序写入规范模型源闭包，生成 C 时消费已有函数图，不绑定数值 runtime。图中实际外部函数若不能生成 C，仍由 CasADi 发射器报错。
 
 `SourceProject.output_dir` 是工程路径，`build_hint` 是目标构建入口，`artifact` 描述工程清单，`compilation_report` 记录生成过程。C++ 使用 CMake；PX4 在 PX4 checkout 中构建。源码工程可以脱离 Python 构建，不表示新增了无 Python 的模型编译引擎。
 

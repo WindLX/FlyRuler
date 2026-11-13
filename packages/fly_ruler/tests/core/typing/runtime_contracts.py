@@ -2,9 +2,9 @@ from typing import assert_type, cast
 
 import numpy as np
 from fly_ruler_core import ModelSettings
+from fly_ruler_core.artifacts.target import TargetDescription, TargetKind
 from fly_ruler_core.model.description import ModelDescription, VariableInfo
 from fly_ruler_core.model.program import ModelProgram
-from fly_ruler_core.model.target import TargetDescription, TargetKind
 from fly_ruler_core.runtime.backend import CasadiDMArray, CasadiSXArray, RuntimeInput
 from fly_ruler_core.runtime.functions import (
     ContinuousResult,

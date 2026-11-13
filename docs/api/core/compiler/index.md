@@ -87,4 +87,4 @@ def prepare(definition: ModelDeclaration, *, settings: ModelSettings | None = No
 | <code>ValueError</code>        | 计划不满足目标能力或操作符要求。 |
 | <code>FileNotFoundError</code> | 只读缓存没有所需生成阶段。       |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:82`

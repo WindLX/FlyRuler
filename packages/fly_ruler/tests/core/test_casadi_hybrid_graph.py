@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.compiler import options as casadi_options
+from fly_ruler_core.codegen import options as casadi_options
 
 from .codegen.compiler_support import compile_c
 from .scenarios import FlowSystem

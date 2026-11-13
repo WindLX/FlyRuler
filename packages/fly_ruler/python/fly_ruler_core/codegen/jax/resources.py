@@ -12,7 +12,7 @@ import jax.numpy as jnp
 from jax.typing import ArrayLike
 
 
-def build_cubic_interpolant(
+def _build_cubic_interpolant(
     breaks: Sequence[ArrayLike],
     basis: Sequence[ArrayLike],
     coefficients: ArrayLike,

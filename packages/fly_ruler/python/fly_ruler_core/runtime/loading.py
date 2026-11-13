@@ -8,8 +8,7 @@ import sysconfig
 from pathlib import Path
 from typing import TypeVar, overload
 
-from fly_ruler_core.model.program import TargetProgram
-from fly_ruler_core.model.target import TargetKind
+from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
 from fly_ruler_core.operators._requirements import (
     _requirements,
     _restore_requirements,
@@ -38,6 +37,8 @@ type LoadedRuntime = (
 def bind[ArrayT](
     value: str | Path | TargetProgram[object], *, backend: BackendRuntime[ArrayT]
 ) -> RuntimeInstance[ArrayT]: ...
+@overload
+def bind(value: TargetProgram[None]) -> LoadedRuntime: ...
 @overload
 def bind[RuntimeT](value: TargetProgram[RuntimeT]) -> RuntimeT: ...
 @overload
@@ -122,7 +123,7 @@ def _validate_calls(target: TargetProgram[object]) -> None:
     ]
     plan_calls: object = json.loads(
         target.program.plan._operator_calls_json(
-            prune_unused=target.options.prune_unused
+            prune_unused=target.description.prune_unused
         )
     )
     if saved != plan_calls or any(
@@ -136,7 +137,7 @@ def _validate_calls(target: TargetProgram[object]) -> None:
         _validate_requirements(requirements)
         if requirements != _requirements(
             target.program.plan._operator_calls_json(
-                prune_unused=target.options.prune_unused
+                prune_unused=target.description.prune_unused
             ),
             expected_backend,
         ):

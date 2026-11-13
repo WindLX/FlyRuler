@@ -24,7 +24,7 @@
 
 ## Python 侧的编排
 
-公共入口位于 `fly_ruler_core.compiler`，模型设置位于 `model/settings.py`，生成设置位于 `codegen/options.py`，数据对象位于 `model/program.py`：
+公共入口位于 `fly_ruler_core.compiler`，模型设置位于 `model/settings.py`，生成设置位于 `codegen/options.py`，模型程序位于 `model/program.py`，目标事实与执行契约位于 `artifacts/target.py`：
 
 | 入口 | 说明 |
 | --- | --- |
@@ -34,7 +34,7 @@
 | `compiler.prepare(declaration, settings=..., context=...)` | 解析积分方法、调用 Rust 检查与规划、完成资源数学准备，形成 `ModelProgram` |
 | `compiler.compile(program, target=..., options=..., context=...)` | 消费模型程序，为明确目标生成 `TargetProgram` |
 | `runtime.bind(target_or_path)` | 按已保存目标绑定运行依赖，创建 `RuntimeInstance`、CasADi 或 native 实例 |
-| `artifacts.save` / `open` / `_read_program` | 保存依赖闭包、分层读取描述与恢复模型程序 |
+| `artifacts.save` / `open` / `read_program` / `read_target` | 保存依赖闭包、分层读取描述与恢复模型程序 |
 | `projects.export(program_or_target, target=..., output_dir=...)` | 生成 C++ 或 PX4 源码工程，不返回运行实例 |
 
 NumPy、JAX 与自定义 Python 后端共用既有生成协议；CasADi 与 native 继续消费现有函数集。Block 编译规则归 `codegen/casadi/blocks.py`，运行恢复归产物与 runtime 边界，不由 Compiler 对象保存会话。结构诊断格式化为带完整路径的清单。
@@ -72,7 +72,7 @@ CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函�
 
 `CompileOptions.prune_unused=True` 默认开启 FlyRuler 的执行依赖切片。结构检查先完整运行，之后 NumPy、CasADi、JAX 的 Python 代码生成按各执行入口的存活根组装模块；native、C++ 工程与 PX4 模块从上游已经裁切过的 CasADi 函数集导出，`prune_unused` 只作为它们自身内容键与元数据的一部分，不再单独重算切片。全状态、effects 和顶层导出保留，变量布局中的 `u` / `p` 维度也不变；此切片不做代数化简，也不取代后端自己的优化。
 
-设为 `False` 会令 FlyRuler 的连续、动力学和约束入口保留完整的表达式根集合；步初候选与端点最终求值仍按阶段及观测依赖分开，以免额外求值另一阶段的候选或 effects。`model.target_program.options.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_branches` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
+设为 `False` 会令 FlyRuler 的连续、动力学和约束入口保留完整的表达式根集合；步初候选与端点最终求值仍按阶段及观测依赖分开，以免额外求值另一阶段的候选或 effects。`model.target_program.description.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_branches` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
 
 任一执行入口裁掉表达式根时，新编译会发出一条 `RuntimeWarning`，命中 program 缓存时不重复警告。警告中的 unused branch 数是跨所有入口都不可达的独立分支数；entry expression root 数按入口分别累计，同一路径可能被多次计数，因此全局死分支数为零时也可能因入口专属切片而报警。`OptimizationReport.removed_branches` 给全局独立死分支，`entries` 给各入口切片前后的根数；它们都不是 SSA 指令计数。`prune_unused` 纳入 program 缓存键，开启与关闭切片不会共用产物；保存与回读保留设置，生成新目标继承模型程序设置。旧 artifact schema 不兼容时要求重新编译。
 

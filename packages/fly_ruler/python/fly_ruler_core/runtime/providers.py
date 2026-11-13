@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from fly_ruler_core.artifacts.target import TargetProgram
 from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
-from fly_ruler_core.model.program import TargetProgram
 
 from .backend import (
     CasadiDMArray,

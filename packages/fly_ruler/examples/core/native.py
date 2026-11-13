@@ -26,8 +26,7 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
-from fly_ruler_core.artifacts import ArtifactFile
-from fly_ruler_core.model.target import TargetDescription, TargetKind
+from fly_ruler_core.artifacts import ArtifactFile, TargetDescription, TargetKind
 
 # BatchModel/NativeModel 是 convert 之后的具体模型类型，TargetKind 标识来源。
 from fly_ruler_core.runtime import BatchModel, NativeModel

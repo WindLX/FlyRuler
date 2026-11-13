@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import artifacts, runtime, targets
+from fly_ruler_core.codegen.options import CompileOptions
 
 from .codegen.compiler_support import compile_c
 
@@ -126,7 +127,9 @@ def compiled(tmp_path_factory):
                         symbolic.program,
                         target=target,
                         context=compiler_context,
-                        options=symbolic.target_program.options,
+                        options=CompileOptions(
+                            prune_unused=symbolic.target_program.description.prune_unused
+                        ),
                     )
                 )
     return compiler_context, symbolic, models
@@ -384,7 +387,9 @@ def test_off_cache_save_and_missing_policy_rejection(compiled, tmp_path):
             symbolic.program,
             target=target,
             context=compiler_context,
-            options=symbolic.target_program.options,
+            options=CompileOptions(
+                prune_unused=symbolic.target_program.description.prune_unused
+            ),
         )
     )
     bundle = core.artifacts.save(
@@ -454,7 +459,9 @@ def test_ordinary_values_and_source_derivatives_are_unchanged(compiled):
             symbolic.program,
             target=targets.NativeTarget(denormal_mode=mode),
             context=context,
-            options=symbolic.target_program.options,
+            options=CompileOptions(
+                prune_unused=symbolic.target_program.description.prune_unused
+            ),
         )
         for actual, expected in zip(derivatives(point), before, strict=True):
             np.testing.assert_array_equal(np.asarray(actual), expected)
@@ -473,7 +480,9 @@ def test_batch_without_openmp(compiled, tmp_path, fenv):
                 ),
             ),
             context=compiler_context,
-            options=compiled[1].target_program.options,
+            options=CompileOptions(
+                prune_unused=compiled[1].target_program.description.prune_unused
+            ),
         )
     )
     before = fenv.read_csr()

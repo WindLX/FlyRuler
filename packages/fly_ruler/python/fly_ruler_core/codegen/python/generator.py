@@ -459,9 +459,16 @@ class _PythonModuleGenerator:
                 assets=program.assets,
             )
             files.update(_persist_graph(graph, path.parent))
+        from fly_ruler_core.artifacts.target import _execution_metadata
+
         return ArtifactDraft(
             files,
             {
+                "execution": _execution_metadata(
+                    program,
+                    backend=self.backend.value,
+                    observe_available=program.plan.has_output_slice,
+                ),
                 "observe_available": program.plan.has_output_slice,
                 "operators": [
                     item.metadata() for item in analysis.operator_requirements

@@ -12,7 +12,7 @@
 | `ModelDescription` | 人读模型描述：`name`、`execution_order`、`spaces`；`from_plan(plan, name=...)` 直接从计划构造 |
 | `BoundProgram` | 绑定侧执行函数与 CasADi 数值/符号适配，不携带源码或生成分析 |
 | `TargetKind` | 产物种类枚举：Python、Native、NativeBatch 等 |
-| `TargetDescription` | 产物来源：`kind`、`backend`、内容 `key`、`batch_size` |
+| `TargetDescription` | artifacts 所属的确定目标事实：`kind`、`backend`、内容 `key`、`batch_size`、`entries`、`prune_unused` 与实际 `block_modes` |
 | `ModelSettings` | 模型的 `dt`、`integrator`、`so3_integrator`；`CompileOptions` 独立拥有生成策略 |
 | `OptimizationReport` | 只读的依赖切片开关、入口表达式根统计与已移除分支 |
 | `StatePairInfo` | 状态与其导数的配对信息（`storage`、`tangent`），SO(3) 状态在这里体现 |

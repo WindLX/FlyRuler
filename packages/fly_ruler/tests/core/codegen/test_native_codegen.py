@@ -13,6 +13,7 @@ import pytest
 from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core.artifacts.store import _SCHEMA_VERSION
 from fly_ruler_core.codegen.casadi.native import _cmake_path
+from fly_ruler_core.codegen.options import CompileOptions
 
 from ..scenarios import make_native_model, native_vectors
 
@@ -38,7 +39,9 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
             model.program,
             target=targets.NativeTarget(),
             context=compiler_context,
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -78,7 +81,9 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
                 model.program,
                 target=targets.NativeTarget(),
                 context=compiler_context,
-                options=model.target_program.options,
+                options=CompileOptions(
+                    prune_unused=model.target_program.description.prune_unused
+                ),
             )
         )
     assert cached.artifact is not None
@@ -89,7 +94,9 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
             model.program,
             target=targets.NativeTarget(),
             context=core.OperationContext(store=tmp_path / "cache", cache="readonly"),
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     restored_x = restored.discrete_fn(0.0, x, xd, u, p).x_next
@@ -104,7 +111,9 @@ def test_memory_model_requires_off_native_codegen(tmp_path: Path) -> None:
         core.compiler.compile(
             model.program,
             target=targets.NativeTarget(),
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     assert native.target_program.path.is_dir()
@@ -126,7 +135,9 @@ def test_native_vectorized_discrete_outputs_are_batched_arrays(
             context=core.OperationContext(
                 store=tmp_path / "cache", parallel_jobs=2, build_verbose=True
             ),
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -170,7 +181,9 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
             context=core.OperationContext(
                 store=tmp_path / "artifacts", verbosity="debug", color=False
             ),
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -193,7 +206,9 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
             context=core.OperationContext(
                 store=tmp_path / "artifacts", verbosity="summary", color=False
             ),
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     warm_output = capsys.readouterr().err
@@ -244,7 +259,9 @@ def test_native_build_options_real_flags_cache_and_numerics(
             model.program,
             target=target,
             context=compiler_context,
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     assert native.artifact is not None
@@ -280,7 +297,9 @@ def test_native_build_options_real_flags_cache_and_numerics(
             if batch
             else targets.NativeTarget(build=scheduling),
             context=core.OperationContext(store=tmp_path, parallel_jobs=1),
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     assert cached.artifact is not None and cached.artifact.cache_hit
@@ -297,7 +316,9 @@ def test_native_build_options_real_flags_cache_and_numerics(
                     )
                 ),
                 context=compiler_context,
-                options=model.target_program.options,
+                options=CompileOptions(
+                    prune_unused=model.target_program.description.prune_unused
+                ),
             )
         )
         assert changed.artifact is not None and not changed.artifact.cache_hit

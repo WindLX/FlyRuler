@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
+from fly_ruler_core.codegen.options import CompileOptions
 
 
 @fr.block
@@ -115,7 +116,7 @@ def test_casadi_warm_restore_uses_persisted_functions(tmp_path: Path) -> None:
         )
     )
     with patch(
-        "fly_ruler_core.codegen.casadi.functions.build_graph",
+        "fly_ruler_core.codegen.casadi.functions._build_graph",
         side_effect=AssertionError("warm restore must load serialized Functions"),
     ):
         restored = runtime.bind(
@@ -222,7 +223,9 @@ def test_restored_casadi_bundle_converts_and_exports_without_source(
             restored.program,
             target=targets.NativeTarget(),
             context=compiler_context,
-            options=restored.target_program.options,
+            options=CompileOptions(
+                prune_unused=restored.target_program.description.prune_unused
+            ),
         )
     )
     value = native.discrete_fn(

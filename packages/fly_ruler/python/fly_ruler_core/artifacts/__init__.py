@@ -13,10 +13,16 @@ from typing import (
 )
 
 from .reader import ArtifactReader
+from .target import (
+    ArgumentContract,
+    EntryContract,
+    TargetDescription,
+    TargetKind,
+    TargetProgram,
+)
 
 if TYPE_CHECKING:
-    from fly_ruler_core.model.program import ModelProgram, TargetProgram
-
+    from fly_ruler_core.model.program import ModelProgram
 
 from .types import (
     Artifact,
@@ -26,6 +32,11 @@ from .types import (
 )
 
 __all__ = [
+    "TargetProgram",
+    "TargetDescription",
+    "TargetKind",
+    "ArgumentContract",
+    "EntryContract",
     "Artifact",
     "ArtifactKind",
     "ArtifactCachePolicy",

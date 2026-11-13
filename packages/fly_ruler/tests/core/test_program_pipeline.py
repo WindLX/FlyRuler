@@ -226,13 +226,6 @@ def test_description_initial_values_match_runtime_buffers(tmp_path: Path) -> Non
     np.testing.assert_array_equal(
         values[model.x.info("Root.plant::uninitialized").slice], [0.0]
     )
-    assert description["model_capabilities"]["flow"]
-    assert description["functions"]["flow"]["available"]
-    assert len(description["functions"]["continuous"]["results"]) == len(
-        model.continuous_fn(
-            0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.default()
-        )
-    )
 
 
 @pytest.mark.parametrize("kind", ["cpp", "px4"])
@@ -280,15 +273,19 @@ def test_project_describes_deployed_capabilities_and_validates_real_files(
     assert artifacts.open(project.output_dir).describe()["name"] == program.name
 
 
+@pytest.mark.parametrize("dialect", ["numpy", "casadi"])
 def test_explicit_runtime_provider_matches_saved_backend_options(
     tmp_path: Path,
+    dialect: str,
 ) -> None:
     from dataclasses import replace
 
     from fly_ruler_core import backends
 
     provider = replace(
-        backends.numpy, name="pipeline_numpy", options={"revision": "one"}
+        {"numpy": backends.numpy, "casadi": backends.casadi}[dialect],
+        name=f"pipeline_{dialect}",
+        options={"revision": "one"},
     )
     program = compiler.prepare(_same_name_system(2.0), settings=ModelSettings(dt=0.02))
     generated = compiler.compile(program, target=targets.PythonTarget(provider))
@@ -304,7 +301,11 @@ def test_explicit_runtime_provider_matches_saved_backend_options(
         model.u.build({"Root::u": [1.0]}),
         model.p.default(),
     )
-    np.testing.assert_allclose(result.x_next, [0.04])
+    assert (
+        result.x_next.shape
+        == model.target_program.description.entries["discrete"].results[0].shape
+    )
+    np.testing.assert_allclose(model.to_numpy(result.x_next).reshape(-1), [0.04])
     wrong = replace(runtime_provider, options={"revision": "two"})
     with pytest.raises(ValueError, match="backend.*options"):
         runtime.bind(saved, backend=wrong)
@@ -404,6 +405,7 @@ class NoExecution(importlib.abc.MetaPathFinder):
         if fullname.startswith((
             "fly_ruler_core.runtime",
             "fly_ruler_core.codegen.python.generator",
+            "fly_ruler_core.codegen.casadi",
         )):
             raise AssertionError("read_target crossed stages: " + fullname)
         if fullname.split(".")[0] in ("casadi", "jax"):
@@ -576,3 +578,143 @@ for path in sys.argv[1:]:
         capture_output=True,
         text=True,
     )
+
+
+@pytest.mark.parametrize("kind", ["numpy", "casadi", "native", "native_batch"])
+def test_saved_execution_contract_drives_real_calls(tmp_path: Path, kind: str) -> None:
+    """Use the saved contract's shapes and ordered fields to call every real entry."""
+    choices = {
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "native": targets.NativeTarget(),
+        "native_batch": targets.NativeBatchTarget(batch_size=3),
+    }
+    program = compiler.prepare(_same_name_system(2.0), settings=ModelSettings(dt=0.02))
+    target = compiler.compile(program, target=choices[kind])
+    restored = artifacts.read_target(artifacts.save(target, output_dir=tmp_path / kind))
+    model = runtime.bind(restored)
+    for name, function in (
+        ("continuous", model.continuous_fn),
+        ("discrete", model.discrete_fn),
+        ("constrain", model.constrain_fn),
+        ("observe", model.observe_fn),
+        ("flow", model.flow_fn),
+    ):
+        entry = restored.description.entries[name]
+        assert entry.available
+        values = []
+        for argument in entry.arguments:
+            if argument.name == "duration_s":
+                value = np.full(argument.shape, 0.05)
+            elif argument.space == "u":
+                value = np.ones(argument.shape)
+            else:
+                value = np.zeros(argument.shape)
+            values.append(
+                float(value) if argument.space is None and value.ndim == 0 else value
+            )
+        result = function(*values)
+        outputs = result if name in ("continuous", "discrete") else (result,)
+        for value, field in zip(outputs, entry.results, strict=True):
+            actual = model.to_numpy(value)
+            assert actual.shape == field.shape
+            expected = (
+                2.0
+                if name == "continuous" and field.name == "xdot"
+                else 0.04
+                if name == "discrete" and field.name in ("x_next", "y")
+                else 0.1
+                if name == "flow"
+                else 0.0
+            )
+            np.testing.assert_allclose(actual, expected)
+    if kind == "casadi":
+        assert restored.description.block_modes
+
+
+@pytest.mark.parametrize("damage", ["contract", "layout", "old_format"])
+def test_target_contract_damage_rejected_without_losing_model(
+    tmp_path: Path,
+    damage: str,
+) -> None:
+    """Reject mismatched ABI or old sources while retaining reusable saved math."""
+    generated = compiler.compile(
+        compiler.prepare(_same_name_system(2.0)), target=targets.numpy
+    )
+    saved = artifacts.save(generated, output_dir=tmp_path / "saved")
+    manifest_path = saved / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    if damage == "contract":
+        manifest["metadata"]["execution"]["entries"]["discrete"]["arguments"][1][
+            "shape"
+        ] = [99]
+    elif damage == "layout":
+        manifest["metadata"]["execution"]["program_key"] = "another-model"
+    else:
+        del manifest["metadata"]["target_program_version"]
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(
+        ValueError, match="execution contract|Unsupported TargetProgram format"
+    ):
+        artifacts.read_target(saved)
+    program = artifacts.read_program(saved)
+    model = runtime.bind(compiler.compile(program, target=targets.numpy))
+    step = model.discrete_fn(
+        0.0, model.x.build(), model.xd.build(), np.ones(1), model.p.default()
+    )
+    np.testing.assert_allclose(step.x_next, [0.02])
+
+
+def test_generation_provenance_is_not_reinterpreted_when_loading_or_exporting(
+    tmp_path: Path,
+) -> None:
+    """Execute and export a closed graph from effective facts, not the request."""
+    target = compiler.compile(
+        compiler.prepare(_same_name_system(2.0)), target=targets.casadi
+    )
+    saved = artifacts.save(target, output_dir=tmp_path / "saved")
+    manifest_path = saved / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["metadata"]["casadi_options"] = {"block_mode": "unknown-future-policy"}
+    manifest_path.write_text(json.dumps(manifest))
+    restored = artifacts.read_target(saved)
+    model = runtime.bind(restored)
+    step = model.discrete_fn(
+        0.0, model.x.build(), model.xd.build(), np.ones(1), model.p.default()
+    )
+    np.testing.assert_allclose(model.to_numpy(step.x_next), [[0.02]])
+    project = projects.export(
+        restored,
+        target=targets.CppTarget(project_name="collision"),
+        output_dir=tmp_path / "cpp",
+    )
+    assert _run_cpp_step(project.output_dir) == pytest.approx(0.02)
+
+
+def test_saved_layout_mismatch_is_rejected_even_with_valid_file_checksums(
+    tmp_path: Path,
+) -> None:
+    """Reject a valid-checksum layout that disagrees with the mathematical plan."""
+    from fly_ruler_core.artifacts.store import _ArtifactStore
+    from fly_ruler_core.artifacts.types import ArtifactFile
+
+    target = compiler.compile(
+        compiler.prepare(_same_name_system(2.0)), target=targets.numpy
+    )
+    saved = artifacts.save(target, output_dir=tmp_path / "saved")
+    store = _ArtifactStore(saved.parent)
+    artifact = store.open(saved)
+    layout_path = artifact.file(ArtifactFile.LAYOUT)
+    layout = json.loads(layout_path.read_text())
+    layout["x"]["variables"][0]["start"] = 99
+    store.write_json(layout_path, layout)
+    store.publish(
+        saved,
+        kind=artifact.kind,
+        key=artifact.key,
+        metadata=artifact.metadata,
+        dependencies={},
+        files=artifact.files,
+    )
+    with pytest.raises(ValueError, match="Saved layout does not match"):
+        artifacts.read_target(saved)

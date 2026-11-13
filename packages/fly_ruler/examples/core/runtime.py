@@ -23,13 +23,13 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
+from fly_ruler_core.artifacts import TargetDescription, TargetKind
 from fly_ruler_core.model.description import (
     ModelDescription,
     StatePairInfo,
     VariableInfo,
     VariableSpaceDescription,
 )
-from fly_ruler_core.model.target import TargetDescription, TargetKind
 
 # 具体运行类型来自 runtime，而 DSL 声明单独从 api 导入。
 from fly_ruler_core.runtime import (

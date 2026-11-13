@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.runtime.batch import _flow_duration_shape, _flow_start_shape
 from fly_ruler_core.runtime.native import _flow_duration_buffer, _flow_start_buffer
 
@@ -73,7 +74,9 @@ def native_scalar(casadi_model: runtime.CasadiModel) -> runtime.NativeModel:
         core.compiler.compile(
             casadi_model.program,
             target=targets.NativeTarget(),
-            options=casadi_model.target_program.options,
+            options=CompileOptions(
+                prune_unused=casadi_model.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -84,7 +87,9 @@ def native_batch(casadi_model: runtime.CasadiModel) -> runtime.BatchModel:
         core.compiler.compile(
             casadi_model.program,
             target=targets.NativeBatchTarget(batch_size=2, num_threads=1),
-            options=casadi_model.target_program.options,
+            options=CompileOptions(
+                prune_unused=casadi_model.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -283,7 +288,9 @@ def rk4_native_scalar(rk4_casadi: runtime.CasadiModel) -> runtime.NativeModel:
         core.compiler.compile(
             rk4_casadi.program,
             target=targets.NativeTarget(),
-            options=rk4_casadi.target_program.options,
+            options=CompileOptions(
+                prune_unused=rk4_casadi.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -294,7 +301,9 @@ def rk4_native_batch(rk4_casadi: runtime.CasadiModel) -> runtime.BatchModel:
         core.compiler.compile(
             rk4_casadi.program,
             target=targets.NativeBatchTarget(batch_size=4, num_threads=2),
-            options=rk4_casadi.target_program.options,
+            options=CompileOptions(
+                prune_unused=rk4_casadi.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -485,7 +494,9 @@ def so3_native_scalar(so3_casadi: runtime.CasadiModel) -> runtime.NativeModel:
         core.compiler.compile(
             so3_casadi.program,
             target=targets.NativeTarget(),
-            options=so3_casadi.target_program.options,
+            options=CompileOptions(
+                prune_unused=so3_casadi.target_program.description.prune_unused
+            ),
         )
     )
 
@@ -496,7 +507,9 @@ def so3_native_batch(so3_casadi: runtime.CasadiModel) -> runtime.BatchModel:
         core.compiler.compile(
             so3_casadi.program,
             target=targets.NativeBatchTarget(batch_size=2, num_threads=1),
-            options=so3_casadi.target_program.options,
+            options=CompileOptions(
+                prune_unused=so3_casadi.target_program.description.prune_unused
+            ),
         )
     )
 

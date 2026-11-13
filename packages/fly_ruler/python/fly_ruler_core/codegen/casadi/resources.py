@@ -15,7 +15,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 
-def build_linear_interpolant(
+def _build_linear_interpolant(
     name: str, grids: Sequence[Sequence[float]], columns: Sequence[Sequence[float]]
 ) -> ca.Function:
     """从按网格 Fortran 顺序排列的输出列构造多线性表。
@@ -93,7 +93,7 @@ def build_linear_interpolant(
     return ca.Function(name, [point], [result], {"never_inline": True, "ad_weight": 0})
 
 
-def build_cubic_interpolant(
+def _build_cubic_interpolant(
     name: str,
     breaks: Sequence[Sequence[float]],
     basis: Sequence[ArrayLike],
@@ -117,7 +117,7 @@ def build_cubic_interpolant(
     point = ca.MX.sym(name + "_point", len(breaks))
     prepared = ca.vertcat(
         *[
-            build_cubic_axis(
+            _build_cubic_axis(
                 f"{name}_axis_{axis}", nodes, polynomials, preserve_call=False
             )(point[axis])
             for axis, (nodes, polynomials) in enumerate(zip(breaks, basis, strict=True))
@@ -132,7 +132,7 @@ def build_cubic_interpolant(
     return ca.Function(name, [point], [result], {"never_inline": True, "ad_weight": 0})
 
 
-def build_cubic_axis(
+def _build_cubic_axis(
     name: str, breaks: ArrayLike, basis: ArrayLike, *, preserve_call: bool = True
 ) -> ca.Function:
     """定位一轴并用 Horner 求四个权重，返回 index 与可微权重。"""
@@ -179,7 +179,7 @@ def build_cubic_axis(
     )
 
 
-def build_cubic_prepared_interpolant(
+def _build_cubic_prepared_interpolant(
     name: str, coefficients: ArrayLike, grid_sizes: Sequence[int], n_out: int
 ) -> ca.Function:
     """消费各轴 index/四权重，局部读取并收缩同一紧凑系数张量。"""
@@ -264,7 +264,7 @@ def _cubic_contraction(
     return patch
 
 
-def build_shared_cubic_axis(
+def _build_shared_cubic_axis(
     name: str, geometry: ArrayLike, *, preserve_call: bool = True
 ) -> ca.Function:
     """在显式符号 knots 的函数体内递推四个局部 B-spline 权重。
@@ -298,7 +298,7 @@ def build_shared_cubic_axis(
         )(index)
     )
 
-    kernel = build_cubic_recurrence(name + "_recurrence", linear=linear)
+    kernel = _build_cubic_recurrence(name + "_recurrence", linear=linear)
     prepared = kernel(t, active)
     result = prepared[:4] + (point - t) * prepared[4:] if linear else prepared
     return ca.Function(
@@ -309,7 +309,7 @@ def build_shared_cubic_axis(
     )
 
 
-def build_cubic_recurrence(
+def _build_cubic_recurrence(
     name: str, *, linear: bool = False, preserve_call: bool = True
 ) -> ca.Function:
     """显式符号 knot 输入的三次递推；函数边界阻止预折叠 knot 差。"""
@@ -339,8 +339,8 @@ def build_cubic_recurrence(
     )
 
 
-def build_shared_cubic_prepared_interpolant(
+def _build_shared_cubic_prepared_interpolant(
     name: str, coefficients: ArrayLike, grid_sizes: Sequence[int], n_out: int
 ) -> ca.Function:
     """消费新共享 knot 轴的 index/四权重，保留原局部系数布局。"""
-    return build_cubic_prepared_interpolant(name, coefficients, grid_sizes, n_out)
+    return _build_cubic_prepared_interpolant(name, coefficients, grid_sizes, n_out)

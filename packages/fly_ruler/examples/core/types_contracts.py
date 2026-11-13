@@ -28,14 +28,14 @@ from fly_ruler_core import (
 from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyBlockHandle as BlockHandle
 from fly_ruler_core._core import PySubsystemHandle as SubsystemHandle
-from fly_ruler_core.artifacts import ArtifactFile
+from fly_ruler_core.artifacts import ArtifactFile, TargetProgram
 from fly_ruler_core.artifacts.types import ArtifactDraft
 from fly_ruler_core.backends import Backend
 from fly_ruler_core.codegen import ResourceMap
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.protocols import BackendGenerator
 from fly_ruler_core.model.declaration import ModelDeclaration
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
+from fly_ruler_core.model.program import ModelProgram
 
 # 这些回调协议定义运行时函数的精确签名，下面逐项断言。
 from fly_ruler_core.runtime import (

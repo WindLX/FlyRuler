@@ -74,7 +74,7 @@ CasADi 目标保存共享函数图，恢复时直接反序列化，不重新执�
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-5
 
-`model.target_program.options.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码中也能看到被恢复的探测支路。源码还包含函数封装与策略报告，字节数不作为实际计算量的判据。
+`model.target_program.description.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码中也能看到被恢复的探测支路。源码还包含函数封装与策略报告，字节数不作为实际计算量的判据。
 
 几个容易混淆的点：
 

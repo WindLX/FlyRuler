@@ -25,7 +25,7 @@ class _CscMatrixLayout:
     channel_order: NDArray[np.int64]
 
 
-def build_sparse_matrix(
+def _build_sparse_matrix(
     backend: str,
     shape: Sequence[int],
     row_ptr: ArrayLike,

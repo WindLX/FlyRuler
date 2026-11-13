@@ -13,6 +13,7 @@ import pytest
 from fly_ruler_core import _core, artifacts, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core.codegen import BackendCapabilityError
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
 
@@ -546,7 +547,9 @@ def test_jacobian_is_available_in_native_codegen(tmp_path: Path) -> None:
         core.compiler.compile(
             model.program,
             target=targets.NativeTarget(),
-            options=model.target_program.options,
+            options=CompileOptions(
+                prune_unused=model.target_program.description.prune_unused
+            ),
         )
     )
     y = native.continuous_fn(

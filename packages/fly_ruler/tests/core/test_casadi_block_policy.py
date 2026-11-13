@@ -222,7 +222,6 @@ def test_configuration_cache_identity_and_saved_report(tmp_path):
             model.target_program, output_dir=tmp_path / str(len(models))
         )
         restored = runtime.bind(saved)
-        assert restored.target_program.options.casadi == options
         assert _decision(restored) == _decision(model)
         models.append(model)
     assert len({model.artifact.key for model in models}) == 3

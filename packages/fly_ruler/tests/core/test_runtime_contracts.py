@@ -5,13 +5,13 @@ from dataclasses import FrozenInstanceError
 import casadi as ca
 import numpy as np
 import pytest
+from fly_ruler_core.artifacts.target import TargetDescription, TargetKind
 from fly_ruler_core.model.description import (
     ModelDescription,
     StatePairInfo,
     VariableInfo,
     VariableSpaceDescription,
 )
-from fly_ruler_core.model.target import TargetDescription, TargetKind
 from fly_ruler_core.runtime.backend import (
     _CasADiDMRuntime,
     _CasADiMXRuntime,

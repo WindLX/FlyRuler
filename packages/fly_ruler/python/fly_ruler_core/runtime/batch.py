@@ -21,7 +21,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from fly_ruler_core.artifacts import Artifact
-from fly_ruler_core.codegen.options import CompileOptions
+from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
 from fly_ruler_core.model._initial import _resolve_defaults
 from fly_ruler_core.model.description import (
     ModelDescription,
@@ -30,9 +30,8 @@ from fly_ruler_core.model.description import (
     VariableInfo,
     _optimization_report,
 )
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
+from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.settings import ModelSettings
-from fly_ruler_core.model.target import TargetKind
 from fly_ruler_core.operation import CompilationReport
 
 from .backend import NumpyArray, RuntimeInput, _NumPyRuntime
@@ -800,11 +799,6 @@ class BatchModel(Generic[ArrayT]):
         return self.program.settings
 
     @property
-    def options(self) -> CompileOptions:
-        """返回随目标保存的生成选项。"""
-        return self._target_program.options
-
-    @property
     def artifact(self) -> Artifact:
         """返回目标的生成文件闭包及其生命周期所有者。"""
         return self._target_program.artifact
@@ -900,7 +894,7 @@ class BatchModel(Generic[ArrayT]):
     def optimization(self) -> OptimizationReport:
         """返回与单样本布局相同的只读依赖裁切报告。"""
         return _optimization_report(
-            self.program.plan, enabled=self.options.prune_unused
+            self.program.plan, enabled=self.target_program.description.prune_unused
         )
 
     @property

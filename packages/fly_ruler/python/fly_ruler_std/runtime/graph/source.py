@@ -9,7 +9,8 @@ from typing import Protocol
 
 from fly_ruler_core import artifacts
 from fly_ruler_core.artifacts.manifest import _LAYOUT_VERSION, _SCHEMA_VERSION
-from fly_ruler_core.model.program import ModelProgram, TargetProgram
+from fly_ruler_core.artifacts.target import TargetProgram
+from fly_ruler_core.model.program import ModelProgram
 
 
 class InspectableModel(Protocol):
@@ -21,7 +22,7 @@ class InspectableModel(Protocol):
         ...
 
 
-type GraphSource = InspectableModel | ModelProgram | TargetProgram | str | Path
+type GraphSource = InspectableModel | ModelProgram | TargetProgram[object] | str | Path
 
 
 def _snapshot(source: GraphSource) -> bytes:

@@ -74,7 +74,7 @@ def main() -> None:
     )
     import jax
     import jax.numpy as jnp
-    from fly_ruler_core.codegen.jax.resources import build_cubic_interpolant
+    from fly_ruler_core.codegen.jax.resources import _build_cubic_interpolant
 
     if args.platform == "gpu":
         cast(Callable[[str, object], None], jax.config.update)(
@@ -104,7 +104,7 @@ def main() -> None:
     direction = jnp.ones(args.dimension)
     evaluators = [
         make_batch(builder(data.breaks, data.basis, data.coefficients), direction)
-        for builder in (reference_builder, build_cubic_interpolant)
+        for builder in (reference_builder, _build_cubic_interpolant)
     ]
     wait = cast(
         Callable[[tuple[jax.Array, jax.Array]], tuple[jax.Array, jax.Array]],
