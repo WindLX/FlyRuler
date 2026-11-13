@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.codegen.resources import prepare_cubic
+from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 from scipy.interpolate import CubicSpline
 
 
@@ -136,12 +136,12 @@ def test_values_and_first_derivatives(ndim, backend):
 
 def test_default_data_unchanged_and_linear_tails_are_c1():
     g, v = inputs(2)
-    default = prepare_cubic(g, v)
-    explicit = prepare_cubic(g, v, extrapolation="polynomial")
+    default = _prepare_cubic(g, v)
+    explicit = _prepare_cubic(g, v, extrapolation="polynomial")
     np.testing.assert_array_equal(default.coefficients, explicit.coefficients)
     from fly_ruler_core.codegen.casadi.resources import build_cubic_interpolant
 
-    c = prepare_cubic(g, v, extrapolation="linear")
+    c = _prepare_cubic(g, v, extrapolation="linear")
     f = build_cubic_interpolant(
         "f", c.breaks, c.basis, c.coefficients, c.coefficients.shape[:-1], 2
     )
@@ -161,7 +161,7 @@ def test_four_knot_nonuniform_axis_matches_scipy():
 
     grid = np.array([-2.0, -0.1, 0.4, 3.0])
     values = np.stack((np.sin(grid), grid**3), axis=-1)
-    c = prepare_cubic([grid], values, extrapolation="linear")
+    c = _prepare_cubic([grid], values, extrapolation="linear")
     f = build_cubic_interpolant(
         "four", c.breaks, c.basis, c.coefficients, c.coefficients.shape[:-1], 2
     )

@@ -18,13 +18,21 @@
 
 | 对象 | 保存内容 | 消费方式 |
 | --- | --- | --- |
-| `ModelProgram` | 规范拓扑、现有 Rust plan、模型设置、默认值与资产 | `read_program` 后再次生成支持的目标 |
+| `ModelProgram` | 规范拓扑、现有 Rust plan、模型设置、准备资源、完整身份、默认值与资产 | `read_program` 后再次生成支持的目标 |
 | `TargetProgram` | 模型依赖闭包、目标设置、生成文件、算子与运行要求 | `runtime.bind` 绑定已有实现；`read_program` 取回模型 |
 | `SourceProject` | 工程源码、模型闭包与 `flyruler_model.json` 部署描述 | 使用目标工具链构建；ROS2 等下游消费描述，不补写第二套布局 |
 
 外层清单使用 schema 7、layout_version 2，公开交付种类分别为 `model-program`、`target-program` 与 `source-project`。内部缓存按 plan、target-program、source-project 组织；这些阶段标签不是新的公共对象类型。旧公共产物格式拒绝读取，需从声明重新生成；不会扫描、搬迁或删除用户旧缓存。
 
 准备缓存的编译实现指纹采用 plan schema 9，压缩 Rust `CompiledPlan` envelope 使用 schema 11。它们和外层清单是独立版本边界，不能因外层更新推断 Rust 格式改变，也不能手工拼接跨版本文件。
+
+## 模型程序版本 2
+
+模型程序闭包包含 `prepared_resources.json` 文件角色、`program_key` 和 `model_program_version=2`。准备资源引用源资产及数学数组；数组与字面量、默认值共用模型资产存储。编解码只恢复已存在的系数、节点与布局，不重新求样条，不导入原 Python 建模模块或生成提供者。
+
+恢复时按既有计划构造规范描述，校验完整程序身份与设置、实际布局及准备资源一致。模型身份计算由 `model/_identity.py` 统一定义，准备流程生成，codec 校验；产物层不导入 compiler。底层计划身份与模型程序身份不互相替代，effects 的实际槽位进入模型身份。
+
+缺少版本 2 闭包的旧模型程序明确要求从声明重新生成；`open` 仍可读取支持的外层清单和拓扑。读取不会隐式运行准备或使用当前算法补齐旧结果。模型程序保存格式与 Rust 计划编码版本分别管理，不要求改变计划数学或迁移底层 Rust 算法。
 
 ## 内容身份覆盖实际模型
 
@@ -34,9 +42,9 @@
 
 native 身份还包含平台、Python ABI、固定 batch size、线程与构建类型、资源模式、denormal 策略及工具链输入。交付目录、构建并发数、终端颜色和日志详细程度不改变模型数学身份。工程缓存身份不含最终输出目录；复制后生成的路径提示必须指向本次交付目录。
 
-effects 的扁平 ABI 按完整公开路径的字典序分配，包含系统级路径提升与递归子系统，不依赖 HashMap 遍历或用户声明先后。目标身份还记录实际 effects 的 path/start/size/dim，因此读取旧模型程序后保留的不同历史布局也生成不同目标与 native 模块名。
+effects 的扁平 ABI 按完整公开路径的字典序分配，包含系统级路径提升与递归子系统，不依赖 HashMap 遍历或用户声明先后。目标身份还记录实际 effects 的 path/start/size/dim，因此在当前闭包中保留的不同历史 Rust 布局也生成不同目标与 native 模块名。
 
-生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。存在 effects、却缺少该身份的旧执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts.read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。没有 effects 的旧目标继续沿原契约绑定。
+生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。在模型程序版本 2 内，存在 effects、却缺少该身份的执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts.read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。模型程序版本 2 内没有 effects 的目标不因缺少该标记而失效；更早的模型程序外壳仍受版本 2 闭包要求约束。
 
 表达式根使用 DAG v1 拓扑节点表，保留共享引用而不展开表达式树。编号按结构生成、关键字排序、会话 `expr_id` 不进入规范身份。格式细节见[编译资源章节](15-compilation-resources.md)。
 

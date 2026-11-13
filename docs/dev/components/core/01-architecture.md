@@ -41,7 +41,7 @@ Python 与 Rust 的分工有一条硬边界：**声明层只写 `PyIrBuilder`，
 - **路径是公共定位方式**：`Root.plant::x` 是根系统下 `plant` 的信号 `x`；Rust 的 `PortId`、`BlockId` 不出现在用户可见 API 里（`python/fly_ruler_core/_core.pyi` 里的 `Py*` 类型是内部契约，用户看到的是 `Signal` 等别名）。
 - **结构错误只有一次机会**：静态检查集中在 `rust/src/compiler/check.rs`，诊断汇总成 `PyDiagnostic` 清单，在编译期一次性抛出；运行期不再重复检查结构。
 - **语义一致优先于实现复用**：NumPy、CasADi、JAX 三条 lowering 路径各自实现（`codegen/python/numpy_lowering.py`、`casadi_lowering.py`、`codegen/casadi/`），一致性由 `tests/core/codegen` 与同一份计划保证。
-- **计划是唯一事实源**：`PyCompiledPlan` 决定变量空间、布局与切片；运行时视图（`runtime/variable.py`）与后端 lowering 都从计划读，不从声明读。
+- **计划是唯一事实源**：`PyCompiledPlan` 决定变量空间、布局与切片，`ModelProgram` 另行拥有数值设置与数学准备资源；运行时视图（`runtime/variable.py`）与后端 lowering 都从计划读，不从声明读。
 - **后端实现可替换**：`BackendGenerator` 和 `RuntimeOps` 是公开协议；`Backend` 与 `BackendRuntime` 是配对生成器和独立执行提供者的数据类（`backend_spec.py`）。内置后端对象位于 `backends.py`。
 
 ## 从声明到执行的六个阶段

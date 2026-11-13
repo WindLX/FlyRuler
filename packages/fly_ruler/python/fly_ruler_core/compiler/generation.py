@@ -59,7 +59,11 @@ def _emit_native(
     from fly_ruler_core.model.operators import _validate_requirements
 
     analysis = analyze_plan(
-        program.plan, "casadi", prune_unused=options.prune_unused, assets=program.assets
+        program.plan,
+        "casadi",
+        resource_map=program.resources,
+        prune_unused=options.prune_unused,
+        assets=program.assets,
     )
     _validate_requirements(analysis.operator_requirements, codegen=True)
     generator: _PythonModuleGenerator = _PythonModuleGenerator(
@@ -73,6 +77,7 @@ def _emit_native(
         so3_integrator=program.settings.so3_integrator,
         prune_unused=options.prune_unused,
         analysis=analysis,
+        resource_map=program.resources,
         assets=program.assets,
     )
     module_name = native_module_name(identity, native_target_name(target))

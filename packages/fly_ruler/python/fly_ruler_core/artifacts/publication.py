@@ -12,7 +12,7 @@ from tempfile import mkdtemp
 from typing import TYPE_CHECKING
 
 from fly_ruler_core._filesystem import copy_file, filesystem_path, normalized_path
-from fly_ruler_core.artifacts._assets import read_assets, write_assets
+from fly_ruler_core.artifacts._assets import write_assets
 from fly_ruler_core.compiler.options import CompileOptions
 from fly_ruler_core.model.operators import _CallRequirement
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
@@ -27,9 +27,6 @@ from .store import _ArtifactStore
 from .types import Artifact, ArtifactDraft, ArtifactFile
 
 if TYPE_CHECKING:
-    from fly_ruler_core._core import PyCompiledPlan
-    from fly_ruler_core.model.declaration import ModelDeclaration
-    from fly_ruler_core.model.settings import ModelSettings
     from fly_ruler_core.targets import CppTarget, Px4Target
 
 
@@ -144,6 +141,8 @@ def _model_metadata(program: ModelProgram) -> dict[str, object]:
     return {
         "name": program.name,
         "plan_key": program.plan_key,
+        "program_key": program.program_key,
+        "model_program_version": 2,
         "effects_layout": _effects_layout(program),
         "dt": program.settings.dt,
         "integrator": program.settings.integrator,
@@ -167,12 +166,16 @@ def _write_model(
     directory = model_dir or stage / "model"
     files = {
         ArtifactFile.SYSTEM_IR: directory / "system_ir.json",
+        ArtifactFile.PREPARED_RESOURCES: directory / "prepared_resources.json",
         ArtifactFile.COMPILED_PLAN: directory / "compiled_plan.bin.zst",
         ArtifactFile.MODEL_INFO: description_path or directory / "description.json",
         ArtifactFile.LAYOUT: directory / "layout.json",
     }
     store.write_json(files[ArtifactFile.SYSTEM_IR], dict(program.system_ir))
     store.write_bytes(files[ArtifactFile.COMPILED_PLAN], program.plan_bytes)
+    store.write_json(
+        files[ArtifactFile.PREPARED_RESOURCES], program.resources.to_dict()
+    )
     store.write_json(
         files[ArtifactFile.MODEL_INFO],
         describe_program(program, options=options, target=target),
@@ -590,86 +593,3 @@ def publish_project(
         reporter.event("project", "cache_hit", message=str(cache_path))
     delivered = _deliver_project(artifact, destination, overwrite=overwrite)
     return delivered, report or reporter.finish()
-
-
-def prepare_model(
-    definition: ModelDeclaration,
-    settings: ModelSettings,
-    compile_plan: Callable[[ModelDeclaration], PyCompiledPlan],
-    context: OperationContext,
-) -> ModelProgram:
-    """Prepare/cache the closed plan; target generation is not involved."""
-    from tempfile import TemporaryDirectory
-
-    from fly_ruler_core._core import PyCompiledPlan
-    from fly_ruler_core.model.assets import SourceAssets
-    from fly_ruler_core.model.description import ModelDescription
-
-    with TemporaryDirectory(prefix="flyruler-prepare-") as temporary:
-        store = _ArtifactStore(context.store or Path(temporary))
-        location = store.locate_plan(definition)
-        destination = location.plan_dir
-
-        def cached() -> Artifact | None:
-            if context.cache == "refresh":
-                return None
-            try:
-                return store.open(destination, expected_kind="plan")
-            except FileNotFoundError as error:
-                if context.cache == "readonly":
-                    raise FileNotFoundError(
-                        f"FlyRuler readonly preparation cache miss: {destination}"
-                    ) from error
-                return None
-            except ValueError:
-                if context.cache == "readonly":
-                    raise
-                return None
-
-        artifact = cached()
-        if artifact is None:
-            with store.lock(location.lock_path):
-                artifact = cached()
-                if artifact is None:
-                    plan = compile_plan(definition)
-                    with staged_output(destination, overwrite=True) as stage:
-                        files = {
-                            ArtifactFile.COMPILED_PLAN: stage / "compiled_plan.bin.zst",
-                            ArtifactFile.SYSTEM_IR: stage / "system_ir.json",
-                        }
-                        store.write_bytes(
-                            files[ArtifactFile.COMPILED_PLAN],
-                            bytes(plan.to_artifact_bytes()),
-                        )
-                        store.write_json(
-                            files[ArtifactFile.SYSTEM_IR], location.system_ir
-                        )
-                        arrays = definition.assets
-                        if arrays:
-                            files[ArtifactFile.ASSETS] = stage / "assets.npz"
-                            write_assets(files[ArtifactFile.ASSETS], arrays)
-                        store.publish(
-                            stage,
-                            kind="plan",
-                            key=location.plan_key,
-                            metadata={"name": definition.name},
-                            files=files,
-                            dependencies={},
-                        )
-                    artifact = store.open(destination, expected_kind="plan")
-        plan_bytes = artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
-        plan = PyCompiledPlan.from_artifact_bytes(plan_bytes)
-        assets = (
-            SourceAssets(read_assets(artifact.file(ArtifactFile.ASSETS)))
-            if ArtifactFile.ASSETS in artifact.files
-            else SourceAssets({})
-        )
-        return ModelProgram(
-            plan,
-            settings,
-            location.system_ir,
-            plan_bytes,
-            location.plan_key,
-            ModelDescription.from_plan(plan, name=definition.name),
-            assets,
-        )

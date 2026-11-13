@@ -117,6 +117,7 @@ def export(
                 "casadi",
                 prune_unused=options.prune_unused,
                 operator_requirements=requirements,
+                resource_map=program.resources,
                 assets=program.assets,
             )
             if analysis.resources.specs or any(
@@ -130,6 +131,7 @@ def export(
                 program.plan,
                 "casadi",
                 prune_unused=options.prune_unused,
+                resource_map=program.resources,
                 assets=program.assets,
             )
             generator: _PythonModuleGenerator = _PythonModuleGenerator(
@@ -145,6 +147,7 @@ def export(
                 so3_integrator=program.settings.so3_integrator,
                 prune_unused=options.prune_unused,
                 analysis=analysis,
+                resource_map=program.resources,
                 assets=program.assets,
             )
             decisions = (

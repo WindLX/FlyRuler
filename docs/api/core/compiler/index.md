@@ -21,31 +21,31 @@
 def prepare(definition: ModelDeclaration, *, settings: ModelSettings | None = None, context: OperationContext | None = None) -> ModelProgram
 ```
 
-将已封口声明准备为后端无关模型程序。
+将封口声明准备为数值语义与资源完整的模型程序。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>definition</code> | <code>ModelDeclaration</code> | <code>—</code> | SystemDefinition.build返回的独立ModelDeclaration。 |
-| <code>settings</code> | <code>ModelSettings \| None</code> | <code>None</code> | 模型数值语义，省略使用ModelSettings默认值。 |
-| <code>context</code> | <code>OperationContext \| None</code> | <code>None</code> | 本次准备的存储与缓存策略，省略使用临时工作目录。 |
+| <code>definition</code> | <code>ModelDeclaration</code> | <code>—</code> | System.build 返回的独立声明。 |
+| <code>settings</code> | <code>ModelSettings \| None</code> | <code>None</code> | 数值设置；省略使用默认值，积分方法在此解析为规范名称。 |
+| <code>context</code> | <code>OperationContext \| None</code> | <code>None</code> | 本次准备的缓存与存储策略。 |
 
 **返回**
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>ModelProgram</code> | 包含现有Rust计划、拓扑、资源引用与数值设置的ModelProgram。 |
+| <code>ModelProgram</code> | 拥有计划、规范布局、资源数学结果和完整身份的 ModelProgram。 |
 
 **异常**
 
-| 类型 | 说明 |
-| --- | --- |
-| <code>TypeError</code> | 输入不是ModelDeclaration或模型设置类型不受支持。 |
-| <code>ValueError</code> | 模型存在编译诊断错误。 |
-| <code>FileNotFoundError</code> | 只读缓存缺少所需计划。 |
+| 类型                           | 说明                               |
+| ------------------------------ | ---------------------------------- |
+| <code>TypeError</code>         | 声明或设置的类型不受支持。         |
+| <code>ValueError</code>        | 模型检查、积分方法或资源准备失败。 |
+| <code>FileNotFoundError</code> | 只读准备缓存未命中。               |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/_prepare/__init__.py:14`
 
 <a id="compile"></a>
 
@@ -87,4 +87,4 @@ def prepare(definition: ModelDeclaration, *, settings: ModelSettings | None = No
 | <code>ValueError</code>        | 计划不满足目标能力或操作符要求。 |
 | <code>FileNotFoundError</code> | 只读缓存没有所需生成阶段。       |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:79`

@@ -23,13 +23,14 @@ if TYPE_CHECKING:
     from fly_ruler_core.runtime.loading import LoadedRuntime
 
     from .assets import SourceAssets
+    from .resources import PreparedResources
 
 __all__ = ["ModelProgram", "TargetProgram"]
 
 
 @dataclass(frozen=True, init=False)
 class ModelProgram:
-    """保存已检查计划、模型数值语义、布局与独立源资产。
+    """保存已检查计划、数值语义、规范布局、准备资源与独立资产。
 
     Args:
         plan: 通过检查的 Rust 编译计划。
@@ -38,7 +39,9 @@ class ModelProgram:
         plan_bytes: 原始序列化计划字节。
         plan_key: 准备或恢复阶段提供的计划语义身份。
         description: 准备阶段固定的规范模型布局。
-        assets: 模型拥有的独立源资产映射。
+        assets: 模型拥有的源资产与准备数学数组。
+        resources: 已固定的数学资源结果。
+        program_key: 完整模型程序身份。
     """
 
     plan: PyCompiledPlan
@@ -52,7 +55,11 @@ class ModelProgram:
     description: ModelDescription
     """规范变量布局与状态存储/切空间配对。"""
     assets: SourceAssets = field(repr=False, compare=False)
-    """模型拥有的只读源资产，可按键延迟读取。"""
+    """模型拥有的只读源数据与数学准备数组，可按键延迟读取。"""
+    resources: PreparedResources
+    """完整的后端无关准备资源，源声明仍由 system_ir 保留。"""
+    program_key: str
+    """覆盖实际布局、数值设置和准备资源的模型程序身份。"""
     _system_ir_json: str = field(repr=False, compare=False)
 
     def __init__(
@@ -64,6 +71,8 @@ class ModelProgram:
         plan_key: str,
         description: ModelDescription,
         assets: SourceAssets,
+        resources: PreparedResources,
+        program_key: str,
     ) -> None:
         """组合准备或恢复阶段提供的模型事实。
 
@@ -75,13 +84,15 @@ class ModelProgram:
             plan_key: 既有计划语义身份。
             description: 已固定的规范模型布局。
             assets: 模型拥有的只读或延迟读取资产映射。
+            resources: 已准备的资源事实。
+            program_key: 已确定的完整模型程序身份。
 
         Raises:
             ValueError: 计划包含错误，或缺少计划字节与语义身份。
         """
         if plan.has_errors:
             raise ValueError("ModelProgram requires an error-free compiled plan")
-        if not plan_bytes or not plan_key:
+        if not plan_bytes or not plan_key or not program_key:
             raise ValueError(
                 "ModelProgram requires encoded plan bytes and semantic key"
             )
@@ -91,6 +102,8 @@ class ModelProgram:
         object.__setattr__(self, "plan_key", plan_key)
         object.__setattr__(self, "description", description)
         object.__setattr__(self, "assets", assets)
+        object.__setattr__(self, "resources", resources)
+        object.__setattr__(self, "program_key", program_key)
         object.__setattr__(self, "_system_ir_json", json.dumps(dict(system_ir)))
 
     @property

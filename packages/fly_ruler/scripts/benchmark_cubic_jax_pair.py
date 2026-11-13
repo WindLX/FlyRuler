@@ -18,7 +18,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING, Protocol, cast
 
 import numpy as np
-from fly_ruler_core.codegen.resources import prepare_cubic
+from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 if TYPE_CHECKING:
@@ -95,7 +95,7 @@ def main() -> None:
         ],
         axis=-1,
     )
-    data = prepare_cubic(grids, values)
+    data = _prepare_cubic(grids, values)
     query = np.arange(args.dimension) * 0.1 + 0.31
     points = jnp.asarray(
         query

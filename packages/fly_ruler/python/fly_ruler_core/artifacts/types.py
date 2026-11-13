@@ -38,6 +38,8 @@ class ArtifactFile(StrEnum):
     """外置载荷压缩包。"""
     COMPILED_PLAN = "compiled_plan"
     """序列化后的编译计划。"""
+    PREPARED_RESOURCES = "prepared_resources"
+    """后端无关的资源数学准备结果。"""
     PLAN_SUMMARY = "plan_summary"
     """计划摘要与维度信息。"""
     BACKEND_SOURCE = "backend_source"

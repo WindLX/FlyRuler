@@ -31,7 +31,7 @@ from fly_ruler_core.codegen.casadi.cubic_kernel import (
     cubic_kernel_body,
     lower_cubic_program,
 )
-from fly_ruler_core.codegen.resources import prepare_cubic
+from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 from fly_ruler_core.runtime.backend import CasadiDMArray
 from fr_gtm import GTMConfig
 
@@ -49,7 +49,7 @@ def phase_probe(output: Path, iterations: int) -> dict[str, object]:
         ],
         axis=-1,
     )
-    data = prepare_cubic(grids, values)
+    data = _prepare_cubic(grids, values)
     q = ca.DM([0.31, 0.41, 0.51, 0.61])
     direction = ca.DM([1.0, 2.0, 3.0, 4.0])
     records: dict[str, object] = {}

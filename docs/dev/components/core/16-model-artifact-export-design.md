@@ -204,7 +204,7 @@ project = projects.export(
 | 当前区域 | 职责与边界 |
 | --- | --- |
 | `model/` | 模型程序、描述、目标事实、数值设置、默认值与独立源资产；不绑定执行 |
-| `compiler/preparation.py`、`options.py`、`generation.py` | 分别负责既有 Rust 规划、生成选项与目标文件生成 |
+| `compiler/_prepare/_plan.py`、`options.py`、`generation.py` | 分别负责既有 Rust 规划、生成选项与目标文件生成 |
 | `artifacts/reader.py`、`codec.py`、`description.py` | 轻量读取、程序恢复与统一描述投影；不创建运行实例 |
 | `artifacts/publication.py`、`store.py`、`manifest.py` | 闭包保存、缓存身份、锁、暂存、校验与提交 |
 | `runtime/loading.py`、`python.py`、`casadi.py`、`native.py` | 绑定已有目标源码、函数图或二进制，不调用生成器 |

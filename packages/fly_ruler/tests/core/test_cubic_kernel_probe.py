@@ -6,7 +6,7 @@ import casadi as ca
 import numpy as np
 import pytest
 from fly_ruler_core.codegen.casadi.cubic_kernel import build_cubic_interpolant
-from fly_ruler_core.codegen.resources import prepare_cubic
+from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 
 
 @pytest.mark.parametrize("dimension", [1, 2, 3, 4])
@@ -20,7 +20,7 @@ def test_fused_probe_exact_nested_ad_and_standalone_c(dimension, symbol, tmp_pat
         [np.sum(mesh**3, axis=-1) + np.prod(mesh, axis=-1), 2 * np.prod(mesh, axis=-1)],
         axis=-1,
     )
-    data = prepare_cubic(grids, values)
+    data = _prepare_cubic(grids, values)
     f = build_cubic_interpolant(
         "fused", data.breaks, data.basis, data.coefficients, [len(g) for g in grids], 2
     )
@@ -92,7 +92,7 @@ def test_hvp_template_differentiates_coordinate_and_direction(tmp_path):
 
     grids = [np.linspace(-1.0, 1.2, n) for n in (5, 6, 4, 7)]
     mesh = np.stack(np.meshgrid(*grids, indexing="ij"), axis=-1)
-    data = prepare_cubic(grids, np.prod(mesh, axis=-1) + np.sum(mesh**3, axis=-1))
+    data = _prepare_cubic(grids, np.prod(mesh, axis=-1) + np.sum(mesh**3, axis=-1))
     kernel = ca.Function.jit(
         "third_order",
         cubic_kernel_body(
@@ -144,7 +144,7 @@ def test_fused_nonpolynomial_reference_and_c2(dimension):
         fill_value=None,
         solver=spsolve,
     )
-    data = prepare_cubic(grids, values)
+    data = _prepare_cubic(grids, values)
     function = build_cubic_interpolant(
         "nonpolynomial",
         data.breaks,

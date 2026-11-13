@@ -9,7 +9,7 @@ import fly_ruler_core as core
 import numpy as np
 import pytest
 from fly_ruler_core import api as fr
-from fly_ruler_core import runtime, targets
+from fly_ruler_core import compiler, runtime, targets
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.codegen.capabilities import validate_backend_capabilities
 from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
@@ -128,9 +128,16 @@ def _cubic_builder() -> ModelDeclaration:
 
 @pytest.mark.parametrize("prune_unused", [True, False])
 def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -> None:
-    plan = PyCompiler.compile_from_ir((_cubic_builder()).ir)
+    prepared = compiler.prepare(_cubic_builder())
+    plan = prepared.plan
     description = ModelDescription.from_plan(plan, name="Root")
-    analysis = analyze_plan(plan, "casadi", prune_unused=prune_unused)
+    analysis = analyze_plan(
+        plan,
+        "casadi",
+        prepared.resources,
+        assets=prepared.assets,
+        prune_unused=prune_unused,
+    )
     canonical = _PythonModuleGenerator("casadi")
     canonical._render_source(
         plan, description, prune_unused=prune_unused, analysis=analysis
@@ -151,7 +158,13 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
     assert _visits(profile, "build_expression_program") == 0
     fresh = _PythonModuleGenerator(
         "casadi", cubic_implementation="fused"
-    )._render_source(plan, description, prune_unused=prune_unused)
+    )._render_source(
+        plan,
+        description,
+        resource_map=prepared.resources,
+        assets=prepared.assets,
+        prune_unused=prune_unused,
+    )
     assert shared == fresh
     assert analysis.resources is catalog
     with pytest.raises(ValueError, match="different plan or codegen policy"):
@@ -166,9 +179,10 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
 
 
 def test_symbolic_generation_reuses_explicit_analysis() -> None:
-    plan = PyCompiler.compile_from_ir((_cubic_builder()).ir)
+    prepared = compiler.prepare(_cubic_builder())
+    plan = prepared.plan
     description = ModelDescription.from_plan(plan, name="Root")
-    analysis = analyze_plan(plan, "casadi")
+    analysis = analyze_plan(plan, "casadi", prepared.resources, assets=prepared.assets)
     program = _PythonModuleGenerator("casadi").build_graph(
         plan, description, analysis=analysis
     )

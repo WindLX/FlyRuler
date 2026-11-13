@@ -126,7 +126,7 @@ def test_legacy_same_identity_distinct_layouts_generate_distinct_correct_targets
     tmp_path: Path, target
 ) -> None:
     programs = [
-        artifacts.read_program(_LEGACY / name) for name in ("legacy-a", "legacy-b")
+        _historical_program(_LEGACY / name) for name in ("legacy-a", "legacy-b")
     ]
     assert programs[0].plan_key == programs[1].plan_key
     assert _layout(programs[0]) != _layout(programs[1])
@@ -147,7 +147,7 @@ def test_legacy_same_identity_distinct_layouts_generate_distinct_correct_targets
 
 def test_binding_rejects_mismatched_and_unidentified_effects_targets() -> None:
     left, right = [
-        artifacts.read_program(_LEGACY / name) for name in ("legacy-a", "legacy-b")
+        _historical_program(_LEGACY / name) for name in ("legacy-a", "legacy-b")
     ]
     target = compiler.compile(left, target=targets.numpy)
     with pytest.raises(ValueError, match="effects ABI layout"):
@@ -228,7 +228,7 @@ def test_export_rejects_a_function_graph_with_mismatched_effects_layout(
     tmp_path: Path,
 ) -> None:
     left, right = [
-        artifacts.read_program(_LEGACY / name) for name in ("legacy-a", "legacy-b")
+        _historical_program(_LEGACY / name) for name in ("legacy-a", "legacy-b")
     ]
     target = compiler.compile(left, target=targets.casadi)
     with pytest.raises(ValueError, match="effects ABI layout"):
@@ -246,7 +246,7 @@ def test_legacy_layouts_export_distinct_projects_with_correct_cpp_effects(
     context = OperationContext(store=tmp_path / "shared-projects")
     keys = []
     for name in ("legacy-a", "legacy-b"):
-        program = artifacts.read_program(_LEGACY / name)
+        program = _historical_program(_LEGACY / name)
         project = projects.export(
             program,
             target=targets.CppTarget(project_name="effects"),
@@ -289,3 +289,36 @@ int main() {
         for info in program.description.spaces["effects"].infos:
             np.testing.assert_array_equal(values[info.slice], _EXPECTED[info.path])
     assert keys[0] != keys[1]
+
+
+def _historical_program(path: Path):
+    """保留旧计划字节和实际布局，以当前显式契约组装 ABI 回归输入。"""
+    from fly_ruler_core._core import PyCompiledPlan
+    from fly_ruler_core.model._identity import _program_key
+    from fly_ruler_core.model.assets import SourceAssets
+    from fly_ruler_core.model.description import ModelDescription
+    from fly_ruler_core.model.program import ModelProgram
+    from fly_ruler_core.model.resources import PreparedResources
+    from fly_ruler_core.model.settings import ModelSettings
+
+    reader = artifacts.open(path)
+    metadata = reader.metadata
+    plan_bytes = reader.file("compiled_plan").read_bytes()
+    plan = PyCompiledPlan.from_artifact_bytes(plan_bytes)
+    assert not plan.resources
+    settings = ModelSettings(
+        metadata["dt"], metadata["integrator"], metadata["so3_integrator"]
+    )
+    description = ModelDescription.from_plan(plan, name=metadata["name"])
+    resources = PreparedResources({})
+    return ModelProgram(
+        plan,
+        settings,
+        reader.topology(),
+        plan_bytes,
+        metadata["plan_key"],
+        description,
+        SourceAssets({}),
+        resources,
+        _program_key(metadata["plan_key"], settings, description, resources),
+    )

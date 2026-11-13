@@ -6,7 +6,10 @@ from typing import Literal, cast
 import numpy as np
 from numpy.typing import ArrayLike
 
-from fly_ruler_core.codegen.resources import InterpolatorData, prepare_cubic
+from fly_ruler_core.model.resources._declarations import (
+    _InterpolatorDeclaration,
+    _validate_interpolation,
+)
 
 from ._assets import _externalize
 
@@ -19,8 +22,8 @@ def _prepare_interpolator(
     n_out: int | None,
     *,
     extrapolation: Literal["polynomial", "linear"] = "polynomial",
-) -> InterpolatorData:
-    """校验固定表并准备共享 payload，不依赖后端构图或模板。
+) -> _InterpolatorDeclaration:
+    """校验固定表并快照源数据，不求解样条或调用后端。
 
     Args:
         path: 资源在模型中的完整路径。
@@ -65,6 +68,7 @@ def _prepare_interpolator(
         raise ValueError(
             f"n_out={n_out} does not match values output size {inferred_n_out}"
         )
+    _validate_interpolation(grids, array, method)
     data: dict[str, object] = {
         "grid_points": [
             _externalize(grid, kind="resource", path=path, role=f"grid_points_{axis}")
@@ -72,44 +76,11 @@ def _prepare_interpolator(
         ],
         "values": _externalize(array, kind="resource", path=path, role="values"),
         "method": method,
+        "extrapolation": extrapolation,
         "n_out": inferred_n_out,
         "output_shape": output_shape,
     }
-    if method == "cubic":
-        cubic = prepare_cubic(grids, array, extrapolation=extrapolation)
-        data.update(
-            coefficients=_externalize(
-                cubic.coefficients,
-                kind="resource",
-                path=path,
-                role="cubic_coefficients",
-            ),
-            cubic_breaks=[
-                _externalize(
-                    breaks, kind="resource", path=path, role=f"cubic_breaks_{axis}"
-                )
-                for axis, breaks in enumerate(cubic.breaks)
-            ],
-            cubic_shared_coefficients=_externalize(
-                cubic.shared_coefficients,
-                kind="resource",
-                path=path,
-                role="cubic_shared_coefficients",
-            ),
-            cubic_shared_axes=[
-                _externalize(
-                    axis, kind="resource", path=path, role=f"cubic_shared_axis_{i}"
-                )
-                for i, axis in enumerate(cubic.shared_axes)
-            ],
-            cubic_basis=[
-                _externalize(
-                    basis, kind="resource", path=path, role=f"cubic_basis_{axis}"
-                )
-                for axis, basis in enumerate(cubic.basis)
-            ],
-        )
-    return InterpolatorData(
+    return _InterpolatorDeclaration(
         payload=data,
         method=cast(Literal["linear", "cubic"], method),
         input_dims=[list(grid.shape) for grid in grids],

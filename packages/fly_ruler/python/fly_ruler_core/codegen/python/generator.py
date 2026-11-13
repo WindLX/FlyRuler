@@ -427,6 +427,7 @@ class _PythonModuleGenerator:
             program.plan,
             cast(PythonBackendName, self.name),
             prune_unused=options.prune_unused,
+            resource_map=program.resources,
             assets=program.assets,
         )
         source = self._render_source(
@@ -437,6 +438,7 @@ class _PythonModuleGenerator:
             so3_integrator=program.settings.so3_integrator,
             prune_unused=options.prune_unused,
             analysis=analysis,
+            resource_map=program.resources,
             assets=program.assets,
         )
         path = stage / "runtime" / "generated.py"
@@ -454,6 +456,7 @@ class _PythonModuleGenerator:
                 program.description,
                 source_code=source,
                 analysis=analysis,
+                resource_map=program.resources,
                 assets=program.assets,
             )
             files.update(persist_graph(graph, path.parent))

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import re
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -13,7 +11,7 @@ import numpy as np
 from fly_ruler_core.model.assets import (
     _PAYLOADS,
     SourceAssets,
-    _PayloadRef,
+    _encode_array,
     _PayloadValues,
 )
 
@@ -58,31 +56,11 @@ class _PayloadCollector(_PayloadValues):
             return value
         limit = self._externalize_threshold if threshold is None else threshold
         array = np.array(candidate, copy=True, order="C")
-        digest = hashlib.sha256()
-        digest.update(str(array.dtype).encode())
-        digest.update(repr(tuple(array.shape)).encode())
-        digest.update(array.tobytes())
-        checksum = digest.hexdigest()
-        safe_path = re.sub(r"[^a-zA-Z0-9_]+", "_", path).strip("_") or "payload"
-        safe_role = re.sub(r"[^a-zA-Z0-9_]+", "_", role).strip("_") or "payload"
-        asset_key = f"{safe_path}__{safe_role}__{checksum[:12]}"
         external = array.size > limit
+        ref = _encode_array(array, kind=kind, path=path, role=role, external=external)
         if external:
             array.setflags(write=False)
-            self._arrays[asset_key] = array
-        ref = _PayloadRef(
-            __flyruler_payload__="external_array" if external else "inline_array",
-            kind=kind,
-            path=path,
-            role=role,
-            asset_key=asset_key,
-            shape=[int(item) for item in array.shape],
-            dtype=str(array.dtype),
-            size=int(array.size),
-            checksum=checksum,
-        )
-        if not external:
-            ref["values"] = array.tolist()
+            self._arrays[ref["asset_key"]] = array
         return ref
 
     def snapshot(self, schema: object) -> SourceAssets:

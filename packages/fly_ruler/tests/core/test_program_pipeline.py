@@ -494,17 +494,17 @@ def test_target_cache_concurrent_repair_and_failed_refresh(
 def test_prepare_readonly_hit_and_corrupt_plan_repair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fly_ruler_core.compiler import preparation
+    from fly_ruler_core.compiler._prepare import _plan
 
     definition = _same_name_system(2.0)
     context = OperationContext(store=tmp_path)
     first = compiler.prepare(definition, context=context)
-    original = preparation.compile_plan
+    original = _plan._compile_plan
 
     def fail(*args, **kwargs):
         raise AssertionError("readonly must not compile")
 
-    monkeypatch.setattr(preparation, "compile_plan", fail)
+    monkeypatch.setattr(_plan, "_compile_plan", fail)
     restored = compiler.prepare(
         definition, context=OperationContext(store=tmp_path, cache="readonly")
     )
@@ -516,7 +516,7 @@ def test_prepare_readonly_hit_and_corrupt_plan_repair(
         compiler.prepare(
             definition, context=OperationContext(store=tmp_path, cache="readonly")
         )
-    monkeypatch.setattr(preparation, "compile_plan", original)
+    monkeypatch.setattr(_plan, "_compile_plan", original)
     repaired = compiler.prepare(definition, context=context)
     assert repaired.description == first.description
 

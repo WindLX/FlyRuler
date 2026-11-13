@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections.abc import Callable, Iterator, Mapping
 from typing import Literal, NotRequired, TypedDict, cast
 
@@ -260,3 +262,31 @@ class SourceAssets(Mapping[str, NDArray[np.generic]]):
 
 _PAYLOADS = _PayloadValues()
 """无状态载荷编解码操作；外置引用必须显式提供资产。"""
+
+
+def _encode_array(
+    array: NDArray[np.generic], *, kind: str, path: str, role: str, external: bool
+) -> _PayloadRef:
+    """为既有数组生成内容引用；数组所有权由调用阶段管理。"""
+    digest = hashlib.sha256()
+    digest.update(str(array.dtype).encode())
+    digest.update(repr(tuple(array.shape)).encode())
+    digest.update(array.tobytes())
+    checksum = digest.hexdigest()
+    safe_path = re.sub(r"[^a-zA-Z0-9_]+", "_", path).strip("_") or "payload"
+    safe_role = re.sub(r"[^a-zA-Z0-9_]+", "_", role).strip("_") or "payload"
+    asset_key = f"{safe_path}__{safe_role}__{checksum[:12]}"
+    ref = _PayloadRef(
+        __flyruler_payload__="external_array" if external else "inline_array",
+        kind=kind,
+        path=path,
+        role=role,
+        asset_key=asset_key,
+        shape=[int(item) for item in array.shape],
+        dtype=str(array.dtype),
+        size=int(array.size),
+        checksum=checksum,
+    )
+    if not external:
+        ref["values"] = array.tolist()
+    return ref

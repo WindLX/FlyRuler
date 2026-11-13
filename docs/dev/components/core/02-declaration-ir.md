@@ -51,7 +51,7 @@
 
 显式维度只接受非负 Python 整数或其 list/tuple，拒绝 bool、浮点与字符串；不调用 `int()` 修正用户输入。默认值只能是数值常量，Signal 仅用于表达式。含 Signal 的序列通过 `fr.math.vector`、`fr.math.matrix` 显式构造，由 Rust 保留符号依赖。
 
-数组转换不建立第二份 IR；`api/_assets.py` 在声明作用域收集快照，封口后由 `ModelDeclaration.assets` 独立拥有，默认值输入校验位于 `api/_values.py`。资源声明继续调用既有资源准备逻辑，矩阵布局、插值系数与后端算法不在输入归一化中重写。
+数组转换不建立第二份 IR；`api/_assets.py` 在声明作用域收集快照，封口后由 `ModelDeclaration.assets` 独立拥有，默认值输入校验位于 `api/_values.py`。资源声明保存源数据与规则；插值系数在 compiler.prepare 中求解，矩阵紧凑结构与后端布局各自保持既有数学。
 
 ## Rust 侧：构建器与语义 IR
 

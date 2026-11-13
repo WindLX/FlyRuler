@@ -18,7 +18,7 @@ from fly_ruler_core.codegen.casadi.resources import (
     build_linear_interpolant,
 )
 from fly_ruler_core.codegen.python.analysis import analyze_plan
-from fly_ruler_core.codegen.resources import prepare_cubic
+from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 
 
 @pytest.mark.parametrize("method", ["linear", "cubic"])
@@ -28,7 +28,7 @@ def test_resource_input_value_and_mixed_ad(method, shape, tmp_path):
     values = np.random.default_rng(215).normal(size=(*shape, 3))
     plan = NativeResourcePlan()
     if method == "cubic":
-        cubic = prepare_cubic(grids, values)
+        cubic = _prepare_cubic(grids, values)
         layout = add_interpolation(
             plan, "Root::table", cubic.breaks, cubic.coefficients, basis=cubic.basis
         )

@@ -2,6 +2,14 @@
 
 本章沿着 `Backend` 的生成协议追踪表达式如何成为可调用 Python、native 扩展或可交付工程，并说明能力检查和缓存身份的边界；用户侧目标选择见[代码生成教程](../../../guide/components/core/05-codegen.md)。
 
+## 源声明、数学准备与目标布局
+
+声明只保存网格、采样、方法与边界规则；`compiler/_prepare/_interpolation.py` 完成 not-a-knot 样条数学准备，结果随 `ModelProgram.resources` 保存。生成分析接收这份完整准备资源，再按执行切片选择活资源；它不从原 Python 回调重建资源，不调用 SciPy。
+
+准备资源保存控制系数、原始 knots、局部跨度及基函数多项式，原样保留已有数学算法。线性边界延拓的局部系数投影和原控制点具有明确数学含义。CasADi/native 所需的边界模式标志与 knots 拼装归生成实现；CSC 通道排列、紧凑资源打包、共享函数布局仍由原后端处理，不写回模型数学资源。
+
+低层生成器若直接接收 Rust 源计划，必须显式传入已准备的资源映射与资产；缺少 cubic 准备结果明确失败，不在生成阶段隐式补算。`AssetManifest` 仅选择目标活资产，模型保存不经过该筛选。
+
 ## 源码阅读表
 
 | 源码（相对 `packages/fly_ruler`） | 阅读重点 |
@@ -67,7 +75,7 @@ native 专用 lowerer 将活字面量与既有固定表绑定到同一资源输�
 
 ## 逻辑矩阵与紧凑存储
 
-`fr.math.matrix` 只转发到 `api/_matrices.py::declare_matrix`。这一层保留符号、Bool 和作用域外表达式的原有契约；作用域内实数常量与矩阵表共用 `_PreparedMatrix`：先确定逻辑 shape 与系数布局，再登记资源。`api/_interpolation.py::_prepare_interpolator` 统一校验网格并准备插值，不在两个声明入口各写一套查表校验。静态资源登记为 `ResourceKind::Matrix`，Rust 的输出维度为 `Dimension::Matrix(m,n)`。资源持久化逻辑 shape、可选 CSR 结构和紧凑系数来源；`ResourceCatalog` 解码为 `MatrixResource`，其插值部分仍是既有 `InterpolationResource/CubicResource`。常量与表不新增平行查表算法，也不把长度 `nnz` 的 Signal 假装成二维矩阵。矩阵输入/端口维持原数组 ABI。
+`fr.math.matrix` 只转发到 `api/_matrices.py::declare_matrix`。这一层保留符号、Bool 和作用域外表达式的原有契约；作用域内实数常量与矩阵表共用 `_PreparedMatrix`：先确定逻辑 shape 与系数布局，再登记资源。`api/_interpolation.py::_prepare_interpolator` 统一校验网格并快照源数据，不在两个声明入口各写一套查表校验。静态资源登记为 `ResourceKind::Matrix`，Rust 的输出维度为 `Dimension::Matrix(m,n)`。资源持久化逻辑 shape、可选 CSR 结构和紧凑系数来源；`ResourceCatalog` 从 ModelProgram 的准备资源解码为 `MatrixResource`，其插值部分仍是既有 `InterpolationResource/CubicResource`。常量与表不新增平行查表算法，也不把长度 `nnz` 的 Signal 假装成二维矩阵。矩阵输入/端口维持原数组 ABI。
 
 对表值 $V$，静态结构为 $S_{ij}=\bigvee_{k\in\text{grid}}(V_{kij}\ne0)$；只归并网格轴，不归并矩阵轴，不做阈值近似。每个可能非零位置形成一个插值通道，查询、系数过零和状态链式项仍参与原生 AD。未知符号项和参数默认值不用于证明恒零；现有完整矩阵表达继续有效。
 
@@ -323,7 +331,7 @@ $$
 
 ### CasADi/native 的共享 knot 精确实数图
 
-独立局部多项式的浮点系数即使近似同一 B-spline，也不必在将 binary64 常量解释为精确实数后满足相同的端值和端斜率。CasADi/native 因而用共享 knot 的 Cox–de Boor 递推生成局部权重；`prepare_cubic` 额外保存 `cubic_shared_axes` 与 `cubic_shared_coefficients`。原始数据节点、单位、not-a-knot 的内部 knots 与 B-spline 控制点不变；局部多项式的旧字段仍供数组后端和旧生成源码使用。
+独立局部多项式的浮点系数即使近似同一 B-spline，也不必在将 binary64 常量解释为精确实数后满足相同的端值和端斜率。CasADi/native 因而用共享 knot 的 Cox–de Boor 递推生成局部权重；`compiler/_prepare/_interpolation.py::_prepare_cubic` 保存原 knots 与 B-spline 控制系数；codegen 才将边界模式标志与 knots 拼成目标几何输入。原始数据节点、单位、not-a-knot 的内部 knots 与 B-spline 控制点不变；局部多项式表示供 NumPy/JAX 使用，两者来自同一已保存的数学准备结果。
 
 每轴几何保存 linear 标志与完整 clamped knot 向量。`build_shared_cubic_axis` 按原查询定位右胞，选择当前 span 的六个 knots，调用 `build_cubic_recurrence` 构造的 `never_inline` 函数。这个函数以查询 $q$ 和六个 knots 为显式符号输入；即使只有一个 span，也不把 knot 常量固化到递推体内。BasisFuns 递推中的各个分母为
 

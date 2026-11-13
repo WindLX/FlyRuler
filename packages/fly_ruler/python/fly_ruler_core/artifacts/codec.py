@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -30,6 +31,21 @@ def read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         "project",
     ):
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
+    if reader.metadata.get("model_program_version") != 2:
+        raise ValueError(
+            "ModelProgram requires format version 2; regenerate this artifact"
+        )
+    from fly_ruler_core.model.resources import PreparedResources
+
+    resources = PreparedResources(
+        cast(
+            dict[str, dict[str, object]],
+            json.loads(reader.file("prepared_resources").read_text()),
+        )
+    )
+    program_key = reader.metadata.get("program_key")
+    if not isinstance(program_key, str) or not program_key:
+        raise ValueError("ModelProgram has no complete program_key")
     plan_bytes = reader.file("compiled_plan").read_bytes()
     plan = PyCompiledPlan.from_artifact_bytes(plan_bytes)
     from fly_ruler_core.model.assets import SourceAssets
@@ -58,14 +74,24 @@ def read_program(value: str | Path | ArtifactReader) -> ModelProgram:
     plan_key = metadata.get("plan_key")
     if not isinstance(plan_key, str) or not plan_key:
         raise ValueError("Artifact has no semantic plan_key")
+    settings = ModelSettings(float(dt), integrator, so3)
+    description = ModelDescription.from_plan(plan, name=cast(str, metadata["name"]))
+    from fly_ruler_core.model._identity import _program_key
+
+    if program_key != _program_key(plan_key, settings, description, resources):
+        raise ValueError(
+            "ModelProgram identity does not match its settings, layout or resources"
+        )
     return ModelProgram(
         plan,
-        ModelSettings(float(dt), integrator, so3),
+        settings,
         reader.topology(),
         plan_bytes,
         plan_key,
-        ModelDescription.from_plan(plan, name=cast(str, metadata["name"])),
+        description,
         assets,
+        resources,
+        program_key,
     )
 
 

@@ -116,6 +116,7 @@ RESULT_OBJECTS: Final[frozenset[str]] = frozenset(
         "fly_ruler_core.projects.SourceProject",
         "fly_ruler_core.model.declaration.ModelDeclaration",
         "fly_ruler_core.model.program.ModelProgram",
+        "fly_ruler_core.model.resources._prepared.PreparedResources",
         "fly_ruler_core.model.program.TargetProgram",
         "fly_ruler_core.artifacts.reader.ArtifactReader",
         "fly_ruler_core.operation.CompilationEvent",

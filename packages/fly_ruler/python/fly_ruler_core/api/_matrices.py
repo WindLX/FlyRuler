@@ -16,7 +16,7 @@ from fly_ruler_core._core import (
     _get_current_builder,
     expr,
 )
-from fly_ruler_core.codegen.resources import InterpolatorData
+from fly_ruler_core.model.resources._declarations import _InterpolatorDeclaration
 
 from ._assets import _externalize
 from ._interpolation import _prepare_interpolator
@@ -69,7 +69,7 @@ class _PreparedMatrix:
         self,
         builder: PyIrBuilder,
         name: str | None,
-        table: InterpolatorData | None = None,
+        table: _InterpolatorDeclaration | None = None,
     ) -> PyResource:
         """把已准备的数据登记进当前 Rust IR；仅此处处理载荷与命名。"""
         if name is None:

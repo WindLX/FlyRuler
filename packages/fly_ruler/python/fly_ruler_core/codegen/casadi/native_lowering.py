@@ -166,16 +166,23 @@ class NativeBindings:
             )
         self.plan.seal()
         for index, (path, (resource, entry)) in enumerate(shared.items()):
-            q = ca.MX.sym(f"shared_cubic_{index}_point", len(resource.shared_axes))
+            q = ca.MX.sym(f"shared_cubic_{index}_point", len(resource.knots))
             prepared = [
                 build_shared_cubic_axis(
                     f"native_shared_{index}_axis_{axis}",
-                    np.asarray(
-                        _PAYLOADS.resolve(geometry, assets=assets.source_arrays),
-                        dtype=np.float64,
+                    np.concatenate(
+                        (
+                            [float(resource.extrapolation == "linear")],
+                            np.asarray(
+                                _PAYLOADS.resolve(
+                                    geometry, assets=assets.source_arrays
+                                ),
+                                dtype=np.float64,
+                            ),
+                        )
                     ),
                 )(q[axis])
-                for axis, geometry in enumerate(resource.shared_axes)
+                for axis, geometry in enumerate(resource.knots)
             ]
             starts = [axis[0] for axis in prepared]
             shape = resource.grid_shape

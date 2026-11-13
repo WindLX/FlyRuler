@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload
 
 from fly_ruler_core.compiler.options import CompileOptions
-from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.operation import OperationContext, _CompilationReporter
 
+from ._prepare import prepare
+
 if TYPE_CHECKING:
-    from fly_ruler_core.model.declaration import ModelDeclaration
     from fly_ruler_core.model.program import ModelProgram, TargetProgram
     from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
     from fly_ruler_core.runtime.batch import BatchModel
@@ -26,40 +26,6 @@ if TYPE_CHECKING:
         PythonTarget,
         _BuiltinTarget,
     )
-
-
-def prepare(
-    definition: ModelDeclaration,
-    *,
-    settings: ModelSettings | None = None,
-    context: OperationContext | None = None,
-) -> ModelProgram:
-    """将已封口声明准备为后端无关模型程序。
-
-    Args:
-        definition: SystemDefinition.build返回的独立ModelDeclaration。
-        settings: 模型数值语义，省略使用ModelSettings默认值。
-        context: 本次准备的存储与缓存策略，省略使用临时工作目录。
-
-    Returns:
-        包含现有Rust计划、拓扑、资源引用与数值设置的ModelProgram。
-
-    Raises:
-        TypeError: 输入不是ModelDeclaration或模型设置类型不受支持。
-        ValueError: 模型存在编译诊断错误。
-        FileNotFoundError: 只读缓存缺少所需计划。
-    """
-    from fly_ruler_core.artifacts.publication import prepare_model
-    from fly_ruler_core.compiler.preparation import compile_plan
-    from fly_ruler_core.model.declaration import ModelDeclaration
-
-    if not isinstance(definition, ModelDeclaration):
-        raise TypeError("prepare requires a ModelDeclaration returned by System.build")
-    settings = settings or ModelSettings()
-    context = context or OperationContext()
-    if not isinstance(settings, ModelSettings):
-        raise TypeError("settings must be ModelSettings")
-    return prepare_model(definition, settings, compile_plan, context)
 
 
 @overload

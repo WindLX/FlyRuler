@@ -39,7 +39,7 @@ files: Mapping[ArtifactFile, Path]
 
 生成文件的角色映射；路径须位于指定暂存目录内。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:207`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:209`
 
 <a id="artifactdraft-metadata"></a>
 
@@ -51,7 +51,7 @@ metadata: Mapping[str, object] = field(default_factory=dict)
 
 目标生成元数据，不含运行函数或实例工作区。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:209`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:211`
 
 <a id="artifactdraft-report"></a>
 
@@ -63,7 +63,7 @@ report: CompilationReport | None = None
 
 生成这些文件时收集的可选诊断。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:211`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:213`
 
 <a id="artifactdraft-__init__"></a>
 
@@ -75,7 +75,7 @@ def __init__(files: Mapping[ArtifactFile, Path], metadata: Mapping[str, object] 
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:203`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:205`
 
 <a id="casadi"></a>
 

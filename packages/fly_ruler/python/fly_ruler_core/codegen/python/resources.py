@@ -110,9 +110,12 @@ def render_resources(
         safe_name = sanitize_identifier(path)
         function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
         if isinstance(spec, CubicResource):
-            breaks = spec.shared_axes if shared else spec.breaks
+            breaks = spec.knots if shared else spec.breaks
             basis = spec.basis
             break_exprs = [lowering.resource_array(g) for g in breaks]
+            if shared:
+                mode = int(spec.extrapolation == "linear")
+                break_exprs = [f"ca.vertcat({mode}, {value})" for value in break_exprs]
             basis_exprs = [lowering.resource_array(g) for g in basis]
             if share_cubic_axes:
                 if isinstance(lowering, CasADiExpressionLowerer):

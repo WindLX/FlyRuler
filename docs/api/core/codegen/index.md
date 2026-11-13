@@ -121,4 +121,4 @@ reason = reason
 type ResourceMap = Mapping[str, Mapping[str, object]]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/resources.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/resources.py:18`

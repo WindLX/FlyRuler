@@ -31,7 +31,7 @@
 | `ModelSettings` | `dt`、`integrator`、`so3_integrator`，属于模型数值语义 |
 | `CompileOptions` | `prune_unused`、`casadi`，属于目标生成决策 |
 | `OperationContext` | 可选 `store`、`cache`、`verbosity`、`color`，仅作用于本次操作 |
-| `compiler.prepare(builder, settings=..., context=...)` | 调用 Rust 检查与规划，形成 `ModelProgram` |
+| `compiler.prepare(declaration, settings=..., context=...)` | 解析积分方法、调用 Rust 检查与规划、完成资源数学准备，形成 `ModelProgram` |
 | `compiler.compile(program, target=..., options=..., context=...)` | 消费模型程序，为明确目标生成 `TargetProgram` |
 | `runtime.bind(target_or_path)` | 按已保存目标绑定运行依赖，创建 `RuntimeInstance`、CasADi 或 native 实例 |
 | `artifacts.save` / `open` / `read_program` | 保存依赖闭包、分层读取描述与恢复模型程序 |
@@ -39,9 +39,17 @@
 
 NumPy、JAX 与自定义 Python 后端共用既有生成协议；CasADi 与 native 继续消费现有函数集。Block 编译规则归 `codegen/casadi/blocks.py`，运行恢复归产物与 runtime 边界，不由 Compiler 对象保存会话。结构诊断格式化为带完整路径的清单。
 
+## 准备阶段的输入与交付
+
+`compiler/_prepare/` 拥有完整准备流程：`_plan.py` 接入 Rust，`_resources.py` 组织资源，`_interpolation.py` 执行后端无关的样条求解。资源种类与即时约束位于 `model/resources/_declarations.py`，规范数学表示位于 `model/resources/_prepared.py`。声明 API 不导入 codegen 或 SciPy；只有实际准备 cubic 资源时才加载样条求解依赖。
+
+`ModelProgram` 交付既有计划、规范描述、已解析的数值设置、`PreparedResources` 与统一只读资产。`plan_key` 表示底层结构计划；`program_key` 还覆盖实际布局、数值设置与准备资源。积分别名在 prepare 时固定为规范名称，未知方法在准备时失败。同一计划的不同 dt 或积分方法具有不同模型程序身份。
+
+准备缓存按计划身份和数学准备版本复用，数值设置不迫使相同资源重复求解；刷新和只读仍遵循操作上下文。准备算法或规范表示变化时提升资源准备版本。完整模型资产不会因某个生成目标的活根裁剪而丢失。
+
 ## 计划里有什么
 
-`PyCompiledPlan` 是编译的唯一事实源，包含：
+`PyCompiledPlan` 是结构、布局与调度的事实源；模型数值设置与准备资源由 `ModelProgram` 一并拥有。计划包含：
 
 - **变量空间**：状态、状态导数、离散状态、输入、参数、输出与派生量的路径、维度、dtype 与单位；运行时视图 `VariableView` 直接读它。
 - **向量布局**：每个变量在扁平向量里的 `start`/`stop` 与切片（`layout.rs`、`VariableInfo`）。
@@ -52,7 +60,7 @@ NumPy、JAX 与自定义 Python 后端共用既有生成协议；CasADi 与 nati
 
 CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函数，flow 的运行时时长不参与编译身份。NumPy 与 JAX 从保存的生成模块恢复同一流入口。
 
-这三层格式分别有自己的 schema 版本：外层 artifact manifest 是 7；Python plan artifact 的 metadata 和 `plan_summary.json` 是 9，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 11（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
+模型程序版本 2 另行要求保存准备资源与完整身份；缺少该闭包的旧模型外壳需要重新生成，纯读取仍可检查其清单与拓扑。底层格式分别有自己的 schema 版本：外层 artifact manifest 是 7；Python plan artifact 的 metadata 和 `plan_summary.json` 是 9，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 11（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
 
 ## 诊断的形态
 

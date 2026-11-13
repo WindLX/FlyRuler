@@ -4,6 +4,12 @@
 
 对应示例：`packages/fly_ruler/examples/core/compile.py`（对应当前示例目录里的 `core.compile` 主题）。
 
+## 准备模型与恢复已有程序
+
+`compiler.prepare` 在声明结束后完成结构检查、积分方法解析与资源数学准备，返回 `ModelProgram`。`plan_key` 是底层计划身份，`program_key` 是包括数值设置、实际布局和准备资源的完整身份；不要用计划键代替整个模型程序身份。
+
+保存的模型程序携带资源准备结果，可在没有原建模模块的进程中恢复并生成新目标，不重复求样条。当前模型程序格式为版本 2，包含准备资源文件；旧的不完整外壳需从声明重新准备和保存，轻量 `artifacts.open` 仍可检查其清单与拓扑。
+
 ## 最小可运行
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-1

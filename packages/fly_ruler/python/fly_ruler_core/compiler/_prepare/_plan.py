@@ -4,7 +4,7 @@ from fly_ruler_core._core import PyCompiledPlan, PyCompiler
 from fly_ruler_core.model.declaration import ModelDeclaration
 
 
-def compile_plan(definition: ModelDeclaration) -> PyCompiledPlan:
+def _compile_plan(definition: ModelDeclaration) -> PyCompiledPlan:
     plan = PyCompiler.compile_from_ir(definition.ir)
     if plan.has_errors:
         diagnostics = [item for item in plan.diagnostics_list if item.level == "error"]
@@ -20,6 +20,3 @@ def compile_plan(definition: ModelDeclaration) -> PyCompiledPlan:
             )
         )
     return plan
-
-
-__all__: list[str] = []

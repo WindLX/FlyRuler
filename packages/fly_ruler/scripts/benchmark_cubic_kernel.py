@@ -16,7 +16,7 @@ from time import perf_counter
 import casadi as ca
 import numpy as np
 from fly_ruler_core.codegen.casadi.resources import build_cubic_interpolant
-from fly_ruler_core.codegen.resources import prepare_cubic
+from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 from numpy.typing import NDArray
 
 
@@ -52,7 +52,7 @@ def main() -> None:
         ],
         axis=-1,
     )
-    data = prepare_cubic(grids, values)
+    data = _prepare_cubic(grids, values)
 
     body = format_constant("coef", data.coefficients)
     for a in range(D):

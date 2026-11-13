@@ -22,7 +22,7 @@ TargetProgram：确定目标 + 执行契约 + 已发布文件闭包
 RuntimeInstance：绑定函数 + 数组操作 + 独立工作区
 ```
 
-`ModelProgram` 和 `TargetProgram` 可以独立保存、恢复。恢复模型后可以生成另一目标；恢复目标后可以直接绑定，不经过声明、准备或生成。工程导出从模型程序生成或从兼容目标复用已有图，交付 `SourceProject`；工程的 CMake、colcon 构建不属于导出操作。
+`ModelProgram` 和 `TargetProgram` 可以独立保存、恢复。完整模型程序身份由领域函数统一定义，准备流程生成，读取器校验；它覆盖实际布局与准备资源，不仅是底层计划身份。恢复模型后可以生成另一目标；恢复目标后可以直接绑定，不经过声明、准备或生成。工程导出从模型程序生成或从兼容目标复用已有图，交付 `SourceProject`；工程的 CMake、colcon 构建不属于导出操作。
 
 Python 编译编排与后端 lowering 保留在 Python。Rust 继续承担模型结构、IR、静态检查、规划与布局，FFI 负责类型转换和调用接入。系统不维护平行的 Python 建模图，也不要求无 Python 编译引擎。
 
@@ -121,6 +121,7 @@ projects ─────────→ codegen + artifacts + model
 model/
   declaration.py            ModelDeclaration
   program.py                ModelProgram
+  _identity.py              模型事实身份的统一计算与校验
   description.py            模型描述、变量空间、状态配对
   settings.py               ModelSettings
   assets.py                 只读资产与引用
@@ -135,7 +136,7 @@ model/
 
 compiler/
   __init__.py               prepare / compile
-  prepare/
+  _prepare/
     __init__.py             完整准备流程
     _plan.py                Rust 编译接入与诊断
     _resources.py           资源准备组织

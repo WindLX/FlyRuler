@@ -53,9 +53,9 @@ def __init__(source: AssetArrays) -> None
 | --- | --- | --- | --- |
 | <code>source</code> | <code>AssetArrays</code> | <code>—</code> | 数值资产映射；不保留调用方的可写数组别名。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/assets.py:216`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/assets.py:218`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/assets.py:209`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/assets.py:211`
 
 <a id="assetarrays"></a>
 
@@ -65,4 +65,4 @@ def __init__(source: AssetArrays) -> None
 type AssetArrays = Mapping[str, NDArray[np.generic]]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/assets.py:14`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/assets.py:16`

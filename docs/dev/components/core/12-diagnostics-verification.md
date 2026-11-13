@@ -8,7 +8,7 @@
 
 | 顺序 | 源码 | 要回答的问题 |
 | --- | --- | --- |
-| 1 | `python/fly_ruler_core/compiler/preparation.py`、`artifacts/publication.py`、`compiler/generation.py` | 分别负责计划诊断、缓存发布和目标分派 |
+| 1 | `python/fly_ruler_core/compiler/_prepare/_plan.py`、`artifacts/publication.py`、`compiler/generation.py` | 分别负责计划诊断、缓存发布和目标分派 |
 | 2 | `rust/src/compiler/diagnostics.rs`、`check.rs` 与 `check/` | Rust 诊断有哪些字段，检查由哪个子模块负责 |
 | 3 | `rust/src/ffi/compiled.rs`、`diagnostic.rs` | 编译计划与诊断如何暴露给 Python |
 | 4 | `python/fly_ruler_core/codegen/capabilities.py` | 模型已合法，但所选后端为何不能生成它 |
@@ -35,7 +35,7 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 
 1. 确认声明的 shape、dtype 和表达式形状，定位 `api/_declarations.py` 与 `api/_values.py` 中的输入处理。
 2. 若进入了 Rust 编译，检查 `check/outputs.rs`、`check/op_dims.rs` 等对应检查，以及错误码和上下文位置。
-3. 检查 `compiler/preparation.py` 是否在 `plan.has_errors` 后抛出诊断，此时还没有完成后端生成，不应修改模板来掩盖结构问题。
+3. 检查 `compiler/_prepare/_plan.py` 是否在 `plan.has_errors` 后抛出诊断，此时还没有完成后端生成，不应修改模板来掩盖结构问题。
 4. 若计划通过而能力检查失败，转到 `codegen/capabilities.py` 和相应 lowering；以 `.backend`、`.operation`、`.path`、`.reason` 定位被拒绝的表达式。
 5. 若生成物能够运行但数值错误，对照运行 ABI、变量切片、步前/步后输出与展平顺序，使用解析值或手推递推验证。
 
@@ -51,7 +51,7 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 | --- | --- |
 | 目标重编译看起来没有执行 | `program` 的 `cache_hit` 与 `cache_miss`；计划缓存发生在之前的 `prepare` |
 | 首次编译长时间停顿 | 先分别测量 `build`、`prepare`、`compile` 与 `bind`；目标报告只覆盖生成与发布 |
-| 模型准备耗时较长 | 在 `compiler/preparation.py` 的 PyO3 调用边界测量，进一步细分需在 Rust pass 内取样 |
+| 模型准备耗时较长 | 在 `compiler/_prepare/_plan.py` 的 PyO3 调用边界测量，进一步细分需在 Rust pass 内取样 |
 | native 编译失败 | configure/build 事件及工具链日志；debug 模式可镜像外部输出 |
 | 裁切警告看起来和死分支数不一致 | `model.optimization.entries` 与 `removed_branches` 的不同统计单位 |
 

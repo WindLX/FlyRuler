@@ -13,7 +13,7 @@
 | `rust/src/compiler/layout.rs`、`plan.rs` | public SignalMapping、manifold 与每块运行上下文 |
 | `rust/src/compiler/execution_slice.rs`、`jacobian.rs` | 执行切片的表达式依赖回溯与 Jacobian 请求展开 |
 | `rust/src/compiler/artifact.rs` | `CompiledPlan` 聚合的分析、物化及诊断字段 |
-| `python/fly_ruler_core/compiler/preparation.py`、`model/description.py` | 模型准备消费诊断，模型描述直接从 plan 构造 |
+| `python/fly_ruler_core/compiler/_prepare/_plan.py`、`model/description.py` | 模型准备消费诊断，模型描述直接从 plan 构造 |
 | `python/fly_ruler_core/codegen/capabilities.py`、`codegen/python/generator.py` | 后端登记能力语义与 generator 读取计划的边界 |
 
 ## 调用链：IR 到 Python 消费者

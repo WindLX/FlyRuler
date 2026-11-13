@@ -26,7 +26,7 @@ class BackendGenerator(Protocol):
         """在指定暂存目录中生成目标文件。
 
         Args:
-            program: 已准备的模型事实与模型拥有的源资产。
+            program: 已准备的模型事实、program.resources及其统一只读资产。
             stage: 由产物发布层提供的暂存目录。
             options: 生成选项，包含依赖裁切策略。
 

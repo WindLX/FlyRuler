@@ -54,10 +54,13 @@ def _compile_source(
     """Compile with codegen, return source string only."""
     if backend_cls is None:
         backend_cls = NumPyGenerator
-    plan = PyCompiler.compile_from_ir((builder).ir)
+    program = core.compiler.prepare(builder)
+    plan = program.plan
     gen = backend_cls()
     description = ModelDescription.from_plan(plan, name=builder.name)
-    return gen._render_source(plan, description)
+    return gen._render_source(
+        plan, description, resource_map=program.resources, assets=program.assets
+    )
 
 
 def _make_simple_resource_data(

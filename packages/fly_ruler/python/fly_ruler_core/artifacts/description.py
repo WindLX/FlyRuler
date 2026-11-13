@@ -74,6 +74,9 @@ def describe_program(
     }
     return {
         "name": program.name,
+        "program_key": program.program_key,
+        "plan_key": program.plan_key,
+        "model_program_version": 2,
         "settings": asdict(program.settings),
         "dt": program.settings.dt,
         "integrator": program.settings.integrator,

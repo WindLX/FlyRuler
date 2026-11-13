@@ -127,7 +127,7 @@ def emit(program: ModelProgram, stage: Path, *, options: CompileOptions) -> Arti
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>program</code> | <code>ModelProgram</code> | <code>—</code> | 已准备的模型事实与模型拥有的源资产。 |
+| <code>program</code> | <code>ModelProgram</code> | <code>—</code> | 已准备的模型事实、program.resources及其统一只读资产。 |
 | <code>stage</code> | <code>Path</code> | <code>—</code> | 由产物发布层提供的暂存目录。 |
 | <code>options</code> | <code>CompileOptions</code> | <code>—</code> | 生成选项，包含依赖裁切策略。 |
 
