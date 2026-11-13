@@ -147,7 +147,7 @@ class TargetProgram(Generic[_RuntimeT]):
         return self.artifact.path
 
 
-_TARGET_PROGRAM_VERSION = 1
+_TARGET_PROGRAM_VERSION = 2
 
 
 def _entry_contracts(

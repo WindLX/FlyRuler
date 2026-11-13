@@ -39,7 +39,7 @@ def prepare(
 
     from fly_ruler_core._core import PyCompiledPlan
     from fly_ruler_core.artifacts._assets import _read_assets, _write_assets
-    from fly_ruler_core.artifacts.publication import _staged_output
+    from fly_ruler_core.artifacts._publication import _staged_output
     from fly_ruler_core.artifacts.store import _ArtifactStore
     from fly_ruler_core.artifacts.types import Artifact, ArtifactFile
     from fly_ruler_core.integrator._catalog import _get_tableau
@@ -68,9 +68,11 @@ def prepare(
     preparation_version = _RESOURCE_PREPARATION_VERSION
     with TemporaryDirectory(prefix="flyruler-prepare-") as temporary:
         store = _ArtifactStore(context.store or Path(temporary))
-        location = store.locate_plan(definition)
+        from fly_ruler_core.compiler._identity import _plan_identity
+
+        plan_key, system_ir = _plan_identity(store, definition)
         cache_key = store.content_key(
-            {"plan": location.plan_key, "resources": _RESOURCE_PREPARATION_VERSION}
+            {"plan": plan_key, "resources": _RESOURCE_PREPARATION_VERSION}
         )
         destination = store.locate(definition.name, "plan", cache_key)
 
@@ -109,9 +111,7 @@ def prepare(
                             files[ArtifactFile.COMPILED_PLAN],
                             bytes(plan.to_artifact_bytes()),
                         )
-                        store.write_json(
-                            files[ArtifactFile.SYSTEM_IR], location.system_ir
-                        )
+                        store.write_json(files[ArtifactFile.SYSTEM_IR], system_ir)
                         store.write_json(
                             files[ArtifactFile.PREPARED_RESOURCES], resources.to_dict()
                         )
@@ -147,11 +147,11 @@ def prepare(
         return ModelProgram(
             plan,
             settings,
-            location.system_ir,
+            system_ir,
             plan_bytes,
-            location.plan_key,
+            plan_key,
             description,
             assets,
             resources,
-            _program_key(location.plan_key, settings, description, resources),
+            _program_key(plan_key, settings, description, resources),
         )

@@ -42,8 +42,12 @@
 | `codegen/python/numpy_lowering.py`、`casadi_lowering.py` | 各后端的算子 lower 规则 |
 | `codegen/python/generator.py`、`expression_program.py`、`resources.py` | 模块组装、表达式程序与资源固化 |
 | `codegen/python/templates/` | 生成模块的模板 |
-| `codegen/casadi/blocks.py`、`functions.py`、`units.py`、`builder.py`、`native.py`、`project.py` | Block 表示、共享函数图、C 符号与文件计划、本机构建与工程导出 |
+| `codegen/casadi/blocks.py`、`functions.py`、`units.py`、`native.py`、`project.py` | Block 表示、共享函数图、C 符号与文件计划、native/工程内容生成 |
+| `compiler/_native.py` | 工具链探测、CMake configure/build 与本机扩展交付 |
+| `_numeric/` | 符号生成与保存源码执行共用的纯数值内核，不依赖 codegen/runtime |
 | `runtime/native.py` | `_load_native_functions`：把编译好的扩展加载成运行时函数 |
+
+生成模块返回规范顺序的四元组，CasADi 构图只持有 `_CasadiTraceFunctions` 窄符号接口，不构造 `RuntimeFunctions`。`runtime/python.py` 在绑定时将四元组转换为公开的 `ContinuousResult` / `DiscreteResult`；JAX pytree 与数组身份保持不变。
 
 能力检查先于生成：`BackendCapabilityError` 带着 `.code`、`.backend`、`.operation`、`.path`、`.reason`，能直接指到不支持的算子与路径，而不是等编译报一行 C++ 错误。
 

@@ -97,9 +97,9 @@ native 目标包含构建完成的模块；独立源码工程是 `SourceProject`
 | api | Python 语言适配、回调、作用域、输入规范化、声明封口 | model、Rust builder、数学契约检查 | 后端生成、编译缓存、运行绑定 |
 | operators | 显式后端实现注册、修订与能力、阶段要求和函数快照 | model、所选数值后端 | compiler、runtime、隐式提供者导入 |
 | compiler | 准备、目标选择、身份输入组装、生成/构建与发布编排 | model、codegen、artifacts、目标请求、提供者 | 原 Python 回调、活动声明环境 |
-| codegen | 目标分析、lowering、图、代码和目标资源布局 | model、artifacts 叶子契约、目标请求、提供者、integrator | compiler、runtime、声明注册状态 |
+| codegen | 目标分析、lowering、图、代码和目标资源布局 | model、artifacts 叶子契约、目标请求、提供者、integrator、_numeric | compiler、runtime、声明注册状态 |
 | artifacts | 格式、编解码、文件闭包、读取、保存、锁和原子发布 | model、文件系统、格式所需第三方库 | compiler、codegen、runtime、隐式生成 |
-| runtime | 加载、提供者绑定、数组适配、实例工作区、执行 | model、artifacts、执行提供者 | compiler、codegen、目标发布 |
+| runtime | 加载、提供者绑定、数组适配、实例工作区、执行 | model、artifacts、执行提供者、_numeric | compiler、codegen、目标发布 |
 | projects | 模型/已有目标的工程导出编排 | model、artifacts、codegen、共享构建前生成能力 | 数值实例、隐式工程构建、部署操作 |
 
 ```text
@@ -154,10 +154,14 @@ codegen/
   expressions.py            执行切片与表达式访问
   capabilities.py           目标能力
   errors.py                 生成错误
-  matrices.py / sparse.py   目标矩阵与稀疏实现
+  matrices.py               目标矩阵分析
   python/                   分析、SSA、lowering、生成器与模板
   casadi/                   图、C/native/工程内容与资源布局生成
-  jax/                      JAX 专属资源实现
+
+_numeric/
+  casadi.py                 共享的线性/样条数值与符号内核
+  jax.py                    JAX 样条求值与微分内核
+  sparse.py                 共享稀疏矩阵数值内核
 
 operators/
   __init__.py               BackendImplementation、register 与显式提供者注册表
@@ -184,7 +188,9 @@ artifacts/
     _casadi.py              CasADi 图编码/恢复
 ```
 
-codegen 中的 Python、CasADi、JAX lowering 和模板分别保有实际实现，不为目录对称创建额外的空层。`native.py` 生成源文件，compiler 的 `_native.py` 执行工具链。工程模板生成内容，projects 组织导出，artifacts 发布文件。
+codegen 中的 Python、CasADi lowering 和模板分别保有实际实现，不为目录对称创建额外的空层。`native.py` 生成源文件，compiler 的 `_native.py` 执行工具链。工程模板生成内容，projects 组织导出，artifacts 发布文件。
+
+`_numeric` 是生成与执行共用的内部数值叶子，不选择目标、不发布文件、不持有运行实例；codegen 的符号追踪接口和 runtime 的公开调用结果各归本层，生成器不构造运行函数容器。
 
 `model` 可以执行模型固有的验证与计算，不是只装 dataclass 的容器。compiler 的阶段函数直接承担转换，不围绕三个交接对象再增加 Manager、Factory 或同义结果包装类。
 

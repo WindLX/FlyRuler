@@ -1,12 +1,16 @@
 """矩阵资源的紧凑后端内核；静态索引只在模块初始化时准备。"""
 
+from __future__ import annotations
+
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from fly_ruler_core.runtime.backend import JaxArray
+if TYPE_CHECKING:
+    from jax import Array as _JaxArray
 
 
 @dataclass(frozen=True)
@@ -94,8 +98,8 @@ def _build_sparse_matrix(
         jrows, jcols = jnp.asarray(rows), jnp.asarray(cols)
 
         def jax_multiply(
-            values: JaxArray, x: JaxArray, transposed: bool = False
-        ) -> JaxArray:
+            values: _JaxArray, x: _JaxArray, transposed: bool = False
+        ) -> _JaxArray:
             """用 JAX 索引与累加计算紧凑乘积，保留系数和右端的求导链。"""
             dst, src = (jcols, jrows) if transposed else (jrows, jcols)
             m, n = (n_cols, n_rows) if transposed else (n_rows, n_cols)
@@ -111,7 +115,7 @@ def _build_sparse_matrix(
             )
             return result
 
-        def jax_dense(values: JaxArray, transposed: bool = False) -> JaxArray:
+        def jax_dense(values: _JaxArray, transposed: bool = False) -> _JaxArray:
             """用 JAX 静态索引恢复完整矩阵；形状在工厂创建时固定。"""
             result = (
                 jnp.zeros((n_rows, n_cols), dtype=values.dtype)

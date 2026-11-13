@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.codegen.casadi.resources import _build_linear_interpolant
+from fly_ruler_core._numeric.casadi import _build_linear_interpolant
 from fly_ruler_core.model.assets import _PAYLOADS
 
 from .codegen.compiler_support import compile_c

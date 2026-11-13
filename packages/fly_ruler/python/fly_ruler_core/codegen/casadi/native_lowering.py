@@ -16,6 +16,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from fly_ruler_core._core import PyExprNode
+from fly_ruler_core._numeric.casadi import _build_shared_cubic_axis
 from fly_ruler_core.codegen.assets import _AssetManifest
 from fly_ruler_core.codegen.matrices import (
     _matrix_view,
@@ -45,7 +46,6 @@ from .native_resources import (
     _NativeResourceEntry,
     _NativeResourcePlan,
 )
-from .resources import _build_shared_cubic_axis
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import PyCompiledPlan

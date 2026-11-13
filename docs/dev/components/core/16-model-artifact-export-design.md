@@ -203,10 +203,10 @@ project = projects.export(
 
 | 当前区域 | 职责与边界 |
 | --- | --- |
-| `model/` | 模型程序、描述、目标事实、数值设置、默认值与独立源资产；不绑定执行 |
-| `compiler/_prepare/_plan.py`、`options.py`、`generation.py` | 分别负责既有 Rust 规划、生成选项与目标文件生成 |
+| `model/` | 模型程序、描述、数值设置、默认值与独立源资产；不绑定执行 |
+| `compiler/_prepare/_plan.py`、`_identity.py`、`_generation.py` | 分别负责既有 Rust 规划、阶段身份与目标编排；生成选项归 codegen/options.py |
 | `artifacts/reader.py`、`codec.py`、`description.py` | 轻量读取、程序恢复与统一描述投影；不创建运行实例 |
-| `artifacts/publication.py`、`store.py`、`manifest.py` | 闭包保存、缓存身份、锁、暂存、校验与提交 |
+| `artifacts/_publication.py`、`store.py`、`manifest.py` | 闭包保存、通用内容键、锁、暂存、校验与提交 |
 | `runtime/loading.py`、`python.py`、`casadi.py`、`native.py` | 绑定已有目标源码、函数图或二进制，不调用生成器 |
 | `runtime/instance.py`、`batch.py`、`variable.py` | 持有目标和执行资源，提供标量/批量调用及变量视图 |
 | `projects.py` | 独立工程导出，不借助数值 RuntimeInstance |

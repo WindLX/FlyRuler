@@ -15,7 +15,7 @@ from time import perf_counter
 
 import casadi as ca
 import numpy as np
-from fly_ruler_core.codegen.casadi.resources import _build_cubic_interpolant
+from fly_ruler_core._numeric.casadi import _build_cubic_interpolant
 from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 from numpy.typing import NDArray
 

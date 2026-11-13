@@ -45,17 +45,6 @@ from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.types import SO3Integrator
 from fly_ruler_core.operators._binding import _bind_calls
 from fly_ruler_core.operators._requirements import _restore_requirements
-from fly_ruler_core.runtime.backend import CasadiArray, CasadiDMArray
-from fly_ruler_core.runtime.functions import (
-    ConstrainFn,
-    DefaultPFn,
-    DiscreteFn,
-    DiscreteResult,
-    FlowFn,
-    ObserveFn,
-    RuntimeFunctions,
-    StepFn,
-)
 
 from .analysis import _analyze_plan, _PythonPlanAnalysis
 from .casadi_lowering import _CasADiExpressionLowerer
@@ -536,34 +525,27 @@ class _PythonModuleGenerator:
         if continuous_fn is None:
             raise RuntimeError("Generated code did not define continuous_fn")
 
-        symbolic_functions = RuntimeFunctions(
-            continuous_fn=cast(StepFn[CasadiDMArray], continuous_fn),
-            discrete_fn=cast(DiscreteFn[CasadiDMArray], namespace.get("discrete_fn")),
-            constrain_fn=cast(
-                ConstrainFn[CasadiDMArray], namespace.get("constrain_fn")
-            ),
-            default_p_fn=cast(DefaultPFn[CasadiDMArray], namespace.get("default_p")),
-            flow_fn=cast(FlowFn[CasadiDMArray] | None, namespace.get("flow_fn")),
-            observe_fn=cast(
-                ObserveFn[CasadiDMArray] | None,
-                namespace.get("observe_fn") if plan.has_output_slice else None,
-            ),
-        )
         from fly_ruler_core.codegen.casadi.functions import (
             _build_graph,
             _CasadiTraceFunctions,
+            _SymbolicStep,
+            _SymbolicVector,
         )
 
         graph = _build_graph(
-            symbolic_functions,
             description,
             trace=_CasadiTraceFunctions(
-                dynamics=cast(ConstrainFn[CasadiArray], namespace["_dynamics_fn"]),
-                integrate=cast(Callable[..., CasadiArray], namespace["_flow_nonzero"]),
+                continuous=cast(_SymbolicStep, continuous_fn),
+                constrain=cast(_SymbolicVector, namespace["constrain_fn"]),
+                dynamics=cast(_SymbolicVector, namespace["_dynamics_fn"]),
+                integrate=cast(_SymbolicVector, namespace["_flow_nonzero"]),
                 discrete=cast(
-                    Callable[..., DiscreteResult[CasadiArray]],
+                    _SymbolicStep,
                     namespace["discrete_fn"],
                 ),
+                observe=cast(_SymbolicVector, namespace["observe_fn"])
+                if plan.has_output_slice
+                else None,
             ),
             share_cubic_axes=(
                 analysis.resources

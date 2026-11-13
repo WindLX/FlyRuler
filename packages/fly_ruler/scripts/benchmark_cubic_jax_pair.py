@@ -74,7 +74,7 @@ def main() -> None:
     )
     import jax
     import jax.numpy as jnp
-    from fly_ruler_core.codegen.jax.resources import _build_cubic_interpolant
+    from fly_ruler_core._numeric.jax import _build_cubic_interpolant
 
     if args.platform == "gpu":
         cast(Callable[[str, object], None], jax.config.update)(

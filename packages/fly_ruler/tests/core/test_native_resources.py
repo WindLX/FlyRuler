@@ -7,15 +7,15 @@ import casadi as ca
 import numpy as np
 import pytest
 from fly_ruler_core import runtime, targets
+from fly_ruler_core._numeric.casadi import (
+    _build_cubic_interpolant,
+    _build_linear_interpolant,
+)
 from fly_ruler_core.codegen.casadi.native_resources import (
     _add_interpolation,
     _build_interpolation,
     _emit_resource_adapter,
     _NativeResourcePlan,
-)
-from fly_ruler_core.codegen.casadi.resources import (
-    _build_cubic_interpolant,
-    _build_linear_interpolant,
 )
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _analyze_plan

@@ -9,34 +9,31 @@ from typing import TYPE_CHECKING, cast
 import casadi as ca
 
 from fly_ruler_core.artifacts.casadi import CasadiGraph
-from fly_ruler_core.runtime.backend import (
-    CasadiArray,
-    CasadiDMArray,
-)
-from fly_ruler_core.runtime.functions import (
-    ConstrainFn,
-    DiscreteResult,
-    RuntimeFunctions,
-)
 
 if TYPE_CHECKING:
     from fly_ruler_core.model.description import ModelDescription
 
 
-type _CasadiCallValue = bool | int | float | CasadiArray
+type _CasadiArray = ca.DM | ca.SX | ca.MX
+type _SymbolicVector = Callable[..., _CasadiArray]
+type _SymbolicStep = Callable[
+    ..., tuple[_CasadiArray, _CasadiArray, _CasadiArray, _CasadiArray]
+]
 
 
 @dataclass(frozen=True)
 class _CasadiTraceFunctions:
     """生成模块的窄追踪入口；积分与离散装配接受符号内核依赖。"""
 
-    dynamics: ConstrainFn[CasadiArray]
-    integrate: Callable[..., CasadiArray]
-    discrete: Callable[..., DiscreteResult[CasadiArray]]
+    continuous: _SymbolicStep
+    constrain: _SymbolicVector
+    dynamics: _SymbolicVector
+    integrate: _SymbolicVector
+    discrete: _SymbolicStep
+    observe: _SymbolicVector | None
 
 
 def _build_graph(
-    functions: RuntimeFunctions[CasadiDMArray],
     description: ModelDescription,
     *,
     trace: _CasadiTraceFunctions,
@@ -50,9 +47,6 @@ def _build_graph(
     ]
     t, x, xd, u, p = inputs
     duration = ca.MX.sym("duration_s")
-    trace_functions = cast(RuntimeFunctions[CasadiArray], functions)
-    if trace_functions.constrain_fn is None:
-        raise RuntimeError("CasADi programs require a constraint function")
     names = ["t", "x", "xd", "u", "p"]
     resources = [] if resource_input is None else [resource_input]
     internal_inputs = [*inputs, *resources]
@@ -77,10 +71,7 @@ def _build_graph(
     continuous = ca.Function(
         "continuous_fn",
         internal_inputs,
-        [
-            ca.densify(cast(ca.MX, v))
-            for v in trace_functions.continuous_fn(t, x, xd, u, p)
-        ],
+        [ca.densify(cast(ca.MX, v)) for v in trace.continuous(t, x, xd, u, p)],
         internal_names,
         ["xdot", "xd_next", "y", "effects"],
         assembly_options,
@@ -88,7 +79,7 @@ def _build_graph(
     constrain = ca.Function(
         "constrain_fn",
         internal_inputs,
-        [ca.densify(cast(ca.MX, trace_functions.constrain_fn(t, x, xd, u, p)))],
+        [ca.densify(cast(ca.MX, trace.constrain(t, x, xd, u, p)))],
         internal_names,
         ["x_constrained"],
         options,
@@ -147,11 +138,11 @@ def _build_graph(
         assembly_options,
     )
     observe = None
-    if trace_functions.observe_fn is not None:
+    if trace.observe is not None:
         observe = ca.Function(
             "observe_fn",
             internal_inputs,
-            [ca.densify(cast(ca.MX, trace_functions.observe_fn(t, x, xd, u, p)))],
+            [ca.densify(cast(ca.MX, trace.observe(t, x, xd, u, p)))],
             internal_names,
             ["y"],
             options,

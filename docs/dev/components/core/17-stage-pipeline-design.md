@@ -302,8 +302,8 @@ fly_ruler_core/
 | `_paths.py` | `_filesystem.py`；保留具体平台语义，迁移所有直接 import |
 | `targets.py`、`projects.py` | 保留用途清楚的 root module；NativeBuildOptions 的执行字段归 operation，不为清空根目录增加转发包 |
 | `runtime/instance.py` | 事实移 model，数值实例移 runtime/instance；Torch 子类删除，CasADi/native 真实差异保留 |
-| `artifacts/__init__.py`、`io.py`、`operations.py` | namespace 只索引；角色/句柄归 types，解码归 codec，保存/发布归 publication，绑定归 runtime |
-| `compiler/__init__.py`、`target_builder.py` | namespace 索引，prepare 与 generation 分离；不在 prepare 中借生成器格式化诊断 |
+| `artifacts/__init__.py`、`codec.py`、`_publication.py` | namespace 只索引；角色/句柄归 types，解码归 codec，保存/发布机制归 _publication，阶段编排归 compiler/projects，绑定归 runtime |
+| `compiler/__init__.py`、`_identity.py`、`_generation.py`、`_native.py` | namespace 索引，prepare 与 generation 分离；不在 prepare 中借生成器格式化诊断 |
 | `codegen/casadi/persistence.py` 与 runtime 中的图/函数集合混合类型 | 图 codec 与共享图合同归 artifacts 专用 codec，数值调用适配归 runtime；不复制图序列化或重新 lowering |
 
 ### 删除而不是搬家的对象

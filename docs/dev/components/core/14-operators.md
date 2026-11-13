@@ -15,9 +15,9 @@ Python 路径相对 `packages/fly_ruler/python/fly_ruler_core/`：
 | `api/_math.py` | `fr.math.call` 的声明门面 |
 | `codegen/python/analysis.py` 与 `expression_program.py` | 后端需求解析、SSA/CSE 语义身份 |
 | `codegen/python/` 中的 `numpy_lowering.py`、`casadi_lowering.py`、`generator.py` | 调用表达式、生成源码与符号构建 |
-| `artifacts/store.py`、`publication.py` 与 `codec.py` | 分层内容键、闭包发布与保存、纯读解码 |
+| `artifacts/store.py`、`_publication.py` 与 `codec.py` | 分层内容键、闭包发布与保存、纯读解码 |
 | `runtime/python.py` 与 `runtime/loading.py` | 数值绑定入口、执行生成模块与绑定运行提供者 |
-| `compiler/generation.py` 与 `projects.py` | 分别负责目标文件生成与工程导出；内容身份由 artifacts 层管理 |
+| `compiler/_generation.py` 与 `projects.py` | 分别负责目标文件生成与工程导出；编译身份由 compiler 组装，artifacts 只负责通用内容键与发布机制 |
 
 Rust 路径相对 `packages/fly_ruler/rust/src/`：
 

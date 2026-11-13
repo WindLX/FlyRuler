@@ -8,7 +8,7 @@
 
 | 顺序 | 源码 | 要回答的问题 |
 | --- | --- | --- |
-| 1 | `python/fly_ruler_core/compiler/_prepare/_plan.py`、`artifacts/publication.py`、`compiler/generation.py` | 分别负责计划诊断、缓存发布和目标分派 |
+| 1 | `python/fly_ruler_core/compiler/_prepare/_plan.py`、`artifacts/_publication.py`、`compiler/_generation.py` | 分别负责计划诊断、通用发布机制和目标缓存/生成编排 |
 | 2 | `rust/src/compiler/diagnostics.rs`、`check.rs` 与 `check/` | Rust 诊断有哪些字段，检查由哪个子模块负责 |
 | 3 | `rust/src/ffi/compiled.rs`、`diagnostic.rs` | 编译计划与诊断如何暴露给 Python |
 | 4 | `python/fly_ruler_core/codegen/capabilities.py` | 模型已合法，但所选后端为何不能生成它 |

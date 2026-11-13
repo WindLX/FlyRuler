@@ -103,12 +103,11 @@ def compile(
         FileNotFoundError: 只读缓存没有所需生成阶段。
     """
     from fly_ruler_core import targets
-    from fly_ruler_core.artifacts.publication import _publish_target
     from fly_ruler_core.artifacts.target import TargetProgram
     from fly_ruler_core.artifacts.types import ArtifactDraft
     from fly_ruler_core.model.program import ModelProgram
 
-    from .generation import _emit_target
+    from ._generation import _emit_target, _publish_target
 
     if not isinstance(program, ModelProgram):
         raise TypeError(

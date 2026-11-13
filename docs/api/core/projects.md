@@ -33,7 +33,7 @@ output_dir: Path
 
 交付工程根目录。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:34`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:45`
 
 <a id="sourceproject-target"></a>
 
@@ -45,7 +45,7 @@ target: str
 
 工程目标种类。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:36`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:47`
 
 <a id="sourceproject-artifact"></a>
 
@@ -57,7 +57,7 @@ artifact: Artifact
 
 闭合source-project清单与文件视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:38`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:49`
 
 <a id="sourceproject-build_hint"></a>
 
@@ -69,7 +69,7 @@ build_hint: str
 
 构建工程的命令提示。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:40`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:51`
 
 <a id="sourceproject-compilation_report"></a>
 
@@ -81,9 +81,9 @@ compilation_report: CompilationReport
 
 工程生成和缓存事件报告。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:53`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:41`
 
 <a id="export"></a>
 
@@ -121,4 +121,4 @@ def export(source: ModelProgram | TargetProgram[object], *, target: CppTarget | 
 | <code>RuntimeError</code> | 工程lowering或生成失败。 |
 | <code>ValueError</code> | 复用的目标函数图与模型的effects布局身份不一致。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:46`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:57`

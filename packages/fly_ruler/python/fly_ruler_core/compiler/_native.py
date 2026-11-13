@@ -1,7 +1,7 @@
 """配置并构建生成的 native Python 扩展。
 
 artifact 加锁、缓存策略、manifest 与失败保留刻意留在
-`fly_ruler_core.artifact_store`；本模块只负责 CMake 进程边界，并返回构建出的
+`fly_ruler_core.artifacts`；本模块只负责 CMake 进程边界，并返回构建出的
 共享库。
 """
 

@@ -49,8 +49,8 @@ Python 与 Rust 的分工有一条硬边界：**声明层只写 `PyIrBuilder`，
 1. **声明期**（Python）：块与系统的函数体执行一次，`api/_declarations.py` 把信号、方程与连接交给 `PyIrBuilder`。封口后交付 `ModelDeclaration`，其 Rust IR 与源资产独立于声明作用域。构造后端无关的共享 DAG，配置常量和默认值可以是数值，不执行仿真；`BuildOptions` 按实际节点与深度限制声明规模，不接管进程内存。
 2. **IR 构建**（Rust）：`ffi/builder.rs` 把调用累加成 `SystemIr`，`ir/analysis.rs` 做静态分析，`ffi/diagnostic.rs` 收集诊断。
 3. **静态检查与规划**（Rust）：`compiler/check.rs` 校验结构，`compiler/materialize.rs` 物化，`compiler/plan.rs` 产出 `CompiledPlan`（变量空间、布局、`layout.rs`、`schedule.rs`、`execution_slice.rs`、`jacobian.rs`、`lower.rs`）。
-4. **lowering 与代码生成**（Python）：`_PlanExpressions` 从计划切片建立共同阶段根，能力、资源和 SSA 消费同一事实；`compiler/generation.py` 按 target 调用 `codegen/` 生成 `ArtifactDraft`。CasADi 以 MX 系统图装配自动选择的 SX/MX Block，标准图用于持久化与 AD，融合图只供 C 目标生成。
-5. **产物落盘**：准备阶段发布闭合 plan；生成阶段按模型事实、目标与活算子要求确定身份。`artifacts/publication.py` 独占缓存、锁、staging、manifest、inventory 与提交，`codec.py` 解码模型/目标，不建立运行实例。工程内容身份与用户导出目录分离。
+4. **lowering 与代码生成**（Python）：`_PlanExpressions` 从计划切片建立共同阶段根，能力、资源和 SSA 消费同一事实；`compiler/_generation.py` 按 target 调用 `codegen/` 生成 `ArtifactDraft`。CasADi 以 MX 系统图装配自动选择的 SX/MX Block，标准图用于持久化与 AD，融合图只供 C 目标生成。
+5. **产物落盘**：准备阶段发布闭合 plan；生成阶段按模型事实、目标与活算子要求确定身份。`compiler/_identity.py` 组装身份，`compiler/_generation.py` 和 `projects.py` 分别决定目标及工程的缓存与生成顺序；`artifacts/store.py`、`_publication.py` 提供锁、staging、manifest、inventory 与原子提交，`codec.py` 解码模型/目标，不建立运行实例。工程内容身份与用户导出目录分离。
 6. **运行**：`runtime/instance.py` 的 `RuntimeInstance` 把对 `TargetProgram` 的引用、`BoundProgram` 与独立执行 provider 组合起来，对外暴露变量视图与执行函数；函数集不携带 Python 编译分析。
 
 ## 相关页面

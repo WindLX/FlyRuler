@@ -31,7 +31,7 @@ from fly_ruler_core import (
 )
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
-from fly_ruler_core.codegen.casadi.resources import build_linear_interpolant
+from fly_ruler_core._numeric.casadi import _build_linear_interpolant
 
 
 def legacy_table(name: str, grid: np.ndarray, values: np.ndarray) -> ca.Function:
@@ -135,7 +135,7 @@ def main() -> None:
         order = np.lexsort((rows, columns))
         table_values = values[:, order] if preordered else values
         if args.variant == "direct":
-            table = build_linear_interpolant(
+            table = _build_linear_interpolant(
                 "table", [grid.tolist()], table_values.T.tolist()
             )
         else:

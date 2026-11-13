@@ -15,7 +15,7 @@
 | 源码（相对 `packages/fly_ruler`） | 阅读重点 |
 | --- | --- |
 | `python/fly_ruler_core/codegen/protocols.py`、`runtime/protocols.py`、`backends.py`、`targets.py` | `BackendGenerator`、`RuntimeOps`、`Backend` 的配对关系与 target 类型 |
-| `python/fly_ruler_core/compiler/generation.py` | 目标生成与既有后端协议分派 |
+| `python/fly_ruler_core/compiler/_generation.py` | 目标生成与既有后端协议分派 |
 | `python/fly_ruler_core/codegen/expressions.py`、`codegen/python/analysis.py`、`codegen/capabilities.py` | 共同活根、阶段变体、一次编译内的分析复用与能力验证 |
 | `python/fly_ruler_core/codegen/resources.py`、`codegen/python/resources.py` | 类型化资源布局与后端资源初始化 |
 | `python/fly_ruler_core/codegen/python/generator.py`、`numpy_lowering.py`、`casadi_lowering.py` | 计划调度与表达式方言转换的分界 |
@@ -89,7 +89,7 @@ CasADi 的资源初始化将全部静态节点/样条系数按 CSC 通道一次�
 
 ## 多线性资源的导数图
 
-CasADi 的 `linear` 资源在 `codegen/casadi/resources.py` 构图；一维直接读取原节点多通道插值，多维继续使用显式轴权重乘积。Python 模板只传入网格和各输出通道的 Fortran 序列。SX 函数和 MX 视图共享 canonical 图；native/C++ 从同一资源语义构造带只读输入的派生图。各轴的一维线性插值把物理坐标 $z_j$ 映射到分数节点坐标 $q_j$：内部节点恰好映射到整数，表外继续线性外推。选择下胞索引 $i_j=\min(\max(\lfloor q_j\rfloor,0),N_j-2)$，令 $s_j=q_j-i_j$，胞内表达式为：
+CasADi 的 `linear` 资源在 `_numeric/casadi.py` 构图；一维直接读取原节点多通道插值，多维继续使用显式轴权重乘积。Python 模板只传入网格和各输出通道的 Fortran 序列。SX 函数和 MX 视图共享 canonical 图；native/C++ 从同一资源语义构造带只读输入的派生图。各轴的一维线性插值把物理坐标 $z_j$ 映射到分数节点坐标 $q_j$：内部节点恰好映射到整数，表外继续线性外推。选择下胞索引 $i_j=\min(\max(\lfloor q_j\rfloor,0),N_j-2)$，令 $s_j=q_j-i_j$，胞内表达式为：
 
 $$
 F(z)=\sum_{\epsilon\in\{0,1\}^n}V_{i+\epsilon}\prod_{j=1}^n s_j^{\epsilon_j}(1-s_j)^{1-\epsilon_j}.
@@ -349,7 +349,7 @@ linear 策略在 wrapper 中设 $t=\min(\max(q,a),b)$，同一通用递推函数
 
 整数读取保留默认 AD 设置。CasADi 3.8.1 的 `is_diff_in=False` 和 `stop_diff(..., 1)` 在 SX 嵌套 AD 探针下会产生 NaN；这里不使用这些选项或 `custom_jacobian`。模板传入持久化系数，不调用独立 bspline 拟合插件，其默认表外零值不符合端片延拓合同。
 
-JAX 的 `codegen/jax/resources.py` adapter 封装局部读取、基函数与求导，模板仅传入统一 payload；其他后端不导入 JAX。`dynamic_slice` 连续读取形状为 `(4, ..., 4, M)` 的局部块，各轴 start 已由 span 选择限制在 `[0,n_d-4]`，因此切片操作的自身边界限制不会裁切查询坐标或改变端片延拓。普通 `jacfwd` 会沿 tangent 维度传播张量，解析 `custom_jvp` 则复用已收缩的末轴前缀，分别用一轴的导数权重替换原权重形成梯度列，最后与坐标方向相乘：
+JAX 的 `_numeric/jax.py` adapter 封装局部读取、基函数与求导，模板仅传入统一 payload；其他后端不导入 JAX。`dynamic_slice` 连续读取形状为 `(4, ..., 4, M)` 的局部块，各轴 start 已由 span 选择限制在 `[0,n_d-4]`，因此切片操作的自身边界限制不会裁切查询坐标或改变端片延拓。普通 `jacfwd` 会沿 tangent 维度传播张量，解析 `custom_jvp` 则复用已收缩的末轴前缀，分别用一轴的导数权重替换原权重形成梯度列，最后与坐标方向相乘：
 
 $$
 \frac{dB}{dz}=\frac{(3p_3u+2p_2)u+p_1}{h},\qquad

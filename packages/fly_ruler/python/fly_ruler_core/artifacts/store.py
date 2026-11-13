@@ -1,8 +1,8 @@
 """FlyRuler 各编译阶段的内部内容寻址存储。
 
 编译器与 CasADi 第二阶段代码生成执行不同的计算，但持久化归属不能在两者
-之间重复。本模块提供内容键、锁、文件与清单完整性和依赖加载；publication 统一控制缓存与
-原子目录提交，阶段闭包分别是 plan、target-program 与 source-project。
+之间重复。本模块提供内容键、锁、文件与清单完整性和依赖加载；publication 提供暂存与
+原子目录提交。compiler/projects 决定阶段身份、缓存策略及生成顺序。
 
 每份 artifact 清单声明 current-schema 与 layout_version 2，另含 `kind`、`key`、
 `metadata`、`dependencies` 与 `files`；按 kind 区分的配置放在
@@ -21,40 +21,15 @@ import os
 import re
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeVar, cast
+from typing import cast
 
 from filelock import FileLock
 
-from fly_ruler_core import _core
 from fly_ruler_core._filesystem import _filesystem_path, _normalized_path, _path_failure
-from fly_ruler_core.artifacts import Artifact, ArtifactFile, ArtifactKind
-from fly_ruler_core.model.declaration import ModelDeclaration
 
 from .manifest import _LAYOUT_VERSION, _SCHEMA_VERSION, _read_manifest
-
-_PLAN_SCHEMA_VERSION = 9
-"""编译计划 artifact 的 schema 版本。"""
-ArrayT = TypeVar("ArrayT")
-"""后端数组类型变量。"""
-
-
-@dataclass(frozen=True)
-class _PlanArtifactLocation:
-    """不依赖后端注册的系统与 Rust plan 内容位置。"""
-
-    root: Path
-    system_key: str
-    plan_key: str
-    system_dir: Path
-    plan_dir: Path
-    system_ir: dict[str, object]
-
-    @property
-    def lock_path(self) -> Path:
-        """返回与该计划内容身份对应的同目录锁路径，不创建或持有锁。"""
-        return self.plan_dir.parent / f".{self.plan_key}.lock"
+from .types import Artifact, ArtifactFile, ArtifactKind
 
 
 class _ArtifactStore:
@@ -78,10 +53,8 @@ class _ArtifactStore:
         model_name: str,
         kind: ArtifactKind,
         key: str,
-        *,
-        upstream: Artifact | None = None,
     ) -> Path:
-        """统一定位阶段目录；program 派生目标沿用来源模型分组。"""
+        """按调用方提供的模型名、阶段和内容键定位目录，不决定阶段身份。"""
         group = re.sub(r"[^a-zA-Z0-9_.-]+", "_", model_name).strip("_") or "model"
         if group in (".", ".."):
             group = "model"
@@ -90,7 +63,7 @@ class _ArtifactStore:
     @contextmanager
     def building(self, destination: Path) -> Generator[Path, None, None]:
         """开启产物发布事务；失败时保留构建日志，不覆盖已发布闭包。"""
-        from .publication import _staged_output
+        from ._publication import _staged_output
 
         with _staged_output(
             destination, overwrite=True, require_manifest=True, retain_failed=True
@@ -129,29 +102,6 @@ class _ArtifactStore:
                 digest.update(path.relative_to(base).as_posix().encode())
                 digest.update(path.read_bytes())
         return digest.hexdigest()
-
-    def closure_key(
-        self, metadata: Mapping[str, object], files: Mapping[ArtifactFile, Path]
-    ) -> str:
-        """计算声明内容与编译器规范计划身份所需的内容键。
-
-        The Rust CBOR encoder does not order maps. Its raw bytes remain checked by
-        the file manifest, while the canonical declaration and compiler fingerprint
-        identify that one role. All other roles include their actual content.
-        """
-        roles: dict[str, object] = {}
-        for role, path in sorted(files.items()):
-            if role is ArtifactFile.COMPILED_PLAN:
-                key = metadata.get("plan_key")
-                if not isinstance(key, str) or not key:
-                    raise ValueError("A closed program requires a semantic plan_key")
-                roles[role.value] = {"plan_key": key}
-            else:
-                roles[role.value] = {
-                    "size": path.stat().st_size,
-                    "checksum": hashlib.sha256(path.read_bytes()).hexdigest(),
-                }
-        return self.content_key({"metadata": dict(metadata), "files": roles})
 
     def lock(self, path: Path) -> FileLock:
         """返回保护某个内容键的跨进程锁。
@@ -197,30 +147,6 @@ class _ArtifactStore:
         self.write_bytes(
             path,
             json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True).encode(),
-        )
-
-    def system_schema(
-        self, source: ModelDeclaration, *, include_exprs: bool
-    ) -> dict[str, object]:
-        """返回剥离载荷、且内容键稳定的 SystemIR 字典。
-
-        Args:
-            source: 待序列化的 SystemIR 构建器。
-            include_exprs: 是否保留表达式定义。
-
-        Returns:
-            去除会话级 `expr_id` 后的 schema 字典。
-
-        Note:
-            `expr_id` 是 Rust 分配的编写会话标识，同一个 Python 模型两次
-            构造时可能从 `e1` 变成 `e2`，但它不改变表达式含义或拓扑。
-            若把它留在规范键里，所有带表达式的模型都无法命中热缓存；递归
-            规范化在 Rust 导出边界处理载荷摘要和这个显式非语义字段，算子、
-            参数、元数据、路径与载荷校验和仍属于键的一部分。
-        """
-        return cast(
-            dict[str, object],
-            source.ir._artifact_schema(include_exprs=include_exprs, canonical=True),
         )
 
     def publish(
@@ -444,36 +370,3 @@ class _ArtifactStore:
                 f"{artifact.kind}: {manifest_path}"
             )
         return artifact
-
-    def locate_plan(self, source: ModelDeclaration) -> _PlanArtifactLocation:
-        """规范化一次声明，定位与注册表无关的系统及计划。"""
-        canonical_ir = self.system_schema(source, include_exprs=True)
-        system_key = self.content_key(
-            {"schema": _SCHEMA_VERSION, "system_ir": canonical_ir}
-        )
-
-        plan_key = self.plan_key(system_key)
-
-        system_dir = self.locate(source.name, "system", system_key)
-        return _PlanArtifactLocation(
-            self.root,
-            system_key,
-            plan_key,
-            system_dir,
-            self.locate(source.name, "plan", plan_key),
-            canonical_ir,
-        )
-
-    def plan_key(self, system_key: str) -> str:
-        """计算计划语义身份，不依赖无序 CBOR 映射的编码次序。"""
-        extension = Path(_core.__file__)
-        compiler_digest = hashlib.sha256(extension.read_bytes())
-        compiler_digest.update(f"plan-schema:{_PLAN_SCHEMA_VERSION}".encode())
-        compiler_fingerprint = compiler_digest.hexdigest()
-        return self.content_key(
-            {
-                "schema": _PLAN_SCHEMA_VERSION,
-                "system": system_key,
-                "compiler": compiler_fingerprint,
-            }
-        )

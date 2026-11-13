@@ -98,4 +98,4 @@ def start(source: GraphSource, *, host: str = '127.0.0.1', port: int = 0, open_b
 
 | 内部别名 | 类型定义 |
 | --- | --- |
-| <code>GraphSource</code> | <code>type GraphSource = InspectableModel \| ModelProgram \| TargetProgram \| str \| Path</code> |
+| <code>GraphSource</code> | <code>type GraphSource = InspectableModel \| ModelProgram \| TargetProgram[object] \| str \| Path</code> |

@@ -77,4 +77,4 @@ def discrete_fn(t0, x0_flat, xd0_flat, u_flat, p_flat{% if backend == "casadi" %
     end_candidates, y, effects = _finalize_fn(
         t0 + _DT, x_next, xd0_flat, u_flat, p_flat)
     xd_next = _pack_xd({**start_candidates, **end_candidates})
-    return DiscreteResult(x_next, xd_next, y, effects)
+    return (x_next, xd_next, y, effects)

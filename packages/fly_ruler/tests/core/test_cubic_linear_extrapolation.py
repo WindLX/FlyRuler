@@ -139,7 +139,7 @@ def test_default_data_unchanged_and_linear_tails_are_c1():
     default = _prepare_cubic(g, v)
     explicit = _prepare_cubic(g, v, extrapolation="polynomial")
     np.testing.assert_array_equal(default.coefficients, explicit.coefficients)
-    from fly_ruler_core.codegen.casadi.resources import _build_cubic_interpolant
+    from fly_ruler_core._numeric.casadi import _build_cubic_interpolant
 
     c = _prepare_cubic(g, v, extrapolation="linear")
     f = _build_cubic_interpolant(
@@ -157,7 +157,7 @@ def test_default_data_unchanged_and_linear_tails_are_c1():
 
 def test_four_knot_nonuniform_axis_matches_scipy():
     """GTM部分真实轴恰为四节点，需覆盖原样条只有一个span的情形。"""
-    from fly_ruler_core.codegen.casadi.resources import _build_cubic_interpolant
+    from fly_ruler_core._numeric.casadi import _build_cubic_interpolant
 
     grid = np.array([-2.0, -0.1, 0.4, 3.0])
     values = np.stack((np.sin(grid), grid**3), axis=-1)

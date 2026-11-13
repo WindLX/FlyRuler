@@ -718,3 +718,59 @@ def test_saved_layout_mismatch_is_rejected_even_with_valid_file_checksums(
     )
     with pytest.raises(ValueError, match="Saved layout does not match"):
         artifacts.read_target(saved)
+
+
+def test_generation_with_resources_never_imports_runtime(tmp_path: Path) -> None:
+    """Generate resource targets without importing the execution layer."""
+    script = """
+import importlib.abc
+import sys
+from pathlib import Path
+class NoRuntime(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith("fly_ruler_core.runtime"):
+            raise AssertionError("generation imported runtime: " + fullname)
+sys.meta_path.insert(0, NoRuntime())
+from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, compiler, targets, OperationContext
+@fr.block
+def Plant():
+    u = fr.input("u", 1)
+    x = fr.state("x", 1)
+    table = fr.resource.interpolator(
+        "table", [[0, 1, 2, 3]], [0, 1, 4, 9], method="cubic")
+    fr.dynamics({x: table(u)})
+    fr.output("y", x)
+@fr.system
+def System():
+    u = fr.input("u", 1)
+    plant = Plant("plant")
+    u >> plant.u
+    fr.export(y=plant.y)
+root = Path(sys.argv[1])
+program = compiler.prepare(System.build("Closed"))
+for name, target in (("numpy", targets.numpy), ("jax", targets.jax),
+                     ("casadi", targets.casadi), ("native", targets.NativeTarget()),
+                     ("batch", targets.NativeBatchTarget(batch_size=2))):
+    generated = compiler.compile(
+        program, target=target, context=OperationContext(store=root / "cache"))
+    artifacts.save(generated, output_dir=root / name)
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    for name in ("numpy", "jax", "casadi", "native", "batch"):
+        model = runtime.bind(tmp_path / name)
+        result = model.discrete_fn(
+            0.0,
+            model.x.build(),
+            model.xd.build(),
+            model.u.build(
+                {"Root::u": np.full((2, 1), 1.5) if name == "batch" else [1.5]}
+            ),
+            model.p.default(),
+        )
+        np.testing.assert_allclose(model.to_numpy(result.x_next), 0.0225)

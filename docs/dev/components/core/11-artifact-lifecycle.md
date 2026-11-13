@@ -9,7 +9,7 @@
 | `python/fly_ruler_core/model/program.py`、`model/settings.py`、`artifacts/target.py`、`codegen/options.py`、`operation.py` | ModelProgram、TargetProgram 与三类设置 |
 | `python/fly_ruler_core/artifacts/reader.py`、`manifest.py` | 只读打开、版本边界、文件角色与依赖遍历 |
 | `python/fly_ruler_core/artifacts/codec.py`、`description.py` | 恢复模型/目标事实与描述投影 |
-| `python/fly_ruler_core/artifacts/store.py`、`publication.py` | 内容身份、缓存发布、目标运行文件与 staging |
+| `python/fly_ruler_core/artifacts/store.py`、`_publication.py` | 通用内容键、完整性、锁、闭包复制与 staging |
 | `python/fly_ruler_core/compiler/` | Rust 准备与仅文件的目标生成 |
 | `python/fly_ruler_core/projects.py` | C++/PX4 工程导出与部署描述 |
 | `python/fly_ruler_core/artifacts/casadi.py`、`model/assets.py` | 既有函数图和固定数值载荷格式 |
@@ -34,13 +34,13 @@
 
 缺少版本 2 闭包的旧模型程序明确要求从声明重新生成；`open` 仍可读取支持的外层清单和拓扑。读取不会隐式运行准备或使用当前算法补齐旧结果。模型程序保存格式与 Rust 计划编码版本分别管理，不要求改变计划数学或迁移底层 Rust 算法。
 
-## 目标程序版本 1
+## 目标程序版本 2
 
 `TargetProgram`、`TargetDescription`、`TargetKind`、`EntryContract` 与 `ArgumentContract` 归 `artifacts/target.py`，公共导入入口为 `fly_ruler_core.artifacts`。模型层不拥有目标；目标读取器不依赖 codegen 选项，也不构造 `CompileOptions`。`description.prune_unused` 和 `description.block_modes` 是有效生成事实；历史表示请求、提供者修订和工具链记录留在生成来源与产物元数据中。
 
-目标 metadata 保存 `target_program_version=1` 与 `execution`。执行契约关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
+目标 metadata 保存 `target_program_version=2` 与 `execution`。执行契约关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
 
-不带此目标版本的旧生成目标不能绑定，因为其源码可能引用已更名的内部运行入口。若其模型程序仍为版本 2，可用 `artifacts.read_program(path)` 恢复数学事实，再用 `compiler.compile(program, target=...)` 生成新目标；无需重新构造 Python 模型。该边界不改变外层 manifest 或 Rust 计划版本。
+旧生成目标（包括版本 1）不能绑定，因为其源码引用了原数值内核路径或旧结果协议。若其模型程序仍为版本 2，可用 `artifacts.read_program(path)` 恢复数学事实，再用 `compiler.compile(program, target=...)` 生成新目标；无需重新构造 Python 模型。该边界不改变外层 manifest 或 Rust 计划版本。
 
 ## 内容身份覆盖实际模型
 
@@ -55,6 +55,12 @@ effects 的扁平 ABI 按完整公开路径的字典序分配，包含系统级�
 生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。在模型程序版本 2 内，存在 effects、却缺少该身份的执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts.read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。模型程序版本 2 内没有 effects 的目标不因缺少该标记而失效；更早的模型程序外壳仍受版本 2 闭包要求约束。
 
 表达式根使用 DAG v1 拓扑节点表，保留共享引用而不展开表达式树。编号按结构生成、关键字排序、会话 `expr_id` 不进入规范身份。格式细节见[编译资源章节](15-compilation-resources.md)。
+
+## 编排与通用存储的边界
+
+`compiler/_identity.py` 从声明规范形式、Rust 编译实现、模型、目标与工具链输入组装阶段身份；`compiler/_generation.py` 决定目标的 reuse/refresh/readonly 策略并调用生成、构建与发布。`compiler/_native.py` 执行工具链探测和 CMake。`projects.py` 拥有工程身份、生成、缓存与交付流程。
+
+`artifacts/store.py` 只定位给定 kind/key，提供内容键、锁、文件完整性和清单读写；它不接收 builder、不选择计划版本、不探测工具链，也不执行生成回调。`artifacts/_publication.py` 提供通用暂存、原子提交、闭包复制和规范模型序列化，不导入 compiler、codegen 或 runtime。完整模型保存直接使用模型的 SourceAssets，不经过目标活资产筛选。
 
 ## 操作环境决定存储位置
 

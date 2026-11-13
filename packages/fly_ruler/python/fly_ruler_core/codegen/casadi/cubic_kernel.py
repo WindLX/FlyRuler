@@ -18,9 +18,10 @@ import numpy as np
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from numpy.typing import ArrayLike
 
+from fly_ruler_core._numeric.casadi import (
+    _build_cubic_interpolant as _symbolic_interpolant,
+)
 from fly_ruler_core.codegen.options import CompileOptions
-
-from .resources import _build_cubic_interpolant as _symbolic_interpolant
 
 if TYPE_CHECKING:
     from casadi.casadi import _GenericType

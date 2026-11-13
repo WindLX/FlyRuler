@@ -238,7 +238,7 @@ def _render_resources(
         resources=resources,
         matrices=matrices,
         cubic_resource_module={
-            "symbolic": "fly_ruler_core.codegen.casadi.resources",
+            "symbolic": "fly_ruler_core._numeric.casadi",
             "fused": "fly_ruler_core.codegen.casadi.cubic_kernel",
         }[cubic_implementation],
         share_cubic_axes=share_cubic_axes,

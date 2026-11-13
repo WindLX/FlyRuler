@@ -1,0 +1,313 @@
+"""生成目标文件并组织本机构建，不绑定数值执行资源。"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from fly_ruler_core.artifacts._publication import (
+    _model_metadata,
+    _staged_output,
+    _write_model,
+)
+from fly_ruler_core.artifacts.store import _ArtifactStore
+from fly_ruler_core.artifacts.target import _TARGET_PROGRAM_VERSION
+from fly_ruler_core.artifacts.types import Artifact, ArtifactDraft, ArtifactFile
+from fly_ruler_core.codegen.options import CompileOptions
+from fly_ruler_core.model.program import ModelProgram
+from fly_ruler_core.operation import (
+    CompilationReport,
+    OperationContext,
+    _CompilationReporter,
+)
+from fly_ruler_core.operators._requirements import _fingerprint, _validate_requirements
+from fly_ruler_core.targets import NativeBatchTarget, NativeTarget, PythonTarget
+
+from ._identity import _target_inputs
+
+
+def _emit_target(
+    program: ModelProgram,
+    target: object,
+    options: CompileOptions,
+    context: OperationContext,
+    stage: Path,
+    identity: str,
+    reporter: _CompilationReporter,
+) -> ArtifactDraft:
+    """按明确目标分发文件生成，原生目标额外构建扩展；不绑定运行实例。"""
+    from fly_ruler_core import backends, targets
+
+    if isinstance(target, NativeTarget | NativeBatchTarget):
+        return _emit_native(
+            program, target, options, context, stage, identity, reporter
+        )
+    if isinstance(target, PythonTarget):
+        backend = target.backend
+    elif target is targets.numpy:
+        backend = backends.numpy
+    elif target is targets.jax:
+        backend = backends.jax
+    elif target is targets.casadi:
+        backend = backends.casadi
+    else:
+        raise TypeError(f"Unsupported generation target: {target!r}")
+    return backend.create_codegen().emit(program, stage, options=options)
+
+
+def _emit_native(
+    program: ModelProgram,
+    target: NativeTarget | NativeBatchTarget,
+    options: CompileOptions,
+    context: OperationContext,
+    stage: Path,
+    identity: str,
+    reporter: _CompilationReporter,
+) -> ArtifactDraft:
+    """从准备模型生成 C 与包装工程并执行本机构建，交付可发布文件草稿。"""
+    from fly_ruler_core.codegen.casadi.native import (
+        _generate_native_code,
+        _native_module_name,
+        _native_target_name,
+    )
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
+    from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
+
+    from ._native import _build_native_module
+
+    analysis = _analyze_plan(
+        program.plan,
+        "casadi",
+        resource_map=program.resources,
+        prune_unused=options.prune_unused,
+        assets=program.assets,
+    )
+    _validate_requirements(analysis.operator_requirements, codegen=True)
+    generator: _PythonModuleGenerator = _PythonModuleGenerator(
+        "casadi", casadi=options.casadi, block_paths=tuple(program.plan.block_programs)
+    )
+    graph = generator.build_graph(
+        program.plan,
+        program.description,
+        dt=program.settings.dt,
+        integrator=program.settings.integrator,
+        so3_integrator=program.settings.so3_integrator,
+        prune_unused=options.prune_unused,
+        analysis=analysis,
+        resource_map=program.resources,
+        assets=program.assets,
+    )
+    module_name = _native_module_name(identity, _native_target_name(target))
+    source = stage / "native" / "src"
+    _generate_native_code(
+        graph,
+        program.description,
+        program.settings,
+        target,
+        source,
+        module_name,
+        reporter,
+        plan=program.plan,
+        analysis=analysis,
+        options=options,
+    )
+    module = _build_native_module(
+        source,
+        stage / "native" / "build",
+        target,
+        output_dir=stage / "native",
+        configure_log=stage / "configure.log",
+        build_log=stage / "build.log",
+        reporter=reporter,
+        context=context,
+    )
+    files = {
+        ArtifactFile.NATIVE_MODULE: module,
+        ArtifactFile.GENERATED_C_SOURCE: source / "combined.c",
+        ArtifactFile.GENERATED_C_UNITS: source / "c_units.zip",
+        ArtifactFile.GENERATED_C_HEADER: source / "combined.h",
+        ArtifactFile.WRAPPER_SOURCE: source / "wrapper.cpp",
+        ArtifactFile.CMAKE_PROJECT: source / "CMakeLists.txt",
+        ArtifactFile.DEPLOYMENT_INFO: source / "model_info.json",
+        ArtifactFile.CONFIGURE_LOG: stage / "configure.log",
+        ArtifactFile.BUILD_LOG: stage / "build.log",
+    }
+    descriptor = source / "resources" / "native_resources.json"
+    if descriptor.is_file():
+        files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = descriptor
+        files[ArtifactFile.NATIVE_RESOURCE_BUILD] = source / "native_resources.zip"
+        package = descriptor.with_name("native_resources.npz")
+        if package.is_file():
+            files[ArtifactFile.NATIVE_RESOURCES] = package
+    decisions = (
+        ()
+        if analysis.casadi is None
+        else analysis.casadi.finish([q.block_path for q in analysis.jacobian_plans])
+    )
+    from fly_ruler_core.artifacts.target import _execution_metadata
+
+    return ArtifactDraft(
+        files,
+        {
+            "execution": _execution_metadata(
+                program,
+                backend="numpy",
+                batch_size=target.batch_size
+                if isinstance(target, NativeBatchTarget)
+                else None,
+                observe_available=graph.observe is not None,
+            ),
+            "module_name": module_name,
+            "observe_available": graph.observe is not None,
+            "operators": [item.metadata() for item in analysis.operator_requirements],
+            "casadi_blocks": [d.details() for d in decisions],
+        },
+    )
+
+
+def _publish_target(
+    program: ModelProgram,
+    target: object,
+    options: CompileOptions,
+    emit: Callable[[Path, str, _CompilationReporter], ArtifactDraft],
+    context: OperationContext,
+) -> tuple[Artifact, CompilationReport | None]:
+    """发布一个闭合目标，仅在缓存未命中时调用发射函数。"""
+
+    owner: TemporaryDirectory[str] | None = None
+    if context.store is None:
+        owner = TemporaryDirectory(prefix="flyruler-target-")
+        root = Path(owner.name)
+    else:
+        root = context.store
+    store = _ArtifactStore(root)
+    metadata, requirements, fingerprints = _target_inputs(program, target, options)
+    metadata["target_program_version"] = _TARGET_PROGRAM_VERSION
+    key = store.content_key(
+        {
+            **_model_metadata(program),
+            **metadata,
+            "prune_unused": options.prune_unused,
+            "casadi_options": options.casadi._metadata(),
+            "operators": _fingerprint(requirements),
+        },
+        fingerprints,
+    )
+    destination = store.locate(program.name, "target-program", key)
+    reporter = _CompilationReporter(
+        "compile",
+        program.name,
+        str(
+            metadata["backend"]
+            if metadata["target"] == "python"
+            else metadata["target"]
+        ),
+        context.verbosity,
+        context.color,
+    )
+
+    def cached_report(artifact: Artifact) -> CompilationReport:
+        """从缓存元数据恢复 Block 决策诊断，不重新分析、生成或绑定数值函数。"""
+        from fly_ruler_core.artifacts.codec import _saved_report
+
+        saved = _saved_report(program.name, artifact.metadata)
+        if saved is not None:
+            for event in saved.events:
+                reporter.event(
+                    event.stage,
+                    event.status,
+                    message=event.message,
+                    details=event.details,
+                )
+        reporter.event(
+            "program", "cache_hit", message=str(destination), level="summary"
+        )
+        return reporter.finish(details={"cache": "hit"})
+
+    cached = _cache_entry(store, destination, "target-program", context, reporter)
+    if cached is not None:
+        return cached, cached_report(cached)
+    if context.cache == "readonly":
+        raise FileNotFoundError(f"FlyRuler readonly target cache miss: {destination}")
+    with store.lock(destination.parent / f".{key}.lock"):
+        cached = _cache_entry(store, destination, "target-program", context, reporter)
+        if cached is not None:
+            return cached, cached_report(cached)
+        with _staged_output(
+            destination,
+            overwrite=True,
+            require_manifest=True,
+            retain_failed=context.store is not None,
+        ) as stage:
+            reporter.event("program", "cache_miss", level="summary")
+            reporter.event(
+                "program",
+                "started",
+                details={
+                    name: program.description.spaces[name].total_size
+                    for name in ("x", "u", "effects")
+                },
+            )
+            draft = emit(stage, key, reporter)
+            reporter.event("program", "completed")
+            reporter.event("artifact", "started")
+            metadata.update(draft.metadata)
+            metadata.update(_model_metadata(program))
+            metadata.update(
+                prune_unused=options.prune_unused,
+                casadi_options=options.casadi._metadata(),
+            )
+            from fly_ruler_core.artifacts.codec import _target_description
+
+            _target_description(metadata, key=key, program=program)
+            files = _write_model(program, stage, target=metadata)
+            repeated = files.keys() & draft.files.keys()
+            if repeated:
+                raise ValueError(
+                    f"Emitter owns reserved model roles: {sorted(repeated)}"
+                )
+            files.update(draft.files)
+            store.publish(
+                stage,
+                kind="target-program",
+                key=key,
+                metadata=metadata,
+                dependencies={},
+                files=files,
+            )
+        artifact = store.open(
+            destination, expected_kind="target-program", cache_hit=False
+        )
+    from fly_ruler_core.artifacts.codec import _saved_report
+
+    decisions = _saved_report(program.name, artifact.metadata)
+    if decisions is not None:
+        for event in decisions.events:
+            reporter.event(
+                event.stage, event.status, message=event.message, details=event.details
+            )
+    reporter.event("artifact", "completed", message=str(destination))
+    if draft.report is not None:
+        reporter.events.extend(e for e in draft.report.events if e.stage != "total")
+    return replace(artifact, _owner=owner), reporter.finish(details={"cache": "miss"})
+
+
+def _cache_entry(
+    store: _ArtifactStore,
+    destination: Path,
+    kind: str,
+    context: OperationContext,
+    reporter: _CompilationReporter,
+) -> Artifact | None:
+    """按 reuse、refresh、readonly 策略查找并校验完整条目；只读缺失明确失败。"""
+    if context.cache == "refresh" or not (destination / "manifest.json").is_file():
+        return None
+    try:
+        return store.open(destination, expected_kind=kind)
+    except (FileNotFoundError, ValueError) as error:
+        if context.cache == "readonly":
+            raise
+        reporter.event("artifact", "cache_miss", message=str(error))
+        return None

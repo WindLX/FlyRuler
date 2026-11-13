@@ -1,4 +1,4 @@
-"""Tests for the native codegen CMake builder."""
+"""Native 工具链进程、失败日志与构建资源的行为验收。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TextIO, cast
 
 import pytest
-from fly_ruler_core.codegen.casadi import builder
+from fly_ruler_core.compiler import _native as builder
 from fly_ruler_core.operation import OperationContext, _CompilationReporter
 from fly_ruler_core.targets import NativeBuildOptions, NativeTarget
 
@@ -57,13 +57,11 @@ def test_build_native_module_uses_current_python(
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr(
-        "fly_ruler_core.codegen.casadi.builder.shutil.which", lambda _name: "cmake"
+        "fly_ruler_core.compiler._native.shutil.which", lambda _name: "cmake"
     )
+    monkeypatch.setattr("fly_ruler_core.compiler._native.subprocess.run", fake_run)
     monkeypatch.setattr(
-        "fly_ruler_core.codegen.casadi.builder.subprocess.run", fake_run
-    )
-    monkeypatch.setattr(
-        "fly_ruler_core.codegen.casadi.builder.platform.system", lambda: "Linux"
+        "fly_ruler_core.compiler._native.platform.system", lambda: "Linux"
     )
 
     result = builder._build_native_module(
@@ -96,13 +94,11 @@ def test_build_failure_reports_log_tail(
         return subprocess.CompletedProcess(cmd, 1)
 
     monkeypatch.setattr(
-        "fly_ruler_core.codegen.casadi.builder.shutil.which", lambda _name: "cmake"
+        "fly_ruler_core.compiler._native.shutil.which", lambda _name: "cmake"
     )
+    monkeypatch.setattr("fly_ruler_core.compiler._native.subprocess.run", fake_run)
     monkeypatch.setattr(
-        "fly_ruler_core.codegen.casadi.builder.subprocess.run", fake_run
-    )
-    monkeypatch.setattr(
-        "fly_ruler_core.codegen.casadi.builder.platform.system", lambda: "Linux"
+        "fly_ruler_core.compiler._native.platform.system", lambda: "Linux"
     )
 
     with pytest.raises(subprocess.CalledProcessError):
@@ -203,13 +199,13 @@ def test_windows_stages_long_artifact_path_and_keeps_logs(monkeypatch, tmp_path)
     (source / "CMakeLists.txt").write_text("# candidate\n")
     configured = []
     copies = []
-    copy_file = builder.copy_file
+    copy_file = builder._copy_file
 
     def publish(src, dst, *, stage):
         copies.append((src, dst))
         copy_file(src, dst, stage=stage)
 
-    monkeypatch.setattr(builder, "copy_file", publish)
+    monkeypatch.setattr(builder, "_copy_file", publish)
 
     def run(command, **options):
         if "-S" in command:

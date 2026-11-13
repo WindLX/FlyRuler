@@ -6,7 +6,7 @@ from functools import lru_cache
 import casadi as ca
 import numpy as np
 import pytest
-from fly_ruler_core.codegen.casadi.resources import (
+from fly_ruler_core._numeric.casadi import (
     _build_cubic_recurrence,
     _build_shared_cubic_axis,
 )

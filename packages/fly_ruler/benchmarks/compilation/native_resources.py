@@ -31,7 +31,7 @@ from fly_ruler_core import (
 )
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
-from fly_ruler_core.codegen.casadi.builder import _build_native_module
+from fly_ruler_core.compiler._native import _build_native_module
 from fly_ruler_core.codegen.casadi.native import _cmake_path
 from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
 from fly_ruler_core.codegen.casadi.native_resources import _emit_resource_adapter

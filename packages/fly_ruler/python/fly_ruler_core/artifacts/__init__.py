@@ -109,6 +109,6 @@ def save(
     Returns:
         保存目录的绝对路径。
     """
-    from .publication import _save as write
+    from ._publication import _save as write
 
     return write(value, output_dir=output_dir, overwrite=overwrite)
