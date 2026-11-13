@@ -1,4 +1,4 @@
-"""低层 builder、Signal 与 declaration handles 的数值和类型契约。"""
+"""公开定义、Signal与层级句柄 的数值和类型契约。"""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import numpy as np
 EXAMPLE = Path(__file__).parents[2] / "examples" / "core" / "authoring.py"
 
 
-def test_authoring_example_runs_builder_and_checks_contracts(
+def test_authoring_example_runs_definitions_and_checks_contracts(
     tmp_path: Path,
 ) -> None:
     output = tmp_path / "artifacts"
@@ -24,21 +24,10 @@ def test_authoring_example_runs_builder_and_checks_contracts(
     )
     document = json.loads(completed.stdout)
     evidence = document["evidence"]
-    assert evidence["builder_name"] == "AuthoringDemo"
-    assert evidence["root_scope"] == "system"
-    assert evidence["root_path"] == "Root"
+    assert evidence["declaration_name"] == "AuthoringDemo"
     assert evidence["subsystem_path"] == "Root.plant"
     assert evidence["subsystem_name"] == "plant"
     assert evidence["block_path"] == "Root.plant.operators"
-    assert evidence["block_count"] == 1
-    assert evidence["blocks"] == [
-        ["Root.plant.operators", "operators", "OperatorExample"]
-    ]
-    assert evidence["resource_paths"] == [
-        "Root.plant.operators::_matrix_0",
-        "Root.plant.operators::_matrix_1",
-        "Root.plant.operators::speed_factor",
-    ]
     assert evidence["signal_kind"] == "input"
     assert evidence["signal_name"] == "x"
     assert evidence["signal_path"] == "Root.plant.operators::x"

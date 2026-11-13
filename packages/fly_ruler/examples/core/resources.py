@@ -109,10 +109,10 @@ def run(artifact_dir: Path) -> dict[str, list[float]]:
     program = compiler.prepare(
         LookupSystem.build("Root"), settings=settings, context=context
     )
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program, target=targets.casadi, options=options, context=context
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     # save 把模型与资源打包到 saved/ 目录，供其它进程或机器直接加载。
     saved = artifacts.save(model.target_program, output_dir=artifact_dir / "saved")
     relocated = artifact_dir / "relocated"

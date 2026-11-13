@@ -48,7 +48,7 @@
 | <code>ValueError</code>        | 目标文件、提供者、依赖或 ABI 不匹配。 |
 | <code>FileNotFoundError</code> | 所需生成文件缺失。                    |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/loading.py:46`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/loading.py:45`
 
 <a id="loadedruntime"></a>
 
@@ -58,4 +58,4 @@
 type LoadedRuntime = RuntimeInstance[NumpyArray] | RuntimeInstance[JaxArray] | CasadiModel | NativeModel | BatchModel[NumpyArray]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/loading.py:27`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/loading.py:26`

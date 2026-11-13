@@ -131,7 +131,7 @@ model/
     _declarations.py        源资源数学声明
     _prepared.py            准备资源数学表示
   operators.py              算子数学契约
-  _initial.py                默认值与初值打包
+  _initial.py               默认值与初值打包
   numeric.py                有类型数值适配
   types.py                  基础领域类型
 
@@ -144,13 +144,14 @@ compiler/
     _interpolation.py       后端无关样条数学准备
   _generation.py            目标生成、缓存决策与发布编排
   _identity.py              阶段身份输入组装
-  _native.py                工具链探测、CMake 与构建
+  _cmake.py                 有序配置解析、工具链探测与构建事实
+  _native.py                CMake执行、短工作区与构建日志
 
 codegen/
   options.py                CompileOptions / CasadiOptions
   protocols.py              BackendGenerator 生成协议
-  _resources.py             活资源选择与生成侧视图
-  _assets.py                目标活资产选择
+  resources.py              活资源选择与生成侧视图
+  assets.py                 目标活资产选择
   expressions.py            执行切片与表达式访问
   capabilities.py           目标能力
   errors.py                 生成错误
@@ -159,7 +160,7 @@ codegen/
   casadi/                   图、C/native/工程内容与资源布局生成
 
 _numeric/
-  casadi.py                 共享的线性/样条数值与符号内核
+  casadi.py                 共享插值、样条与线性求解数值/符号内核
   jax.py                    JAX 样条求值与微分内核
   sparse.py                 共享稀疏矩阵数值内核
 
@@ -180,12 +181,10 @@ artifacts/
   reader.py                 轻量只读入口
   store.py                  定位、锁、缓存条目与提交
   _publication.py           暂存、原子发布、闭包复制
-  _description.py           既有事实的展示投影
-  codecs/
-    _program.py             模型程序编码/恢复
-    _target.py              目标程序编码/恢复
-    _assets.py              数组归档读写
-    _casadi.py              CasADi 图编码/恢复
+  description.py            既有事实的展示投影
+  codec.py                  模型程序与目标程序恢复
+  _assets.py                数组归档读写
+  casadi.py                 CasADi图编码与恢复
 ```
 
 codegen 中的 Python、CasADi lowering 和模板分别保有实际实现，不为目录对称创建额外的空层。`native.py` 生成源文件，compiler 的 `_native.py` 执行工具链。工程模板生成内容，projects 组织导出，artifacts 发布文件。
@@ -252,13 +251,15 @@ compiler 决定阶段身份、能力要求、缓存策略的阶段含义、生�
 
 身份计算使用既有内容寻址能力，不在普通访问时重复计算全量文件摘要。字段编码、规范顺序和版本是格式契约，不由每个调用者自行拼接。
 
+native构建请求只通过 `NativeBuildOptions.cmake_args` 描述有序configure argv。compiler的 `_cmake.py` 一次解析库自有控制项、调用方路径基准与环境快照，由CMake执行小型C/C++工程识别实际工具链；同一规范配置交给 `_identity.py` 与 `_native.py`，不分别解释参数。显式脚本内容、有效工具链及完整argv参与目标身份；并发数、日志和流式输出归OperationContext。真实工程构建核对编译器选择，并保存实际CMake配置。`-C`/toolchain可能在探测和真实配置中执行；它们是可信脚本，未展开的外部依赖变化通过refresh处理。artifacts只保存这些请求来源与执行事实，runtime绑定不重新读取脚本或调用构建工具。
+
 ### 保存与恢复
 
 模型 codec 保存既有计划编码、设置、描述、准备资源与资产。恢复保留实际布局和数学准备结果，不重新执行声明、不用新算法替换旧资源、不重新选择积分方法。描述与计划的一致性在读取时校验。
 
 目标 codec 恢复来源模型、目标事实、有效配置和文件闭包；读取时校验身份及布局联系，不加载 DLL、不执行生成的 Python，也不创建数值实例。CasADi 图 codec 保存共享函数依赖身份，实际函数加载属于绑定或明确请求的图读取操作。
 
-`open` 提供轻量清单、拓扑与 JSON 描述读取，不导入 Rust 扩展、数值后端或提供者。`_read_program` 可以解码 Rust 计划；`_read_target` 恢复目标事实。`_save` 保存对象的完整闭包，不接受当前运行状态。格式不支持或依赖缺失时明确失败，不自动重新编译或切换后端。
+`open` 提供轻量清单、拓扑与 JSON 描述读取，不导入 Rust 扩展、数值后端或提供者。`read_program` 可以解码 Rust 计划；`read_target` 恢复目标事实。`save` 保存对象的完整闭包，不接受当前运行状态。格式不支持或依赖缺失时明确失败，不自动重新编译或切换后端。
 
 ## 运行与下游消费
 
@@ -284,6 +285,4 @@ std、Graph、Plot、模型仓、CLI 和工程导出读取所属阶段的对象�
 ## 相关说明
 
 - [架构与分层](01-architecture.md)：现行实现分层与源码入口。
-- [编译、产物与工程导出设计](16-model-artifact-export-design.md)：编译、保存和导出的设计背景。
-- [阶段化整理设计](17-stage-pipeline-design.md)：阶段分离、Torch 撤回与运行绑定的设计背景。
 - [Python 模块规范](../../python-module-conventions.md)：命名、导出、引用、数据对象和注释规则。

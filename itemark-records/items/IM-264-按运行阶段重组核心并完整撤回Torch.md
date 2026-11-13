@@ -5,7 +5,7 @@ group: core
 title: 按运行阶段重组核心并完整撤回Torch
 status: done
 completion_note: A→B→C→D与下游、收口子项全部完成。规范主链为prepare→compile→runtime.bind，保存/读取/工程导出独立；Torch支持撤回，结构与旧容器清理完毕。
-completion_evidence: IM-265至IM-270全部done；设计docs/dev/components/core/17-stage-pipeline-design.md、当前编译/运行/产物章节与生成API同步。根四组门禁和按阶段真实数值/闭包/C++/独立wheel消费验收见IM-270。正式依赖最低版本由配套发布确定；既有IM-262及显式外部环境验证保持独立范围。
+completion_evidence: IM-265至IM-270全部done；原设计现归档archive/legacy-docs/core/17-stage-pipeline-design.md、当前编译/运行/产物章节与生成API同步。根四组门禁和按阶段真实数值/闭包/C++/独立wheel消费验收见IM-270。正式依赖最低版本由配套发布确定；既有IM-262及显式外部环境验证保持独立范围。
 depends_on:
 - IM-263
 ---

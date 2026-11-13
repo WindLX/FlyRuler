@@ -2,6 +2,8 @@
 
 写一个限幅反馈律时，可以直接写 `fr.math.clip(2.0 * command - velocity, -5.0, 5.0)`。其中 `command`、`velocity` 和整个结果都是 `PySignal`（公开类型名 `Signal`）：它们描述计算关系，不是当前时刻的数值。这一章先演示从表达式到数值，再列出全部 Python 运算符和 `fr.math` 公开算子。
 
+形状、逐元素、逻辑与线性代数的独立运行示例分别是 `packages/fly_ruler/examples/core/math_shapes.py`、`packages/fly_ruler/examples/core/math_elementwise.py`、`packages/fly_ruler/examples/core/math_logic.py` 和 `packages/fly_ruler/examples/core/math_linear_algebra.py`。
+
 ## 最小可运行：向量反馈与限幅
 
 ```python

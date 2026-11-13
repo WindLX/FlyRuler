@@ -51,3 +51,7 @@ RT 从工作区构建、SDK 分组和正式文档移除，源码与实验结果�
 ## 候选切片
 
 已确认并录入：IM-137 至 IM-148。各事项的验收、依赖、测试组、教程链接以子 work 为准，不在此维护第二份状态。
+
+## 迁移交接
+
+IM-295文档复核只读发现：packages/fly_ruler_ros2/python/fly_ruler_ros2/cli.py已使用artifacts.read_target/read_program，但仍from fly_ruler_core.model.program import ModelProgram, TargetProgram；当前core中TargetProgram归fly_ruler_core.artifacts。SDK所有者为用户，按此前授权不改ROS2代码；恢复SDK工作时先修复该导入并用新版候选core执行project generate与真实CMake/colcon验收。根用户/开发文档已改为源码实际的read_target路径，不再声称需runtime.bind。

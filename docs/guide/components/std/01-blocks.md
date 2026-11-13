@@ -4,6 +4,8 @@
 
 标准块是写好了方程的普通块：声明方式和自定义块一样，但方程、状态与参数由配置决定。配置项是 Pydantic 模型，字段在实例化时校验，写错了在编译之前就会报错。
 
+按主题运行时，连续标准块见 `packages/fly_ruler/examples/std/continuous.py`，延迟与 Memory 的三后端时序见 `packages/fly_ruler/examples/std/discrete.py`，离散 SS/LPV 见 `packages/fly_ruler/examples/std/discrete_state_space.py`。
+
 ## 最小可运行
 
 <<< @/../packages/fly_ruler/examples/std/blocks.py#01-blocks-1

@@ -7,24 +7,24 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
-if TYPE_CHECKING:
-    from fly_ruler_core.operation import CompilationReport
-
 from pydantic import TypeAdapter
 
 from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core.artifacts.target import (
-    EntryContract,
-    TargetDescription,
-    TargetKind,
-    TargetProgram,
-)
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.settings import ModelSettings
 
 from .description import _model_layout, _validate_effects_layout
 from .reader import ArtifactReader
-from .target import _TARGET_PROGRAM_VERSION
+from .target import (
+    _TARGET_PROGRAM_VERSION,
+    EntryContract,
+    TargetDescription,
+    TargetKind,
+    TargetProgram,
+)
+
+if TYPE_CHECKING:
+    from fly_ruler_core.operation import CompilationReport
 
 
 def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:

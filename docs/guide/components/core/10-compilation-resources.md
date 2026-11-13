@@ -33,7 +33,7 @@ model = runtime.bind(target_program)
 
 这些计数不是字节数：一个 literal 可以持有大数组，后端也可能展开很大的符号图。后端展开应在对应生成或编译阶段评估，声明预算不预先按展开树收费。预算与观测不进入数值 IR 或缓存身份。
 
-`BuildOptions` 同时包含声明预算和 `externalize_threshold` 数组编码阈值，不需要再嵌套另一种策略上下文。`build_options` 只影响其中新启动的顶层构建：在构建之外可以嵌套，内层值整体替换外层值，退出或异常时恢复；每次 build 开始固定一份配置，不能在 Block/Subsystem 回调中切换。它不占用模型回调的关键字参数。直接使用低层 `PyIrBuilder` 时，在 `begin_system()` 前调用 `set_build_limits()`；普通 `System.build()` 已自动应用默认或当前上下文预算。
+`BuildOptions` 同时包含声明预算和 `externalize_threshold` 数组编码阈值，不需要再嵌套另一种策略上下文。`build_options` 只影响其中新启动的顶层构建：在构建之外可以嵌套，内层值整体替换外层值，退出或异常时恢复；每次 build 开始固定一份配置，不能在 Block/Subsystem 回调中切换。它不占用模型回调的关键字参数。`System.build()` 自动应用默认或当前上下文预算，不需要手工管理builder或设置其内部限制。
 
 下面的可执行示例故意声明一个过大的递归表达式，捕获错误后再编译正常模型：
 

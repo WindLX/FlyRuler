@@ -32,9 +32,9 @@ __all__ = [
 
 type CompilationVerbosity = Literal["quiet", "summary", "detailed", "debug"]
 """编译输出详细程度，决定哪些事件被打印。"""
-type CompilationEventLevel = Literal["summary", "detailed", "debug"]
+type _CompilationEventLevel = Literal["summary", "detailed", "debug"]
 """编译事件所属的输出级别。"""
-type CompilationEventStatus = Literal[
+type _CompilationEventStatus = Literal[
     "started",
     "completed",
     "cache_hit",
@@ -68,7 +68,7 @@ class CompilationEvent:
 
     Args:
         stage: 事件所属阶段。
-        status: 事件状态。
+        status: started、completed、cache_hit、cache_miss、waiting、warning或failed。
         elapsed_seconds: 该阶段耗时（秒），未知时为 None。
         message: 可读说明，默认空字符串。
         details: 附加的标量细节，默认空字典。
@@ -76,8 +76,8 @@ class CompilationEvent:
 
     stage: str
     """事件所属阶段。"""
-    status: CompilationEventStatus
-    """事件状态。"""
+    status: _CompilationEventStatus
+    """阶段开始、完成、缓存命中/缺失、等待、告警或失败状态。"""
     elapsed_seconds: float | None = None
     """该阶段耗时（秒），未知时为 None。"""
     message: str = ""
@@ -173,19 +173,19 @@ class _CompilationReporter:
     def event(
         self,
         stage: str,
-        status: CompilationEventStatus,
+        status: _CompilationEventStatus,
         *,
         elapsed_seconds: float | None = None,
         message: str = "",
         details: Mapping[str, str | int | float | bool] | None = None,
-        level: CompilationEventLevel = "detailed",
+        level: _CompilationEventLevel = "detailed",
         always: bool = False,
     ) -> None:
         """记录一个阶段事件，并按当前详细程度决定是否显示。
 
         Args:
             stage: 事件所属的阶段名。
-            status: 事件状态。
+            status: 本阶段实际发生的状态，取值与CompilationEvent相同。
             elapsed_seconds: 该阶段耗时，`None` 表示不计时。
             message: 事件附带的自由文本。
             details: 事件附带的键值明细。

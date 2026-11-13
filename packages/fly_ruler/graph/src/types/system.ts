@@ -90,6 +90,13 @@ export interface JacobianRequest {
   wrt_representation?: SO3Representation | null
 }
 
+/** 诊断量的逻辑类型、物理单位与语义说明，不改变数值缓冲区类型。 */
+export interface EffectMetadata {
+  dtype: 'Float' | 'Bool'
+  unit: string
+  description: string
+}
+
 /**
  * 系统 IR 里的一个块，携带它的接口、配置与全部计算描述；界面据此生成节点与端口。
  */
@@ -122,6 +129,8 @@ export interface BlockData {
   constraints: Record<string, unknown>
   /** 副作用描述，例如记录，用于界面区分 Effect 节点。 */
   effects: Record<string, unknown>
+  /** 按诊断名索引的声明信息；较早的系统 IR 快照可不包含。 */
+  effect_metadata?: Record<string, EffectMetadata>
   /** 可选 Jacobi 矩阵请求；存在时界面展示紧凑的 JAC 节点。 */
   jacobian?: JacobianRequest
 }

@@ -61,13 +61,13 @@ def main() -> None:
     program = compiler.prepare(
         CubicSystem.build("Root"), settings=ModelSettings(), context=OperationContext()
     )
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program,
         target=targets.casadi,
         options=CompileOptions(),
         context=OperationContext(),
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     # #region cubic-nested-ad
     coords = ca.SX.sym("coords", 2)
     empty = ca.SX.zeros(0, 1)

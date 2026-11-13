@@ -238,12 +238,13 @@ def main():
         if not objcopy.is_file():
             raise FileNotFoundError(objcopy)
         build = targets.NativeBuildOptions(
-            generator="Ninja",
-            cmake_defines={
-                "CMAKE_C_COMPILER": "cl",
-                "CMAKE_CXX_COMPILER": "cl",
-                "CMAKE_OBJCOPY": objcopy.as_posix(),
-            },
+            cmake_args=(
+                "-G",
+                "Ninja",
+                "-DCMAKE_C_COMPILER=cl",
+                "-DCMAKE_CXX_COMPILER=cl",
+                f"-DCMAKE_OBJCOPY={objcopy.as_posix()}",
+            )
         )
         reference = runtime.bind(
             core.compiler.compile(

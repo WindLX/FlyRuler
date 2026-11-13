@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 from fly_ruler_core.artifacts._publication import (
     _model_metadata,
@@ -25,6 +26,7 @@ from fly_ruler_core.operation import (
 from fly_ruler_core.operators._requirements import _fingerprint, _validate_requirements
 from fly_ruler_core.targets import NativeBatchTarget, NativeTarget, PythonTarget
 
+from ._cmake import _NativeConfiguration, _resolve_native_configuration
 from ._identity import _target_inputs
 
 
@@ -36,13 +38,15 @@ def _emit_target(
     stage: Path,
     identity: str,
     reporter: _CompilationReporter,
+    configuration: _NativeConfiguration | None,
 ) -> ArtifactDraft:
     """按明确目标分发文件生成，原生目标额外构建扩展；不绑定运行实例。"""
     from fly_ruler_core import backends, targets
 
     if isinstance(target, NativeTarget | NativeBatchTarget):
+        assert configuration is not None
         return _emit_native(
-            program, target, options, context, stage, identity, reporter
+            program, target, options, context, stage, identity, reporter, configuration
         )
     if isinstance(target, PythonTarget):
         backend = target.backend
@@ -65,6 +69,7 @@ def _emit_native(
     stage: Path,
     identity: str,
     reporter: _CompilationReporter,
+    configuration: _NativeConfiguration,
 ) -> ArtifactDraft:
     """从准备模型生成 C 与包装工程并执行本机构建，交付可发布文件草稿。"""
     from fly_ruler_core.codegen.casadi.native import (
@@ -113,7 +118,7 @@ def _emit_native(
         analysis=analysis,
         options=options,
     )
-    module = _build_native_module(
+    module, cache = _build_native_module(
         source,
         stage / "native" / "build",
         target,
@@ -122,6 +127,7 @@ def _emit_native(
         build_log=stage / "build.log",
         reporter=reporter,
         context=context,
+        configuration=configuration,
     )
     files = {
         ArtifactFile.NATIVE_MODULE: module,
@@ -159,6 +165,12 @@ def _emit_native(
                 else None,
                 observe_available=graph.observe is not None,
             ),
+            "native_build": {
+                "configure_args": list(configuration.args),
+                "owned_args": list(configuration.owned_args),
+                "build_type": target.build_type,
+                "effective": cache,
+            },
             "module_name": module_name,
             "observe_available": graph.observe is not None,
             "operators": [item.metadata() for item in analysis.operator_requirements],
@@ -171,7 +183,9 @@ def _publish_target(
     program: ModelProgram,
     target: object,
     options: CompileOptions,
-    emit: Callable[[Path, str, _CompilationReporter], ArtifactDraft],
+    emit: Callable[
+        [Path, str, _CompilationReporter, _NativeConfiguration | None], ArtifactDraft
+    ],
     context: OperationContext,
 ) -> tuple[Artifact, CompilationReport | None]:
     """发布一个闭合目标，仅在缓存未命中时调用发射函数。"""
@@ -183,7 +197,16 @@ def _publish_target(
     else:
         root = context.store
     store = _ArtifactStore(root)
-    metadata, requirements, fingerprints = _target_inputs(program, target, options)
+    started_at = perf_counter()
+    configuration = (
+        _resolve_native_configuration(target.build, target.build_type)
+        if isinstance(target, NativeTarget | NativeBatchTarget)
+        else None
+    )
+    probe_seconds = perf_counter() - started_at
+    metadata, requirements, fingerprints = _target_inputs(
+        program, target, options, configuration
+    )
     metadata["target_program_version"] = _TARGET_PROGRAM_VERSION
     key = store.content_key(
         {
@@ -207,6 +230,16 @@ def _publish_target(
         context.verbosity,
         context.color,
     )
+
+    reporter.started_at = started_at
+    if configuration is not None:
+        reporter.event(
+            "toolchain",
+            "completed",
+            elapsed_seconds=probe_seconds,
+            message=configuration.cmake,
+            level="detailed",
+        )
 
     def cached_report(artifact: Artifact) -> CompilationReport:
         """从缓存元数据恢复 Block 决策诊断，不重新分析、生成或绑定数值函数。"""
@@ -250,7 +283,7 @@ def _publish_target(
                     for name in ("x", "u", "effects")
                 },
             )
-            draft = emit(stage, key, reporter)
+            draft = emit(stage, key, reporter, configuration)
             reporter.event("program", "completed")
             reporter.event("artifact", "started")
             metadata.update(draft.metadata)

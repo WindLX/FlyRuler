@@ -73,7 +73,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     assert model.artifact is not None
     assert native.program.plan_key == model.program.plan_key
     with patch(
-        "fly_ruler_core.codegen.casadi.native.generate_native_code",
+        "fly_ruler_core.codegen.casadi.native._generate_native_code",
         side_effect=AssertionError("native generation must not run on a cache hit"),
     ):
         cached = runtime.bind(
@@ -248,7 +248,13 @@ def test_native_build_options_real_flags_cache_and_numerics(
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
     }
-    options = NativeBuildOptions(generator="Unix Makefiles", cmake_defines=defines)
+    options = NativeBuildOptions(
+        cmake_args=(
+            "-G",
+            "Unix Makefiles",
+            *(f"-D{key}={value}" for key, value in (defines).items()),
+        )
+    )
     target = (
         targets.NativeBatchTarget(2, build=options)
         if batch
@@ -289,7 +295,13 @@ def test_native_build_options_real_flags_cache_and_numerics(
         np.testing.assert_allclose(
             actual[0] if batch else actual, np.asarray(reference).reshape(-1)
         )
-    scheduling = NativeBuildOptions(generator="Unix Makefiles", cmake_defines=defines)
+    scheduling = NativeBuildOptions(
+        cmake_args=(
+            "-G",
+            "Unix Makefiles",
+            *(f"-D{key}={value}" for key, value in (defines).items()),
+        )
+    )
     cached = runtime.bind(
         core.compiler.compile(
             model.program,
@@ -310,9 +322,16 @@ def test_native_build_options_real_flags_cache_and_numerics(
                 model.program,
                 target=targets.NativeTarget(
                     build=NativeBuildOptions(
-                        cmake_defines=defines
-                        | {"CMAKE_C_FLAGS_RELEASE": "-O0 -DNDEBUG"},
-                        generator="Unix Makefiles",
+                        cmake_args=(
+                            "-G",
+                            "Unix Makefiles",
+                            *(
+                                f"-D{key}={value}"
+                                for key, value in (
+                                    defines | {"CMAKE_C_FLAGS_RELEASE": "-O0 -DNDEBUG"}
+                                ).items()
+                            ),
+                        )
                     )
                 ),
                 context=compiler_context,

@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-  builder["PyIrBuilder<br/>声明期模型 IR"] --> prepare["compiler.prepare<br/>ModelProgram"]
+  declaration["ModelDeclaration<br/>封口IR与独立源资产"] --> prepare["compiler.prepare<br/>ModelProgram"]
   prepare --> compile["compiler.compile<br/>TargetProgram"]
   compile --> runtime["runtime.bind<br/>RuntimeInstance"]
 ```
@@ -98,7 +98,7 @@ configure_jax_runtime(
 
 `store=None` 表示不使用持久缓存；它不是第四种缓存策略。store 的物理位置、报告详细程度与颜色不进入模型数学身份。
 
-`artifacts._save(program_or_target, output_dir=...)` 保存完整依赖闭包。`artifacts.open(path).describe()` 只读摘要，`.topology()` 只读拓扑，`artifacts._read_program(path)` 恢复可再次生成目标的模型程序；`runtime.bind(path)` 按产物记录的目标绑定运行环境，不接收覆盖目标或数值设置。旧公共格式明确拒绝，需从声明重新生成。
+`artifacts.save(program_or_target, output_dir=...)` 保存完整依赖闭包。`artifacts.open(path).describe()` 只读摘要，`.topology()` 只读拓扑，`artifacts.read_program(path)` 恢复可再次生成目标的模型程序；`runtime.bind(path)` 按产物记录的目标绑定运行环境，不接收覆盖目标或数值设置。旧公共格式明确拒绝，需从声明重新生成。
 
 内容身份覆盖规范 IR、数值设置、资产和目标生成要求；同名同设置但不同方程的模型不能共用数值代码。产物路径由返回对象给出，不要手工拼接内部缓存目录。
 

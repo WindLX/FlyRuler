@@ -48,16 +48,6 @@ def _native_target_name(target: NativeTarget | NativeBatchTarget) -> str:
     return "native" if isinstance(target, NativeTarget) else "native_batch"
 
 
-def _native_target_batch_size(target: NativeTarget | NativeBatchTarget) -> int:
-    """返回包装模板使用的批大小；标量原生目标采用一个实例。"""
-    return 1 if isinstance(target, NativeTarget) else target.batch_size
-
-
-def _native_target_num_threads(target: NativeTarget | NativeBatchTarget) -> int | None:
-    """返回批量目标的显式线程选择；标量目标不请求并行调度。"""
-    return None if isinstance(target, NativeTarget) else target.num_threads
-
-
 def _generate_native_code(
     function_set: CasadiGraph,
     description: ModelDescription,
@@ -137,8 +127,8 @@ def _generate_native_code(
     )
     started = perf_counter()
     spaces = description.spaces
-    batch_size = _native_target_batch_size(target)
-    num_threads = _native_target_num_threads(target)
+    batch_size = 1 if isinstance(target, NativeTarget) else target.batch_size
+    num_threads = None if isinstance(target, NativeTarget) else target.num_threads
     build_type = target.build_type
     dimensions = {
         "resource_abi_version": 1 if resource_plan is not None else 0,

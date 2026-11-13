@@ -476,7 +476,7 @@ def test_batch_without_openmp(compiled, tmp_path, fenv):
                 8,
                 denormal_mode="flush_to_zero",
                 build=targets.NativeBuildOptions(
-                    cmake_defines={"CMAKE_DISABLE_FIND_PACKAGE_OpenMP": "TRUE"}
+                    cmake_args=("-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=TRUE",)
                 ),
             ),
             context=compiler_context,

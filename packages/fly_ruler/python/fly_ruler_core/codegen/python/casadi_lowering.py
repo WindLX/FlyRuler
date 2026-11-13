@@ -46,8 +46,8 @@ class _CasADiExpressionLowerer:
         return "\n".join(
             [
                 (
-                    "from fly_ruler_core.codegen.casadi.linalg import "
-                    "build_linear_solver as _linear_solver"
+                    "from fly_ruler_core._numeric.casadi import "
+                    "_build_linear_solver as _linear_solver"
                 ),
                 *(
                     f"_SOLVE_{size}_{n_rhs} = _linear_solver({size}, {n_rhs})"

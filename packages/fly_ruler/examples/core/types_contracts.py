@@ -26,8 +26,7 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
-from fly_ruler_core._core import PyBlockHandle as BlockHandle
-from fly_ruler_core._core import PySubsystemHandle as SubsystemHandle
+from fly_ruler_core.api.types import BlockHandle, SubsystemHandle
 from fly_ruler_core.artifacts import ArtifactFile, TargetProgram
 from fly_ruler_core.artifacts.types import ArtifactDraft
 from fly_ruler_core.backends import Backend

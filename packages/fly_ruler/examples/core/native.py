@@ -93,10 +93,10 @@ def run_resource_modes(context: OperationContext) -> None:
         targets.NativeTarget(resource_mode="external_npz"),
         targets.NativeTarget(resource_mode="embedded"),
     ):
-        model_program = compiler.compile(
+        target_program = compiler.compile(
             reference.program, target=target, options=options, context=context
         )
-        model = runtime.bind(model_program)
+        model = runtime.bind(target_program)
         actual = model.continuous_fn(0.0, empty, empty, q, empty).y
         np.testing.assert_allclose(actual, expected)
         print(f"resources: {target.resource_mode}; first channel={actual[0]:.8f}")
@@ -114,10 +114,10 @@ def run(output: Path) -> None:
     )
     source = DampedSystem.build("Root")
     program = compiler.prepare(source, settings=settings, context=context)
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program, target=targets.casadi, options=options, context=context
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     # 初值 state=1.0、command=0.25；下面把数组转成 NumPy 供 native 函数消费。
     x = model.x.build({"Root.plant::state": [1.0]})
     xd = model.xd.build()
@@ -130,7 +130,9 @@ def run(output: Path) -> None:
     # Release 用于得到优化后的单样本算子。
     # 构建并发作用于多个 C 运算单元和包装层；默认不启用跨单元 LTO。
     context = replace(context, parallel_jobs=2, build_verbose=True, stream_output=True)
-    native_build = targets.NativeBuildOptions()
+    native_build = targets.NativeBuildOptions(
+        cmake_args=("-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF",)
+    )
     native_target = targets.NativeTarget(build_type="Release", build=native_build)
     scalar_program = compiler.compile(
         model.program, target=native_target, options=options, context=context
@@ -154,8 +156,7 @@ def run(output: Path) -> None:
         f"native: backend={scalar.backend.name}; "
         f"target build_type={native_target.build_type}; "
         f"build jobs={context.parallel_jobs}, "
-        f"generator={native_build.generator}, verbose={context.build_verbose}, "
-        f"defines={dict(native_build.cmake_defines)}; "
+        f"cmake_args={native_build.cmake_args}, verbose={context.build_verbose}; "
         f"artifact={scalar.artifact}; "
         f"provenance={scalar_provenance.kind}/{scalar_provenance.backend}/"
         f"{scalar_provenance.key}/{scalar_provenance.batch_size}; "

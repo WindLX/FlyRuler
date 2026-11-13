@@ -169,10 +169,10 @@ def run(output: Path) -> None:
     options = CompileOptions(prune_unused=True)
     context = OperationContext(store=output / "artifacts", cache="refresh")
     program = compiler.prepare(System.build("Root"), settings=settings, context=context)
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program, target=targets.PythonTarget(backend), options=options, context=context
     )
-    model = runtime.bind(model_program, backend=backend.runtime_factory())
+    model = runtime.bind(target_program, backend=backend.runtime_factory())
     artifact = model.artifact
     # 纯 Python 目标也应发布 artifact，否则后续无法读取布局文件。
     if artifact is None:

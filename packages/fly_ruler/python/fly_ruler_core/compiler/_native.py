@@ -1,20 +1,13 @@
 """配置并构建生成的 native Python 扩展。
 
-artifact 加锁、缓存策略、manifest 与失败保留刻意留在
-`fly_ruler_core.artifacts`；本模块只负责 CMake 进程边界，并返回构建出的
-共享库。
+目标身份、缓存与发布编排归compiler._generation；本模块负责CMake进程、
+短工作区、构建日志，并返回共享库与实际构建事实。
 """
 
 from __future__ import annotations
 
-import hashlib
-import os
 import platform
-import shlex
-import shutil
-import struct
 import subprocess
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -26,103 +19,13 @@ from fly_ruler_core._filesystem import (
     _normalized_path,
 )
 from fly_ruler_core.operation import OperationContext, _CompilationReporter
-from fly_ruler_core.targets import NativeBatchTarget, NativeBuildOptions, NativeTarget
+from fly_ruler_core.targets import NativeBatchTarget, NativeTarget
 
-
-def _native_cmake_defines(options: NativeBuildOptions) -> dict[str, str]:
-    """返回配置变量；toolchain 路径相对调用方工作目录解析。"""
-    defines = dict(options.cmake_defines)
-    toolchain = defines.get(
-        "CMAKE_TOOLCHAIN_FILE", os.environ.get("CMAKE_TOOLCHAIN_FILE")
-    )
-    if toolchain:
-        defines["CMAKE_TOOLCHAIN_FILE"] = str(Path(toolchain).expanduser().resolve())
-    return defines
-
-
-def _native_toolchain_info(options: NativeBuildOptions) -> dict[str, object]:
-    """记录 native 构建输入，用于缓存键和 manifest。
-
-    Args:
-        options: 本次构建的配置；并发数和日志详细程度不区分产物。
-
-    Returns:
-        CMake、C/C++ 编译器身份、显式配置、环境输入及 toolchain 文件摘要。
-    """
-    defines = _native_cmake_defines(options)
-    tools: dict[str, str] = {}
-    for label, requested, defaults in (
-        ("cmake", None, ("cmake",)),
-        (
-            "cc",
-            defines.get("CMAKE_C_COMPILER", os.environ.get("CC")),
-            ("cc", "gcc", "clang", "cl"),
-        ),
-        (
-            "cxx",
-            defines.get("CMAKE_CXX_COMPILER", os.environ.get("CXX")),
-            ("c++", "g++", "clang++", "cl"),
-        ),
-    ):
-        # CC/CXX may contain fixed compiler arguments; explicit CMake compiler
-        # paths can contain spaces and are treated as one executable first.
-        command: list[str] = []
-        if requested:
-            executable = shutil.which(requested)
-            if executable is not None:
-                command = [executable]
-            elif os.name != "nt":
-                parts = shlex.split(requested)
-                if parts and (executable := shutil.which(parts[0])) is not None:
-                    command = [executable, *parts[1:]]
-        else:
-            for candidate in defaults:
-                if (executable := shutil.which(candidate)) is not None:
-                    command = [executable]
-                    break
-        if not command:
-            tools[label] = "missing"
-            continue
-        # cl --version is an unknown option and exits with a missing-source
-        # error. Its help entry prints the version banner without compiling.
-        version_flag = "/?" if Path(command[0]).stem.casefold() == "cl" else "--version"
-        result = subprocess.run(
-            [*command, version_flag], check=True, capture_output=True, text=True
-        )
-        lines = (result.stdout + result.stderr).splitlines()
-        tools[label] = (
-            f"{Path(command[0]).resolve()}\n{lines[0] if lines else 'unknown'}"
-        )
-
-    environment = {
-        name: os.environ[name]
-        for name in (
-            "CC",
-            "CXX",
-            "CFLAGS",
-            "CXXFLAGS",
-            "CPPFLAGS",
-            "LDFLAGS",
-            "CMAKE_GENERATOR",
-            "CMAKE_GENERATOR_PLATFORM",
-            "CMAKE_GENERATOR_TOOLSET",
-            "CMAKE_GENERATOR_INSTANCE",
-            "CMAKE_TOOLCHAIN_FILE",
-            "CMAKE_C_COMPILER_LAUNCHER",
-            "CMAKE_CXX_COMPILER_LAUNCHER",
-        )
-        if name in os.environ
-    }
-    toolchain = defines.get("CMAKE_TOOLCHAIN_FILE")
-    return {
-        **tools,
-        "generator": options.generator,
-        "cmake_defines": defines,
-        "environment": environment,
-        "toolchain_sha256": hashlib.sha256(Path(toolchain).read_bytes()).hexdigest()
-        if toolchain
-        else None,
-    }
+from ._cmake import (
+    _native_build_facts,
+    _NativeConfiguration,
+    _verify_native_configuration,
+)
 
 
 def _build_native_module(
@@ -134,8 +37,9 @@ def _build_native_module(
     configure_log: Path | None = None,
     build_log: Path | None = None,
     reporter: _CompilationReporter,
+    configuration: _NativeConfiguration,
     context: OperationContext | None = None,
-) -> Path:
+) -> tuple[Path, dict[str, str]]:
     """配置并构建 native 扩展模块。
 
     支持 Linux、macOS 与 Windows（MSVC / MinGW）。
@@ -145,15 +49,17 @@ def _build_native_module(
         build_dir: CMake 构建目录；Windows 使用独立的短临时工作区，
             避免内容寻址路径叠加 CMake/PDB 路径超过 MSVC 限制。
         output_dir: 正式模块目录；在临时编译目录回收前完成单次复制。
-        config: native 构建配置，提供构建类型、详细程度与颜色选项。
+        config: native目标，提供构建类型。
+        configuration: 身份计算时已固定的configure参数、环境及工具链。
+        context: 并发数与日志控制；省略采用默认操作设置。
         configure_log: configure 阶段的日志路径，默认 `None` 表示写入
             `source_dir/configure.log`。
         build_log: build 阶段的日志路径，默认 `None` 表示写入
             `source_dir/build.log`。
-        reporter: 编译报告器，默认 `None` 表示按 `config` 新建一个。
+        reporter: 本次编译报告器。
 
     Returns:
-        编译出的共享库路径（`.so` / `.pyd` / `.dll`）。
+        编译出的共享库路径及实际CMake配置事实。
 
     Raises:
         RuntimeError: PATH 上找不到 cmake，或构建结束后找不到扩展模块。
@@ -180,10 +86,12 @@ def _build_native_module(
                 build_log=build_log,
                 reporter=reporter,
                 context=context,
+                configuration=configuration,
             )
+            cache = _native_build_facts(workspace / "build")
             result = destination / module.name
             _copy_file(module, result, stage="publish_native_module")
-        return result
+        return result, cache
     module = _build_native_in_place(
         source_dir,
         build_dir,
@@ -192,12 +100,13 @@ def _build_native_module(
         build_log=build_log,
         reporter=reporter,
         context=context,
+        configuration=configuration,
     )
     result = destination / module.name
     if result != module:
         _copy_file(module, result, stage="publish_native_module")
         _filesystem_path(module).unlink()
-    return result
+    return result, _native_build_facts(build_dir)
 
 
 def _build_native_in_place(
@@ -209,51 +118,12 @@ def _build_native_in_place(
     build_log: Path,
     reporter: _CompilationReporter,
     context: OperationContext,
+    configuration: _NativeConfiguration,
 ) -> Path:
     """在指定工作区执行 CMake，日志归调用方的正式 artifact 所有。"""
-    cmake = shutil.which("cmake")
-    if cmake is None:
-        reporter.event(
-            "cmake",
-            "failed",
-            message="cmake was not found on PATH",
-            level="summary",
-        )
-        raise RuntimeError(
-            "cmake is required to build the native module but was not found "
-            "on PATH. Install it (for example with apt, pip, or choco) and retry."
-        )
-
     build_dir.mkdir(parents=True, exist_ok=True)
-
-    # pybind11 必须找到将要加载该扩展的解释器，其 ABI 需要匹配。
-    # 依赖 CMake 碰巧找到的 Python，在 uv/venv 环境中并不安全，
-    # 否则 configure 可能绑定到系统 Python。
-    configure_cmd = [
-        cmake,
-        "-S",
-        str(source_dir),
-        "-B",
-        str(build_dir),
-        f"-DCMAKE_BUILD_TYPE={config.build_type}",
-        f"-DPython_EXECUTABLE={sys.executable}",
-    ]
-
-    if config.build.generator is not None:
-        configure_cmd.extend(["-G", config.build.generator])
-    configure_cmd.extend(
-        f"-D{key}={value}"
-        for key, value in sorted(_native_cmake_defines(config.build).items())
-    )
-
-    # Ninja/Make generators reject Visual Studio's architecture switch.
-    generator = config.build.generator or os.environ.get("CMAKE_GENERATOR")
-    if (
-        platform.system() == "Windows"
-        and (generator is None or generator.startswith("Visual Studio"))
-        and struct.calcsize("P") * 8 == 64
-    ):
-        configure_cmd.extend(["-A", "x64"])
+    configure_cmd = configuration.command(source_dir, build_dir)
+    cmake = configuration.cmake
 
     build_cmd = [cmake, "--build", str(build_dir), "--config", config.build_type]
     if context.parallel_jobs is not None:
@@ -281,6 +151,8 @@ def _build_native_in_place(
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
+                    cwd=configuration.cwd,
+                    env=configuration.environment,
                 )
                 assert process.stdout is not None
                 for line in process.stdout:
@@ -298,6 +170,8 @@ def _build_native_in_place(
                     stdout=output,
                     stderr=subprocess.STDOUT,
                     text=True,
+                    cwd=configuration.cwd,
+                    env=configuration.environment,
                 )
                 return_code = result.returncode
         elapsed = perf_counter() - started
@@ -323,6 +197,8 @@ def _build_native_in_place(
                 f"FlyRuler stage=cmake_{stage}; log={_normalized_path(log_path)}"
             )
             raise error
+        if stage == "configure":
+            _verify_native_configuration(configuration, _native_build_facts(build_dir))
         reporter.event(
             f"cmake_{stage}",
             "completed",

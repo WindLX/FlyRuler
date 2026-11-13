@@ -140,13 +140,13 @@ def main() -> None:
             settings=ModelSettings(),
             context=OperationContext(store=artifact_dir, cache="refresh"),
         )
-        model_program = compiler.compile(
+        target_program = compiler.compile(
             program,
             target=targets.numpy,
             options=CompileOptions(),
             context=OperationContext(store=artifact_dir, cache="refresh"),
         )
-        model = runtime.bind(model_program)
+        model = runtime.bind(target_program)
         # 无状态、无输入，空赋值即可求值。
         result = model.continuous_fn(
             0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()

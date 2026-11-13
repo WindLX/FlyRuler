@@ -96,30 +96,30 @@ def run(output: Path) -> None:
     )
     # #region 03-compile-2
     # 三个内置目标各编译一份；JAX 目标的数组类型是 JaxArray，与 NumPy 不同。
-    numpy_model_program = compiler.compile(
+    numpy_target_program = compiler.compile(
         program, target=targets.numpy, options=options, context=context
     )
     numpy_model: runtime.RuntimeInstance[runtime.NumpyArray] = runtime.bind(
-        numpy_model_program
+        numpy_target_program
     )
-    casadi_model_program = compiler.compile(
+    casadi_target_program = compiler.compile(
         program, target=targets.casadi, options=options, context=context
     )
-    casadi_model = runtime.bind(casadi_model_program)
-    jax_model_program = compiler.compile(
+    casadi_model = runtime.bind(casadi_target_program)
+    jax_target_program = compiler.compile(
         program, target=targets.jax, options=options, context=context
     )
     jax_model: runtime.RuntimeInstance[runtime.JaxArray] = runtime.bind(
-        jax_model_program
+        jax_target_program
     )
     # #endregion 03-compile-2
     assert numpy_target.backend is backends.numpy
     # 同一个 IR 再交给 PythonTarget[numpy] 编译，结果应与内置 numpy 目标一致。
-    python_target_model_program = compiler.compile(
+    python_target_program = compiler.compile(
         program, target=numpy_target, options=options, context=context
     )
     python_target_model: runtime.RuntimeInstance[runtime.NumpyArray] = runtime.bind(
-        python_target_model_program
+        python_target_program
     )
     print(
         f"builtin targets: numpy={targets.numpy.name}; "
@@ -134,10 +134,10 @@ def run(output: Path) -> None:
     # #region 03-compile-3
     # 重复编译同一目标；第二次应从缓存恢复，事件里出现 cache_hit。
     first_report = casadi_model.compilation_report
-    cached_model_program = compiler.compile(
+    cached_target_program = compiler.compile(
         program, target=targets.casadi, options=options, context=context
     )
-    cached_model = runtime.bind(cached_model_program)
+    cached_model = runtime.bind(cached_target_program)
     cached_report = cached_model.compilation_report
     # 进度报告可能为空，缺失时跳过缓存统计而不是静默假定命中。
     if first_report is not None and cached_report is not None:
@@ -174,13 +174,13 @@ def run(output: Path) -> None:
     unpruned_context = OperationContext(
         store=output / "cache-unpruned", cache="refresh", color=False
     )
-    unpruned_model_program = compiler.compile(
+    unpruned_target_program = compiler.compile(
         program,
         target=targets.casadi,
         options=unpruned_options,
         context=unpruned_context,
     )
-    unpruned_model = runtime.bind(unpruned_model_program)
+    unpruned_model = runtime.bind(unpruned_target_program)
     pruned_report = casadi_model.optimization
     unpruned_report = unpruned_model.optimization
     print(

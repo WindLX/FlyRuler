@@ -114,10 +114,10 @@ def run(backend: BackendName, output: Path) -> None:
             JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
         )
 
-    # cache_policy="rebuild" 强制每次重新编译，便于观察完整编译链路。
+    # OperationContext(cache="refresh") 强制每次重新编译，便于观察完整编译链路。
     compiler_settings = ModelSettings()
     compiler_context = OperationContext(store=output / "cache", cache="refresh")
-    builder = RotationFunctions.build("Root")
+    declaration = RotationFunctions.build("Root")
     # 取一组三个分量都非零的常规欧拉角，避开万向节死角。
     rpy = np.array([0.31, -0.42, 0.23])
     # 第二组欧拉角只用于验证四元数乘积与姿态复合一致。
@@ -189,7 +189,9 @@ def run(backend: BackendName, output: Path) -> None:
             runtime.bind(
                 compilation.compile(
                     compilation.prepare(
-                        builder, settings=compiler_settings, context=compiler_context
+                        declaration,
+                        settings=compiler_settings,
+                        context=compiler_context,
                     ),
                     target=targets.numpy,
                     context=compiler_context,
@@ -204,7 +206,9 @@ def run(backend: BackendName, output: Path) -> None:
             runtime.bind(
                 compilation.compile(
                     compilation.prepare(
-                        builder, settings=compiler_settings, context=compiler_context
+                        declaration,
+                        settings=compiler_settings,
+                        context=compiler_context,
                     ),
                     target=targets.casadi,
                     context=compiler_context,
@@ -219,7 +223,9 @@ def run(backend: BackendName, output: Path) -> None:
             runtime.bind(
                 compilation.compile(
                     compilation.prepare(
-                        builder, settings=compiler_settings, context=compiler_context
+                        declaration,
+                        settings=compiler_settings,
+                        context=compiler_context,
                     ),
                     target=targets.jax,
                     context=compiler_context,

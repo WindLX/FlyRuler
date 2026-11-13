@@ -38,7 +38,7 @@
 
 | 现象 | 先查什么 |
 | --- | --- |
-| 提示模型不是 CasADi 模型 | 配平与线性化只支持 `target=fr.targets.casadi` 编译出的模型 |
+| 提示模型不是 CasADi 模型 | 配平与线性化只支持 `target=targets.casadi` 编译出的模型 |
 | 路径写错抛 `KeyError` | 路径要写全：块内量是 `Root.plant::state`，系统输入是 `Root::command` |
 | 配平不收敛 | 检查自由度与约束数量是否匹配，初值是否落在合理区间，必要时放宽边界或加 `objective_weights` |
 | `success=False` 但结果看着合理 | 以 `success` 为准；再看 `stats` 里的迭代与终止原因 |

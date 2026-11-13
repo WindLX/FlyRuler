@@ -54,7 +54,7 @@ def main() -> None:
 
     compiler_settings = ModelSettings()
     compiler_options = CompileOptions(casadi=CasadiOptions(block_mode="sx"))
-    compiler_context = OperationContext(store=directory / "cache")
+    compiler_context = OperationContext(store=directory / "cache", parallel_jobs=2)
     before = perf_counter()
     program = compiler.prepare(
         System.build("Root"), settings=compiler_settings, context=compiler_context
@@ -68,8 +68,7 @@ def main() -> None:
     symbolic = execution.bind(symbolic_program)
     target = targets.NativeTarget(
         build=targets.NativeBuildOptions(
-            parallel_jobs=2,
-            cmake_defines={"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"},
+            cmake_args=("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",)
         )
     )
     native_program = compiler.compile(

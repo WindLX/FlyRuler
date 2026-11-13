@@ -2150,7 +2150,7 @@ kind = kind
 
 变量空间类别，取自编译计划。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:68`
 
 <a id="variableview-total_size"></a>
 
@@ -2162,7 +2162,7 @@ total_size = total_size
 
 该空间的标量总数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:70`
 
 <a id="variableview-keys"></a>
 
@@ -2180,7 +2180,7 @@ keys: list[str]
 | ---------------------- | ---------------------------------- |
 | <code>list[str]</code> | 完整路径列表，顺序与扁平向量一致。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:87`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:84`
 
 <a id="variableview-names"></a>
 
@@ -2198,7 +2198,7 @@ names: list[str]
 | ---------------------- | ------------------------------------ |
 | <code>list[str]</code> | 短名称列表，重名时已被所属路径限定。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:96`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:93`
 
 <a id="variableview-infos"></a>
 
@@ -2216,7 +2216,7 @@ infos: tuple[VariableInfo, ...]
 | --- | --- |
 | <code>tuple[VariableInfo, ...]</code> | <code>VariableInfo</code> 元组，顺序与扁平向量一致。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:105`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:102`
 
 <a id="variableview-layout_rows"></a>
 
@@ -2235,7 +2235,7 @@ def layout_rows() -> tuple[VariableInfo, ...]
 | <code>VariableInfo</code> | 按存储顺序排列的 <code>VariableInfo</code> 元组；每项含名称、路径、维度、单位、 |
 | <code>...</code> | 描述、默认值标记、流形、表示方式与 <code>start</code>、<code>stop</code>、<code>size</code> 切片字段。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:110`
 
 <a id="variableview-info"></a>
 
@@ -2265,7 +2265,7 @@ def info(key_or_name: str) -> VariableInfo
 | --------------------- | ------------------------------------ |
 | <code>KeyError</code> | 当路径与短名称都匹配不到变量时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:122`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:119`
 
 <a id="variableview-resolve"></a>
 
@@ -2295,7 +2295,7 @@ def resolve(key_or_name: str) -> list[str]
 | --------------------- | ------------------------------------ |
 | <code>KeyError</code> | 当路径与短名称都匹配不到变量时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:136`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:133`
 
 <a id="variableview-build"></a>
 
@@ -2327,7 +2327,7 @@ def build(values: Mapping[str | VariableInfo, BuildValue[ArrayT]] | None = None)
 | <code>KeyError</code> | 映射中出现未知路径、短名称或不属于当前视图的 <code>VariableInfo</code> 时抛出。 |
 | <code>ValueError</code> | 当某个值无法转换为该变量的声明形状时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:154`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:151`
 
 <a id="variableview-read"></a>
 
@@ -2362,7 +2362,7 @@ def build(values: Mapping[str | VariableInfo, BuildValue[ArrayT]] | None = None)
 | <code>TypeError</code> | 当该空间不允许 <code>read</code> 时抛出。 |
 | <code>ValueError</code> | 当 <code>by</code> 不是 <code>"name"</code> 或 <code>"path"</code>，或扁平向量长度不符时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:219`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:216`
 
 <a id="variableview-default"></a>
 
@@ -2386,7 +2386,7 @@ def default() -> ArrayT
 | ---------------------- | -------------------------------------------- |
 | <code>TypeError</code> | 当该空间不是参数空间 <code>p</code> 时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:277`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:274`
 
 <a id="variableview-slice_for"></a>
 
@@ -2416,6 +2416,6 @@ def slice_for(key_or_name: str) -> slice
 | --------------------- | ------------------------------------ |
 | <code>KeyError</code> | 当路径与短名称都匹配不到变量时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:290`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:287`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/variable.py:38`

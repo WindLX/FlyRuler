@@ -152,4 +152,4 @@ artifacts.save(model.program, output_dir="saved-program")
 - [编译与计划](03-compile-plan.md)：模型准备与 Rust 计划
 - [后端 lowering](09-backend-lowering.md)：目标生成及稳定生成器协议
 - [运行时与产物](05-runtime-artifacts.md)：变量视图、运行函数与所有权
-- [重构设计](16-model-artifact-export-design.md)：完整接口、边界与下游迁移契约
+- [系统架构与阶段契约](19-system-architecture.md)：完整接口、所有权与单向依赖

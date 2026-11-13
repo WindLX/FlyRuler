@@ -94,12 +94,12 @@ def PlantSystem() -> None:
 def compile_model(artifact_dir: Path) -> CasadiModel:
     """编译 PlantSystem，返回可在该后端上执行的模型。"""
 
-    builder = PlantSystem.build("Root")
+    declaration = PlantSystem.build("Root")
 
     # #region compile
     # euler 积分、步长为 DT；reuse 按声明与编译规格的身份复用产物。
     model_program = compilation.prepare(
-        builder,
+        declaration,
         settings=ModelSettings(integrator="euler", dt=DT),
         context=OperationContext(store=artifact_dir),
     )

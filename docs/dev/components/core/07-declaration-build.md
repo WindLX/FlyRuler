@@ -12,7 +12,7 @@ Python DSL 在用户写声明时就执行校验和表达式元数据推断，再
 | `rust/src/ffi/builder.rs` | Rust thread-local 当前 builder、scope stack、重复名检查、IR 写入 |
 | `rust/src/ffi/authoring.rs` | `PySignal` 表达式节点、块/子系统句柄及 Signal 真值判断 |
 | `rust/src/ir/system.rs`、`interface.rs`、`port.rs`、`expr.rs` | 持久化声明结构与路径化表达式 |
-| `examples/mainline/hybrid_system.py`、`examples/core/authoring.py` | 普通 DSL 与底层 builder 配对接口的实际用法 |
+| `examples/mainline/hybrid_system.py`、`examples/core/authoring.py` | 公开DSL、配置式定义与Signal/句柄的实际用法 |
 
 ## 调用链：从 decorator 到 Rust IR
 

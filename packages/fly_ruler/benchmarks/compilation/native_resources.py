@@ -31,12 +31,13 @@ from fly_ruler_core import (
 )
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
-from fly_ruler_core.compiler._native import _build_native_module
 from fly_ruler_core.codegen.casadi.native import _cmake_path
 from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
 from fly_ruler_core.codegen.casadi.native_resources import _emit_resource_adapter
 from fly_ruler_core.codegen.casadi.units import _emit_c_units
 from fly_ruler_core.codegen.python.analysis import _analyze_plan
+from fly_ruler_core.compiler._cmake import _resolve_native_configuration
+from fly_ruler_core.compiler._native import _build_native_module
 from fly_ruler_core.operation import _CompilationReporter
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
@@ -207,15 +208,19 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
     )
     event("build")
     started = perf_counter()
-    module = _build_native_module(
+    native_target = targets.NativeTarget(
+        build=targets.NativeBuildOptions(
+            cmake_args=("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",)
+        )
+    )
+    module, _ = _build_native_module(
         source,
         root / "build",
-        targets.NativeTarget(
-            build=targets.NativeBuildOptions(
-                parallel_jobs=2,
-                cmake_defines={"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"},
-            )
+        native_target,
+        configuration=_resolve_native_configuration(
+            native_target.build, native_target.build_type
         ),
+        context=OperationContext(parallel_jobs=2),
         reporter=_CompilationReporter("benchmark", "Root", "native", "quiet", False),
     )
     build = perf_counter() - started

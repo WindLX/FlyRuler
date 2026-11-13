@@ -84,10 +84,10 @@ def demonstrate_payload_policy(output: Path) -> None:
     options = CompileOptions()
     context = OperationContext(store=output / "payload-cache")
     program = compiler.prepare(source, settings=settings, context=context)
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program, target=targets.numpy, options=options, context=context
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     # #endregion payload-policy
     # 16 元素固定向量外置，2×1 参数默认值内联；两者都有资产身份。
     np.testing.assert_allclose(
@@ -121,13 +121,13 @@ def run(output: Path) -> None:
         settings=ModelSettings(),
         context=OperationContext(store=output / "cache"),
     )
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program,
         target=targets.numpy,
         options=CompileOptions(),
         context=OperationContext(store=output / "cache"),
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     result = model.continuous_fn(
         0.0,
         model.x.build(),

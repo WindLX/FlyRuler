@@ -135,10 +135,10 @@ TargetDescription 用来收敛现有 TargetProvenance 与 ArtifactInfo 的目标
 | --- | --- |
 | ModelSettings | dt、integrator、so3_integrator，随模型保存，不被绑定或新生成环境覆盖 |
 | CompileOptions | prune_unused 与 CasADi 表示策略，参与实际目标生成身份 |
-| target / NativeBuildOptions | batch_size、native num_threads、resource_mode、denormal_mode、build_type、CMake generator/defines 等目标或构建契约；进入相应生成身份 |
+| target / NativeBuildOptions | batch_size、native num_threads、resource_mode、denormal_mode、build_type、有序CMake configure argv 等目标或构建契约；进入相应生成身份 |
 | OperationContext | store/cache/verbosity/color，以及从 NativeBuildOptions 移来的 parallel_jobs、build_verbose、stream_output；只管本次执行，不进入数值身份 |
 
-native batch 的 num_threads 是已构建目标的执行配置，不等于 CMake 的 parallel_jobs。NativeBuildOptions 只保留 generator/cmake_defines；verbose 改由 OperationContext.build_verbose 表达，构建输出与报告策略不再藏在目标值里。不新增另一组 BuildExecutionOptions，也不保留旧字段别名。
+native batch 的 num_threads 是已构建目标的执行配置，不等于 CMake 的 parallel_jobs。NativeBuildOptions 只保留 cmake_args；verbose 改由 OperationContext.build_verbose 表达，构建输出与报告策略不再藏在目标值里。不新增另一组 BuildExecutionOptions，也不保留旧字段别名。
 
 ### 默认值与资产
 

@@ -4,6 +4,8 @@
 
 这一组能力把飞行动力学里最容易写错的约定固定下来：姿态存储为 BODY→NED 的行优先旋转矩阵，机体系用 FRD，导航系用 NED；角度、风速、高度一律 SI。std 只提供约定与方程，不推断也不修正你的坐标系。
 
+独立专题可运行 `packages/fly_ruler/examples/std/physics.py`（刚体）、`packages/fly_ruler/examples/std/rotation.py`（姿态转换）和 `packages/fly_ruler/examples/std/atmosphere.py`（大气模型），单位与有效输入域由各脚本说明。
+
 ## 六自由度刚体
 
 <<< @/../packages/fly_ruler/examples/std/rotation_matrix_6dof.py#04-physics-1

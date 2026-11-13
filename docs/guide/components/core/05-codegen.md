@@ -34,12 +34,12 @@ from fly_ruler_core import runtime
 from fly_ruler_core import artifacts, compiler, targets
 
 build = targets.NativeBuildOptions(
-    generator="Ninja",
-    cmake_defines={
-        "CMAKE_C_COMPILER": "cl",
-        "CMAKE_CXX_COMPILER": "cl",
-        "CMAKE_OBJCOPY": "C:/binutils/w64devkit/bin/objcopy.exe",
-    },
+    cmake_args=(
+        "-G", "Ninja",
+        "-DCMAKE_C_COMPILER=cl",
+        "-DCMAKE_CXX_COMPILER=cl",
+        "-DCMAKE_OBJCOPY=C:/binutils/w64devkit/bin/objcopy.exe",
+    ),
 )
 native = runtime.bind(
     compiler.compile(model.program, target=targets.NativeTarget(build=build))
@@ -96,18 +96,23 @@ native = runtime.bind(
 | --- | --- | --- |
 | 构建类型 | target 的 `build_type`：Debug、Release、RelWithDebInfo、MinSizeRel | target 显式控制 |
 | 编译并发数 | `OperationContext(parallel_jobs=2)` | `CMAKE_BUILD_PARALLEL_LEVEL` |
-| 构建生成器 | `NativeBuildOptions(generator="Ninja")` | `CMAKE_GENERATOR` |
-| C / C++ 编译器 | `cmake_defines={"CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++"}` | `CC` / `CXX` |
-| Release 优化 flags | `cmake_defines={"CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG", "CMAKE_CXX_FLAGS_RELEASE": "-O1 -DNDEBUG"}` | `CFLAGS` / `CXXFLAGS` 初始化通用 flags |
-| 模块链接 flags | `cmake_defines={"CMAKE_MODULE_LINKER_FLAGS": "…"}` | `LDFLAGS` |
-| 关闭 LTO | `cmake_defines={"CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF"}` | 使用显式配置变量 |
-| 工具链文件 | `cmake_defines={"CMAKE_TOOLCHAIN_FILE": "toolchain.cmake"}` | `CMAKE_TOOLCHAIN_FILE` |
+| 构建生成器 | `cmake_args=("-G", "Ninja")` | `CMAKE_GENERATOR` |
+| C / C++ 编译器 | `cmake_args=("-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++")` | `CC` / `CXX` |
+| Release 优化 flags | `cmake_args=("-DCMAKE_C_FLAGS_RELEASE=-O1 -DNDEBUG", "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG")` | `CFLAGS` / `CXXFLAGS` 初始化通用 flags |
+| 模块链接 flags | `cmake_args=("-DCMAKE_MODULE_LINKER_FLAGS=…",)` | `LDFLAGS` |
+| 关闭 LTO | `cmake_args=("-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF",)` | 使用显式配置变量 |
+| 工具链文件 | `cmake_args=("--toolchain", "toolchain.cmake")` | `CMAKE_TOOLCHAIN_FILE` |
+| 初始缓存脚本 | `cmake_args=("-C", "initial.cmake")` | 无 |
 
-`cmake_defines` 的键是裸变量名，值是字符串，逐项作为独立的 `-D变量=值` 参数传给 CMake；flags 内的空格会保留。显式设置优先于 CMake 的环境初始化。`CMAKE_BUILD_TYPE` 和 `CMAKE_GENERATOR` 分别通过 target 的 `build_type` 与 build 的 `generator` 设置，`Python_EXECUTABLE` 由 FlyRuler 绑定到当前解释器。
+`cmake_args` 是有序 argv，不是 shell 命令字符串。`"-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG"` 是一个元素，flags 内的空格不拆分；`-DNAME:TYPE=VALUE`、`-D` 与值分开、`-G/-A/-T` 的紧凑或分开写法都可使用。`-D` 和 `-C` 按传入顺序生效，重复定义遵循 CMake 的规则。普通 configure 选项交给 CMake 校验；源/构建目录、输出目录和当前 Python 解释器由库管理，构建类型只通过 target 的 `build_type` 设置。不能传入 `--build`、`--install`、`-P`、`-E` 等其他模式、帮助/版本或改变工作目录的 preset。[CMake configure 参数](https://cmake.org/cmake/help/latest/manual/cmake.1.html#options)
 
-需要指定优化等级时，修改对应构建类型的 `CMAKE_C_FLAGS_RELEASE` / `CMAKE_CXX_FLAGS_RELEASE`，因为通用 `CFLAGS="-O1"` 之后还可能叠加 Release 的优化 flags。native 扩展是 CMake MODULE 库，链接 flags 对应 `CMAKE_MODULE_LINKER_FLAGS`。FlyRuler 使用 pybind11 `NO_EXTRAS`，默认不启用跨单元 LTO/IPO；显式的 CMake IPO 配置仍会传入。[CMake flags](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_FLAGS_CONFIG.html)、[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
+工具链探测和实际构建共用一次固定的参数、环境及工作目录。显式 `-C`、toolchain 和编译器路径相对调用 `compiler.compile` 时的工作目录解析；含空格路径保留为一个元素。其他配置变量仍遵循各自的 CMake 语义。显式生成器、平台和工具集优先于环境默认值；Windows 仅在适用的 Visual Studio 生成器没有指定平台时补入 `-A x64`。
 
-`verbose=True` 让构建日志包含实际编译与链接命令。`stream_output=True` 将 CMake configure/build 的 stdout 与 stderr 合并后逐行同步到 Python stdout，同时完整保存 `CONFIGURE_LOG` / `BUILD_LOG`；它不依赖 `OperationContext.verbosity`，也不影响缓存身份。默认 `True`；设置 `stream_output=False` 可关闭 stdout 转发。原有 `verbosity="debug"` 仍会转发到调试终端。两者同时启用时，CMake 原始输出只转发到 stdout，不重复写入调试终端。缓存命中不执行 CMake，也不重放旧日志。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
+`-C` 和 toolchain 是可信的可执行 CMake 脚本，不是数据文件；工具链探测与实际配置都可能执行它们，脚本应适用于这两个工程。探测和真实工程选到不同编译器时构建失败，不发布目标。完整 argv、相对路径基准、实际工具链和显式脚本内容参与目标身份；脚本包含的其他文件、外部库或未跟踪的环境改变后，使用 `OperationContext(cache="refresh")` 重建。保存的目标记录请求与有效构建事实，`artifacts.read_target → runtime.bind` 不需要原脚本或 CMake。
+
+`CMAKE_C_FLAGS_RELEASE` / `CMAKE_CXX_FLAGS_RELEASE` 只作用于 Release 配置，通用 `CFLAGS` / `CXXFLAGS` 初始化的 flags 仍可叠加。native 是 CMake MODULE 库，链接选项对应 `CMAKE_MODULE_LINKER_FLAGS`。默认不启用跨单元 LTO/IPO；显式配置仍会传入。[CMake flags](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_FLAGS_CONFIG.html)、[pybind11 构建说明](https://pybind11.readthedocs.io/en/stable/compiling.html)
+
+`OperationContext(build_verbose=True)` 让构建日志包含实际编译与链接命令。`stream_output=True` 将 CMake configure/build 的 stdout 与 stderr 合并后逐行同步到 Python stdout，同时完整保存 `CONFIGURE_LOG` / `BUILD_LOG`；它不依赖 `OperationContext.verbosity`，也不影响缓存身份。默认 `True`；设置 `stream_output=False` 可关闭 stdout 转发。原有 `verbosity="debug"` 仍会转发到调试终端。两者同时启用时，CMake 原始输出只转发到 stdout，不重复写入调试终端。`compiler.compile` 在缓存查找前执行工具链探测；命中后跳过模型生成与扩展构建，不重放旧日志。`read_target → bind` 完全不执行 CMake。`cmake_configure` 与 `cmake_build` 分别计量配置和构建耗时。[CMake 命令说明](https://cmake.org/cmake/help/latest/manual/cmake.1.html)
 
 显式 CMake 变量、生成器、C/C++ 工具身份、编译/链接 flags 等环境输入，以及 toolchain 文件本身的内容摘要进入 native 缓存键。并发数与日志详细程度不区分产物。toolchain 路径相对调用方当前目录解析；若它继续包含其他文件，修改那些间接依赖后使用 `cache="refresh"`。`runtime.bind()` 恢复已有二进制，不根据构建选项重编译。
 
@@ -198,7 +203,7 @@ model = runtime.bind(compiler.compile(program))
 
 完整归档从声明/模型拥有的资产保存数据，目标运行包从计划筛选活资产；两者用途不同：
 
-- **系统源资产 `assets.npz`**：系统 artifact 发布或 `artifacts._save(program)` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
+- **系统源资产 `assets.npz`**：系统 artifact 发布或 `artifacts.save(program)` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
 - **native 运行资源 `resources/native_resources.npz`**：native/native_batch 转换及 C++/PX4 工程导出时，选择活的固定资源和字面量，派生内核消费布局。这里没有大小阈值：linear 网格/节点、cubic 几何/系数、固定矩阵值及必要索引、固定字面量统一绑定资源。用户参数、默认值和状态初值不进入此只读区。embedded 使用同一布局生成 BIN，再转换成只读对象，不生成运行 NPZ。
 
 cubic 原始采样表保留在系统源资产，不重复打包为运行节点表。默认裁剪不带入未使用表达式和资源；关闭裁剪则保留计划资源。查询坐标、动态矩阵系数及右端项继续走原有运行输入。

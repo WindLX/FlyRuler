@@ -168,7 +168,7 @@ def test_interpolator_rejects_output_dimension_mismatch() -> None:
 
 
 def test_call_rejects_arbitrary_python_functions() -> None:
-    with pytest.raises(TypeError, match="registered OperatorDefinition"):
+    with pytest.raises(TypeError, match="call requires an OperatorDefinition"):
         fr.math.call(lambda value: value, 1.0)  # type: ignore[arg-type]
 
 

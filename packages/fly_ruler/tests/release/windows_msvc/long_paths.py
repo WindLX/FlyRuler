@@ -110,9 +110,16 @@ def worker(args):
     batch = args.case == "batch"
     mode = "embedded" if args.case == "embedded" else "external_npz"
     build = targets.NativeBuildOptions(
-        cmake_defines={"CMAKE_OBJCOPY": os.environ["FLYRULER_COFF_OBJCOPY"]}
-        if mode == "embedded"
-        else {}
+        cmake_args=(
+            *(
+                f"-D{key}={value}"
+                for key, value in (
+                    {"CMAKE_OBJCOPY": os.environ["FLYRULER_COFF_OBJCOPY"]}
+                    if mode == "embedded"
+                    else {}
+                ).items()
+            ),
+        )
     )
     target = (
         targets.NativeBatchTarget(2, resource_mode=mode, build=build)

@@ -81,10 +81,12 @@ def prepare(definition: ModelDeclaration, *, settings: ModelSettings | None = No
 
 **异常**
 
-| 类型                           | 说明                             |
-| ------------------------------ | -------------------------------- |
-| <code>TypeError</code>         | 程序、选项或目标类型不受支持。   |
-| <code>ValueError</code>        | 计划不满足目标能力或操作符要求。 |
-| <code>FileNotFoundError</code> | 只读缓存没有所需生成阶段。       |
+| 类型 | 说明 |
+| --- | --- |
+| <code>TypeError</code> | 程序、选项或目标类型不受支持。 |
+| <code>ValueError</code> | 计划不满足目标能力/操作符要求，或CMake参数非法、覆盖库自有配置。 |
+| <code>FileNotFoundError</code> | 只读缓存没有所需生成阶段，或显式CMake脚本不存在。 |
+| <code>RuntimeError</code> | 找不到CMake或构建没有交付有效模块。 |
+| <code>subprocess.CalledProcessError</code> | 工具链探测、CMake配置或构建失败。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:82`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:84`

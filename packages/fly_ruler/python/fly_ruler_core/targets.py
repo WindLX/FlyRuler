@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import re
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from types import MappingProxyType
-from typing import Literal, TypeVar
+from typing import Literal
 
 from .backends import Backend
 
@@ -33,12 +30,6 @@ def _validate_denormal_mode(mode: DenormalMode) -> None:
         raise ValueError(f"Unsupported denormal mode: {mode!r}")
 
 
-ArrayT = TypeVar("ArrayT")
-
-
-NameT = TypeVar("NameT", Literal["numpy"], Literal["jax"], Literal["casadi"])
-
-
 @dataclass(frozen=True)
 class _BuiltinTarget[NameT]:
     """仅以固定名称标识内置 Python 生成目标，不持有生成或执行实例。"""
@@ -60,35 +51,30 @@ class PythonTarget[ArrayT]:
 
 @dataclass(frozen=True)
 class NativeBuildOptions:
-    """Native构建内容契约；调度与输出由OperationContext控制。"""
+    """Native的有序CMake configure参数；调度与输出由OperationContext控制。
 
-    generator: str | None = None
-    """CMake 生成器，例如 Ninja 或 Unix Makefiles。"""
-    cmake_defines: Mapping[str, str] = field(default_factory=dict)
-    """CMake 配置变量；编译器与 flags 等设置参与 native 缓存键。"""
+    Args:
+        cmake_args: 不经shell分词的argv序列，支持-G/-A/-T、-D、-C及普通configure选项。
+            顺序参与缓存身份；含空格的flags或路径放在单个元素中。
+            源/构建目录、Python解释器、输出目录和build_type由库管理，不能直接覆盖。
+            -C与toolchain是可信的可执行脚本，工具链探测及实际配置均可执行它们。
+
+    Raises:
+        TypeError: 参数不是tuple[str, ...]。
+        ValueError: 参数含NUL字符。
+    """
+
+    cmake_args: tuple[str, ...] = ()
+    """CMake configure的用户argv；完整序列及显式脚本内容参与目标身份。"""
 
     def __post_init__(self) -> None:
-        """检查生成器、CMake 变量名与库自有变量冲突，并快照配置映射。"""
-        if self.generator is not None and not self.generator.strip():
-            raise ValueError("NativeBuildOptions.generator must not be empty.")
-        reserved = {"CMAKE_BUILD_TYPE", "CMAKE_GENERATOR", "Python_EXECUTABLE"}
-        for key in self.cmake_defines:
-            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) is None:
-                raise ValueError(f"Invalid CMake variable name: {key!r}")
-            if key in reserved:
-                raise ValueError(f"CMake variable {key!r} is managed by FlyRuler.")
-        object.__setattr__(
-            self, "cmake_defines", MappingProxyType(dict(self.cmake_defines))
-        )
-
-    def __hash__(self) -> int:
-        """按生成器和排序后的变量内容计算哈希，不依赖字典插入顺序。"""
-        return hash(
-            (
-                self.generator,
-                tuple(sorted(self.cmake_defines.items())),
-            )
-        )
+        """保持不可变argv边界；configure语义和路径解析归compiler。"""
+        if not isinstance(self.cmake_args, tuple) or any(
+            not isinstance(arg, str) for arg in self.cmake_args
+        ):
+            raise TypeError("NativeBuildOptions.cmake_args must be tuple[str, ...]")
+        if any("\0" in arg for arg in self.cmake_args):
+            raise ValueError("CMake arguments must not contain NUL characters")
 
 
 @dataclass(frozen=True)

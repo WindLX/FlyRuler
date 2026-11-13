@@ -54,7 +54,7 @@ auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏�
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-4
 
-`artifacts._save(program_or_target, output_dir=...)` 返回保存目录的 `Path`。`artifacts.open(path).describe()` 读取模型、目标与设置摘要；`.topology()` 只读拓扑；`artifacts._read_program(path)` 恢复模型程序。`artifacts._read_target(path)` 只恢复目标文件与事实；目标产物用 `runtime.bind(path)` 绑定执行，目标与数值设置来自产物本身，不需要重新构造编译器或传入同一份配置。
+`artifacts.save(program_or_target, output_dir=...)` 返回保存目录的 `Path`。`artifacts.open(path).describe()` 读取模型、目标与设置摘要；`.topology()` 只读拓扑；`artifacts.read_program(path)` 恢复模型程序。`artifacts.read_target(path)` 只恢复目标文件与事实；目标产物用 `runtime.bind(path)` 绑定执行，目标与数值设置来自产物本身，不需要重新构造编译器或传入同一份配置。
 
 模型程序可以独立保存，用于以后生成支持的目标；目标程序另外携带已有生成结果与运行要求。保存不会记录调用方当前的 `x/xd/u/p`，不是仿真 checkpoint。旧公共格式直接拒绝，不做兼容推断。
 

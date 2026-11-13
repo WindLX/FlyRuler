@@ -50,7 +50,7 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             raise RuntimeError("native extension stub is missing")
         for resource in (
             "fly_ruler_core/codegen/resources.py",
-            "fly_ruler_core/codegen/jax/resources.py",
+            "fly_ruler_core/_numeric/jax.py",
             "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
             "fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
         ):

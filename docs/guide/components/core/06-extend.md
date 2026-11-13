@@ -36,7 +36,7 @@ core 的公开面支持用户算子、自定义后端、自定义运行期数组
 
 配置字段的类型与默认值跟着模型走。Pydantic 字段使用 `Field(default=...)` 或 `Field(default_factory=...)`，让 IDE 识别可省略参数。
 
-配置型定义仍继承普通定义的接口：`Block.Config` 是配置类，`Block("name", cfg)` 返回 `BlockHandle`（底层 `PyBlockHandle`）；`System("name", cfg)` 返回 `SubsystemHandle`，`System.build("Root", cfg)` 返回 `PyIrBuilder`。`config=` 不会把第二种调用改成 `Block(cfg)`。漏掉实例名时调用签名不匹配，类型分析器可能把调用结果降为 `Unknown`，继而丢失端口补全。声明回调统一标注 `-> None`，与调用定义对象后返回句柄是两回事。
+配置型定义仍继承普通定义的接口：`Block.Config` 是配置类，`Block("name", cfg)` 返回 `BlockHandle`（底层 `PyBlockHandle`）；`System("name", cfg)` 返回 `SubsystemHandle`，`System.build("Root", cfg)` 返回 `ModelDeclaration`。`config=` 不会把第二种调用改成 `Block(cfg)`。漏掉实例名时调用签名不匹配，类型分析器可能把调用结果降为 `Unknown`，继而丢失端口补全。声明回调统一标注 `-> None`，与调用定义对象后返回句柄是两回事。
 
 ## 公开类型契约
 

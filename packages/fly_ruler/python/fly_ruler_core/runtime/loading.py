@@ -6,7 +6,7 @@ import json
 import platform
 import sysconfig
 from pathlib import Path
-from typing import TypeVar, overload
+from typing import overload
 
 from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
 from fly_ruler_core.operators._requirements import (
@@ -23,7 +23,6 @@ from .protocols import BackendRuntime
 
 __all__ = ["bind", "LoadedRuntime"]
 
-ArrayT = TypeVar("ArrayT")
 type LoadedRuntime = (
     RuntimeInstance[NumpyArray]
     | RuntimeInstance[JaxArray]

@@ -38,7 +38,7 @@
 - 刚体块不含重力，系统也没有重力块；`Root::force_body` 为零时状态不变。
 - `inertia` 与 `inertia_inv` 必须互逆，配置层用 `model_post_init` 保证默认值自洽。
 - 执行机构的位置初值是 `[thrust_cmd_limit_bottom, 0, 0, 0]`，因此悬停推力要靠指令逐步跟随。
-- `eVTOLSystem` 返回 `None` 并被 `@fr.system` 装饰，调用方用 `eVTOLSystem.build("Root", cfg)` 拿到 `PyIrBuilder`。
+- `eVTOLSystem` 返回 `None` 并被 `@fr.system` 装饰，调用方用 `eVTOLSystem.build("Root", cfg)` 拿到独立的 `ModelDeclaration`。
 
 ## 语义边界
 

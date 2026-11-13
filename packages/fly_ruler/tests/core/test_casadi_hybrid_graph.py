@@ -208,3 +208,25 @@ def test_mx_qr_leaf_supports_sx_hvp_and_generated_c(operation, tmp_path):
     for fn in (evaluate, restored, native):
         for a, b in zip(fn(point), reference(point), strict=True):
             np.testing.assert_allclose(a, b, atol=1e-12)
+
+
+def test_generated_linear_solver_initialization_preserves_values_and_ad():
+    """执行真实生成初始化，保留MX求解边界及SX调用方的导数。"""
+    from fly_ruler_core.codegen.python.casadi_lowering import _CasADiExpressionLowerer
+
+    lowerer = _CasADiExpressionLowerer()
+    lowerer.linear_solvers.add((2, 1))
+    namespace: dict[str, object] = {}
+    exec(lowerer.imports + "\n" + lowerer.initialization_source(), namespace)
+    solver = namespace["_SOLVE_2_1"]
+    assert isinstance(solver, ca.Function)
+    matrix = ca.SX.sym("matrix", 2, 2)
+    rhs = ca.SX.sym("rhs", 2)
+    solution = solver(matrix, rhs)
+    evaluate = ca.Function(
+        "evaluate_solve", [matrix, rhs], [solution, ca.jacobian(solution, rhs)]
+    )
+    values = np.array([[3.0, 1.0], [1.0, 2.0]])
+    actual, jacobian = evaluate(values, [9.0, 8.0])
+    np.testing.assert_allclose(np.asarray(actual).ravel(), [2.0, 3.0])
+    np.testing.assert_allclose(jacobian, np.linalg.inv(values))

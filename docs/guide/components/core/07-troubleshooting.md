@@ -73,7 +73,7 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 ```python
 from fly_ruler_core import artifacts, compiler, runtime, targets
 
-program = artifacts._read_program("saved-target")
+program = artifacts.read_program("saved-target")
 target = compiler.compile(program, target=targets.casadi)
 model = runtime.bind(target)
 ```

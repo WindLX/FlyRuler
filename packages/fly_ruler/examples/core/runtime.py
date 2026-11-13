@@ -86,13 +86,13 @@ def run(output: Path) -> None:
         settings=ModelSettings(integrator="rk4", dt=0.01),
         context=OperationContext(store=output / "cache"),
     )
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program,
         target=targets.casadi,
         options=CompileOptions(),
         context=OperationContext(store=output / "cache"),
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     # 变量视图把「命名空间」和「扁平缓冲」两套寻址方式同时暴露出来。
     print(
         f"x keys={model.x.keys}; names={model.x.names}; total_size={model.x.total_size}"

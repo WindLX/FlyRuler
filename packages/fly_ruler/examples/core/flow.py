@@ -68,13 +68,13 @@ def run(output: Path) -> None:
         settings=ModelSettings(integrator="euler", dt=_DT),
         context=OperationContext(store=output / "cache"),
     )
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program,
         target=targets.casadi,
         options=CompileOptions(),
         context=OperationContext(store=output / "cache"),
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     flow_fn = model.flow_fn
     p = model.p.default()
     u_prev = model.u.build({"Root::u": [1.0]})

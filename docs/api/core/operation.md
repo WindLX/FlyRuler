@@ -140,7 +140,7 @@ class CompilationEvent
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>stage</code> | <code>str</code> | <code>—</code> | 事件所属阶段。 |
-| <code>status</code> | <code>CompilationEventStatus</code> | <code>—</code> | 事件状态。 |
+| <code>status</code> | <code>_CompilationEventStatus</code> | <code>—</code> | started、completed、cache_hit、cache_miss、waiting、warning或failed。 |
 | <code>elapsed_seconds</code> | <code>float \| None</code> | <code>None</code> | 该阶段耗时（秒），未知时为 None。 |
 | <code>message</code> | <code>str</code> | <code>''</code> | 可读说明，默认空字符串。 |
 | <code>details</code> | <code>Mapping[str, str \| int \| float \| bool]</code> | <code>dict()</code> | 附加的标量细节，默认空字典。 |
@@ -162,10 +162,10 @@ stage: str
 #### `status`
 
 ```python
-status: CompilationEventStatus
+status: _CompilationEventStatus
 ```
 
-事件状态。
+阶段开始、完成、缓存命中/缺失、等待、告警或失败状态。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:79`
 

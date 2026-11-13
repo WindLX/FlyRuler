@@ -4,7 +4,7 @@
 
 ## 准备
 
-运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph 随 Python 包安装，源码开发先在 `graph/` 执行 `just build` 准备网页；Plot 单独安装。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
+运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph 和 Plot 随同一个 `fly-ruler` 包安装；源码开发分别在 `packages/fly_ruler/graph/`、`packages/fly_ruler/plot/` 执行 `just build` 准备包内网页。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
 
 ## 阅读顺序
 
@@ -26,20 +26,24 @@
 
 ## 独立专题
 
-在根目录运行 `uv run --no-sync python packages/fly_ruler/examples/<下表路径>`。各脚本的 `--help` 说明后端选择、有效输入域与输出位置；默认使用临时目录，`--output DIR` 保留结果。先看普通声明与运行，再按需要进入低层 IR、类型协议或原生构建。
+在根目录运行 `uv run --no-sync python packages/fly_ruler/examples/<下表路径>`。带命令行参数的脚本用 `--help` 查看后端选择和输出位置；纯计算或静态类型专题按模块开头说明直接运行。支持 `--output DIR` 的脚本默认使用临时目录，传入该参数可保留结果。先看普通声明与运行，再按需要进入Signal检查、类型协议或原生构建。
 
 | 阶段 | 示例 | 学到的用法 |
 | --- | --- | --- |
 | 建模 | [core/dsl.py](core/dsl.py) | 层级声明、连接、约束、effects 和 Jacobian |
-| 建模 | [core/authoring.py](core/authoring.py) | 配置关联、句柄与 Signal 元数据、低层 IR 作用域 |
+| 建模 | [core/authoring.py](core/authoring.py) | 配置关联、公开句柄与Signal元数据、层级接线 |
+| 数学 | [core/expressions.py](core/expressions.py) | Signal表达式、向量shape与二维插值组合 |
 | 数学 | [core/math_shapes.py](core/math_shapes.py) | 数组构造、形状、索引与更新 |
 | 数学 | [core/math_elementwise.py](core/math_elementwise.py) | 有效域、逐元素函数和平滑函数 |
 | 数学 | [core/math_logic.py](core/math_logic.py) | 符号比较、逻辑与条件选择 |
 | 数学 | [core/math_linear_algebra.py](core/math_linear_algebra.py) | 矩阵运算、归约与线性求解 |
 | 资源 | [core/resources.py](core/resources.py) | 一维/二维插值、向量输出及运行包搬迁 |
+| 资源 | [core/resources_cubic.py](core/resources_cubic.py) | 非等距二维cubic插值、梯度、Hessian与线性延拓 |
 | 矩阵表 | [core/sparse.py](core/sparse.py) | 自动稀疏存储、查询 JVP、非线性调度二阶导数与保存加载 |
-| 编译 | [core/compile.py](core/compile.py) | prepare → compile → load_runtime、三后端、显式缓存与闭合保存恢复 |
+| 编译 | [core/compile.py](core/compile.py) | prepare → compile → runtime.bind、三后端、显式缓存与闭合保存恢复 |
+| 编译 | [core/casadi_blocks.py](core/casadi_blocks.py) | auto、精确 Block 覆盖、SX/MX 调用与策略报告恢复 |
 | 编译 | [core/compilation_resources.py](core/compilation_resources.py) | 声明预算与编译阶段诊断 |
+| 时序 | [core/discrete_sampling.py](core/discrete_sampling.py) | 同一模型的步初/步末采样与提交前输出 |
 | 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |
 | 运行 | [core/flow.py](core/flow.py) | 可变时长物理流、零流恒等与两段推进 |
 | 算子 | [core/operators.py](core/operators.py) | 显式注册、自定义 JAX JVP、保存与新进程加载；见[用户章节](../../../docs/guide/components/core/08-operators.md) |
@@ -59,15 +63,15 @@
 | 绘图 | [std/plot.py](std/plot.py) | 多面板、稳定颜色、阶梯/标记、XY回环、百万点尖峰与浏览器呈现编辑 |
 | 配置复用 | [std/plot_record.py](std/plot_record.py) | Record内存与Parquet取数、无模型Loader、Presentation导出重载与真实网页验证 |
 
-core 示例将声明入口 `fly_ruler_core.api` 与编译、产物、工程模块分开：`ModelSettings` 描述数值设置，`CompileOptions` 控制生成，`OperationContext` 选择本次操作的 store 和缓存策略。`artifacts.save` 返回可搬迁的产物路径；`load_runtime` 只恢复已保存目标，不重新选择后端。
+core 示例将声明入口 `fly_ruler_core.api` 与编译、产物、工程模块分开：`ModelSettings` 描述数值设置，`CompileOptions` 控制生成，`OperationContext` 选择本次操作的 store 和缓存策略。`artifacts.save` 返回可搬迁的产物路径；`artifacts.read_target` 恢复目标程序，`runtime.bind` 创建执行实例，不重新选择后端。
 
 JAX 示例运行 CPU x64；原生/C++ 构建需要本机 C/C++ 工具链，PX4 实际构建还需要适用的 PX4 checkout。执行工程测试时，这些前提通过显式环境变量选择，默认回归不执行 PX4 SITL 构建。
 
 ## 验证
 
-在包目录运行 `just test-examples`，各脚本在独立临时工作目录执行并自动清理产物。只查看某个脚本的参数，使用该脚本的 `--help`。
+在包目录运行 `just test-examples`，各脚本在独立临时工作目录执行并自动清理产物。查看带参数脚本的选项时使用 `--help`；直接计算专题的输入与预期结果写在模块说明里。
 
-`core/casadi_blocks.py` 演示默认 auto、精确 Block 覆盖、SX/MX 调用方和策略报告恢复。
+`core/types_contracts.py` 是静态类型契约，随包的示例 strict mypy 检查；它没有仿真主程序。native 示例真实构建可用 `FLYRULER_TEST_NATIVE_EXAMPLES=1`，C++ 工程示例用 `FLYRULER_TEST_CPP_EXAMPLES=1`，PX4 SITL 构建用 `FLYRULER_PX4_ROOT` 显式选择环境。
 
 ## 在 Python 中查看拓扑
 

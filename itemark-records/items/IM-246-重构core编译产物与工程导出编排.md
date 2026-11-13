@@ -5,7 +5,7 @@ group: core
 title: 重构core编译产物与工程导出编排
 status: done
 completion_note: 完成编译、产物、运行绑定、工程导出与目录结构的破坏式重构及全部实际消费者迁移，删除配置/源码文本与重复测试，保留数值和真实功能验收。用户批准的最后analysis接缝已落实，所有本轮要求与阶段依赖验收完成。
-completion_evidence: IM-247至IM-256及IM-261全部done；正式设计docs/dev/components/core/16-model-artifact-export-design.md，核心新pipeline/operator fresh-process/C++与ROS2隔离wheel数值验收；root静态、文档/图示/API、四模型、std150行为、Rust231、release44及示例组结果已逐项记录。一次core1329通过/55失败/51环境skip后，55逐项闭环为45迁移+6生产修复通过及4纯文本删除；后续接缝18无skip通过，未重复无变化全套。
+completion_evidence: IM-247至IM-256及IM-261全部done；原设计现归档archive/legacy-docs/core/16-model-artifact-export-design.md，核心新pipeline/operator fresh-process/C++与ROS2隔离wheel数值验收；root静态、文档/图示/API、四模型、std150行为、Rust231、release44及示例组结果已逐项记录。一次core1329通过/55失败/51环境skip后，55逐项闭环为45迁移+6生产修复通过及4纯文本删除；后续接缝18无skip通过，未重复无变化全套。
 ---
 
 ## 目标

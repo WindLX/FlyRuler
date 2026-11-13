@@ -97,14 +97,14 @@ CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函�
 
 ## 缓存与产物键
 
-内容寻址存储（`artifacts/store.py`）按内容键决定复用：
+compiler按阶段组织身份，`artifacts/store.py` 提供通用内容键、定位与文件事务：
 
-- 键由系统 IR、编译设置（`dt`、integrator 等）与后端标识共同决定；
-- `prune_unused` 参与 program 键；
-- `cache="reuse"` 命中即跳过 lowering；`"refresh"` 强制重算；
-- `compilation_report` 里的 `cache_hit` 事件说明这一次是复用还是重算——排障时先看它。
+- 底层计划身份覆盖规范声明IR与Rust编译器实现；模型程序身份还包含布局、ModelSettings、源资产及准备资源。
+- 目标身份覆盖模型程序、目标配置、CompileOptions、提供者修订与生成实现；`prune_unused` 属于目标生成，不改变已准备ModelProgram的数值设置。
+- `cache="reuse"` 复用有效目标并跳过lowering/扩展构建；native在查找目标前仍需探测工具链。`"refresh"` 强制重建，`"readonly"` 缺失时失败。
+- `compilation_report` 的 `cache_hit` 事件说明本次复用，绑定已有目标不运行编译或工具链。
 
-完整 IR 先由 Rust 导出为 Python 字典，再在 Rust 边界原位处理 payload 摘要和会话级 `expr_id`；避免 Python 对每个节点递归调用并重建整棵字典。规范结果在本次 `prepare` 内固定：缓存定位与 `model.program.system_ir` 消费同一份结果。后续 `prepare` 仍从当前 builder 重新计算，不保留跨调用的可变对象缓存。这个转换不改变 system、plan 或 program 的内容键格式，也不改变 artifact schema；实现指纹变化仍会使依赖实现的 plan / program 缓存失效。FFI 私有入口 `_artifact_schema(include_exprs=..., canonical=True)` 返回规范形式，默认 `canonical=False` 保留含会话 ID 的调试形式，`PyIrBuilder` 与 `PySystemIr` 均支持。
+封口IR先由Rust导出为Python字典，在Rust边界处理payload摘要和会话级 `expr_id`，避免Python递归重建整个图。规范结果在本次 `prepare` 内固定，计划缓存身份与 `ModelProgram.system_ir` 消费同一来源。后续 `prepare` 针对传入的ModelDeclaration重新计算，不依赖活动builder或跨调用可变缓存。实现指纹变化会使对应阶段缓存失效。FFI私有入口 `_artifact_schema(include_exprs=..., canonical=True)` 返回规范形式，默认 `canonical=False` 保留含会话ID的调试形式；底层PyIrBuilder与封口PySystemIr都支持此内部检查。
 
 `prepare` 负责规范 IR、模型身份和计划缓存；`compile` 的报告从目标生成开始，不包含已经完成的声明与准备耗时。当前报告中的 `program` 记录目标缓存命中或生成，`artifact` 记录发布；native 另记录符号 lowering、C 生成和工具链阶段。没有持久 store 时也发布临时目标，由对象持有其生命周期。阶段事件可能嵌套，不能将全部事件耗时再与 `total_seconds` 相加。
 

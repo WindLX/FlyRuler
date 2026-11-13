@@ -41,7 +41,7 @@ def write_wheel(
                 archive.writestr(name, "{{ value }}\n")
         for resource in (
             "fly_ruler_core/codegen/resources.py",
-            "fly_ruler_core/codegen/jax/resources.py",
+            "fly_ruler_core/_numeric/jax.py",
         ):
             if resource != omit_resource:
                 archive.writestr(resource, "\n")
@@ -108,7 +108,7 @@ def write_sdist(
         "python/fly_ruler_std/__init__.py",
         "python/fly_ruler_std/py.typed",
         "python/fly_ruler_core/codegen/resources.py",
-        "python/fly_ruler_core/codegen/jax/resources.py",
+        "python/fly_ruler_core/_numeric/jax.py",
     ) + tuple(f"python/{name}" for name in CODEGEN_TEMPLATES)
     with tarfile.open(path, "w:gz") as archive:
         for name in files:
@@ -146,7 +146,7 @@ def test_sdist_inspection_accepts_core_sources_and_rejects_tools(
     "resource",
     [
         "fly_ruler_core/codegen/resources.py",
-        "fly_ruler_core/codegen/jax/resources.py",
+        "fly_ruler_core/_numeric/jax.py",
         "fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
         "fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
     ],

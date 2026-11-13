@@ -64,15 +64,15 @@ def run(output: Path) -> dict[str, list[float]]:
     context = OperationContext(store=output / "cache")
     source = MatrixTableSystem.build("Root")
     program = compiler.prepare(source, settings=settings, context=context)
-    numpy_model_program = compiler.compile(
+    numpy_target_program = compiler.compile(
         program, target=targets.numpy, options=options, context=context
     )
-    numpy_model = runtime.bind(numpy_model_program)
+    numpy_model = runtime.bind(numpy_target_program)
     program = compiler.prepare(source, settings=settings, context=context)
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program, target=targets.casadi, options=options, context=context
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     u = model.u.build({"Root::query": [0.5], "Root::x": [2.0, 3.0, -1.0]})
     y = model.continuous_fn(
         0.0, model.x.build(), model.xd.build(), u, model.p.default()

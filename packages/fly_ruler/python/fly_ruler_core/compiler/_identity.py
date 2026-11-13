@@ -7,7 +7,7 @@ import importlib.metadata
 import platform
 import sysconfig
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from fly_ruler_core import _core
 from fly_ruler_core.artifacts.manifest import _SCHEMA_VERSION
@@ -16,6 +16,9 @@ from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operators._requirements import _CallRequirement, _requirements
+
+if TYPE_CHECKING:
+    from ._cmake import _NativeConfiguration
 
 _PLAN_SCHEMA_VERSION = 9
 
@@ -45,19 +48,21 @@ def _plan_identity(
 
 
 def _target_inputs(
-    program: ModelProgram, target: object, options: CompileOptions
+    program: ModelProgram,
+    target: object,
+    options: CompileOptions,
+    configuration: _NativeConfiguration | None,
 ) -> tuple[dict[str, object], tuple[_CallRequirement, ...], tuple[Path, ...]]:
     """解析本次生成身份，不装载数值执行适配器。"""
 
     from fly_ruler_core import targets
-
-    from ._native import _native_toolchain_info
 
     metadata: dict[str, object]
     if isinstance(target, targets.NativeTarget | targets.NativeBatchTarget):
         batch = (
             target.batch_size if isinstance(target, targets.NativeBatchTarget) else None
         )
+        assert configuration is not None
         metadata = {
             "backend": "numpy",
             "backend_options": {},
@@ -73,7 +78,7 @@ def _target_inputs(
             },
             "batch_size": batch,
             "denormal_mode": target.denormal_mode,
-            "toolchain": _native_toolchain_info(target.build),
+            "toolchain": configuration.metadata,
             "platform": platform.system(),
             "machine": platform.machine(),
             "python_abi": sysconfig.get_config_var("SOABI"),
@@ -123,5 +128,6 @@ def _target_inputs(
         codegen.parent / "compiler" / "_generation.py",
         Path(__file__),
         Path(__file__).with_name("_native.py"),
+        Path(__file__).with_name("_cmake.py"),
     )
     return metadata, requirements, fingerprints

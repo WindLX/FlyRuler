@@ -70,13 +70,13 @@ def main() -> None:
             settings=ModelSettings(),
             context=OperationContext(store=artifact_dir, cache="refresh"),
         )
-        model_program = compiler.compile(
+        target_program = compiler.compile(
             program,
             target=targets.casadi,
             options=CompileOptions(),
             context=OperationContext(store=artifact_dir, cache="refresh"),
         )
-        model = runtime.bind(model_program)
+        model = runtime.bind(target_program)
         # continuous_fn 返回 NamedTuple，字段顺序是 (xdot, xd_next, y, effects)，
         # 下标 2 即输出向量 y。
         values = model.y.read(

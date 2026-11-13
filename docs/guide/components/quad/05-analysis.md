@@ -46,7 +46,7 @@ motor_xdot = model.xdot.read(trim.x_dot_opt, by="path")["Root.rotor::motor_rpms"
 
 <<< @/../models/fr_quad/examples/inspect_model.py#05-analysis-1
 
-`model.artifact.file(ArtifactFile.SYSTEM_IR)` 等接口给出各产物的实际文件，`model.n_x`、`model.n_xdot`、`model.n_xd`、`model.n_u`、`model.n_p`、`model.n_y` 给出向量长度（本模型默认配置为 `n_x=17`、`n_xdot=17`、`n_u=26`、`n_p=20`、`n_y=103`）。需要跨进程复用时用 `artifacts._save(model.target_program, output_dir=...)` 落盘、`runtime.bind(path)` 装载，细节见[编译产物](/api/core/artifacts/index)。
+`model.artifact.file(ArtifactFile.SYSTEM_IR)` 等接口给出各产物的实际文件，`model.n_x`、`model.n_xdot`、`model.n_xd`、`model.n_u`、`model.n_p`、`model.n_y` 给出向量长度（本模型默认配置为 `n_x=17`、`n_xdot=17`、`n_u=26`、`n_p=20`、`n_y=103`）。需要跨进程复用时用 `artifacts.save(model.target_program, output_dir=...)` 落盘、`runtime.bind(path)` 装载，细节见[编译产物](/api/core/artifacts/index)。
 
 ## 边界与坑
 

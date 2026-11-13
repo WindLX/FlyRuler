@@ -10,13 +10,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from fly_ruler_core._filesystem import _normalized_path
 from fly_ruler_core.artifacts.store import _ArtifactStore
 from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
 from fly_ruler_core.artifacts.types import ArtifactDraft, ArtifactFile
 from fly_ruler_core.codegen.options import CasadiOptions, CompileOptions
 from fly_ruler_core.model.program import ModelProgram
-from fly_ruler_core.operation import _CompilationReporter
 from fly_ruler_core.operators._requirements import (
     _CallRequirement,
     _fingerprint,
@@ -25,12 +23,13 @@ from fly_ruler_core.operators._requirements import (
     _validate_requirements,
 )
 
-from .operation import OperationContext
+from ._filesystem import _normalized_path
+from .operation import OperationContext, _CompilationReporter
 
 if TYPE_CHECKING:
+    from fly_ruler_core.artifacts import Artifact
     from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
 
-    from .artifacts import Artifact
     from .operation import CompilationReport
     from .targets import CppTarget, Px4Target
 

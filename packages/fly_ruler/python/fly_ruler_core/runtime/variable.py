@@ -22,9 +22,6 @@ from fly_ruler_core.model.description import VariableInfo
 from .backend import BuildValue
 from .protocols import RuntimeOps
 
-ArrayT = TypeVar("ArrayT")
-"""任意后端数组类型。"""
-
 NumpyDTypeT = TypeVar("NumpyDTypeT", bound=np.generic)
 """NumPy 标量类型变量，用于标注宿主 ndarray 的 dtype。"""
 

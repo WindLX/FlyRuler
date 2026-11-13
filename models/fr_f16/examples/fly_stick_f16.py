@@ -34,11 +34,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import numpy as np
 import typer
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
+from fly_ruler_core.runtime import NumpyArray
 from fly_ruler_std.runtime.loop import (
     LoopTask,
     SimulationContext,
@@ -451,7 +452,7 @@ async def main_async(args: Options) -> int:
     def output_task(task_ctx: SimulationContext) -> None:
         output = model.y.read(np.asarray(task_ctx.state["y"], dtype=float), by="path")
         task_ctx.data["output"] = output
-        buttons = task_ctx.data["buttons"]
+        buttons = cast(StickButtons, task_ctx.data["buttons"])
         if client is not None and proto is not None:
             wall_ts = time.time()
             client.update_state(
@@ -489,7 +490,7 @@ async def main_async(args: Options) -> int:
 
     # status：每秒打印一行进度，方便无界面时判断仿真是否健康。
     def status_task(task_ctx: SimulationContext) -> None:
-        output = task_ctx.data["output"]
+        output = cast(dict[str, NumpyArray], task_ctx.data["output"])
         realtime_factor = task_ctx.time / max(time.monotonic() - wall_start, 1.0e-9)
         print(
             f"t={task_ctx.time:.1f}s rt={realtime_factor:.2f}x "

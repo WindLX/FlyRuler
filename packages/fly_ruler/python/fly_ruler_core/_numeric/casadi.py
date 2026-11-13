@@ -1,4 +1,6 @@
-"""用同一节点表构造可嵌套求导的 CasADi 资源。
+"""CasADi插值与线性求解的生成/执行共用数值内核。
+
+用同一节点表构造可嵌套求导的 CasADi 资源。
 
 一维 linear 直接求原节点表，多维 linear 显式组合各轴权重以保留混合 AD。
 查询不裁切，内部节点选右胞，表外沿端胞延拓；推导见后端 lowering 开发文档。
@@ -344,3 +346,16 @@ def _build_shared_cubic_prepared_interpolant(
 ) -> ca.Function:
     """消费新共享 knot 轴的 index/四权重，保留原局部系数布局。"""
     return _build_cubic_prepared_interpolant(name, coefficients, grid_sizes, n_out)
+
+
+def _build_linear_solver(size: int, n_rhs: int) -> ca.Function:
+    """使用原生 QR 求解，保留调用而不把求解器展开到 SX。
+
+    MX 的默认 QR 求解器没有 eval_sx。此函数边界让值和导数继续使用
+    同一个可生成 C 的 MX 求解器，不改为显式逆或冻结任何系数。
+    """
+    matrix = ca.MX.sym("matrix", size, size)
+    rhs = ca.MX.sym("rhs", size, n_rhs)
+    return ca.Function(
+        "linear_solve", [matrix, rhs], [ca.solve(matrix, rhs)], {"never_inline": True}
+    )

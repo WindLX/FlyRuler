@@ -170,7 +170,7 @@ def run_backend[ArrayT](
 
 def run(backend: str, output: Path) -> None:
     # 同一份系统声明分别编译到三个后端，各自使用独立的 artifact 目录；
-    # cache_policy="rebuild" 让每次示例都从零编译，便于观察完整编译链路。
+    # OperationContext(cache="refresh") 让每次示例都从零编译，便于观察完整编译链路。
     output.mkdir(parents=True, exist_ok=True)
     source = AtmosphereSystem.build("Root")
     if backend in ("numpy", "all"):

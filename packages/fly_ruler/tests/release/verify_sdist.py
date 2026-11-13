@@ -48,7 +48,7 @@ def inspect_sdist(sdist: Path) -> dict[str, object]:
         "python/fly_ruler_std/py.typed",
         "python/fly_ruler_core/_core.pyi",
         "python/fly_ruler_core/codegen/resources.py",
-        "python/fly_ruler_core/codegen/jax/resources.py",
+        "python/fly_ruler_core/_numeric/jax.py",
         "python/fly_ruler_core/codegen/python/templates/resource_cubic.jinja2",
         "python/fly_ruler_core/codegen/python/templates/casadi_block_functions.jinja2",
     )

@@ -63,10 +63,10 @@ def run(output: Path) -> None:
         options = CompileOptions(casadi=config)
         context = OperationContext(store=output / "cache")
         program = compiler.prepare(source, settings=settings, context=context)
-        model_program = compiler.compile(
+        target_program = compiler.compile(
             program, target=targets.casadi, options=options, context=context
         )
-        model = runtime.bind(model_program)
+        model = runtime.bind(target_program)
         assert model.compilation_report is not None
         for event in model.compilation_report.events:
             if event.stage == "casadi_block":

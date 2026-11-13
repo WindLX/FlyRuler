@@ -2,6 +2,8 @@
 
 `fly_ruler_std.libs.linear_system` 接收数组、返回数组，用于线性化之后的能控能观判断、控制器综合和连续离散转换，不构建 Signal 表达式。可执行示例为 `packages/fly_ruler/examples/std/linear_system.py`。
 
+控制器设计与可逆变换的完整函数示例见 `packages/fly_ruler/examples/std/linear_design.py`；配平与线性化工作流见 `packages/fly_ruler/examples/std/solvers.py`。
+
 ## 最小可运行
 
 <<< @/../packages/fly_ruler/examples/std/linear_system.py#05-linear-1

@@ -3,22 +3,27 @@ id: IM-293
 kind: work
 group: core
 title: 统一native构建的CMake配置参数入口
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: 统一为NativeBuildOptions.cmake_args，有序配置与工具链探测共用构建输入；移除generator/cmake_defines，完成真实构建、独立恢复、消费者和文档迁移。
+completion_evidence: |-
+  2026-11-13：真实CMake参数/工具链及日志/输入拒绝验收33例通过（tests/core/test_native_toolchain.py、tests/core/codegen/test_cmake_args.py，/tmp/im293-acceptance-final.log）。覆盖native与batch数值一致、Ninja及Unix Makefiles、空格路径与flags、分离/typed -D、分号列表、有序-C FORCE与-D、显式脚本/工具链内容失效、操作调度复用、工具链wrapper实际被调用、显式工具链优先于不存在的环境默认值、保存后删除配置文件且PATH为空的新进程read_target→bind。
+
+  既有native codegen7例：初轮6例通过，唯一失败来自此前失效的_generate_native_code patch路径，修复后该例重跑通过（/tmp/im293-native-tests.log与/tmp/im293-native-repair.log）。新测试开发中的save签名和非CACHE编译器变量读取错误已修复，最终33例全通过。流水线27例通过（/tmp/im293-pipeline.log）；native公开示例完整执行通过，包括scalar/batch、保存恢复、flow和两种资源部署（/tmp/im293-example.log）。
+
+  just check-packages、check-models、check-docs通过；API由docs/just api生成，最后docs/just check与_drift通过（/tmp/im293-check-packages-final.log、/tmp/im293-check-models.log、/tmp/im293-docs-last.log）。核心110文件、core示例23、std125与std示例21的配置类型检查通过。基准脚本与Windows验收脚本Ruff通过。没有新增配置文本或命令字符串验收，删除旧参数映射/命令拼接mock测试，保留真实进程输出/失败以及Windows暂存文件生命周期测试。
+
+  FLEXOP直接消费者已迁移，候选wheel独立环境中配置范围mypy70文件与Ruff通过，native LPV实际Plant推进1例通过（/tmp/im293-flexop-types-final.log、/tmp/im293-flexop-lint-final.log、/tmp/im293-flexop-native.log），详情由该仓IM-42追踪。最终core候选wheel重建并安装到该环境，未改日常环境/正式依赖/锁文件。未运行Windows实机或VM、GPU基准、全仓完整数值慢测；ROS2未改动。
 depends_on:
 - IM-288
 ---
 
 ## 目标
 
-统一 native 构建的 CMake configure 参数入口，允许用户在 NativeBuildOptions.cmake_args 中传入有序 argv；NativeTarget 与 NativeBatchTarget 共用该能力。实现前先由 IM-288 将工具链探测与 CMake 执行归入 compiler/_native.py，不在 codegen/casadi/builder.py 继续扩展编排。
-
-本事项是独立功能，不扩大 IM-283 的六阶段重构完成条件。当前仅完成需求分析和候选设计，未经后续授权不开始实现。
+统一native构建的CMake configure入口：NativeBuildOptions只保留有序cmake_args，由NativeTarget和NativeBatchTarget组合共享；构建内容归target，调度/日志归OperationContext。IM-288前置职责已落地，本功能已获用户授权并完成实现，不扩大IM-283的验收范围。
 
 ## 现状与需求缺口
 
-NativeBuildOptions 已有 generator 与 cmake_defines，普通 -DKEY=VALUE 已可传递；缺口不是没有 CMake 自定义，而是不能统一表达有序 configure argv、带类型的 -D、-A/-T、初始缓存脚本及诊断选项。现有构建器分别拼装生成器、defines、内部参数与 Windows 默认架构；native_toolchain_info 又独立推导工具链，新增原始参数后必须避免身份计算与实际执行各解释一遍且结果不同。
+原generator/cmake_defines无法表达完整有序configure输入；本轮已删除双轨入口，统一支持-D/-C/-G/-A/-T和普通configure参数。compiler/_cmake.py固定路径/环境与argv，CMake实际探测编译器，身份和执行消费同一_NativeConfiguration。代码不会自行解释用户CMake脚本或用默认cc/c++冒充脚本实际选到的编译器。
 
 ## 推荐接口（待实施）
 
@@ -63,17 +68,29 @@ compiler 使用同一份规范化构建输入进行身份计算与命令执行�
 
 ## 当前下一步
 
-仅记录设计，等待用户审阅；在 IM-288 完成工具链职责迁移后再授权实施。实施时先根据真实使用案例确认所需 configure 选项与有效配置记录，再完成接口替换、真实构建验收及直接调用者迁移。
+等待用户审查未提交更改；正式SDK发布时再切换FLEXOP等独立消费者依赖。Windows原生平台参数选择在实际Windows环境验收，本功能不要求创建VM。
 
 ## 依据
 
-- packages/fly_ruler/python/fly_ruler_core/targets.py：NativeBuildOptions、NativeTarget、NativeBatchTarget。
-- packages/fly_ruler/python/fly_ruler_core/codegen/casadi/builder.py：native_cmake_defines、native_toolchain_info、_build_native_in_place。
-- packages/fly_ruler/python/fly_ruler_core/artifacts/publication.py：现行工具链身份输入。
-- docs/dev/components/core/19-system-architecture.md：请求/事实分离、工具链归 compiler 与身份职责。
-- https://cmake.org/cmake/help/latest/manual/cmake.1.html：configure 与 build 模式、有序 -D/-C、生成器/平台/工具集与 toolchain。
+- packages/fly_ruler/python/fly_ruler_core/targets.py：NativeBuildOptions.cmake_args与两个native目标。
+- packages/fly_ruler/python/fly_ruler_core/compiler/_cmake.py：参数解析、路径基准、文件身份和CMake工具链探测/构建事实。
+- packages/fly_ruler/python/fly_ruler_core/compiler/_identity.py、_generation.py、_native.py：共享输入、身份、暂存/执行和发布。
+- docs/guide/components/core/05-codegen.md、docs/dev/components/core/19-system-architecture.md：使用与职责契约。
+- https://cmake.org/cmake/help/latest/manual/cmake.1.html：configure与build、有序-D/-C及工具链。
 
 ## 进展
 
 2026-11-13：已查重并完成源码与 CMake 官方命令语义分析，仅建立待办，未实现。
 2026-11-13规范整理同步：构建实现当前内部函数已私有化为_native_cmake_defines、_native_toolchain_info、_build_native_module，所属文件仍是codegen/casadi/builder.py；本需求未实施，仍等待IM-288完成工具链归属迁移。
+已统一为cmake_args并移除generator/cmake_defines。新增compiler/_cmake.py集中有序argv、路径/环境固定与真实CMake工具链探测，同一配置供身份与执行。已迁移公开示例、发行Windows验收脚本、基准脚本和FLEXOP消费者；实际native/batch宏守卫、-C顺序、脚本/工具链内容身份、独立保存后无CMake加载及FLEXOP native推进已通过，正在完成最终静态/文档与流水线回归。清理旧的命令字符串/配置映射mock测试，保留真实进程、Windows暂存文件生命周期与失败日志验收。
+2026-11-13：真实CMake参数/工具链及日志/输入拒绝验收33例通过（tests/core/test_native_toolchain.py、tests/core/codegen/test_cmake_args.py，/tmp/im293-acceptance-final.log）。覆盖native与batch数值一致、Ninja及Unix Makefiles、空格路径与flags、分离/typed -D、分号列表、有序-C FORCE与-D、显式脚本/工具链内容失效、操作调度复用、工具链wrapper实际被调用、显式工具链优先于不存在的环境默认值、保存后删除配置文件且PATH为空的新进程read_target→bind。
+
+既有native codegen7例：初轮6例通过，唯一失败来自此前失效的_generate_native_code patch路径，修复后该例重跑通过（/tmp/im293-native-tests.log与/tmp/im293-native-repair.log）。新测试开发中的save签名和非CACHE编译器变量读取错误已修复，最终33例全通过。流水线27例通过（/tmp/im293-pipeline.log）；native公开示例完整执行通过，包括scalar/batch、保存恢复、flow和两种资源部署（/tmp/im293-example.log）。
+
+just check-packages、check-models、check-docs通过；API由docs/just api生成，最后docs/just check与_drift通过（/tmp/im293-check-packages-final.log、/tmp/im293-check-models.log、/tmp/im293-docs-last.log）。核心110文件、core示例23、std125与std示例21的配置类型检查通过。基准脚本与Windows验收脚本Ruff通过。没有新增配置文本或命令字符串验收，删除旧参数映射/命令拼接mock测试，保留真实进程输出/失败以及Windows暂存文件生命周期测试。
+
+FLEXOP直接消费者已迁移，候选wheel独立环境中配置范围mypy70文件与Ruff通过，native LPV实际Plant推进1例通过（/tmp/im293-flexop-types-final.log、/tmp/im293-flexop-lint-final.log、/tmp/im293-flexop-native.log），详情由该仓IM-42追踪。最终core候选wheel重建并安装到该环境，未改日常环境/正式依赖/锁文件。未运行Windows实机或VM、GPU基准、全仓完整数值慢测；ROS2未改动。
+
+## 实现选择
+
+NativeBuildOptions保持纯tuple[str,...]请求，不解析CMake语义；compiler/_cmake.py只解析配置阶段必要语义、库自有冲突和路径，其他选项交CMake。完整argv顺序、调用方cwd、显式-C/toolchain内容、已知环境和实际C/C++版本/路径进入身份；同一规范输入用于真实CMake命令。探测执行小型C/C++工程，因此-C/toolchain可能执行多次，文档明确要求可信且适用于探测与真实工程；不递归追踪脚本外部依赖，改变后显式refresh。真实工程从CMake生成的编译器描述读取普通变量选择并核对，不只依赖CMakeCache。native_build保存实际配置，runtime不恢复请求或调用CMake；目标格式2及ABI不变，构建源码指纹使新生成身份自然失效。并发、详细日志和stdout流式输出不进入内容键。

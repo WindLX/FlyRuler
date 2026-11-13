@@ -134,12 +134,13 @@ def main():
     run(
         args.output,
         targets.NativeBuildOptions(
-            generator="Ninja",
-            cmake_defines={
-                "CMAKE_C_COMPILER": "cl",
-                "CMAKE_CXX_COMPILER": "cl",
-                "CMAKE_OBJCOPY": Path(os.environ["FLYRULER_COFF_OBJCOPY"]).as_posix(),
-            },
+            cmake_args=(
+                "-G",
+                "Ninja",
+                "-DCMAKE_C_COMPILER=cl",
+                "-DCMAKE_CXX_COMPILER=cl",
+                f"-DCMAKE_OBJCOPY={Path(os.environ['FLYRULER_COFF_OBJCOPY']).as_posix()}",
+            )
         ),
     )
 

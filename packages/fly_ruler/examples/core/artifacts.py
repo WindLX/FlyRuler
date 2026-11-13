@@ -62,10 +62,10 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     )
     source = RateSystem.build("Root")
     program = compiler.prepare(source, settings=settings, context=context)
-    model_program = compiler.compile(
+    casadi_target_program = compiler.compile(
         program, target=targets.casadi, options=options, context=context
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(casadi_target_program)
     # 这个积分器没有查表或稀疏模式资源，因此实际映射为空。
     resource_map: ResourceMap = {}
     # 生成闭包与绑定资源分开查看，不构造第二份“后端模型”。

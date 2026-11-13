@@ -17,13 +17,12 @@
 
 | 专题 | 关键问题 |
 | --- | --- |
+| [系统架构与阶段契约](core/19-system-architecture.md) | 三个交接对象、模块所有权、单向依赖与阶段边界 |
 | [声明上下文与实例构建](core/07-declaration-build.md) | 函数执行时写进哪个 builder，配置与实例路径何时固定 |
 | [检查、布局与执行计划](core/08-plan-pipeline.md) | IR 如何成为路由、向量布局、调度与执行切片 |
 | [后端 lowering 与生成链](core/09-backend-lowering.md) | Backend、RuntimeOps、生成器、target 与线程浮点作用域各承担什么 |
 | [变量视图与运行 ABI](core/10-runtime-abi.md) | 路径如何映射数组，矩阵、批量和步进时序怎样保持一致 |
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
-| [编译、产物与导出重构设计](core/16-model-artifact-export-design.md) | Python 编排的目标契约、稳定区边界与下游迁移 |
-| [阶段化整理与 Torch 撤回设计](core/17-stage-pipeline-design.md) | 四项深层整理的目标目录、单向阶段、对象取舍与迁移验收 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
 | [用户算子的 IR 与后端绑定](core/14-operators.md) | 数学契约、用户导数、实现快照、缓存修订与新进程恢复 |
 | [编译资源治理](core/15-compilation-resources.md) | 实际 DAG 节点与深度预算、共享持久化及阶段诊断 |
@@ -118,8 +117,8 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 | **PyO3 公共入口与类型声明**：`rust/src/ffi/`、`python/fly_ruler_core/_core.pyi` | `just _test-rust`、`just check` |
 | **NumPy、JAX lowering 与模板**：`python/fly_ruler_core/codegen/python/` | `just test-python-one tests/core/codegen` |
 | **CasADi、native 与 C++ codegen**：`python/fly_ruler_core/codegen/casadi/` | `just test-python-one tests/core/codegen` |
-| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/publication.py`、`model/assets.py`、`runtime/` | `just test` |
-| **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`backends.py` | `just test` |
+| **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/_publication.py`、`model/assets.py`、`runtime/` | `just test` |
+| **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`runtime/protocols.py` | `just test` |
 | **JAX 进程级配置**：`python/fly_ruler_core/runtime/jax_config.py` | `just test` |
 
 FFI 只暴露入口，不承载并行算法；Python 的 resource payload 留在 Python 侧，Rust 只接收编译元数据。PyO3 的改动必须同步 `_core.pyi`、wrapper 与回归测试。Rust 侧的公开条目用中文 `///` 注释，随 `cargo doc` 发布。

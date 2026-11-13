@@ -28,6 +28,8 @@ if TYPE_CHECKING:
         _BuiltinTarget,
     )
 
+    from ._cmake import _NativeConfiguration
+
 __all__ = ["prepare", "compile"]
 
 
@@ -99,8 +101,10 @@ def compile(
 
     Raises:
         TypeError: 程序、选项或目标类型不受支持。
-        ValueError: 计划不满足目标能力或操作符要求。
-        FileNotFoundError: 只读缓存没有所需生成阶段。
+        ValueError: 计划不满足目标能力/操作符要求，或CMake参数非法、覆盖库自有配置。
+        FileNotFoundError: 只读缓存没有所需生成阶段，或显式CMake脚本不存在。
+        RuntimeError: 找不到CMake或构建没有交付有效模块。
+        subprocess.CalledProcessError: 工具链探测、CMake配置或构建失败。
     """
     from fly_ruler_core import targets
     from fly_ruler_core.artifacts.target import TargetProgram
@@ -120,13 +124,23 @@ def compile(
     selected = targets.casadi if target is None else target
 
     def emit(
-        stage: Path, identity: str, reporter: _CompilationReporter
+        stage: Path,
+        identity: str,
+        reporter: _CompilationReporter,
+        configuration: _NativeConfiguration | None,
     ) -> ArtifactDraft:
         """使用本次已固定的生成输入发射草稿，并附加与裁切选择一致的优化诊断。"""
         from fly_ruler_core.model.description import _optimization_report
 
         draft = _emit_target(
-            program, selected, options, context, stage, identity, reporter
+            program,
+            selected,
+            options,
+            context,
+            stage,
+            identity,
+            reporter,
+            configuration,
         )
         if options.prune_unused:
             pruning = _optimization_report(program.plan, enabled=True)

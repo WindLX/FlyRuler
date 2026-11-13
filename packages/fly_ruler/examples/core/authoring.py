@@ -1,10 +1,10 @@
-"""低层 PyIrBuilder、Signal 和句柄契约。
+"""通过公开声明API演示配置式定义、Signal和层级句柄。
 
-常规建模优先用 ``@fr.block`` / ``@fr.system``；本例直接配对 begin/end
-展示高级工具接口如何写入同一 Rust IR。
+使用 ``@fr.block`` / ``@fr.system`` 创建独立声明；不手工管理Rust builder
+或资产收集上下文。
 
 运行：``python packages/fly_ruler/examples/core/authoring.py [--output 目录]``。
-预期：向 stdout 打印一行 JSON。evidence 记录 builder 的层级路径、块清单和信号
+预期：向 stdout 打印一行 JSON。evidence记录声明名、层级句柄和信号
 属性，values 是各输出端口在输入 [2.0, 4.0] 下的数值；断言全部通过时退出码为 0。
 """
 
@@ -26,8 +26,7 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
-from fly_ruler_core._core import PyIrBuilder
-from fly_ruler_core.api._assets import _collect_assets
+from fly_ruler_core.api.types import BlockHandle, Signal, SubsystemHandle
 from fly_ruler_core.model.declaration import ModelDeclaration
 from pydantic import BaseModel
 
@@ -55,18 +54,12 @@ def DefinitionProbe() -> None:
     fr.export(value=value)
 
 
-# 把本轮的观察结论收进可 JSON 序列化的结构，外部脚本可直接比对字段而不必解析打印文本。
-class BuilderEvidence(TypedDict):
-    builder_name: str
-    root_scope: str
-    root_path: str
+# 将公开对象的元数据投影为JSON；不把builder或活动Signal保存到数值模型里。
+class AuthoringEvidence(TypedDict):
+    declaration_name: str
     subsystem_path: str
     subsystem_name: str
     block_path: str
-    block_scope: str
-    block_count: int
-    blocks: list[tuple[str, str, str]]
-    resource_paths: list[str]
     signal_kind: str
     signal_name: str
     signal_path: str
@@ -79,34 +72,22 @@ class BuilderEvidence(TypedDict):
     system_fn_name: str
 
 
-def build_model() -> tuple[ModelDeclaration, BuilderEvidence]:
-    """用配对的 begin/end 手工搭建三层结构，并收集接口契约证据。"""
-    # PyIrBuilder 是 @fr.block / @fr.system 的底层实现；这里不用装饰器，改为手动配对。
-    with _collect_assets(fr.BuildOptions().externalize_threshold) as collector:
-        builder = PyIrBuilder()
-        # 顶层是一个 system 作用域，作用域类型与名字由 begin_* 决定。
-        builder.begin_system("AuthoringDemo")
-        assert builder.scope_kind == "system"
-        assert builder.name == "AuthoringDemo"
-        root_path = builder.scope_path
-        command = fr.input("command", (2,), unit="m/s", description="机体系速度")
+def build_model() -> tuple[ModelDeclaration, AuthoringEvidence]:
+    """用公开定义构造三层系统，收集真实句柄和Signal的声明期元数据。"""
+    observed_signal: Signal | None = None
+    observed_block: BlockHandle | None = None
+    observed_subsystem: SubsystemHandle | None = None
+    transpose_op = ""
 
-        # 子系统只改变命名路径，不引入独立的求解或编译边界。
-        subsystem_path = builder.begin_subsystem("plant")
-        assert builder.scope_kind == "subsystem"
-        assert builder.scope_path == subsystem_path
-        subsystem_command = fr.input(
-            "command", (2,), unit="m/s", description="子系统输入速度"
-        )
-
-        # 块是最小可复用单元，名字由块实例名与块类型名两部分组成。
-        block_path = builder.begin_block("operators", "OperatorExample")
-        assert builder.scope_kind == "block"
-        assert builder.scope_path == block_path
+    @fr.block
+    def OperatorExample() -> None:
+        """声明算术、矩阵与插值输出，所有资源由System.build封口。"""
+        nonlocal observed_signal, transpose_op
         x = fr.input("x", (2,), unit="m/s", description="待演示的信号")
         fr.param("gain", default=[2.0, 3.0], unit="1", description="逐分量增益")
         # 构建作用域内的实数常量统一登记为资源；默认保留完整矩阵，sparse=True 才压紧。
         matrix = fr.math.matrix([[1.0, 2.0], [3.0, 4.0]])
+        observed_signal = x
         transpose = matrix.T
         # Signal 句柄携带完整元数据；这组断言固定了外部工具可以依赖的字段含义。
         assert x.kind == "input"
@@ -115,7 +96,7 @@ def build_model() -> tuple[ModelDeclaration, BuilderEvidence]:
         assert x.dtype == "Float"
         assert x.unit == "m/s"
         assert x.description == "待演示的信号"
-        assert x.path == f"{block_path}::x"
+        assert x.path == "Root.plant.operators::x"
         # 普通输入没有替换值与流形约束，因此两项都是 None。
         assert x.default_value is None
         assert x.manifold is None
@@ -157,32 +138,18 @@ def build_model() -> tuple[ModelDeclaration, BuilderEvidence]:
         # x[0] 的单位是 m/s，查表得到的 speed_factor 是无量纲倍率。
         fr.output("resource_sample", table(x[0]))
 
-        # end_block 返回可下标访问的句柄，键是块内输出名，值携带路径与方向。
-        block = builder.end_block()
-        assert block.path == block_path
+    @fr.system
+    def Plant() -> None:
+        """通过BlockHandle接线，配置与非配置块共用同一系统输入。"""
+        nonlocal observed_block
+        subsystem_command = fr.input("command", (2,), unit="m/s")
+        block = OperatorExample("operators")
+        observed_block = block
+        assert block.path == "Root.plant.operators"
         assert block["reverse_add"].kind == "output"
-        assert block["reverse_add"].path == f"{block_path}::reverse_add"
-        # iter_blocks 每行给出 (路径, 作用域名, 类型名)。
-        # 数值矩阵和插值表都在 resource_paths 中；排序只为稳定展示，不是构建顺序。
-        assert builder.block_count == 1
-        block_rows = builder.iter_blocks()
-        assert block_rows == [(block_path, "operators", "OperatorExample")]
-        resources = sorted(builder.resource_paths)
-        assert resources == [
-            f"{block_path}::_matrix_0",
-            f"{block_path}::_matrix_1",
-            f"{block_path}::speed_factor",
-        ]
-
-        # connect 显式建立端口连接，替代 DSL 里的 >> 语法。
         fr.connect(subsystem_command, block["x"])
-        # 配置式块的类属性暴露了绑定模型与类型标识，实例化时用第二个位置参数传入配置。
-        assert ConfiguredScale.fn.__name__ == "ConfiguredScale"
-        assert ConfiguredScale.type_id == "ConfiguredScale"
-        assert ConfiguredScale.Config is ScaleConfig
         configured = ConfiguredScale("scale", ScaleConfig(factor=3.0))
         fr.connect(subsystem_command, configured.command)
-        # export 把子作用域的信号提升到当前作用域，右侧仍是子作用域里的句柄。
         fr.export(
             reverse_add=block["reverse_add"],
             signal_divide=block["signal_divide"],
@@ -203,13 +170,14 @@ def build_model() -> tuple[ModelDeclaration, BuilderEvidence]:
             resource_sample=block["resource_sample"],
             configured_scale=configured.scaled,
         )
-        # end_subsystem 的句柄按导出名索引，路径以 :: 分隔层级。
-        subsystem = builder.end_subsystem()
-        assert subsystem.path == subsystem_path
-        assert subsystem.name == "plant"
-        assert subsystem["configured_scale"].path.endswith("::configured_scale")
 
-        # 顶层把系统输入接到子系统输入，再把子系统输出整体提升为系统输出。
+    @fr.system
+    def Root() -> None:
+        """通过SubsystemHandle把子系统的具名输入输出接到根系统。"""
+        nonlocal observed_subsystem
+        command = fr.input("command", (2,), unit="m/s", description="机体系速度")
+        subsystem = Plant("plant")
+        observed_subsystem = subsystem
         fr.connect(command, subsystem["command"])
         fr.export(
             reverse_add=subsystem["reverse_add"],
@@ -231,59 +199,49 @@ def build_model() -> tuple[ModelDeclaration, BuilderEvidence]:
             resource_sample=subsystem["resource_sample"],
             configured_scale=subsystem["configured_scale"],
         )
-        # end_system 关闭作用域，finalize 把定义冻结成不可变 IR，之后才能交给编译器。
-        builder.end_system()
-        frozen = builder.finalize()
-        assert frozen.name == "AuthoringDemo"
-        # 装饰器形式与手工 builder 产出同一种 IR，build() 同样返回冻结结果。
-        definition_builder = DefinitionProbe.build("DefinitionProbe")
-        assert definition_builder.name == "DefinitionProbe"
-        assert DefinitionProbe.fn.__name__ == "DefinitionProbe"
 
-        # 把上面断言的结论搬进 TypedDict，main 就能直接序列化输出。
-        evidence = BuilderEvidence(
-            builder_name=builder.name,
-            root_scope="system",
-            root_path=root_path,
-            subsystem_path=subsystem_path,
-            subsystem_name=subsystem.name,
-            block_path=block_path,
-            block_scope="block",
-            block_count=len(block_rows),
-            blocks=block_rows,
-            resource_paths=resources,
-            signal_kind=x.kind,
-            signal_name=x.name,
-            signal_path=x.path,
-            signal_dim=x.dim,
-            signal_dtype=x.dtype,
-            signal_unit=x.unit,
-            signal_description=x.description,
-            signal_transpose_op=transpose_op,
-            configured_type_id=ConfiguredScale.type_id,
-            system_fn_name=DefinitionProbe.fn.__name__,
-        )
-        return ModelDeclaration(
-            frozen, collector.snapshot(frozen._artifact_schema()), builder.build_stats
-        ), evidence
+    declaration = Root.build("AuthoringDemo")
+    assert observed_signal is not None
+    assert observed_block is not None
+    assert observed_subsystem is not None
+    assert ConfiguredScale.Config is ScaleConfig
+    assert ConfiguredScale.fn.__name__ == "ConfiguredScale"
+    signal = observed_signal
+    evidence = AuthoringEvidence(
+        declaration_name=declaration.name,
+        subsystem_path=observed_subsystem.path,
+        subsystem_name=observed_subsystem.name,
+        block_path=observed_block.path,
+        signal_kind=signal.kind,
+        signal_name=signal.name,
+        signal_path=signal.path,
+        signal_dim=signal.dim,
+        signal_dtype=signal.dtype,
+        signal_unit=signal.unit,
+        signal_description=signal.description,
+        signal_transpose_op=transpose_op,
+        configured_type_id=ConfiguredScale.type_id,
+        system_fn_name=DefinitionProbe.fn.__name__,
+    )
+    return declaration, evidence
 
 
-def run(output: Path) -> tuple[dict[str, list[float]], BuilderEvidence]:
+def run(output: Path) -> tuple[dict[str, list[float]], AuthoringEvidence]:
     """把同一份 IR 编译到 CasADi 目标并执行一次，返回数值结果与证据。"""
-    builder, evidence = build_model()
-    # rebuild 策略不复用缓存，产物写入 output/cache，保证每次示例都真编译一遍。
+    declaration, evidence = build_model()
+    # refresh策略不复用缓存，产物写入 output/cache，保证每次示例都真编译一遍。
     program = compiler.prepare(
-        builder,
+        declaration,
         settings=ModelSettings(),
         context=OperationContext(store=output / "cache", cache="refresh"),
     )
-    model_program = compiler.compile(
+    target_program = compiler.compile(
         program,
         target=targets.casadi,
         options=CompileOptions(),
         context=OperationContext(store=output / "cache", cache="refresh"),
     )
-    model = runtime.bind(model_program)
+    model = runtime.bind(target_program)
     # 连续函数签名固定为 (t, x, xd, u, p)；纯代数模型没有状态，因此只给输入赋值。
     result = model.continuous_fn(
         0.0,
