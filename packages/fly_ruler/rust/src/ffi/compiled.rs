@@ -605,7 +605,7 @@ fn compile_system_ir_inner(mut system_ir: SystemIr) -> PyResult<PyCompiledPlan> 
 
     let block_programs = build_block_programs(&system_ir);
     let execution_slices = build_execution_slices(&topology, &execution_plan, &block_programs)?;
-    let effect_layout = build_effect_layout(&system_ir);
+    let effect_layout = build_effect_layout(&system_ir)?;
 
     Ok(PyCompiledPlan::new(CompiledPlan {
         routing: Some(routing),
@@ -660,7 +660,7 @@ pub struct PyCompiledPlan {
     inner: CompiledPlan,
 }
 
-const COMPILED_PLAN_SCHEMA_VERSION: u32 = 11;
+const COMPILED_PLAN_SCHEMA_VERSION: u32 = 12;
 const COMPILED_PLAN_RECURSION_LIMIT: usize = 2048;
 
 #[derive(Serialize, Deserialize)]
@@ -676,13 +676,38 @@ fn decode_compiled_plan(data: &[u8]) -> Result<CompiledPlan, String> {
         COMPILED_PLAN_RECURSION_LIMIT,
     )
     .map_err(|error| error.to_string())?;
-    if envelope.schema_version != COMPILED_PLAN_SCHEMA_VERSION {
+    if !matches!(envelope.schema_version, 11 | COMPILED_PLAN_SCHEMA_VERSION) {
         return Err(format!(
             "unsupported compiled plan schema version {}; expected {}",
             envelope.schema_version, COMPILED_PLAN_SCHEMA_VERSION
         ));
     }
-    Ok(envelope.plan)
+    let mut plan = envelope.plan;
+    if envelope.schema_version == 11 {
+        // v11 没有诊断注释，但原始表达式保留类型；解码时恢复事实，不按浮点缓冲猜类型。
+        for (block_path, block) in &plan.block_programs {
+            for (name, node) in &block.effects {
+                let metadata = crate::ir::metadata::infer_expr_meta(node)
+                    .map_err(|error| error.reason)?
+                    .ok_or_else(|| {
+                        format!("effect {block_path}::{name}: missing expression type")
+                    })?;
+                let path = block
+                    .effect_output_paths
+                    .get(name)
+                    .cloned()
+                    .unwrap_or_else(|| crate::model::path::make_port_path(block_path, name));
+                plan.effect_layout.set_metadata(
+                    path,
+                    crate::ir::system::EffectMetadata {
+                        dtype: metadata.dtype,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    }
+    Ok(plan)
 }
 
 impl PyCompiledPlan {
@@ -740,9 +765,40 @@ mod compiled_plan_schema_tests {
     use crate::compiler::artifact::CompiledPlan;
 
     #[test]
-    fn previous_compiled_plan_schema_is_rejected_explicitly() {
+    fn schema_11_restores_boolean_effect_type_from_its_expression() {
+        let mut plan = CompiledPlan::default();
+        let mut block = crate::compiler::artifact::BlockProgram::default();
+        block.effects.insert(
+            "flag".into(),
+            crate::ir::ExprNode::Literal {
+                dtype: crate::model::DType::Bool,
+                shape: crate::model::Dimension::Scalar(),
+                value: serde_json::json!(true),
+            },
+        );
+        plan.block_programs.insert("Root.probe".into(), block);
+        plan.effect_layout
+            .add("Root.probe::flag", crate::model::Dimension::Scalar());
+        let mut encoded = Vec::new();
+        ciborium::into_writer(
+            &CompiledPlanEnvelope {
+                schema_version: 11,
+                plan,
+            },
+            &mut encoded,
+        )
+        .unwrap();
+        let bytes = zstd::stream::encode_all(encoded.as_slice(), 3).unwrap();
+        let restored = decode_compiled_plan(&bytes).unwrap();
+        let metadata = restored.effect_layout.metadata("Root.probe::flag").unwrap();
+        assert_eq!(metadata.dtype, crate::model::DType::Bool);
+        assert!(metadata.unit.is_empty());
+    }
+
+    #[test]
+    fn unsupported_compiled_plan_schema_is_rejected_explicitly() {
         let envelope = CompiledPlanEnvelope {
-            schema_version: COMPILED_PLAN_SCHEMA_VERSION - 1,
+            schema_version: COMPILED_PLAN_SCHEMA_VERSION - 2,
             plan: CompiledPlan::default(),
         };
         let mut encoded = Vec::new();

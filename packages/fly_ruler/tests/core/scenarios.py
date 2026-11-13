@@ -112,7 +112,7 @@ def make_native_model(
         )
         interpolated = table(u)
         fr.output("y", 3.0 * x + 4.0 * u + interpolated)
-        fr.effects(interpolated=interpolated)
+        fr.effect("interpolated", interpolated)
         fr.dynamics({x: gain * x + u + interpolated})
 
     @fr.system

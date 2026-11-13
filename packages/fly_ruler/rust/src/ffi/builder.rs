@@ -468,6 +468,7 @@ impl PyIrBuilder {
                 constraints: HashMap::new(),
                 effects: HashMap::new(),
                 effect_output_paths: HashMap::new(),
+                effect_metadata: HashMap::new(),
                 jacobian: None,
             },
         );
@@ -995,70 +996,89 @@ pub fn fr_constrain(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()>
     })
 }
 
-/// 声明作用量：块作用域下写入块的 `effects`；系统/子系统作用域下把表达式降为局部合成 Block 并记录公开作用量路径，重复声明会报错。
-#[pyfunction(name = "_fr_effects")]
-pub fn fr_effects(py: Python<'_>, items: &Bound<'_, PyDict>) -> PyResult<()> {
-    with_current_builder(py, "fr.effects", |builder| {
-        let declarations = items
-            .iter()
-            .map(|(key, value)| Ok((key.extract::<String>()?, py_to_root_expr_node(py, &value)?)))
-            .collect::<PyResult<Vec<_>>>()?;
-
+/// 声明一个持久诊断量，不创建连接端口；显式 dim/dtype 只做一致性检查。
+#[pyfunction(name = "_fr_effect", signature=(name, value, *, unit="", description="", dim=None, dtype=None))]
+pub fn fr_effect(
+    py: Python<'_>,
+    name: &str,
+    value: &Bound<'_, PyAny>,
+    unit: &str,
+    description: &str,
+    dim: Option<Vec<usize>>,
+    dtype: Option<&str>,
+) -> PyResult<()> {
+    with_current_builder(py, "fr.effect", |builder| {
+        validate_declaration_name(name)?;
+        let signal = value.extract::<PyRef<'_, PySignal>>()?;
+        let actual_dim = signal.dimension();
+        let actual_dtype = signal.dtype_value();
+        if let Some(dim) = dim
+            && Dimension::try_from_vec(&dim)? != actual_dim
+        {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "fr.effect: dim does not match expression shape",
+            ));
+        }
+        if let Some(dtype) = dtype
+            && DType::try_from_str(dtype)? != actual_dtype
+        {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "fr.effect: dtype does not match expression type",
+            ));
+        }
+        let expression = py_to_root_expr_node(py, value)?;
+        let metadata = crate::ir::system::EffectMetadata {
+            dtype: actual_dtype,
+            unit: unit.into(),
+            description: description.into(),
+        };
         match builder.scope_stack.last() {
             Some(ScopeFrame::Block { .. }) => {
-                let blk = builder.current_block_mut()?;
-                for (name, expression) in declarations {
-                    blk.effects.insert(name, expression);
+                let block = builder.current_block_mut()?;
+                if block.effects.contains_key(name) {
+                    return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                        "fr.effect: effect '{name}' is already declared"
+                    )));
                 }
+                block.effects.insert(name.into(), expression);
+                block.effect_metadata.insert(name.into(), metadata);
             }
             Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {
                 let scope_path = builder
                     .scope_stack
                     .last()
-                    .map(ScopeFrame::path)
-                    .ok_or_else(|| FlyRulerError::BuilderError {
-                        message: "fr.effects: active scope disappeared.".into(),
-                    })?
+                    .expect("matched scope")
+                    .path()
                     .to_string();
-                for (name, expression) in declarations {
-                    let effect_path = make_port_path(&scope_path, &name);
-                    if builder.ir.blocks.values().any(|block| {
-                        block
-                            .effect_output_paths
-                            .values()
-                            .any(|existing| existing == &effect_path)
-                    }) {
-                        return Err(FlyRulerError::BuilderError {
-                            message: format!(
-                                "fr.effects: effect '{effect_path}' is already declared."
-                            ),
-                        }
-                        .into());
-                    }
-
-                    // Systems do not execute expressions themselves. Lower
-                    // the expression to a local synthetic Block so ordinary
-                    // routing and execution slicing can see every dependency,
-                    // while effect_output_paths preserves the public System
-                    // path instead of exposing the synthetic owner name.
-                    let synth_name = builder.next_expr_name(&format!("effect_{name}"));
-                    let signals = builder.ir.signal_index();
-                    let synth = auto_expr_block(&synth_name, &scope_path, &expression, &signals)?;
-                    let (mut block, connections) = synth_to_block_ir(&synth);
-                    block.type_id = "Effect".to_string();
-                    block.outputs.clear();
-                    block.output_exprs.clear();
-                    block.effects.insert(name.clone(), synth.output_expr_node);
-                    block.effect_output_paths.insert(name, effect_path);
-                    builder.ir.blocks.insert(synth.path, block);
-                    builder.ir.connections.extend(connections);
+                let effect_path = make_port_path(&scope_path, name);
+                if builder.ir.blocks.values().any(|block| {
+                    block
+                        .effect_output_paths
+                        .values()
+                        .any(|path| path == &effect_path)
+                }) {
+                    return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                        "fr.effect: effect '{effect_path}' is already declared"
+                    )));
                 }
+                // 合成块只负责调度，公开路径始终属于声明系统。
+                let synth_name = builder.next_expr_name(&format!("effect_{name}"));
+                let signals = builder.ir.signal_index();
+                let synth = auto_expr_block(&synth_name, &scope_path, &expression, &signals)?;
+                let (mut block, connections) = synth_to_block_ir(&synth);
+                block.type_id = "Effect".into();
+                block.outputs.clear();
+                block.output_exprs.clear();
+                block.effects.insert(name.into(), synth.output_expr_node);
+                block.effect_metadata.insert(name.into(), metadata);
+                block.effect_output_paths.insert(name.into(), effect_path);
+                builder.ir.blocks.insert(synth.path, block);
+                builder.ir.connections.extend(connections);
             }
             None => {
-                return Err(FlyRulerError::BuilderError {
-                    message: "fr.effects: no active system or block scope.".into(),
-                }
-                .into());
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "fr.effect: no active system or block scope",
+                ));
             }
         }
         Ok(())
@@ -1304,6 +1324,7 @@ pub fn fr_jacobian(
                 constraints: HashMap::new(),
                 effects: HashMap::new(),
                 effect_output_paths: HashMap::new(),
+                effect_metadata: HashMap::new(),
                 jacobian: Some(request),
             },
         );

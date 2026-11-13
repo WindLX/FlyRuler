@@ -1,6 +1,6 @@
 # 记录器、Parquet 布局与回读
 
-`fly_ruler_std.runtime.record` 将模型数组转换为列式数据。`Recorder` 收集样本并整体保存，`AsyncRecorder` 提供异步入队，`Loader` 依据同一模型的布局还原信号索引。本章说明生成文件的逻辑结构，供记录器开发、数据分析和图工具集成使用。
+`fly_ruler_std.runtime.record` 将模型数组转换为列式数据。`Recorder` 收集样本并整体保存，`AsyncRecorder` 提供异步入队，`Loader` 依据记录保存的规范变量描述还原信号索引；旧记录可显式传入匹配模型。本章说明生成文件的逻辑结构，供记录器开发、数据分析和图工具集成使用。
 
 ## 从采样到文件
 
@@ -11,12 +11,12 @@
 | `record/layout.py` | `RecordSample`、取值规范化、类别排序与分量列名展开 |
 | `record/recorder.py` | 累积样本、批量展开、构造 Polars 表、保存 Parquet 与 JSON |
 | `record/async_recorder.py` | 队列、背压与丢弃策略、后台转交同步记录器 |
-| `record/loader.py` | 读取文件、按模型解析名称、路径/时间/batch 筛选 |
+| `record/loader.py` | 读取文件、解析保存的变量描述、路径/时间/batch 筛选 |
 | `record/types.py` | `RecordKind`、`RecordValue` 与 JSON 类型 |
 
 `record` 将各类别数组展平成宿主向量，追加一条 `RecordSample(batch_idx, step, time, values)`。路径映射通过模型变量空间组装；`y` 与 `effect` 映射中未给出的变量补零。整个类别传 `None` 表示该样本不记录该类别。后端数组（CasADi `DM`、JAX 设备数组 张量）由记录边界经 `model.to_numpy(...)` 转成宿主数组，调用方不需要先转换。
 
-`_save` 一次性构造整张表并调用 Polars 的 `write_parquet`。这是内存累积后的整体写入，不是按采样追加 Parquet，也不是流式分区存储。长运行的内存开销随样本数与记录维度增长，异步队列不会消除底层样本的内存占用。
+`save` 一次性构造整张表并调用 Polars 的 `write_parquet`。这是内存累积后的整体写入，不是按采样追加 Parquet，也不是流式分区存储。长运行的内存开销随样本数与记录维度增长，异步队列不会消除底层样本的内存占用。
 
 `Recorder`、`AsyncRecorder` 和 `Loader` 接受标量 `RuntimeInstance` 或固定批大小 `BatchModel`。批量模型直接提供摘要、NumPy 转换和路径索引；记录器按相同单实例布局生成列名。对 `record` 的状态/输入/参数路径映射，`layout.py` 使用单行变量视图组装并保留默认值，不将单条样本解释成整个 `(B,D)` 调用。`record_batch` 仍接收时间堆叠后的 `(B,T,D)` 数组。
 
@@ -28,12 +28,12 @@ results/takeoff/
 └── takeoff_metadata.json
 ```
 
-`Recorder(model, output_dir="results/takeoff")._save("takeoff")` 使用不带扩展名的 stem；默认 stem 是 `simulation_data`。两个文件位于同一目录。JSON 是独立的旁置文件，不是嵌入 Parquet 的 FlyRuler 元数据。
+`Recorder(model, output_dir="results/takeoff").save("takeoff")` 使用不带扩展名的 stem；默认 stem 是 `simulation_data`。两个文件位于同一目录。JSON 是独立的旁置文件，不是嵌入 Parquet 的 FlyRuler 元数据。
 
 - 构造时创建输出目录，`record` 只追加内存样本。
-- `_save` 写出全部现存样本，同名文件覆盖；保存后不清空样本。
+- `save` 写出全部现存样本，同名文件覆盖；保存后不清空样本。
 - `clear` 清空样本和活跃类别，不删除文件，也不重新设置构造时间戳。
-- 没有样本时，`_save` 打印提示并返回，不生成文件。
+- 没有样本时，`save` 打印提示并返回，不生成文件。
 - Parquet 先写、JSON 后写，两次写入没有事务封装；中途失败可能留下不成对的文件。
 
 ## Parquet 的行布局
@@ -90,12 +90,13 @@ results/takeoff/
 
 ## JSON 元数据布局
 
-顶层字段由 `Recorder` 构造与 `_save` 填写：
+顶层字段由 `Recorder` 构造与 `save` 填写：
 
 | 字段 | 内容 |
 | --- | --- |
 | `timestamp` | 记录器构造时的本地时间，`datetime.now().isoformat()`，不带时区偏移 |
 | `compiled_model` | `model.dump()` 的可 JSON 序列化摘要 |
+| `spaces` | 各规范空间的 VariableInfo：完整路径、显示名、dim、逻辑 dtype、unit、description、槽位与默认值标记 |
 | `total_records` | 此次保存的行数，包含所有 batch |
 | `save_timestamp` | 本次保存的本地时间，格式同 `timestamp` |
 | `columns` | 与 Parquet 表顺序一致的完整列名列表，包括三个系统列 |
@@ -113,11 +114,11 @@ results/takeoff/
 
 这个摘要不是模型归档：不包含完整的变量路径映射、类型、单位、描述或默认值，也没有记录格式版本字段。列名的分量后缀不足以恢复全部形状，例如单列不能区分 `()` 和 `(1,)`，高阶张量只保留展平索引。不要把 `compiled_model` 当作可独立重建 `RuntimeInstance` 的序列化结果。
 
-Plot 可以读数值列；展示完整端口信息时还需要能够关联模型产物中的描述。仅复制 Parquet 与 JSON 可以携带记录数据，但不保证携带完整的模型说明。
+Loader.info(kind, path) 从 spaces 读取只读 VariableInfo，不需要原模型；effect 使用单数 kind。Parquet 与 JSON 一起携带 spaces，可独立读取已保存的变量说明，不依赖原运行对象。
 
 ## Loader 如何回读
 
-`Loader(data_dir, filename=..., model=model)` 先读取 JSON，再读取 Parquet。`model` 是必需参数，应使用与记录匹配的路径、名称和形状布局。Loader 将变量列按类别与名称分组，以模型解析布局简写到完整路径，并保存对应的列下标与形状；元数据不会替代这个模型。
+`Loader(data_dir, filename=..., model=model)` 先读取 JSON，再读取 Parquet。当前记录通过 spaces 中的显示名/完整路径映射和声明形状建立列索引，model 可以省略。显式传入 model 时仍使用原有模型路径解析；没有 spaces 的旧记录也保留这条入口。metadata 中存在 spaces 但结构非法时明确报错，不根据列名猜测类型或单位。
 
 - `get_dataframe(batch_id=...)` 返回 Polars 表，保持文件行顺序。
 - `get_x` 等方法返回 `(N, D)` 的宿主数组，矩阵也保持展平，不恢复为 `(N, rows, cols)`。

@@ -2,18 +2,22 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 
 import numpy as np
 import polars as pl
 import pytest
+from fly_ruler_core.model.description import (
+    ModelDescription,
+    VariableInfo,
+    VariableSpaceDescription,
+)
 from fly_ruler_std.runtime.record import AsyncRecorder, Recorder
 
 
 class _FakeSpace:
     def __init__(self) -> None:
-        self.infos: tuple[Any, ...] = ()
+        self.infos: tuple[VariableInfo, ...] = ()
 
     @property
     def total_size(self) -> int:
@@ -34,6 +38,26 @@ class _FakeModel:
         self.u = _FakeSpace()
         self.p = _FakeSpace()
         self.effects = _FakeSpace()
+
+    @property
+    def description(self) -> ModelDescription:
+        spaces = {
+            "x": self.x,
+            "xd": self.xd,
+            "y": self.y,
+            "u": self.u,
+            "p": self.p,
+            "effects": self.effects,
+        }
+        return ModelDescription(
+            "fake",
+            (),
+            {
+                kind: VariableSpaceDescription(kind, space.total_size, space.infos)
+                for kind, space in spaces.items()
+            },
+            (),
+        )
 
     def dump(self) -> dict[str, str]:
         return {"model": "fake"}
@@ -84,13 +108,16 @@ def test_async_recorder_flattens_mapping_matrices_in_row_major_order(
     async def scenario() -> AsyncRecorder[object]:
         model = _fake_model()
         model.effects.infos = (
-            SimpleNamespace(
+            VariableInfo(
                 name="Root.block::matrix",
                 path="Root.block::matrix",
                 dim=(2, 2),
                 start=0,
                 size=4,
-                slice=slice(0, 4),
+                kind="effects",
+                unit="",
+                description="",
+                has_default=False,
             ),
         )
         recorder = AsyncRecorder(model, tmp_path)
@@ -172,13 +199,16 @@ def test_async_recorder_context_manager_closes(tmp_path: Path) -> None:
 def test_recorder_mapping_input_is_normalized_once(tmp_path: Path) -> None:
     model = _fake_model()
     model.y.infos = (
-        SimpleNamespace(
+        VariableInfo(
             path="Root.y",
             name="Root.y",
             dim=(2,),
             start=0,
             size=2,
-            slice=slice(0, 2),
+            kind="y",
+            unit="",
+            description="",
+            has_default=False,
         ),
     )
     model.y.resolve = lambda key: ["Root.y"] if key == "out" else [key]

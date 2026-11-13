@@ -14,9 +14,13 @@ from typing import cast
 
 import numpy as np
 import polars as pl
+from fly_ruler_core.model.description import VariableInfo
 from fly_ruler_core.runtime import BatchModel, RuntimeInstance
+from pydantic import TypeAdapter
 
-from .types import JsonObject
+from .types import JsonObject, RecordKind
+
+_SPACES = TypeAdapter(dict[str, list[VariableInfo]])
 
 
 @dataclass(frozen=True)
@@ -30,8 +34,8 @@ class _ColumnInfo:
 class Loader:
     """读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
-    配合 `RuntimeInstance` 可按完整信号路径访问各变量空间，并支持索引、时间区间
-    与批次过滤。
+    通过保存的 spaces 可独立按完整路径访问变量与元数据，支持索引、时间区间与
+    批次过滤；旧记录可显式提供匹配的 RuntimeInstance。
 
     Examples:
         ```python
@@ -56,7 +60,7 @@ class Loader:
         Args:
             data_dir: 存放 parquet 与元数据的目录。
             filename: 数据文件名（不含扩展名），默认 `simulation_data`。
-            model: 可选编译模型；按完整列读取无需模型，路径与形状解析需要模型。
+            model: 可选匹配模型；旧记录缺少 spaces 时，路径解析需要此参数。
         """
         self._data_dir = Path(data_dir)
         self._model = model
@@ -65,6 +69,13 @@ class Loader:
         meta_path = self._data_dir / f"{filename}_metadata.json"
         with open(meta_path) as f:
             self._metadata = cast(JsonObject, json.load(f))
+
+        spaces = self._metadata.get("spaces")
+        self._spaces = (
+            {}
+            if spaces is None
+            else _SPACES.validate_json(json.dumps(spaces), strict=True)
+        )
 
         # Load parquet
         parquet_path = self._data_dir / f"{filename}.parquet"
@@ -75,6 +86,24 @@ class Loader:
         self._path_aliases: dict[tuple[str, str], str] = {}
         if model is not None:
             self._build_column_map()
+        elif self._spaces:
+            # 旧列名使用显示名；身份和形状从记录保存的规范描述解析，不猜路径。
+            recorded_infos: dict[tuple[str, str], VariableInfo] = {}
+            for space, infos in self._spaces.items():
+                kind = "effect" if space == "effects" else space
+                for info in infos:
+                    recorded_infos[(kind, info.path)] = info
+                    recorded_infos[(kind, info.name)] = info
+            for column_index, column in enumerate(self._df.columns):
+                if self._COL_PATTERN.match(column) is None:
+                    continue
+                kind, recorded_name, _ = self._parse_column_name(column)
+                info = recorded_infos[(kind, recorded_name)]
+                self._path_aliases[(kind, recorded_name)] = info.path
+                key = (kind, info.path)
+                if key not in self._col_map:
+                    self._col_map[key] = _ColumnInfo([], list(info.dim))
+                self._col_map[key].col_indices.append(column_index)
 
     # ------------------------------------------------------------------
     # Column parsing & mapping
@@ -175,7 +204,8 @@ class Loader:
 
         Args:
             var_type: 变量类别，取 `x`、`xd`、`y`、`u`、`p`、`effect` 之一。
-            path: 信号完整路径（需要 `model`）；为 `None` 时返回该类别下的所有列。
+            path: 完整信号路径；需要保存的 spaces 或显式 model。
+                None 返回该类别下的所有列。
             index: 非标量信号末维上的可选下标。
             time_range: 可选的 `(起始, 结束)` 时间过滤。
             batch_id: 可选的批次下标过滤。
@@ -207,7 +237,7 @@ class Loader:
             return arr
 
         # Path-based lookup (requires model / col_map)
-        if self._model is None:
+        if self._model is None and not self._spaces:
             raise ValueError(
                 "Path-based access requires a RuntimeInstance. "
                 "Pass `model=` when constructing Loader."
@@ -389,6 +419,25 @@ class Loader:
     # ------------------------------------------------------------------
     # Meta properties
     # ------------------------------------------------------------------
+
+    def info(self, kind: RecordKind, path: str) -> VariableInfo:
+        """读取记录自身保存的变量元数据，不要求绑定原模型。
+
+        Args:
+            kind: 记录空间 x/xd/y/u/p/effect；诊断量使用单数 effect。
+            path: 声明的完整公开路径，不使用短名推测身份。
+
+        Returns:
+            含逻辑 dtype、单位、说明、原始形状和扁平槽位的只读描述。
+
+        Raises:
+            KeyError: 记录未保存该变量元数据，包括不带 spaces 的旧记录。
+        """
+        space = "effects" if kind == "effect" else kind
+        for info in self._spaces.get(space, []):
+            if info.path == path:
+                return info
+        raise KeyError(f"Record has no saved metadata for {kind}:{path}")
 
     @property
     def metadata(self) -> JsonObject:

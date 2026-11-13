@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Generic, TypeVar, overload
@@ -73,6 +74,12 @@ class Recorder(Generic[ArrayT]):
 
         self._metadata: JsonObject = {
             "timestamp": datetime.now().isoformat(),
+            "spaces": _json_value(
+                {
+                    kind: [asdict(info) for info in space.infos]
+                    for kind, space in model.description.spaces.items()
+                }
+            ),
             "compiled_model": {
                 str(key): _json_value(value) for key, value in self.model.dump().items()
             },

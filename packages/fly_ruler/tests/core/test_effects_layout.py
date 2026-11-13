@@ -37,7 +37,8 @@ def Sensor() -> None:
     x = fr.state("x", 1)
     fr.dynamics({x: u})
     fr.output("value", x + u)
-    fr.effects(first=x + 10, second=fr.math.concatenate([x + 20, x + 30]))
+    fr.effect("first", x + 10)
+    fr.effect("second", fr.math.concatenate([x + 20, x + 30]))
 
 
 @fr.system
@@ -47,7 +48,7 @@ def Probe() -> None:
     u >> a.u
     a.value >> b.u
     fr.export(y=b.value)
-    fr.effects(root=u + 100)
+    fr.effect("root", u + 100)
 
 
 def _layout(program: ModelProgram) -> list[tuple[str, int, int, tuple[int, ...]]]:

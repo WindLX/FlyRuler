@@ -20,7 +20,7 @@
 | 输入端口 | input | 块或系统接收外部量的端口，用 `fr.input` 声明；写在系统函数体里时表示根输入。 | [声明式建模](concepts/modeling.md) |
 | 参数 | param | 带默认值、可在运行期整体覆盖的量，用 `fr.param` 声明。 | [声明式建模](concepts/modeling.md) |
 | 输出 | output | 对外暴露的量，用 `fr.output` 声明，也可以是新的组合表达式。 | [声明式建模](concepts/modeling.md) |
-| 派生量 | effects | 每个仿真步都计算、但不进入状态与积分的量，用 `fr.effects` 声明。 | [声明式建模](concepts/modeling.md) |
+| 派生量 | effects | 每个仿真步都计算、但不进入状态与积分的量，用 `fr.effect` 声明。 | [声明式建模](concepts/modeling.md) |
 | 状态约束 | constrain | 积分之后对状态做的替换，用 `fr.constrain` 声明，例如四元数归一化。 | [声明式建模](concepts/modeling.md) |
 | 完整路径 | path | 由根系统名、实例名与端口名组成的唯一标识，形如 `Root.plant::x` 或 `Root::position`。 | [声明式建模](concepts/modeling.md) |
 | 变量视图 | VariableView | 按完整路径读写初值、参数与运行期输入的对象。 | [编译与后端](concepts/compilation.md) |

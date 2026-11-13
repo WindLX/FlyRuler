@@ -23,7 +23,7 @@
 
 连续状态用 `fr.state`，其右端由 `fr.dynamics({x: dx})` 声明；离散状态用 `fr.dstate`，下一采样值由 `fr.next_step({state: next_value})` 声明。`Memory` 令输出等于当前离散状态、下一值等于当前输入；`Delay` 把 `(steps, prod(shape))` 缓冲区移位后输出队尾。两者的配置初值成为 `model.xd.build()` 的默认初态，并非每步重置指令。
 
-`fr.output` 把表达式纳入公开输出向量，`fr.effects` 声明求值时伴随产生的诊断/派生量，但 effects 不成为状态导数，也不会因此自动成为外部输出；是否导出应看父块如何处理这些值。比如 `ConstantGravity` 输出 NED 重力力，同时声明 `gravity_norm` effect。需要动态记忆的量选 state/dstate；需要作为模型接口读取的量选 output；只需随方程求值携带的诊断量才选 effects。
+`fr.output` 把表达式纳入公开输出向量，`fr.effect` 声明求值时伴随产生的诊断/派生量，但 effects 不成为状态导数，也不会因此自动成为外部输出；是否导出应看父块如何处理这些值。比如 `ConstantGravity` 输出 NED 重力力，同时声明 `gravity_norm` effect。需要动态记忆的量选 state/dstate；需要作为模型接口读取的量选 output；只需随方程求值携带的诊断量才选 effects。
 
 离散目录还提供 `StateSpace` 和 `LPVStateSpace`：共享配置但接收已离散矩阵，采用 dstate 与步初采样的 next_step。四个版本都有 x_out；连续版是当前连续状态，离散版是提交前的旧离散状态，下一状态通过 xd_next 返回。
 

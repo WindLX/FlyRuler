@@ -63,6 +63,9 @@ pub struct PyVariableRefPlan {
     /// 变量形状。
     #[pyo3(get)]
     pub dim: Vec<usize>,
+    /// 声明或表达式的逻辑类型，不等同于打包缓冲区的浮点存储类型。
+    #[pyo3(get)]
+    pub dtype: String,
     /// 量纲单位。
     #[pyo3(get)]
     pub unit: String,

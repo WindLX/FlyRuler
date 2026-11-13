@@ -55,12 +55,12 @@ def Motor() -> None:
 | `fr.next_step({dstate: 表达式}, sample_at="end")` | 仅块 | 声明离散候选的采样阶段：`start` 或默认 `end`，均在积分后提交 |
 | `fr.constrain({state: 表达式})` | 仅块 | 积分之后把状态替换为约束表达式的结果，例如四元数归一化 |
 | `fr.output(name, value, *, dim=None, dtype=None, unit="", description="")` | 仅块 | 声明块输出，`dim` 与 `dtype` 省略时从表达式推断 |
-| `fr.effects(name=表达式)` | 块或系统 | 声明每步求值的派生量，路径为 `<拥有者>::<名字>`，便于观察而不进入状态 |
+| `fr.effect(name, value, *, unit="", description="", dim=None, dtype=None)` | 块或系统 | 声明每步求值的派生量，路径为 `<拥有者>::<名字>`，便于观察而不进入状态 |
 | `fr.export(**{名字: 表达式})` | 仅系统 | 声明根输出，表达式可以是块输出，也可以是新组合（如 `error=ref - y`） |
 | `fr.connect(src, dst)` 或 `src >> dst` | 仅系统 | 把源端口连到目标端口，目标是组件输入 |
 | `fr.jacobian(*, output, wrt, name=None)` | 仅系统 | 声明两个物理信号之间的雅可比，编译期求值 |
 
-`fr.effects` 的表达式每个仿真步都会求值并随 `discrete_fn` 返回，适合记录能量、迎角这类派生量；它不会进入状态向量，也不会影响积分。
+`fr.effect` 的表达式每个仿真步都会求值并随 `discrete_fn` 返回，适合记录能量、迎角这类派生量；它不会进入状态向量，也不会影响积分。每个诊断量单独声明；同一作用域重名会报错。unit/description 是显式注释，dim/dtype 省略时从表达式推断，提供时只校验一致性，不做转换。
 
 ## 完整路径与命名
 

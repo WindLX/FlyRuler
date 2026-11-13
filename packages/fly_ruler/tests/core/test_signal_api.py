@@ -111,7 +111,7 @@ def test_stateless_system_expression_compiles_and_traces_effect() -> None:
         b = fr.input("b", (1,))
         y = a + b
         fr.output("y", y)
-        fr.effects(sum_value=y)
+        fr.effect("sum_value", y)
 
     @fr.system
     def Sys():

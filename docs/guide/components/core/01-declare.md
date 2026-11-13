@@ -14,10 +14,19 @@ core 的模型由一次声明过程产生：你在 `@fr.block` 与 `@fr.system` 
 - `response = position + 2.0 * command` 是符号表达式，声明期不做数值计算，也不会立刻得到数组。
 - `fr.dynamics({position: command})` 给出连续状态的导数，键是状态信号，值是导数表达式。
 - `fr.constrain({position: fr.math.clip(position, -1.0, 1.0)})` 声明状态约束，每一步推进后按声明投影一次。
-- `fr.effects(command_norm=fr.math.norm(command))` 声明派生量：它随一次调用算出来，但不参与状态推进，也不进入状态向量。
+- `fr.effect("command_norm", fr.math.norm(command))` 声明派生量：它随一次调用算出来，但不参与状态推进，也不进入状态向量。
 - `fr.output("response", response)` 把表达式暴露成块的输出端口。
 
 块函数体里只应该出现声明函数与符号运算。声明期没有数值，所以 `if x > 0`、`np.array(...)`、读写文件这些写法都不成立；需要在运行期做的判断，用 `fr.math` 里的条件算子表达，或者放到调用者一侧。
+
+诊断量可以附带单位和说明，也可以断言推断出的形状与逻辑类型：
+
+```python
+fr.effect("energy", 0.5 * mass * speed**2, unit="J", description="动能")
+fr.effect("over_limit", speed > limit, dtype="Bool", description="超速标志")
+```
+
+`fr.effect` 返回 None，不创建可接线端口。形状和类型仍由表达式决定，dim/dtype 不执行 reshape、广播或类型转换。`model.effects.info(path)` 可以读取完整路径、dim、dtype、unit 和 description；Bool 是逻辑类型，混合诊断向量的存储仍遵循目标的浮点 ABI。
 
 ## 组装系统
 
@@ -42,7 +51,7 @@ core 的模型由一次声明过程产生：你在 `@fr.block` 与 `@fr.system` 
 | --- | --- | --- |
 | `fr.dynamics` / `fr.next_step` | 状态推进 | `discrete_fn` 返回的新状态 |
 | `fr.constrain` | 每步投影 | 不单独返回，体现在推进结果里 |
-| `fr.effects` | 一次调用的派生量 | `model.effects.read(result.effects, by="path")` |
+| `fr.effect` | 一次调用的派生量 | `model.effects.read(result.effects, by="path")` |
 | 普通 `fr.output` | 输出 | `model.y.read(result.y, by="path")` |
 
 `fr.jacobian` 声明的是一段符号 Jacobian，它同样通过导出量对外可见：
@@ -103,7 +112,7 @@ effectiveness_jacobian = ca.jacobian(ca.vec(effectiveness), feedback)
 
 ## 这一章用到的 API
 
-- [声明接口](/api/core/api/index)：`fr.block`、`fr.system`、`fr.input`、`fr.state`、`fr.dynamics`、`fr.constrain`、`fr.effects`、`fr.output`、`fr.export`、`fr.jacobian`
+- [声明接口](/api/core/api/index)：`fr.block`、`fr.system`、`fr.input`、`fr.state`、`fr.dynamics`、`fr.constrain`、`fr.effect`、`fr.output`、`fr.export`、`fr.jacobian`
 - [编译器与编译计划](/api/core/compiler/index)：`compiler.prepare`、`compiler.compile`、`ModelSettings`
 - [运行期与变量视图](/api/core/runtime/index)：`RuntimeInstance` 与各变量视图
 - 概念页[声明式建模](/guide/concepts/modeling)：声明函数的职责与完整路径的组成

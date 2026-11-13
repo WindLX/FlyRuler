@@ -331,7 +331,7 @@ def test_all_expression_registration_boundaries_apply_actual_root_budget(
             case "constrain":
                 fr.constrain({x: value})
             case "block_effect":
-                fr.effects(audit=value)
+                fr.effect("audit", value)
 
     @fr.system
     def AllRoots() -> None:
@@ -342,7 +342,7 @@ def test_all_expression_registration_boundaries_apply_actual_root_budget(
             value = fr.math.sin(value) + fr.math.cos(value)
         match boundary:
             case "system_effect":
-                fr.effects(audit=value)
+                fr.effect("audit", value)
             case "connection":
                 value >> block.u
             case "system_output":

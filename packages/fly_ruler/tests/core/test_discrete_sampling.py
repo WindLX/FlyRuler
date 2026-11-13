@@ -31,7 +31,7 @@ def sampling_source(sample_at: Literal["start", "end"] = "start") -> ModelDeclar
         fr.next_step({ticks: ticks + 1.0})
         audit = x + 10 * h + 100 * z + fr.time() + u
         fr.output("audit", audit)
-        fr.effects(audit=audit)
+        fr.effect("audit", audit)
 
     @fr.system
     def SamplingSystem() -> None:

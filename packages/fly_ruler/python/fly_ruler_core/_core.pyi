@@ -644,15 +644,16 @@ def _fr_constrain(mapping: dict[Any, Any]) -> None:
     """
     ...
 
-def _fr_effects(items: dict[Any, Any]) -> None:
-    """登记效应表达式；块作用域直接写入该块，系统作用域落到合成块。
-
-    Args:
-        items: 效应名到表达式的映射。
-
-    Raises:
-        ValueError: 没有活动作用域，或系统作用域内效应路径重复。
-    """
+def _fr_effect(
+    name: str,
+    value: PySignal,
+    *,
+    unit: str = "",
+    description: str = "",
+    dim: list[int] | tuple[int, ...] | None = None,
+    dtype: str | None = None,
+) -> None:
+    """登记一个诊断量，校验重复名及显式形状/逻辑类型，保存声明元数据。"""
     ...
 
 def _fr_connect(src_signal: PySignal, dst_signal: PySignal) -> None:
@@ -1662,6 +1663,11 @@ class PyVariableRefPlan:
     @property
     def dim(self) -> list[int]:
         """变量形状。"""
+        ...
+
+    @property
+    def dtype(self) -> str:
+        """声明或表达式的逻辑类型 Float/Bool，不是打包缓冲区的存储 dtype。"""
         ...
 
     @property

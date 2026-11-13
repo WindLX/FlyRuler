@@ -31,7 +31,7 @@ def Oscillator() -> None:
     state = fr.state("state", (2,), unit="mixed", description="位移与速度")
     damping = fr.param("damping", default=0.15, unit="1/s")
     fr.output("position", state[0], unit="m")
-    fr.effects(energy=state[0] ** 2 + state[1] ** 2)
+    fr.effect("energy", state[0] ** 2 + state[1] ** 2, description="状态平方和诊断")
     # 状态方程 state_dot = [v, F - c*v]；状态含位移与速度，故单位标注 mixed。
     fr.dynamics({state: fr.math.stack([state[1], command[0] - damping * state[1]])})
 

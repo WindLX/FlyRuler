@@ -24,7 +24,7 @@ def _make_model(artifact_dir: Path | None = None) -> runtime.CasadiModel:
         )
         interpolated = table(u)
         fr.output("y", x + interpolated)
-        fr.effects(interpolated=interpolated)
+        fr.effect("interpolated", interpolated)
         fr.dynamics({x: -2.0 * x + u + interpolated})
 
     @fr.system

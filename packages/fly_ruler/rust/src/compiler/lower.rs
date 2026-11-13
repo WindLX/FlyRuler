@@ -301,6 +301,7 @@ pub(crate) fn synth_to_block_ir(synth: &SyntheticExprBlock) -> (BlockIr, Vec<Con
         constraints: HashMap::new(),
         effects: HashMap::new(),
         effect_output_paths: HashMap::new(),
+        effect_metadata: HashMap::new(),
         jacobian: None,
     };
 

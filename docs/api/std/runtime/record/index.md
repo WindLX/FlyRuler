@@ -45,7 +45,7 @@ class Recorder(model: RuntimeInstance[ArrayT] | BatchModel[ArrayT], output_dir: 
 | <code>model</code> | <code>BatchModel[ArrayT] \| RuntimeInstance[ArrayT]</code> | <code>—</code> | 提供单实例变量布局的标量或批量已编译模型。 |
 | <code>output_dir</code> | <code>Path \| str</code> | <code>'./results'</code> | parquet 与元数据的输出目录，默认 <code>./results</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:54`
 
 <a id="recorder-model"></a>
 
@@ -57,7 +57,7 @@ model = model
 
 用于规范化取值与生成列名的已编译模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:64`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:65`
 
 <a id="recorder-output_dir"></a>
 
@@ -69,7 +69,7 @@ output_dir = Path(output_dir)
 
 parquet 与元数据的输出目录，构造时创建。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:66`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:67`
 
 <a id="recorder-record"></a>
 
@@ -95,7 +95,7 @@ def record(step: int, time: float, x: RecordValue = None, xd: RecordValue = None
 | <code>effect</code> | <code>RecordValue</code> | <code>None</code> | 效果或探测量，取值形式同 <code>x</code>。 |
 | <code>batch_idx</code> | <code>int</code> | <code>0</code> | 批次索引，默认 0。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:88`
 
 <a id="recorder-record_batch"></a>
 
@@ -127,7 +127,7 @@ def record_batch(times: ArrayLike, x: ArrayLike | None = None, xd: ArrayLike | N
 | ----------------------- | -------------------------------------------- |
 | <code>ValueError</code> | 数据批大小与绑定的批量模型视图不一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:117`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:124`
 
 <a id="recorder-clear"></a>
 
@@ -139,7 +139,7 @@ def clear() -> None
 
 清空已记录样本与活跃变量类别。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:174`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:181`
 
 <a id="recorder-save"></a>
 
@@ -157,7 +157,7 @@ def save(filename: str = 'simulation_data') -> None
 | --- | --- | --- | --- |
 | <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | 输出文件名（不含扩展名），默认 <code>simulation_data</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:179`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:186`
 
 <a id="recorder-get_dataframe"></a>
 
@@ -181,7 +181,7 @@ def get_dataframe(batch_id: int | None = None) -> pl.DataFrame
 | ------------------------- | ------------------------------------- |
 | <code>pl.DataFrame</code> | 与保存Parquet相同布局的Polars数据表。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:211`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:218`
 
 <a id="recorder-samples"></a>
 
@@ -193,7 +193,7 @@ samples: tuple[RecordSample, ...]
 
 已记录样本的不可变快照。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:228`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:235`
 
 <a id="recorder-metadata"></a>
 
@@ -205,9 +205,9 @@ metadata: JsonObject
 
 元数据字典的浅拷贝，含时间戳与编译模型信息。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:233`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:240`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:36`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/recorder.py:37`
 
 <a id="asyncrecorder"></a>
 
@@ -431,7 +431,7 @@ class Loader(data_dir: Path | str, filename: str = 'simulation_data', *, model: 
 
 读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
-配合 `RuntimeInstance` 可按完整信号路径访问各变量空间，并支持索引、时间区间与批次过滤。
+通过保存的 spaces 可独立按完整路径访问变量与元数据，支持索引、时间区间与批次过滤；旧记录可显式提供匹配的 RuntimeInstance。
 
 ```python
 loader = Loader("./results_step", model=compiled_model)
@@ -456,9 +456,9 @@ def __init__(data_dir: Path | str, filename: str = 'simulation_data', *, model: 
 | --- | --- | --- | --- |
 | <code>data_dir</code> | <code>Path \| str</code> | <code>—</code> | 存放 parquet 与元数据的目录。 |
 | <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | 数据文件名（不含扩展名），默认 <code>simulation_data</code>。 |
-| <code>model</code> | <code>RuntimeInstance \| BatchModel \| None</code> | <code>None</code> | 可选编译模型；按完整列读取无需模型，路径与形状解析需要模型。 |
+| <code>model</code> | <code>RuntimeInstance \| BatchModel \| None</code> | <code>None</code> | 可选匹配模型；旧记录缺少 spaces 时，路径解析需要此参数。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:51`
 
 <a id="loader-get_dataframe"></a>
 
@@ -482,7 +482,7 @@ def get_dataframe(batch_id: int | None = None) -> pl.DataFrame
 | --- | --- |
 | <code>pl.DataFrame</code> | 与 <code>Recorder</code> 相同列布局的 Polars DataFrame。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:249`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:279`
 
 <a id="loader-get_x"></a>
 
@@ -509,7 +509,7 @@ def get_x(path: str | None = None, index: int | None = None, time_range: tuple[f
 | --- | --- |
 | <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:263`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:293`
 
 <a id="loader-get_xd"></a>
 
@@ -536,7 +536,7 @@ def get_xd(path: str | None = None, index: int | None = None, time_range: tuple[
 | --- | --- |
 | <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:284`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:314`
 
 <a id="loader-get_y"></a>
 
@@ -563,7 +563,7 @@ def get_y(path: str | None = None, index: int | None = None, time_range: tuple[f
 | --- | --- |
 | <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:305`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:335`
 
 <a id="loader-get_u"></a>
 
@@ -590,7 +590,7 @@ def get_u(path: str | None = None, index: int | None = None, time_range: tuple[f
 | --- | --- |
 | <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:326`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:356`
 
 <a id="loader-get_p"></a>
 
@@ -617,7 +617,7 @@ def get_p(path: str | None = None, index: int | None = None, time_range: tuple[f
 | --- | --- |
 | <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:347`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:377`
 
 <a id="loader-get_effect"></a>
 
@@ -644,7 +644,38 @@ def get_effect(path: str | None = None, index: int | None = None, time_range: tu
 | --- | --- |
 | <code>np.ndarray</code> | 形状 <code>(记录数, 维度)</code> 的数组；对标量信号使用 <code>index</code> 时为一维。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:368`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:398`
+
+<a id="loader-info"></a>
+
+#### `info`
+
+```python
+def info(kind: RecordKind, path: str) -> VariableInfo
+```
+
+读取记录自身保存的变量元数据，不要求绑定原模型。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>kind</code> | <code>RecordKind</code> | <code>—</code> | 记录空间 x/xd/y/u/p/effect；诊断量使用单数 effect。 |
+| <code>path</code> | <code>str</code> | <code>—</code> | 声明的完整公开路径，不使用短名推测身份。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>VariableInfo</code> | 含逻辑 dtype、单位、说明、原始形状和扁平槽位的只读描述。 |
+
+**异常**
+
+| 类型                  | 说明                                               |
+| --------------------- | -------------------------------------------------- |
+| <code>KeyError</code> | 记录未保存该变量元数据，包括不带 spaces 的旧记录。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:423`
 
 <a id="loader-metadata"></a>
 
@@ -656,7 +687,7 @@ metadata: JsonObject
 
 从 JSON 加载的完整元数据字典。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:394`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:443`
 
 <a id="loader-columns"></a>
 
@@ -668,7 +699,7 @@ columns: list[str]
 
 元数据中记录的列名列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:399`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:448`
 
 <a id="loader-total_records"></a>
 
@@ -680,7 +711,7 @@ total_records: int
 
 记录总数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:407`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:456`
 
 <a id="loader-timestamp"></a>
 
@@ -692,7 +723,7 @@ timestamp: str | None
 
 最初记录时的时间戳。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:413`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:462`
 
 <a id="loader-save_timestamp"></a>
 
@@ -704,7 +735,7 @@ save_timestamp: str | None
 
 数据保存时的时间戳。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:419`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:468`
 
 <a id="loader-batches"></a>
 
@@ -716,7 +747,7 @@ batches: list[int]
 
 数据中出现过的批次索引，升序排列。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:425`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:474`
 
 <a id="loader-time_range"></a>
 
@@ -728,7 +759,7 @@ time_range: tuple[float, float]
 
 数据中的最小与最大仿真时间，单位秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:430`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:479`
 
 <a id="loader-compiled_model_info"></a>
 
@@ -740,7 +771,7 @@ compiled_model_info: JsonObject
 
 已保存的编译模型元数据；不存在时为空字典。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:438`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:487`
 
 <a id="loader-dataframe"></a>
 
@@ -752,7 +783,7 @@ dataframe: pl.DataFrame
 
 底层原始 Polars DataFrame。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:444`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:493`
 
 <a id="loader-model"></a>
 
@@ -764,9 +795,9 @@ model: RuntimeInstance | BatchModel | None
 
 用于路径解析的已编译模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:449`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:498`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:34`
 
 <a id="recordsample"></a>
 

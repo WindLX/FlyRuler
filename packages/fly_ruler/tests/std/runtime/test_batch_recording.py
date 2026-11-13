@@ -21,7 +21,7 @@ def batch_model(request: pytest.FixtureRequest, tmp_path: Path) -> BatchModel:
         gain = fr.param("gain", default=2.0)
         fr.dynamics({x: u})
         fr.output("state_out", gain * x)
-        fr.effects(matrix=x)
+        fr.effect("matrix", x)
 
     @fr.system
     def System() -> None:

@@ -25,7 +25,7 @@ def PureObservation() -> None:
     state = fr.input("state", (1,))
     telemetry = fr.math.sin(state) + state * state
     fr.output("telemetry", telemetry)
-    fr.effects(audit=telemetry)
+    fr.effect("audit", telemetry)
 
 
 @fr.system

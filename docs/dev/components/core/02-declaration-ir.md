@@ -39,9 +39,11 @@
 | `fr.input` / `fr.output` | 端口规格（`PyPortSpec`：名称、维度、dtype、流形、单位、描述） |
 | `fr.state` / `fr.dstate` | 状态与状态导数；`fr.dynamics({x: rhs})` 与 `fr.next_step({x: f(x)})` 分别登记连续与离散方程 |
 | `fr.param` | 运行期可覆盖的参数，带默认值与元数据 |
-| `fr.effects` | 派生量（不算进状态导数，但会随步进一起计算） |
+| `fr.effect` | 带 unit/description 的诊断量，dim/dtype 由表达式推断或显式校验；不创建连接端口 |
 | `fr.jacobian(output=..., wrt=..., name=...)` | 延迟到编译期计算的雅可比计划（`PyJacobianPlan`） |
 | `fr.constrain` | 每步之后的投影/裁剪 |
+
+`BlockIr.effects` 保存诊断表达式，effect_metadata 按同一局部名保存逻辑 dtype、unit 和 description。这组数据不加入输入/输出端口表；System 的合成执行块用 effect_output_paths 保留声明系统的公开身份。compiler 的 EffectLayout 将这些事实关联到原有排序槽位，FFI 与 ModelDescription 共用该布局，保存恢复和记录器不再自行推测诊断类型。
 
 错误分属声明与编译边界：配置、作用域、名称及部分形状错误会在调用时抛出；缺少方程、未连接端口等模型结构问题由 Rust 编译检查汇总。前置检查失败时不会继续所有后续 pass，不能假定一次调用能收集全部问题。
 

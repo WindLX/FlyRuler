@@ -20,7 +20,7 @@ from fly_ruler_core._core import (
     _fr_constrain,
     _fr_dstate,
     _fr_dynamics,
-    _fr_effects,
+    _fr_effect,
     _fr_input,
     _fr_jacobian,
     _fr_next_step,
@@ -365,22 +365,46 @@ def constrain(items: Mapping[PySignal, ExpressionValue]) -> None:
     _fr_constrain({state_sig: _as_signal(value) for state_sig, value in items.items()})
 
 
-def effects(**items: ExpressionValue) -> None:
-    """声明按仿真步求值并记录的表达式，块内与系统内均可使用。
+def effect(
+    name: str,
+    value: ExpressionValue,
+    *,
+    unit: str = "",
+    description: str = "",
+    dim: Dimension | None = None,
+    dtype: DType | None = None,
+) -> None:
+    """声明带元数据的持久诊断量，块、系统与嵌套系统内均可使用。
 
     Args:
-        items: 关键字参数，名称到表达式值的映射。
+        name: 当前作用域内唯一的诊断名，不含路径分隔符。
+        value: 每次连续或离散求值时观察的表达式，不创建连接端口。
+        unit: 单位文本，例如 m/s 或 J；默认不标注单位。
+        description: 诊断量的含义。
+        dim: 可选形状断言；省略时使用表达式形状，不做广播或 reshape。
+        dtype: 可选逻辑类型断言（Float/Bool），不转换表达式或数值缓冲区。
+
+    Raises:
+        TypeError: 表达式、形状或元数据字段类型不受支持。
+        ValueError: 不在声明作用域、名称重复或非法，或 dim/dtype 与表达式不一致。
 
     Note:
-        块内声明的路径为 `<block>::<name>`，系统内为 `<system>::<name>`；
-        系统 effect 会降为 synthetic Effect Block 参与调度。
+        公开路径为声明作用域的 `<path>::<name>`。系统级合成块仅用于调度，
+        不进入公开身份。返回 None，不能作为接线源或声明状态更新。
 
     Examples:
         ```python
-        fr.effects(energy=0.5 * m * v**2, speed=v)
+        fr.effect("energy", 0.5 * mass * speed**2, unit="J", description="动能")
         ```
     """
-    _fr_effects({name: _as_signal(value) for name, value in items.items()})
+    _fr_effect(
+        name,
+        _as_signal(value),
+        unit=unit,
+        description=description,
+        dim=None if dim is None else _normalize_dim(dim),
+        dtype=dtype,
+    )
 
 
 # ---------------------------------------------------------------------------

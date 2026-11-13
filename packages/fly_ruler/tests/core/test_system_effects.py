@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as fr
-from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.targets import _BuiltinTarget
@@ -28,7 +27,7 @@ def _EffectSource() -> None:
     value = fr.input("value", (2,))
     doubled = 2.0 * value
     fr.output("doubled", doubled)
-    fr.effects(block_sum=fr.math.sum(doubled))
+    fr.effect("block_sum", fr.math.sum(doubled))
 
 
 @fr.system
@@ -36,7 +35,7 @@ def _EffectSubsystem() -> None:
     value = fr.input("value", (2,))
     source = _EffectSource("source")
     value >> source.value
-    fr.effects(inner_norm_squared=fr.math.dot(source.doubled, source.doubled))
+    fr.effect("inner_norm_squared", fr.math.dot(source.doubled, source.doubled))
     fr.export(doubled=source.doubled)
 
 
@@ -48,11 +47,9 @@ def _SystemEffectsModel() -> None:
         _EffectSubsystem("inner"),
     )
     value >> subsystem.value
-    fr.effects(
-        total=fr.math.sum(subsystem.doubled + value),
-        vector=subsystem.doubled - value,
-        constant=3.0,
-    )
+    fr.effect("total", fr.math.sum(subsystem.doubled + value))
+    fr.effect("vector", subsystem.doubled - value)
+    fr.effect("constant", 3.0)
     fr.export(doubled=subsystem.doubled)
 
 
@@ -72,9 +69,6 @@ def test_system_effects_execute_with_public_system_paths(
         )
     )
     assert model.n_e == 6
-    assert "_N_E = 6" in model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
-        encoding="utf-8"
-    )
     x = model.x.build()
     xd = model.xd.build()
     u = model.u.build({"Root::value": [1.0, 2.0]})
@@ -220,8 +214,8 @@ def test_system_effect_name_must_be_unique_within_declaring_scope() -> None:
     @fr.system
     def DuplicateEffects() -> None:
         value = fr.input("value", (1,))
-        fr.effects(metric=value)
-        fr.effects(metric=2.0 * value)
+        fr.effect("metric", value)
+        fr.effect("metric", 2.0 * value)
 
     with pytest.raises(ValueError, match="Root::metric.*already declared"):
         DuplicateEffects.build("DuplicateEffects")

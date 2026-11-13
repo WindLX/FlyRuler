@@ -68,7 +68,7 @@ model = runtime.bind(target_program, backend=backend.runtime_factory())
 
 - 配置用 Pydantic 模型并通过 `@fr.block(config=...)` 传入，声明期就固定；
 - 状态用 `fr.state` + `fr.dynamics`（连续）或 `fr.next_step`（离散），不要自己攒积分；
-- 参数用 `fr.param`，运行期可覆盖；派生量用 `fr.effects`；
+- 参数用 `fr.param`，运行期可覆盖；派生量用 `fr.effect`；
 - 只用 core 的 Signal 运算与 backend API，不直接引用 NumPy/CasADi/JAX 的实现。
 
 完整写法见 [std 的块实现](../std/02-blocks.md)。

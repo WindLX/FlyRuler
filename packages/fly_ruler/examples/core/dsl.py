@@ -42,7 +42,7 @@ def GainBlock() -> None:
     # 约束在积分之后把 position 夹到 [-1, 1]，这里用于演示限幅的表达方式。
     fr.constrain({position: fr.math.clip(position, -1.0, 1.0)})
     # effects 是旁路观测：不参与动力学，只随模型一起编译并单独读取。
-    fr.effects(command_norm=fr.math.norm(command))
+    fr.effect("command_norm", fr.math.norm(command))
     fr.output("response", response)
 
 
@@ -77,7 +77,7 @@ def RootSystem() -> None:
         output=inner.response, wrt=command, name="effectiveness"
     )
     # 系统级 effects 与块级 effects 汇总进同一份输出集合。
-    fr.effects(command_sum=fr.math.sum(command))
+    fr.effect("command_sum", fr.math.sum(command))
     fr.export(response=inner.response, effectiveness=effectiveness)
 
 

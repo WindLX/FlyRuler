@@ -59,7 +59,7 @@ def SpringMass() -> None:
     damping = 0.2
     # 输出只取位置分量；effects 记录能量，用于旁路观测。
     fr.output("position", state[0], unit="m", description="位置")
-    fr.effects(energy=state[0] ** 2 + state[1] ** 2)
+    fr.effect("energy", state[0] ** 2 + state[1] ** 2)
     # 弹簧-质量动力学：position' = velocity，velocity' = force - 阻尼*velocity。
     fr.dynamics({state: fr.math.stack([state[1], force[0] - damping * state[1]])})
     # 这里的状态约束是恒等映射，示例重点在展示 constrain 通道的存在。

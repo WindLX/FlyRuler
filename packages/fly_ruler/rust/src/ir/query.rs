@@ -220,6 +220,7 @@ mod tests {
             constraints: HashMap::new(),
             effects: HashMap::new(),
             effect_output_paths: HashMap::new(),
+            effect_metadata: HashMap::new(),
             jacobian: None,
         };
         block.inputs.insert(

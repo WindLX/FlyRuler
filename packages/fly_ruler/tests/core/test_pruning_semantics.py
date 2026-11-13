@@ -40,7 +40,7 @@ def RootedPlant() -> None:
     fr.dynamics({position: -position + command, hidden: hidden * 0.0 + 2.0})
     fr.constrain({position: fr.math.clip(position, -2.0, 2.0)})
     fr.next_step({ticks: ticks + 1.0})
-    fr.effects(hidden_probe=hidden + command)
+    fr.effect("hidden_probe", hidden + command)
     fr.output("response", position)
 
     # 该输出没有被系统导出；较长的算子链用来让裁切带来的源码差异可观察。

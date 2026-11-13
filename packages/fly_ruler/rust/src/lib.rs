@@ -38,7 +38,7 @@ mod _core {
 
     #[pymodule_export]
     use crate::ffi::builder::{
-        PyIrBuilder, fr_connect, fr_constrain, fr_dstate, fr_dynamics, fr_effects, fr_input,
+        PyIrBuilder, fr_connect, fr_constrain, fr_dstate, fr_dynamics, fr_effect, fr_input,
         fr_jacobian, fr_next_step, fr_output, fr_param, fr_resource, fr_state, fr_system_output,
         get_current_builder,
     };

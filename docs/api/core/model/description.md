@@ -38,7 +38,7 @@ name: str
 
 系统根名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:150`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:155`
 
 <a id="modeldescription-execution_order"></a>
 
@@ -50,7 +50,7 @@ execution_order: tuple[str, ...]
 
 运行时 Block 的拓扑执行顺序。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:152`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:157`
 
 <a id="modeldescription-spaces"></a>
 
@@ -62,7 +62,7 @@ spaces: Mapping[str, VariableSpaceDescription]
 
 以空间名索引的变量布局描述。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:154`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:159`
 
 <a id="modeldescription-state_pairs"></a>
 
@@ -74,7 +74,7 @@ state_pairs: tuple[StatePairInfo, ...]
 
 按完整路径匹配的状态存储与切空间配对。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:156`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:161`
 
 <a id="modeldescription-from_plan"></a>
 
@@ -99,9 +99,9 @@ def from_plan(plan: PyCompiledPlan, *, name: str) -> ModelDescription
 | ----------------------------- | ------------------------------------ |
 | <code>ModelDescription</code> | 包含各向量空间布局和执行顺序的描述。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:163`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:168`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:146`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:151`
 
 <a id="variableinfo"></a>
 
@@ -126,6 +126,7 @@ class VariableInfo
 | <code>has_default</code> | <code>bool</code> | <code>—</code> | 是否声明了默认值。数值默认值由参数视图的 <code>default()</code> 提供。 |
 | <code>manifold</code> | <code>ManifoldType \| None</code> | <code>None</code> | 流形类型，非流形变量为 <code>None</code>。 |
 | <code>representation</code> | <code>SO3Representation \| None</code> | <code>None</code> | SO3 状态的表示方式，非 SO3 变量为 <code>None</code>。 |
+| <code>dtype</code> | <code>DType</code> | <code>'Float'</code> | Float/Bool 逻辑类型；不是目标的数值存储精度。 |
 
 <a id="variableinfo-name"></a>
 
@@ -137,7 +138,7 @@ name: str
 
 变量短名称，重名时由所属路径限定。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:48`
 
 <a id="variableinfo-path"></a>
 
@@ -149,7 +150,7 @@ path: str
 
 变量完整路径，是唯一身份。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:50`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:51`
 
 <a id="variableinfo-kind"></a>
 
@@ -161,7 +162,7 @@ kind: str
 
 变量空间类别，取自编译计划。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:54`
 
 <a id="variableinfo-dim"></a>
 
@@ -173,7 +174,7 @@ dim: tuple[int, ...]
 
 声明维度，标量为单元素元组。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:56`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:57`
 
 <a id="variableinfo-unit"></a>
 
@@ -185,7 +186,7 @@ unit: str
 
 物理单位，未知时为空字符串。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:60`
 
 <a id="variableinfo-description"></a>
 
@@ -197,7 +198,7 @@ description: str
 
 变量用途说明。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:62`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:63`
 
 <a id="variableinfo-start"></a>
 
@@ -209,7 +210,7 @@ start: int
 
 在所属扁平向量中的起始下标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:66`
 
 <a id="variableinfo-size"></a>
 
@@ -221,7 +222,7 @@ size: int
 
 占用的标量个数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:68`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:69`
 
 <a id="variableinfo-has_default"></a>
 
@@ -233,7 +234,7 @@ has_default: bool
 
 是否声明了默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:72`
 
 <a id="variableinfo-manifold"></a>
 
@@ -245,7 +246,7 @@ manifold: ManifoldType | None = None
 
 流形类型，非流形变量为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:75`
 
 <a id="variableinfo-representation"></a>
 
@@ -257,7 +258,19 @@ representation: SO3Representation | None = None
 
 SO3 状态的表示方式，非 SO3 变量为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:77`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:78`
+
+<a id="variableinfo-dtype"></a>
+
+#### `dtype`
+
+```python
+dtype: DType = 'Float'
+```
+
+声明或表达式的逻辑类型；混合诊断缓冲区仍使用目标约定的浮点存储。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:81`
 
 <a id="variableinfo-stop"></a>
 
@@ -269,7 +282,7 @@ stop: int
 
 扁平向量切片的结束下标（不含）。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:85`
 
 <a id="variableinfo-slice"></a>
 
@@ -281,7 +294,7 @@ slice: slice
 
 变量在所属扁平向量中的半开区间。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:86`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:90`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:31`
 
@@ -305,7 +318,7 @@ kind: str
 
 空间名称，例如 `x`、`u` 或 `p`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:128`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:133`
 
 <a id="variablespacedescription-total_size"></a>
 
@@ -317,7 +330,7 @@ total_size: int
 
 该空间的扁平标量总数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:130`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:135`
 
 <a id="variablespacedescription-infos"></a>
 
@@ -329,9 +342,9 @@ infos: tuple[VariableInfo, ...]
 
 按存储顺序排列的变量元数据。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:132`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:137`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:124`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:129`
 
 <a id="statepairinfo"></a>
 
@@ -353,7 +366,7 @@ storage: VariableInfo
 
 保存在 `x` 空间中的状态表示。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:140`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:145`
 
 <a id="statepairinfo-tangent"></a>
 
@@ -365,9 +378,9 @@ tangent: VariableInfo
 
 保存在 `xdot` 空间中的导数表示。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:142`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:147`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:136`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:141`
 
 <a id="entryoptimization"></a>
 
@@ -389,7 +402,7 @@ entry: str
 
 连续、动力学、转移、约束或观测入口名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:229`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:234`
 
 <a id="entryoptimization-total"></a>
 
@@ -401,7 +414,7 @@ total: int
 
 未裁切时的表达式根数量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:231`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:236`
 
 <a id="entryoptimization-retained"></a>
 
@@ -413,7 +426,7 @@ retained: int
 
 依赖分析后保留的表达式根数量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:233`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:238`
 
 <a id="entryoptimization-__init__"></a>
 
@@ -425,7 +438,7 @@ def __init__(entry: str, total: int, retained: int) -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:225`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:230`
 
 <a id="optimizationreport"></a>
 
@@ -447,7 +460,7 @@ enabled: bool
 
 是否启用 FlyRuler 依赖裁切。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:241`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:246`
 
 <a id="optimizationreport-removed_branches"></a>
 
@@ -459,7 +472,7 @@ removed_branches: tuple[RemovedBranch, ...]
 
 全部执行入口均不需要的计算；顺序按路径固定。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:243`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:248`
 
 <a id="optimizationreport-entries"></a>
 
@@ -471,7 +484,7 @@ entries: tuple[EntryOptimization, ...]
 
 各生成入口的表达式根统计。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:245`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:250`
 
 <a id="optimizationreport-__init__"></a>
 
@@ -483,7 +496,7 @@ def __init__(enabled: bool, removed_branches: tuple[RemovedBranch, ...], entries
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:237`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:242`
 
 <a id="removedbranch"></a>
 
@@ -505,7 +518,7 @@ path: str
 
 被移除计算的完整变量路径。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:219`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:224`
 
 <a id="removedbranch-reason"></a>
 
@@ -517,7 +530,7 @@ reason: str
 
 移除原因，不涉及代数或默认值推断。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:221`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:226`
 
 <a id="removedbranch-__init__"></a>
 
@@ -529,4 +542,4 @@ def __init__(path: str, reason: str) -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:215`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/description.py:220`

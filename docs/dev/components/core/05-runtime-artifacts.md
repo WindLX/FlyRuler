@@ -54,7 +54,7 @@
 
 `artifacts.save` 保存程序与完整依赖，`artifacts.open` 按需读取描述和拓扑，`artifacts.read_program` 恢复模型程序，`runtime.bind` 绑定已保存目标。`projects.export` 单独负责源码工程。`OperationContext` 的 store 与缓存策略不由运行实例恢复。
 
-外层清单为 schema 7 / layout 2，公开类型为 model-program、target-program、source-project；Rust plan envelope 仍为 schema 11。保存闭包、内容身份与只读读取的细节见[产物生命周期](11-artifact-lifecycle.md)。
+外层清单为 schema 7 / layout 2，公开类型为 model-program、target-program、source-project；Rust plan envelope 写入 schema 12，支持读取 schema 11。保存闭包、内容身份与只读读取的细节见[产物生命周期](11-artifact-lifecycle.md)。
 
 `RuntimeInstance.optimization` 与 `BatchModel.optimization` 提供依赖切片报告。`removed_branches` 是所有入口都不可达的独立分支；`entries` 按执行入口统计表达式根，同一路径可能重复计数。它们不是后端指令数。
 

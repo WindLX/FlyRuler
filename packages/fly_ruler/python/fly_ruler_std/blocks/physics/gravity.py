@@ -70,7 +70,7 @@ def ConstantGravity(
         unit="N",
         description="Gravity force vector in NED frame",
     )
-    fr.effects(gravity_norm=mass * g0)
+    fr.effect("gravity_norm", mass * g0, unit="N", description="重力大小")
 
 
 class WGS84GravityConfig(BaseModel):
@@ -146,4 +146,6 @@ def WGS84Gravity(cfg: WGS84GravityConfig = _DEFAULT_WGS84_GRAVITY_CONFIG) -> Non
         unit="N",
         description="Gravity force vector in NED frame",
     )
-    fr.effects(gravity_norm=mass * fr.math.vector([g_h]))
+    fr.effect(
+        "gravity_norm", mass * fr.math.vector([g_h]), unit="N", description="重力大小"
+    )

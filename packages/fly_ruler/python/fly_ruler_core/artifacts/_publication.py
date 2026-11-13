@@ -131,7 +131,7 @@ def _model_metadata(program: ModelProgram) -> dict[str, object]:
         "name": program.name,
         "plan_key": program.plan_key,
         "program_key": program.program_key,
-        "model_program_version": 2,
+        "model_program_version": 3,
         "effects_layout": _effects_layout(program),
         "dt": program.settings.dt,
         "integrator": program.settings.integrator,

@@ -223,6 +223,9 @@ pub fn build_variable_space_plan(
                 path: path.to_string(),
                 kind: kind.to_string(),
                 dim: dim.to_vec(),
+                dtype: meta
+                    .map(|item| item.dtype.to_string())
+                    .unwrap_or_else(|| "Float".into()),
                 unit: meta.map(|item| item.unit.clone()).unwrap_or_default(),
                 description: meta
                     .map(|item| item.description.clone())
@@ -273,8 +276,18 @@ pub fn build_effect_space_plan(kind: &str, effect_layout: &EffectLayout) -> PyVa
                 path: path.to_string(),
                 kind: kind.to_string(),
                 dim: dim.to_vec(),
-                unit: String::new(),
-                description: String::new(),
+                dtype: effect_layout
+                    .metadata(path)
+                    .map(|meta| meta.dtype.to_string())
+                    .unwrap_or_else(|| "Float".into()),
+                unit: effect_layout
+                    .metadata(path)
+                    .map(|meta| meta.unit.clone())
+                    .unwrap_or_default(),
+                description: effect_layout
+                    .metadata(path)
+                    .map(|meta| meta.description.clone())
+                    .unwrap_or_default(),
                 start,
                 size: dim.num_elements(),
                 default_value: None,
@@ -332,6 +345,14 @@ pub fn system_ir_to_artifact_schema<'a>(
             )?;
         }
         b.set_item("next_step_sample_at", phases)?;
+        b.set_item(
+            "effect_metadata",
+            serde_json_to_py(
+                &serde_json::to_value(&blk.effect_metadata)
+                    .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?,
+                py,
+            )?,
+        )?;
         b.set_item(
             "effect_output_paths",
             serde_json_to_py(

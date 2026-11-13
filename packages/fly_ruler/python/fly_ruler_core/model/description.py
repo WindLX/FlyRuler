@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
-from .types import ManifoldType, SO3Representation
+from .types import DType, ManifoldType, SO3Representation
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import (
@@ -42,6 +42,7 @@ class VariableInfo:
         has_default: 是否声明了默认值。数值默认值由参数视图的 `default()` 提供。
         manifold: 流形类型，非流形变量为 `None`。
         representation: SO3 状态的表示方式，非 SO3 变量为 `None`。
+        dtype: Float/Bool 逻辑类型；不是目标的数值存储精度。
     """
 
     name: str
@@ -77,6 +78,9 @@ class VariableInfo:
     representation: SO3Representation | None = None
     """SO3 状态的表示方式，非 SO3 变量为 `None`。"""
 
+    dtype: DType = "Float"
+    """声明或表达式的逻辑类型；混合诊断缓冲区仍使用目标约定的浮点存储。"""
+
     @property
     def stop(self) -> int:
         """扁平向量切片的结束下标（不含）。"""
@@ -109,6 +113,7 @@ def _variable_infos(refs: list[PyVariableRefPlan]) -> tuple[VariableInfo, ...]:
                 path=ref.path,
                 kind=ref.kind,
                 dim=tuple(ref.dim),
+                dtype=cast(DType, ref.dtype),
                 unit=ref.unit,
                 description=ref.description,
                 start=ref.start,

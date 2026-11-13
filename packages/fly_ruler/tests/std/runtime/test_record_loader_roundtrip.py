@@ -47,3 +47,9 @@ def test_recorder_loader_roundtrip_resolves_canonical_and_duplicate_paths(
     np.testing.assert_array_equal(loader.get_x("Root.left::x", index=1), [1.5])
     np.testing.assert_array_equal(loader.get_u("Root::command"), [[3.0]])
     np.testing.assert_array_equal(loader.get_u("command"), [[3.0]])
+
+    standalone = Loader(tmp_path)
+    np.testing.assert_array_equal(standalone.get_x("Root.left::x"), [[1.0, 1.5]])
+    np.testing.assert_array_equal(standalone.get_x("right.x"), [[2.0, 2.5]])
+    np.testing.assert_array_equal(standalone.get_u("Root::command"), [[3.0]])
+    assert standalone.info("x", "Root.left::x") == model.x.info("Root.left::x")

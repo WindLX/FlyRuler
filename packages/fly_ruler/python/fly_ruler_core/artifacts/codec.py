@@ -39,9 +39,9 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         "project",
     ):
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
-    if reader.metadata.get("model_program_version") != 2:
+    if reader.metadata.get("model_program_version") != 3:
         raise ValueError(
-            "ModelProgram requires format version 2; regenerate this artifact"
+            "ModelProgram requires format version 3; regenerate this artifact"
         )
     from fly_ruler_core.model.resources import PreparedResources
 

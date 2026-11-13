@@ -107,6 +107,8 @@ pub struct EffectLayout {
     effect_layout: HashMap<String, (usize, Dimension)>,
     /// 效应路径的有序列表（保持插入顺序）
     ordered_paths: Vec<String>,
+    #[serde(default)]
+    metadata: HashMap<String, crate::ir::system::EffectMetadata>,
     /// 扁平向量的总大小
     total_size: usize,
 }
@@ -126,6 +128,20 @@ impl EffectLayout {
         self.ordered_paths.push(path);
         self.total_size += dim.num_elements();
         start
+    }
+
+    /// 将语义元数据关联到已经分配槽位的公开诊断路径。
+    pub(crate) fn set_metadata(
+        &mut self,
+        path: String,
+        metadata: crate::ir::system::EffectMetadata,
+    ) {
+        self.metadata.insert(path, metadata);
+    }
+
+    /// 查询公开诊断的元数据；旧计划没有声明元数据时为空。
+    pub(crate) fn metadata(&self, path: &str) -> Option<&crate::ir::system::EffectMetadata> {
+        self.metadata.get(path)
     }
 
     /// 获取效应路径的 (起始索引, 维度)。

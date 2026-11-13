@@ -700,7 +700,7 @@ class TestBlockSemantics:
             x = fr.state("x", (1,))
             fr.output("x_out", x)
             fr.dynamics({x: fr.math.scalar(0.0)})
-            fr.effects(x_squared=x * x)
+            fr.effect("x_squared", x * x)
 
         @fr.system
         def S():
@@ -728,7 +728,8 @@ class TestBlockSemantics:
             m = fr.param("m", default=1.0)
             fr.output("v_out", v)
             fr.dynamics({v: fr.math.scalar(0.0)})
-            fr.effects(ke=0.5 * m * v * v, speed=v)
+            fr.effect("ke", 0.5 * m * v * v)
+            fr.effect("speed", v)
 
         @fr.system
         def S():
@@ -761,7 +762,7 @@ class TestBlockSemantics:
             u = fr.input("u", (1,))
             fr.output("y", x)
             fr.dynamics({x: u})
-            fr.effects(energy=x * x)
+            fr.effect("energy", x * x)
 
         @fr.system
         def S():
@@ -830,7 +831,7 @@ class TestBlockSemantics:
             fr.output("q_out", q)
             fr.dynamics({q: fr.math.vector([0.1, 0.0])})
             fr.constrain({q: q / fr.math.norm(q)})
-            fr.effects(norm_sq=fr.math.dot(q, q))
+            fr.effect("norm_sq", fr.math.dot(q, q))
 
         @fr.system
         def S():

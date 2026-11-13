@@ -2,7 +2,7 @@
 
 `fly_ruler_std.runtime` 将仿真数组记录为 Parquet，再用 `Loader` 按路径回读。可执行示例 `packages/fly_ruler/examples/std/record.py` 覆盖同步、批量和异步记录；批量记录也可直接交给 Plot。
 
-记录的基本单位是一次采样：哪一步、什么时间、`x`/`y`/`u`/`p`/`effects` 各是什么。`Recorder` 按编译后的布局把数组解释成完整路径，落盘成 Parquet 加一份元数据；`Loader` 需要同一个模型，才能把列还原回路径。
+记录的基本单位是一次采样：哪一步、什么时间、`x`/`y`/`u`/`p`/`effects` 各是什么。`Recorder` 按编译后的布局把数组解释成完整路径，落盘成 Parquet 加一份元数据；JSON 中的 spaces 保存变量身份与元数据，Loader 可以不绑定模型按完整路径回读。
 
 ## 最小可运行
 
@@ -12,7 +12,7 @@
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-2
 
-`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder._save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。CasADi `DM`、JAX 设备数组都可以直接记录，`Recorder` 按模型后端自行转换，不需要先手工 `to_numpy`。
+`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder.save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。CasADi `DM`、JAX 设备数组都可以直接记录，`Recorder` 按模型后端自行转换，不需要先手工 `to_numpy`。
 
 ## 批量与异步
 
@@ -33,7 +33,7 @@ for batch_idx in range(batch_model.batch_size):
         y=result.y[batch_idx],
         batch_idx=batch_idx,
     )
-recorder._save("batch_data")
+recorder.save("batch_data")
 loader = Loader("results/batch", filename="batch_data", model=batch_model)
 ```
 
@@ -43,15 +43,25 @@ loader = Loader("results/batch", filename="batch_data", model=batch_model)
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-5
 
-落盘使用 `await async_recorder._save(stem)`，它先等待队列处理完再写文件；用完调用 `await async_recorder.close()`。`flush()` 只排空队列，默认的 `close()` 也不保存文件。
+落盘使用 `await async_recorder.save(stem)`，它先等待队列处理完再写文件；用完调用 `await async_recorder.close()`。`flush()` 只排空队列，默认的 `close()` 也不保存文件。
 
 ## 回读
 
-`Loader(output_dir, filename=..., model=model)` 读回一份记录，按类别与完整路径取列：
+`Loader(output_dir, filename=...)` 读回一份记录，按类别与完整路径取列：
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-4
 
-可取的内容包括 `batches`、`total_records`、`time_range`、`columns`、`timestamp`、`save_timestamp`、`compiled_model_info`、`metadata`，以及 `dataframe` 与 `get_dataframe(batch_id=...)`。列名是 `类别:布局名称[分量]`，例如 `x:plant.state[0]`，布局名称可能是模型路径的简写——同一个模型里重复的局部名靠完整路径区分，所以 `Loader` 必须拿到生成数据时的那个模型。
+可取的内容包括 `batches`、`total_records`、`time_range`、`columns`、`timestamp`、`save_timestamp`、`compiled_model_info`、`metadata`，以及 `dataframe` 与 `get_dataframe(batch_id=...)`。列名是 `类别:布局名称[分量]`，例如 `x:plant.state[0]`，布局名称可能是模型路径的简写——同一个模型里重复的局部名靠完整路径区分，这些显示名与完整路径的对应关系保存在 spaces 中；旧记录缺少 spaces 时，路径解析仍需显式提供匹配的 model。
+
+读取诊断说明不需要恢复执行环境：
+
+```python
+loader = Loader(sync_dir, filename="sync_data")
+info = loader.info("effect", "Root.plant::energy")
+print(info.unit, info.description, info.dim, info.dtype)
+```
+
+`info` 返回记录保存的 VariableInfo，path 使用完整公开路径；缺少元数据时抛 KeyError。`get_effect(path)` 等数值接口仍返回 `(N, D)`，矩阵也保持行优先展平；原始矩阵形状从 info.dim 读取。逻辑 Bool 标签不会改变 Parquet 数值列的浮点存储。
 
 ## 把数据交给 Plot
 

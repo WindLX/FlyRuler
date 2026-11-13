@@ -413,33 +413,62 @@ fn collect_param_defaults(ir: &SystemIr, param_defaults: &mut HashMap<String, se
 /// 按完整公开路径的字典序分配槽位，覆盖普通 Block、系统级提升与递归子系统。
 /// 每个效应的形状通过遍历其表达式树到最外层的
 /// `ExprNode::Expr.shape` 或 `ExprNode::Literal.shape` 推断。
-pub(crate) fn build_effect_layout(ir: &SystemIr) -> EffectLayout {
+pub(crate) fn build_effect_layout(ir: &SystemIr) -> FlyRulerResult<EffectLayout> {
     let mut declarations = Vec::new();
-    collect_effect_layout(ir, &mut declarations);
+    collect_effect_layout(ir, &mut declarations)?;
     // 先收集公开路径再全局排序，不能让 Block/子系统的哈希顺序成为扁平 ABI。
     declarations.sort_by(|left, right| left.0.cmp(&right.0));
     let mut effects = EffectLayout::new();
-    for (path, shape) in declarations {
-        effects.add(path, shape);
+    for (path, shape, metadata) in declarations {
+        effects.add(path.clone(), shape);
+        effects.set_metadata(path, metadata);
     }
-    effects
+    Ok(effects)
 }
 
-fn collect_effect_layout(ir: &SystemIr, effects: &mut Vec<(String, Dimension)>) {
+fn collect_effect_layout(
+    ir: &SystemIr,
+    effects: &mut Vec<(String, Dimension, crate::ir::system::EffectMetadata)>,
+) -> FlyRulerResult<()> {
     for (block_path, block_ir) in &ir.blocks {
         for (effect_name, node) in &block_ir.effects {
-            let shape = infer_dim(node);
             let public_path = block_ir
                 .effect_output_paths
                 .get(effect_name)
                 .cloned()
                 .unwrap_or_else(|| make_port_path(block_path, effect_name));
-            effects.push((public_path, shape));
+            let inferred = crate::ir::metadata::infer_expr_meta(node).map_err(|error| {
+                FlyRulerError::BuilderError {
+                    message: format!("effect {public_path}: {}", error.reason),
+                }
+            })?;
+            let inferred = inferred.ok_or_else(|| FlyRulerError::BuilderError {
+                message: format!(
+                    "effect {public_path}: expression shape/type could not be inferred"
+                ),
+            })?;
+            let shape = inferred.dim;
+            let dtype = inferred.dtype;
+            let metadata = block_ir
+                .effect_metadata
+                .get(effect_name)
+                .cloned()
+                .unwrap_or_else(|| crate::ir::system::EffectMetadata {
+                    dtype,
+                    ..Default::default()
+                });
+            if metadata.dtype != dtype {
+                return Err(FlyRulerError::BuilderError {
+                    message: format!("effect {public_path}: dtype does not match expression"),
+                });
+            }
+            effects.push((public_path, shape, metadata));
         }
     }
     for sub_ir in ir.subsystems.values() {
-        collect_effect_layout(sub_ir, effects);
+        collect_effect_layout(sub_ir, effects)?;
     }
+    Ok(())
 }
 
 /// 从类型化 SystemIR 构建按路径索引的运行时表达式程序。
@@ -510,16 +539,6 @@ pub(crate) fn build_block_programs(ir: &SystemIr) -> HashMap<String, BlockProgra
     programs
 }
 
-fn infer_dim(node: &ExprNode) -> Dimension {
-    match node {
-        ExprNode::Expr { shape, .. } => shape.unwrap_or(Dimension::Scalar()),
-        ExprNode::Literal { shape, .. } => *shape,
-        ExprNode::Signal { dim, .. } => *dim,
-        ExprNode::List { .. } | ExprNode::Index { .. } => Dimension::Scalar(),
-        ExprNode::Resource { .. } => Dimension::Scalar(),
-    }
-}
-
 #[cfg(test)]
 mod effects_layout_tests {
     use super::*;
@@ -574,7 +593,7 @@ mod effects_layout_tests {
             .unwrap()
             .effects
             .insert("matrix".into(), literal(Dimension::Matrix(2, 3)));
-        let layout = build_effect_layout(&ir);
+        let layout = build_effect_layout(&ir).unwrap();
         let entries: Vec<_> = layout.iter().collect();
         assert_eq!(
             entries,

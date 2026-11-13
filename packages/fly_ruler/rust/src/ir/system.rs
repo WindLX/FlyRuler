@@ -12,6 +12,17 @@ use crate::model::path::{BLOCK_SEPARATOR, ROOT_NAME, make_block_path};
 use crate::model::types::SO3Representation;
 use crate::model::{Dimension, Manifold};
 
+/// 持久诊断量的语义元数据，不参与端口连接或状态更新。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct EffectMetadata {
+    /// 表达式的逻辑类型，不规定数值缓冲区的存储精度。
+    pub dtype: crate::model::DType,
+    /// 用户声明的物理单位。
+    pub unit: String,
+    /// 用户声明的诊断含义。
+    pub description: String,
+}
+
 // ---------------------------------------------------------------------------
 // Top-level SystemIr
 // ---------------------------------------------------------------------------
@@ -182,6 +193,9 @@ pub struct BlockIr {
     pub constraints: HashMap<String, ExprNode>,
     #[serde(default)]
     pub effects: HashMap<String, ExprNode>,
+    /// 以局部诊断名索引，与 effects 中的表达式共享身份。
+    #[serde(default)]
+    pub effect_metadata: HashMap<String, EffectMetadata>,
     /// 效果表达式的可选公开路径覆盖。
     ///
     /// 普通 Block 效果省略该字段并使用 `<block>::<name>`。

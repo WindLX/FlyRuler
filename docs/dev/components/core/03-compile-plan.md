@@ -56,11 +56,11 @@ NumPy、JAX 与自定义 Python 后端共用既有生成协议；CasADi 与 nati
 - **执行顺序**：块与表达式的调度顺序，`ModelDescription.execution_order` 会把它暴露给用户。
 - **切片计划**：每个执行入口需要读写哪一段向量，并为代码生成确定依赖闭包。
 - **雅可比计划**：`fr.jacobian` 声明的查询在编译期落成具体计划（`PyJacobianPlan`）。
-- **派生量布局**：`fr.effects` 的输出位置——派生量不算进状态导数，但和步进一起算。
+- **派生量布局**：`fr.effect` 的输出位置——派生量不算进状态导数，但和步进一起算。
 
 CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函数，flow 的运行时时长不参与编译身份。NumPy 与 JAX 从保存的生成模块恢复同一流入口。
 
-模型程序版本 2 另行要求保存准备资源与完整身份；缺少该闭包的旧模型外壳需要重新生成，纯读取仍可检查其清单与拓扑。底层格式分别有自己的 schema 版本：外层 artifact manifest 是 7；Python plan artifact 的 metadata 和 `plan_summary.json` 是 9，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 是 11（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
+模型程序版本 3 要求保存准备资源、含逻辑 dtype 的规范描述与完整身份；缺少该闭包的旧模型外壳需要重新生成，纯读取仍可检查其清单与拓扑。底层格式分别有自己的 schema 版本：外层 artifact manifest 是 7；Python plan artifact 的 metadata 和 `plan_summary.json` 是 9，摘要含变量布局；压缩 Rust `CompiledPlan` 的 envelope 写入 12、支持读取 11（`rust/src/ffi/compiled.rs`）。`artifacts/store.py` 与 FFI 解码器在各自边界校验版本；版本不符会拒绝读取，不作跨层兼容推断。
 
 ## 诊断的形态
 

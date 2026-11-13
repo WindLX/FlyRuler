@@ -642,7 +642,7 @@ class TestEffects:
             x = fr.state("x", 1)
             u = fr.input("u", 1)
             fr.dynamics({x: u})
-            fr.effects(ke=0.5 * x * x)
+            fr.effect("ke", 0.5 * x * x)
             fr.output("y", x)
 
         @fr.system
@@ -665,7 +665,8 @@ class TestEffects:
             x = fr.state("x", 1)
             v = fr.state("v", 1)
             fr.dynamics({x: v, v: -x})
-            fr.effects(ke=0.5 * v * v, pe=0.5 * x * x)
+            fr.effect("ke", 0.5 * v * v)
+            fr.effect("pe", 0.5 * x * x)
             fr.output("pos", x)
 
         @fr.system

@@ -49,7 +49,7 @@ std 使用的 core 能力集中在几处：
 
 | 用途 | core 侧入口 |
 | --- | --- |
-| 声明块 | `fr.block`、`fr.state`、`fr.input`、`fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.effects` |
+| 声明块 | `fr.block`、`fr.state`、`fr.input`、`fr.param`、`fr.output`、`fr.dynamics`、`fr.next_step`、`fr.effect` |
 | 信号运算 | `fr.math.*`（含 `stack`、`clip`、`norm` 等），`fr.constrain` |
 | 编译与执行 | `compiler`、`targets`、`RuntimeInstance`、`VariableView`、`to_numpy` |
 | 拓扑查看 | `model.program.system_ir`、`fly_ruler_core.artifacts.open(...).topology()` |

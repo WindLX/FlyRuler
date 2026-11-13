@@ -10,7 +10,7 @@
 
 <<< @/../packages/fly_ruler/examples/core/runtime.py#04-run-1
 
-`fr.math.stack([...])` 把两个标量拼成向量，`fr.constrain({state: state})` 在这里是恒等约束（示例用它演示约束通道），`fr.effects(energy=...)` 声明一个派生量。编译与一次调用：
+`fr.math.stack([...])` 把两个标量拼成向量，`fr.constrain({state: state})` 在这里是恒等约束（示例用它演示约束通道），`fr.effect("energy", ...)` 声明一个派生量。编译与一次调用：
 
 <<< @/../packages/fly_ruler/examples/core/runtime.py#04-run-2
 
@@ -89,7 +89,7 @@ python packages/fly_ruler/examples/core/discrete_sampling.py --backend all
 | `resolve(name)`、`slice_for(path)` | 由变量名查路径列表、由路径查切片 |
 | `layout_rows()` | 遍历全部变量的元数据 |
 
-`VariableInfo` 上带着 `name`、`path`、`dim`、`unit`、`description`、`start`、`stop`、`size`、`slice`、`has_default`、`manifold`、`representation`——声明时写的单位与描述会一路保留到这里，界面与记录文件直接复用它们。模型层面还有一批直接的读数：`model.backend.name`、`model.dt`、`model.n_x` / `n_xd` / `n_xdot` / `n_u` / `n_p` / `n_y` / `n_e`，以及 `model.param_defaults`、`model.state_pairs`、`model.settings`、`model.optimization`、`model.artifact`。`model.target_program.description.prune_unused` 与只读的 `model.optimization` 报告说明这份生成代码保留了多少计算，详见[编译与后端](03-compile.md#依赖裁切与优化报告)。
+`VariableInfo` 上带着 `name`、`path`、`dim`、`dtype`、`unit`、`description`、`start`、`stop`、`size`、`slice`、`has_default`、`manifold`、`representation`——声明时写的单位与描述会一路保留到这里，界面与记录文件直接复用它们。模型层面还有一批直接的读数：`model.backend.name`、`model.dt`、`model.n_x` / `n_xd` / `n_xdot` / `n_u` / `n_p` / `n_y` / `n_e`，以及 `model.param_defaults`、`model.state_pairs`、`model.settings`、`model.optimization`、`model.artifact`。`model.target_program.description.prune_unused` 与只读的 `model.optimization` 报告说明这份生成代码保留了多少计算，详见[编译与后端](03-compile.md#依赖裁切与优化报告)。
 
 ## 模型自省与 CasADi 符号视图
 

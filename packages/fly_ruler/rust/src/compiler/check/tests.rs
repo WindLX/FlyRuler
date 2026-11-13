@@ -74,6 +74,7 @@ fn test_block() -> BlockIr {
         constraints: HashMap::new(),
         effects: HashMap::new(),
         effect_output_paths: HashMap::new(),
+        effect_metadata: HashMap::new(),
         jacobian: None,
     }
 }
@@ -177,6 +178,7 @@ fn test_unknown_op_detected() {
                     constraints: HashMap::new(),
                     effects: HashMap::new(),
                     effect_output_paths: HashMap::new(),
+                    effect_metadata: HashMap::new(),
                     jacobian: None,
                 },
             );

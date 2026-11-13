@@ -25,7 +25,7 @@ def _ProgressPlant() -> None:
     command = fr.input("command", (1,))
     state = fr.state("state", (1,))
     fr.output("state_out", state)
-    fr.effects(state_energy=state * state)
+    fr.effect("state_energy", state * state)
     fr.dynamics({state: command})
 
 

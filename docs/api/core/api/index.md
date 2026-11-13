@@ -26,7 +26,7 @@
 | [`dstate`](#dstate) | 函数 | 本页 |
 | [`param`](#param) | 函数 | 本页 |
 | [`output`](#output) | 函数 | 本页 |
-| [`effects`](#effects) | 函数 | 本页 |
+| [`effect`](#effect) | 函数 | 本页 |
 | [`dynamics`](#dynamics) | 函数 | 本页 |
 | [`next_step`](#next_step) | 函数 | 本页 |
 | [`constrain`](#constrain) | 函数 | 本页 |
@@ -546,7 +546,7 @@ def time() -> PySignal
 | --------------------- | ------------------------------------------ |
 | <code>PySignal</code> | 以秒为单位的标量信号，不占用外部输入布局。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:454`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:478`
 
 <a id="input"></a>
 
@@ -775,28 +775,40 @@ fr.output("z", x + u, dim=(1,))
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:245`
 
-<a id="effects"></a>
+<a id="effect"></a>
 
-### `effects`
+### `effect`
 
 ```python
-def effects(**items: ExpressionValue) -> None
+def effect(name: str, value: ExpressionValue, *, unit: str = '', description: str = '', dim: Dimension | None = None, dtype: DType | None = None) -> None
 ```
 
-声明按仿真步求值并记录的表达式，块内与系统内均可使用。
+声明带元数据的持久诊断量，块、系统与嵌套系统内均可使用。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>items</code> | <code>ExpressionValue</code> | <code>{}</code> | 关键字参数，名称到表达式值的映射。 |
+| <code>name</code> | <code>str</code> | <code>—</code> | 当前作用域内唯一的诊断名，不含路径分隔符。 |
+| <code>value</code> | <code>ExpressionValue</code> | <code>—</code> | 每次连续或离散求值时观察的表达式，不创建连接端口。 |
+| <code>unit</code> | <code>str</code> | <code>''</code> | 单位文本，例如 m/s 或 J；默认不标注单位。 |
+| <code>description</code> | <code>str</code> | <code>''</code> | 诊断量的含义。 |
+| <code>dim</code> | <code>Dimension \| None</code> | <code>None</code> | 可选形状断言；省略时使用表达式形状，不做广播或 reshape。 |
+| <code>dtype</code> | <code>DType \| None</code> | <code>None</code> | 可选逻辑类型断言（Float/Bool），不转换表达式或数值缓冲区。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>TypeError</code> | 表达式、形状或元数据字段类型不受支持。 |
+| <code>ValueError</code> | 不在声明作用域、名称重复或非法，或 dim/dtype 与表达式不一致。 |
 
 > [!NOTE]
 >
-> 块内声明的路径为 `<block>::<name>`，系统内为 `<system>::<name>`；系统 effect 会降为 synthetic Effect Block 参与调度。
+> 公开路径为声明作用域的 `<path>::<name>`。系统级合成块仅用于调度，不进入公开身份。返回 None，不能作为接线源或声明状态更新。
 
 ```python
-fr.effects(energy=0.5 * m * v**2, speed=v)
+fr.effect("energy", 0.5 * mass * speed**2, unit="J", description="动能")
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:368`
@@ -907,7 +919,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:391`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:415`
 
 <a id="connect"></a>
 
@@ -935,7 +947,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:435`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:459`
 
 <a id="math"></a>
 

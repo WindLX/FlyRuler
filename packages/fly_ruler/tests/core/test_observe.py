@@ -28,7 +28,7 @@ def system():
         bad = fr.math.solve(fr.math.matrix([[u]]), fr.math.vector([1.0]))
         fr.dynamics({x: bad})
         fr.next_step({xd: bad})
-        fr.effects(unused=bad)
+        fr.effect("unused", bad)
         fr.output("y", x**2 + xd + p * u)
 
     @fr.system

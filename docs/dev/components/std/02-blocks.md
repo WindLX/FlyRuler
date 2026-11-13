@@ -61,7 +61,7 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG):
 - **默认实例**只构造一次并作为函数默认参数：不传配置时不去重复创建对象。
 - **状态、输入、输出、参数**分别用 `fr.state`、`fr.input`、`fr.output`、`fr.param`；矩阵类参数用嵌套列表给默认值，运行期可用 `model.p.build(...)` 覆盖。
 - **方程**写进 `fr.dynamics({x: rhs})`（连续）或 `fr.next_step({x: next_x})`（离散），不要自己写积分循环。
-- **派生量**用 `fr.effects(...)`，它随步进一起算但不进状态导数。
+- **派生量**用 `fr.effect(...)`，它随步进一起算但不进状态导数。
 - **块内不要出现后端判断**：需要区分后端时，把差异落在 core 的 lowering，而不是块里。
 
 ## 命名与路径
