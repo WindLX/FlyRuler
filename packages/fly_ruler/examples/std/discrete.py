@@ -20,7 +20,7 @@ import numpy as np
 from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.blocks.actuator import SimpleActuator, SimpleActuatorConfig
 from fly_ruler_std.blocks.discrete import Delay, DelayConfig, Memory, MemoryConfig

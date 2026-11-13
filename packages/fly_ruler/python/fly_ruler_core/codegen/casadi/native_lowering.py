@@ -16,31 +16,36 @@ import numpy as np
 from numpy.typing import NDArray
 
 from fly_ruler_core._core import PyExprNode
-from fly_ruler_core.codegen.assets import AssetManifest
-from fly_ruler_core.codegen.casadi.native_resources import (
-    NativeInterpolationLayout,
-    NativeResourceEntry,
-    NativeResourcePlan,
-    add_interpolation,
-    build_interpolation,
-    build_linear_matrix_product,
+from fly_ruler_core.codegen.assets import _AssetManifest
+from fly_ruler_core.codegen.matrices import (
+    _matrix_view,
+    _MatrixAnalysis,
+    _MatrixProduct,
 )
-from fly_ruler_core.codegen.casadi.resources import build_shared_cubic_axis
-from fly_ruler_core.codegen.matrices import MatrixAnalysis, MatrixProduct, matrix_view
-from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
+from fly_ruler_core.codegen.options import CompileOptions
+from fly_ruler_core.codegen.python.casadi_lowering import _CasADiExpressionLowerer
 from fly_ruler_core.codegen.python.expression_program import (
-    ExpressionProgram,
-    LoweredExpressionProgram,
-    LoweredResult,
-    build_expression_program,
+    _build_expression_program,
+    _ExpressionProgram,
+    _LoweredExpressionProgram,
+    _LoweredResult,
 )
 from fly_ruler_core.codegen.resources import (
-    CubicResource,
-    MatrixResource,
-    ResourceCatalog,
+    _CubicResource,
+    _MatrixResource,
+    _ResourceCatalog,
 )
-from fly_ruler_core.compiler.options import CompileOptions
 from fly_ruler_core.model.assets import _PAYLOADS, _PayloadRef
+
+from .native_resources import (
+    _add_interpolation,
+    _build_interpolation,
+    _build_linear_matrix_product,
+    _NativeInterpolationLayout,
+    _NativeResourceEntry,
+    _NativeResourcePlan,
+)
+from .resources import build_shared_cubic_axis
 
 if TYPE_CHECKING:
     from fly_ruler_core._core import PyCompiledPlan
@@ -52,31 +57,37 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class _Matrix:
+    """原生稀疏矩阵的逻辑形状、静态行指针和资源列索引登记。"""
+
     shape: tuple[int, int]
     pointers: NDArray[np.int64]
-    columns: NativeResourceEntry
+    columns: _NativeResourceEntry
 
 
-class NativeBindings:
+class _NativeBindings:
     """构图闭包共用一个资源符号，运行时由 wrapper 提供真实地址。"""
 
     def __init__(
-        self, catalog: ResourceCatalog, assets: AssetManifest, matrices: MatrixAnalysis
+        self,
+        catalog: _ResourceCatalog,
+        assets: _AssetManifest,
+        matrices: _MatrixAnalysis,
     ) -> None:
-        self.plan = NativeResourcePlan()
-        self.literal_entries: dict[str, NativeResourceEntry] = {}
+        """从活资源、资产和矩阵分析建立本次原生布局及符号访问，数学准备结果保持不变。"""
+        self.plan = _NativeResourcePlan()
+        self.literal_entries: dict[str, _NativeResourceEntry] = {}
         self.tables: dict[str, ca.Function] = {}
         self.products: dict[str, ca.Function] = {}
         self.product_views = matrices.products
-        row_offsets: dict[str, NativeResourceEntry] = {}
-        self.constants: dict[str, NativeResourceEntry] = {}
+        row_offsets: dict[str, _NativeResourceEntry] = {}
+        self.constants: dict[str, _NativeResourceEntry] = {}
         self.matrices: dict[str, _Matrix] = {}
         self.matrix_shapes: dict[str, tuple[int, int]] = {}
-        layouts: dict[str, NativeInterpolationLayout] = {}
-        shared: dict[str, tuple[CubicResource, NativeResourceEntry]] = {}
+        layouts: dict[str, _NativeInterpolationLayout] = {}
+        shared: dict[str, tuple[_CubicResource, _NativeResourceEntry]] = {}
         for resource in catalog.specs:
             path = resource.path
-            if isinstance(resource, MatrixResource):
+            if isinstance(resource, _MatrixResource):
                 self.matrix_shapes[path] = resource.shape
                 if resource.sparsity is not None:
                     pointers = np.asarray(
@@ -118,7 +129,7 @@ class NativeBindings:
                 resource = resource.table
             if resource.n_out == 0:
                 self.constants[path] = self.plan.add(path, "values", np.empty(0))
-            elif isinstance(resource, CubicResource):
+            elif isinstance(resource, _CubicResource):
                 shared[path] = (
                     resource,
                     self.plan.add(
@@ -129,7 +140,7 @@ class NativeBindings:
                     ),
                 )
             else:
-                layouts[path] = add_interpolation(
+                layouts[path] = _add_interpolation(
                     self.plan,
                     path,
                     [
@@ -210,7 +221,7 @@ class NativeBindings:
                 {"never_inline": True, "ad_weight": 0},
             )
         for index, (path, layout) in enumerate(layouts.items()):
-            self.tables[path] = build_interpolation(
+            self.tables[path] = _build_interpolation(
                 f"native_resource_{index}", self.plan, layout
             )
         for index, path in enumerate(sorted(candidates)):
@@ -221,7 +232,7 @@ class NativeBindings:
             ):
                 continue
             sparse = self.matrices.get(path)
-            self.products[path] = build_linear_matrix_product(
+            self.products[path] = _build_linear_matrix_product(
                 f"native_product_{index}",
                 self.plan,
                 layouts[path],
@@ -243,16 +254,19 @@ class NativeBindings:
         return value
 
     def evaluate(self, path: str, coordinates: Sequence[ca.MX]) -> ca.MX:
+        """按路径求固定矩阵或插值资源，固定资源从统一只读输入取值。"""
         if path in self.constants:
             return self.plan.view(self.constants[path])
         return self.tables[path](ca.vertcat(*coordinates), self.plan.symbol)
 
     def product(self, path: str, q: ca.MX, right: ca.MX) -> ca.MX:
+        """调用已建立的线性矩阵表乘积内核，右端按 CasADi 向量 ABI 打包。"""
         return self.products[path](q, ca.vec(right), self.plan.symbol)
 
     def multiply(
         self, path: str, values: ca.MX, right: ca.MX | ca.DM, transposed: bool
     ) -> ca.MX:
+        """以静态稀疏结构及动态系数计算矩阵乘积，按 transposed 选择逻辑方向。"""
         matrix = self.matrices[path]
         right = ca.densify(ca.MX(right))
         m, n = matrix.shape
@@ -276,6 +290,7 @@ class NativeBindings:
         return result
 
     def dense(self, path: str, values: ca.MX, transposed: bool) -> ca.MX:
+        """把紧凑系数恢复为逻辑完整矩阵；静态结构不随动态系数取值变化。"""
         matrix = self.matrices[path]
         result = ca.MX.zeros(*matrix.shape)
         columns = self.plan.view(matrix.columns)
@@ -288,18 +303,20 @@ class NativeBindings:
         return result.T if transposed else result
 
 
-class NativeExpressionLowerer(CasADiExpressionLowerer):
+class _NativeExpressionLowerer(_CasADiExpressionLowerer):
     """矩阵消费用数值索引输入，避免生成 CasADi 大型稀疏结构常量。"""
 
-    def configure(self, bindings: NativeBindings) -> None:
+    def configure(self, bindings: _NativeBindings) -> None:
+        """固定本次原生布局的字面量、融合乘积和稀疏视图，不改变原模型资源。"""
         self.literal_entries = bindings.literal_entries
         self.product_views = bindings.product_views
         self.product_paths = frozenset(bindings.products)
-        self.active_products: dict[str, MatrixProduct] = {}
+        self.active_products: dict[str, _MatrixProduct] = {}
         self.matrix_shapes = dict(bindings.matrix_shapes)
         self.sparse_shapes = {p: m.shape for p, m in bindings.matrices.items()}
 
     def literal(self, value: object) -> str:
+        """把已登记字面量改为原生资源访问，其余字面量沿用 CasADi lowering。"""
         if _PAYLOADS.is_ref(value):
             key = cast(_PayloadRef, value)["asset_key"]
             if key in self.literal_entries:
@@ -307,6 +324,7 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
         return super().literal(value)
 
     def matrix_result(self, path: str, code: str) -> str:
+        """紧凑稀疏结果保持系数表示，其余结果沿用普通矩阵恢复规则。"""
         return code if path in self.sparse_shapes else super().matrix_result(path, code)
 
     def lower_expr(
@@ -317,6 +335,7 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
         *,
         expand_expr_id: str | None = None,
     ) -> str:
+        """优先使用已有 SSA 引用和原生资源特化，其余表达式交给通用 CasADi lowering。"""
         if (
             references is not None
             and node.expr_id is not None
@@ -336,7 +355,7 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
                 f"{coordinate}, {right})"
             )
         if node.op == "matmul":
-            view = matrix_view(args[0], self.sparse_shapes)
+            view = _matrix_view(args[0], self.sparse_shapes)
             if view is not None:
                 values = self.lower_expr(args[0], var_env, references)
                 right = self.lower_expr(args[1], var_env, references)
@@ -344,7 +363,10 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
                     f"_NATIVE_BINDINGS.multiply({view.path!r}, {values}, "
                     f"{right}, {view.transposed!r})"
                 )
-        if node.op == "transpose" and matrix_view(node, self.sparse_shapes) is not None:
+        if (
+            node.op == "transpose"
+            and _matrix_view(node, self.sparse_shapes) is not None
+        ):
             return self.lower_expr(args[0], var_env, references)
         return super().lower_expr(
             node, var_env, references, expand_expr_id=expand_expr_id
@@ -355,10 +377,11 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
         roots: Sequence[tuple[str, PyExprNode]],
         var_env: dict[str, str],
         *,
-        program: ExpressionProgram | None = None,
-    ) -> LoweredExpressionProgram:
+        program: _ExpressionProgram | None = None,
+    ) -> _LoweredExpressionProgram:
+        """按已分析的语义 SSA 发射原生表达式程序，保留实际结果与临时量顺序。"""
         if program is None:
-            program = build_expression_program(roots)
+            program = _build_expression_program(roots)
         products = {
             binding.node.expr_id: self.product_views[binding.node.expr_id]
             for binding in program.bindings
@@ -405,21 +428,21 @@ class NativeExpressionLowerer(CasADiExpressionLowerer):
                         for node in ast.walk(ast.parse(assignment.code, mode="eval"))
                         if isinstance(node, ast.Name)
                     )
-            lowered = LoweredExpressionProgram(tuple(reversed(kept)), lowered.results)
+            lowered = _LoweredExpressionProgram(tuple(reversed(kept)), lowered.results)
         results = []
         for original, result in zip(program.results, lowered.results, strict=True):
-            view = matrix_view(original.node, self.sparse_shapes)
+            view = _matrix_view(original.node, self.sparse_shapes)
             code = result.code
             if view is not None:
                 code = (
                     f"_NATIVE_BINDINGS.dense({view.path!r}, "
                     f"{code}, {view.transposed!r})"
                 )
-            results.append(LoweredResult(result.target, code))
-        return LoweredExpressionProgram(lowered.assignments, tuple(results))
+            results.append(_LoweredResult(result.target, code))
+        return _LoweredExpressionProgram(lowered.assignments, tuple(results))
 
 
-def lower_native_program(
+def _lower_native_program(
     plan: PyCompiledPlan,
     description: ModelDescription,
     settings: ModelSettings,
@@ -427,21 +450,21 @@ def lower_native_program(
     *,
     analysis: _PythonPlanAnalysis | None = None,
     options: CompileOptions,
-) -> tuple[CasadiGraph, NativeResourcePlan | None]:
+) -> tuple[CasadiGraph, _NativeResourcePlan | None]:
     """从 canonical 语义重建独立派生图，不修改其缓存和表示决策。"""
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
     if analysis is None:
-        analysis = analyze_plan(plan, "casadi", prune_unused=options.prune_unused)
+        analysis = _analyze_plan(plan, "casadi", prune_unused=options.prune_unused)
     if not analysis.resources.specs and not any(
         ref["size"] for ref in analysis.assets.literals.values()
     ):
         # Empty constants have identity but no bytes to bind or embed.
         return canonical, None
+    from fly_ruler_core.codegen.options import CasadiOptions
     from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
-    from fly_ruler_core.compiler.options import CasadiOptions
 
-    bindings = NativeBindings(analysis.resources, analysis.assets, analysis.matrices)
+    bindings = _NativeBindings(analysis.resources, analysis.assets, analysis.matrices)
     # Native resource arrays stay MX calls instead of scalarizing the arena in SX.
     # The canonical user-selected SX/MX graph and its public AD views are unchanged.
     native_analysis = replace(analysis, casadi=None)

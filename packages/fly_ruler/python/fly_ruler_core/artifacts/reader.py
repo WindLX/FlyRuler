@@ -7,13 +7,13 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
-from fly_ruler_core._filesystem import normalized_path
-from fly_ruler_core.artifacts.manifest import read_manifest
+from fly_ruler_core._filesystem import _normalized_path
 
-if TYPE_CHECKING:
-    pass
+from .manifest import _read_manifest
+
+__all__ = ["ArtifactReader"]
 
 
 @dataclass(frozen=True)
@@ -24,33 +24,36 @@ class ArtifactReader:
     """当前格式manifest.json的绝对路径。"""
 
     def __post_init__(self) -> None:
-        path = normalized_path(self.path)
+        """规范化清单位置并检查格式，不解码计划或装载数值后端。"""
+        path = _normalized_path(self.path)
         path = path if path.name == "manifest.json" else path / "manifest.json"
-        read_manifest(path)
+        _read_manifest(path)
         object.__setattr__(self, "path", path)
 
     @property
     def metadata(self) -> Mapping[str, object]:
         """返回清单元数据，不读取执行文件。"""
-        return cast(dict[str, object], read_manifest(self.path)["metadata"])
+        return cast(dict[str, object], _read_manifest(self.path)["metadata"])
 
     @property
     def kind(self) -> str:
         """返回外部产物或内部阶段种类。"""
-        return cast(str, read_manifest(self.path)["kind"])
+        return cast(str, _read_manifest(self.path)["kind"])
 
     def _entries(self, role: str) -> dict[Path, Mapping[str, object]]:
+        """在依赖闭包中按文件角色收集声明；共享依赖只遍历一次，循环依赖失败。"""
         matches: dict[Path, Mapping[str, object]] = {}
         active: set[Path] = set()
         visited: set[Path] = set()
 
         def visit(path: Path) -> None:
-            path = normalized_path(path)
+            """沿规范清单路径遍历依赖，分别记录活动路径和已完成路径以发现环。"""
+            path = _normalized_path(path)
             if path in active:
                 raise ValueError(f"Artifact dependency cycle detected: {path}")
             if path in visited:
                 return
-            raw = read_manifest(path)
+            raw = _read_manifest(path)
             active.add(path)
             files = cast(dict[str, object], raw["files"])
             entry = files.get(role)
@@ -59,7 +62,7 @@ class ArtifactReader:
                     entry.get("path"), str
                 ):
                     raise ValueError(f"Invalid artifact file role {role}: {path}")
-                matches[normalized_path(path.parent / entry["path"])] = entry
+                matches[_normalized_path(path.parent / entry["path"])] = entry
             for relative in cast(dict[str, object], raw["dependencies"]).values():
                 if not isinstance(relative, str):
                     raise ValueError(f"Invalid artifact dependency: {path}")
@@ -108,6 +111,7 @@ class ArtifactReader:
         return path
 
     def _json(self, role: str) -> Mapping[str, object]:
+        """读取指定角色并要求 JSON 对象；错误附带角色名，不转换成其他表示。"""
         value: object = json.loads(self.file(role).read_text(encoding="utf-8"))
         if not isinstance(value, dict):
             raise ValueError(f"Artifact {role} must be a JSON object")
@@ -128,6 +132,3 @@ class ArtifactReader:
             包含settings、spaces、initial_values与实际functions能力的映射。
         """
         return self._json("model_info")
-
-
-__all__ = ["ArtifactReader"]

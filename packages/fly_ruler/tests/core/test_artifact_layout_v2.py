@@ -149,7 +149,7 @@ def test_readonly_store_miss_does_not_prevent_explicit_relocation(tmp_path):
 
 def test_casadi_restore_requires_shared_function_graph(tmp_path):
     import pytest
-    from fly_ruler_core.artifacts.casadi import read_graph
+    from fly_ruler_core.artifacts.casadi import _read_graph
 
     model = execution.bind(
         core.compiler.compile(
@@ -165,7 +165,7 @@ def test_casadi_restore_requires_shared_function_graph(tmp_path):
     files = dict(model.artifact.files)
     del files[artifacts.ArtifactFile.CASADI_FUNCTION_GRAPH]
     with pytest.raises(ValueError, match="shared function graph.*recompile"):
-        read_graph(files)
+        _read_graph(files)
 
 
 def test_concurrent_native_publication_builds_once(tmp_path):

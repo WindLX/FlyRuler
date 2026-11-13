@@ -283,7 +283,7 @@ type NumericValue = ArrayLike
 
 可转换为实数或布尔数组的常量；限零至二维，不接受字符串、复数或对象数组。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:27`
 
 <a id="expressionvalue"></a>
 
@@ -295,7 +295,7 @@ type ExpressionValue = Signal | NumericValue
 
 一个符号 Signal 或数值常量；不会把未知对象视为标量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:29`
 
 <a id="arrayvalue"></a>
 
@@ -307,4 +307,4 @@ type ArrayValue = NumericValue | Sequence[object]
 
 vector/matrix 构造输入；额外允许含 Signal 的规则 Python 序列，由 FFI 校验元素。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/types.py:31`

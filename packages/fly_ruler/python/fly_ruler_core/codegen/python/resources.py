@@ -7,20 +7,21 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Literal
 
-from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
-from fly_ruler_core.codegen.python.numpy_lowering import NumPyLikeExpressionLowerer
-from fly_ruler_core.codegen.python.templates import render
 from fly_ruler_core.codegen.resources import (
-    CubicResource,
-    MatrixResource,
-    ResourceCatalog,
+    _CubicResource,
+    _MatrixResource,
+    _ResourceCatalog,
 )
 from fly_ruler_core.model.assets import _PAYLOADS
+
+from .casadi_lowering import _CasADiExpressionLowerer
+from .numpy_lowering import _NumPyLikeExpressionLowerer
+from .templates import _render
 
 _SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_]")
 
 
-def sanitize_identifier(name: str) -> str:
+def _sanitize_identifier(name: str) -> str:
     """把名称中不能出现在标识符里的字符替换成 `_`。
 
     Args:
@@ -33,20 +34,20 @@ def sanitize_identifier(name: str) -> str:
 
 
 @dataclass(frozen=True)
-class ResourceCode:
+class _ResourceCode:
     """资源初始化源码及它声明的共享样条函数名；不修改调用者状态。"""
 
     source: str
     cubic_axes: dict[str, tuple[str, tuple[str, ...]]]
 
 
-def render_resources(
-    catalog: ResourceCatalog,
+def _render_resources(
+    catalog: _ResourceCatalog,
     *,
     backend_name: str,
-    lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer,
+    lowering: _CasADiExpressionLowerer | _NumPyLikeExpressionLowerer,
     cubic_implementation: Literal["symbolic", "fused"],
-) -> ResourceCode:
+) -> _ResourceCode:
     """生成资源初始化、共享轴函数与后端构造器，不在通用生成器解释资源字段。"""
     share_cubic_axes = backend_name != "casadi" or cubic_implementation == "symbolic"
     cubic_axes: dict[str, dict[str, object]] = {}
@@ -56,7 +57,7 @@ def render_resources(
     for spec in catalog.specs:
         path = spec.path
         channel_order = None
-        if isinstance(spec, MatrixResource):
+        if isinstance(spec, _MatrixResource):
             if spec.sparsity is not None:
                 matrices.append(
                     {
@@ -75,7 +76,7 @@ def render_resources(
                 resources.append(
                     {
                         "path": path,
-                        "safe_name": sanitize_identifier(path),
+                        "safe_name": _sanitize_identifier(path),
                         "method": "constant",
                         "values_expr": value,
                     }
@@ -85,13 +86,13 @@ def render_resources(
         shared = (
             backend_name == "casadi"
             and cubic_implementation == "symbolic"
-            and isinstance(spec, CubicResource)
+            and isinstance(spec, _CubicResource)
         )
         grid_shape = (
             spec.shared_coefficient_grid.shape[:-1]
-            if isinstance(spec, CubicResource) and shared
+            if isinstance(spec, _CubicResource) and shared
             else spec.coefficient_grid.shape[:-1]
-            if isinstance(spec, CubicResource)
+            if isinstance(spec, _CubicResource)
             else spec.grid_shape
         )
         ndim = len(grid_shape)
@@ -100,16 +101,16 @@ def render_resources(
             resources.append(
                 {
                     "path": path,
-                    "safe_name": sanitize_identifier(path),
+                    "safe_name": _sanitize_identifier(path),
                     "method": "constant",
                     "values_expr": lowering.zeros("(0,)"),
                 }
             )
             continue
-        method = "cubic" if isinstance(spec, CubicResource) else "linear"
-        safe_name = sanitize_identifier(path)
+        method = "cubic" if isinstance(spec, _CubicResource) else "linear"
+        safe_name = _sanitize_identifier(path)
         function_base = re.sub(r"_+", "_", f"fr_{safe_name}")
-        if isinstance(spec, CubicResource):
+        if isinstance(spec, _CubicResource):
             breaks = spec.knots if shared else spec.breaks
             basis = spec.basis
             break_exprs = [lowering.resource_array(g) for g in breaks]
@@ -118,7 +119,7 @@ def render_resources(
                 break_exprs = [f"ca.vertcat({mode}, {value})" for value in break_exprs]
             basis_exprs = [lowering.resource_array(g) for g in basis]
             if share_cubic_axes:
-                if isinstance(lowering, CasADiExpressionLowerer):
+                if isinstance(lowering, _CasADiExpressionLowerer):
                     axis_bindings[path] = (safe_name, spec.axis_groups)
                 for group, nodes, polynomials in zip(
                     spec.axis_groups, break_exprs, basis_exprs, strict=True
@@ -229,7 +230,7 @@ def render_resources(
                     ],
                 }
             )
-    source = render(
+    source = _render(
         "resource_init.jinja2",
         backend_type=backend_name,
         backend_module="casadi" if backend_name == "casadi" else "numpy",
@@ -243,4 +244,4 @@ def render_resources(
         share_cubic_axes=share_cubic_axes,
         cubic_axes=list(cubic_axes.values()),
     )
-    return ResourceCode(source, axis_bindings)
+    return _ResourceCode(source, axis_bindings)

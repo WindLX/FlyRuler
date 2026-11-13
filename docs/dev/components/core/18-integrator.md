@@ -8,7 +8,7 @@ FlyRuler 在代码生成时选择显式 Runge–Kutta 主公式，并把系数�
 | --- | --- |
 | `integrator/_tableau.py` | 不可变的 `_ButcherTableau`、构造不变量与派生稀疏权重 |
 | `integrator/_catalog.py` | 内置方法系数、别名与只读名称索引 |
-| `integrator/__init__.py` | `__all__ = []`，不重导出内部对象 |
+| `integrator/__init__.py` | 只说明内部职责，不声明 `__all__` 或重导出内部对象 |
 
 生成器从 `_catalog.py` 显式导入内部查询操作，`_catalog.py` 从 `_tableau.py` 导入数学定义；用户不直接导入这两个实现文件。命名与导出规则见 [Python 模块、命名与注释规范](../../python-module-conventions.md)。
 

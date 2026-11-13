@@ -95,7 +95,7 @@ record_task = LoopTask(
 )
 loop = SyncLoop(ctx, [model_task, record_task])
 loop.run(max_steps=2000)
-recorder.save("hover")
+recorder._save("hover")
 
 # 回读
 loader = Loader("results/hover", filename="hover", model=model)

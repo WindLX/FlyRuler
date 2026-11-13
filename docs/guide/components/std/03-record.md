@@ -12,7 +12,7 @@
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-2
 
-`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder.save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。CasADi `DM`、JAX 设备数组都可以直接记录，`Recorder` 按模型后端自行转换，不需要先手工 `to_numpy`。
+`recorder.samples` 是内存里的样本列表，`recorder.clear()` 清空，`recorder._save("sync_data")` 落盘（`.parquet` 加同名的元数据文件）。CasADi `DM`、JAX 设备数组都可以直接记录，`Recorder` 按模型后端自行转换，不需要先手工 `to_numpy`。
 
 ## 批量与异步
 
@@ -33,7 +33,7 @@ for batch_idx in range(batch_model.batch_size):
         y=result.y[batch_idx],
         batch_idx=batch_idx,
     )
-recorder.save("batch_data")
+recorder._save("batch_data")
 loader = Loader("results/batch", filename="batch_data", model=batch_model)
 ```
 
@@ -43,7 +43,7 @@ loader = Loader("results/batch", filename="batch_data", model=batch_model)
 
 <<< @/../packages/fly_ruler/examples/std/record.py#03-record-5
 
-落盘使用 `await async_recorder.save(stem)`，它先等待队列处理完再写文件；用完调用 `await async_recorder.close()`。`flush()` 只排空队列，默认的 `close()` 也不保存文件。
+落盘使用 `await async_recorder._save(stem)`，它先等待队列处理完再写文件；用完调用 `await async_recorder.close()`。`flush()` 只排空队列，默认的 `close()` 也不保存文件。
 
 ## 回读
 

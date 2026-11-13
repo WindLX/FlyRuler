@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 
 def _zeros(shape: tuple[int, ...]) -> list[float] | list[list[float]]:
+    """为向量或矩阵状态创建逐元素零初值，不共享矩阵行列表。"""
     if len(shape) == 1:
         return [0.0] * shape[0]
     rows, cols = shape
@@ -44,6 +45,7 @@ _DEFAULT_DELAY_CONFIG = DelayConfig()
 
 
 def _value_shape(value: list[float] | list[list[float]]) -> tuple[int, ...]:
+    """解析有限维矩形初值的形状；非矩形嵌套序列以初值字段错误报告。"""
     try:
         return np.asarray(value, dtype=np.float64).shape
     except ValueError as error:

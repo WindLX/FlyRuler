@@ -55,7 +55,7 @@ def AirData():
     fr.output("alpha", alpha, dim=(1,), unit="rad")
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:31`
 
 <a id="body_vel_to_aero_regularized"></a>
 
@@ -93,7 +93,7 @@ def AirData():
     fr.output("v_tas", v_tas, dim=(1,), unit="m/s")
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:48`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:60`
 
 <a id="horizontal_velocity_direction"></a>
 
@@ -130,7 +130,7 @@ def GroundTrack():
     fr.output("track", horizontal_velocity_direction(vel_ned), dim=(2,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:86`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:98`
 
 <a id="aero_to_body_vel"></a>
 
@@ -168,7 +168,7 @@ def BodyVelocity():
     fr.output("uvw", aero_to_body_vel(v_tas, alpha, beta), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:115`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:127`
 
 <a id="ned_vel_to_flight_path"></a>
 
@@ -197,7 +197,7 @@ def ned_vel_to_flight_path(velocity_ned: Signal) -> tuple[Signal, Signal]
 >
 > 水平速度的正则化使静止时 gamma 导数有限；chi 在静止时没有物理方向，不保证该点的导数。FRD 速度需先按 BODY→NED 姿态旋转，不能直接传入。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:147`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:159`
 
 <a id="ned_position_to_geodetic"></a>
 
@@ -233,7 +233,7 @@ def Geodetic():
     fr.output("lla", ned_position_to_geodetic(pos_ned, ref_lla), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:167`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:179`
 
 <a id="geodetic_to_ned_position"></a>
 
@@ -269,7 +269,7 @@ def NedPosition():
     fr.output("pos_ned", geodetic_to_ned_position(lla, ref_lla), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:208`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:220`
 
 <a id="ned_to_body"></a>
 
@@ -308,7 +308,7 @@ def VelocityBody():
     fr.output("vel_body", vel_body, dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:249`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:261`
 
 <a id="body_to_ned"></a>
 
@@ -346,4 +346,4 @@ def VelocityNed():
     fr.output("vel_ned", Quaternion.rotate_vector(quat, vel_body), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:282`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/coordinates.py:294`

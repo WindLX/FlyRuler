@@ -10,12 +10,13 @@ from __future__ import annotations
 from typing import Literal
 
 from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core.codegen.errors import BackendCapabilityError
-from fly_ruler_core.codegen.expressions import PlanExpressions
-from fly_ruler_core.codegen.matrices import MatrixAnalysis, matrix_view
-from fly_ruler_core.codegen.resources import ResourceCatalog, resource_map_from_plan
 
-type PythonBackendName = Literal["numpy", "casadi", "jax"]
+from .errors import BackendCapabilityError
+from .expressions import _PlanExpressions
+from .matrices import _matrix_view, _MatrixAnalysis
+from .resources import _resource_map_from_plan, _ResourceCatalog
+
+type _PythonBackendName = Literal["numpy", "casadi", "jax"]
 
 # 这份列表刻意逐项重复书写，而不是由「全部已注册运算
 # 减去不支持的运算」推导得出。新增 Rust 运算却未确定其后端
@@ -116,7 +117,7 @@ _DECLARED_OPERATIONS = frozenset(
     }
 )
 
-_UNSUPPORTED: dict[PythonBackendName, dict[str, str]] = {
+_UNSUPPORTED: dict[_PythonBackendName, dict[str, str]] = {
     "numpy": {},
     "jax": {},
     "casadi": {
@@ -133,25 +134,25 @@ _UNSUPPORTED: dict[PythonBackendName, dict[str, str]] = {
 }
 
 
-def validate_backend_capabilities(
+def _validate_backend_capabilities(
     plan: PyCompiledPlan,
-    backend: PythonBackendName,
+    backend: _PythonBackendName,
     *,
-    expressions: PlanExpressions | None = None,
-    matrices: MatrixAnalysis | None = None,
+    expressions: _PlanExpressions | None = None,
+    matrices: _MatrixAnalysis | None = None,
 ) -> frozenset[str]:
     """校验共同活根视图中的操作；直接调用时检查完整计划。"""
     if expressions is None:
-        expressions = PlanExpressions(plan, prune_unused=False)
+        expressions = _PlanExpressions(plan, prune_unused=False)
     if matrices is None:
-        resources = ResourceCatalog(
+        resources = _ResourceCatalog(
             {
                 path: data
-                for path, data in resource_map_from_plan(plan).items()
+                for path, data in _resource_map_from_plan(plan).items()
                 if path in expressions.resource_paths
             }
         )
-        matrices = MatrixAnalysis(resources, expressions)
+        matrices = _MatrixAnalysis(resources, expressions)
     operations: set[str] = set()
     for node, path in expressions.operations:
         operation = node.op
@@ -166,7 +167,7 @@ def validate_backend_capabilities(
             )
         args = node.args or []
         sparse_inputs = [
-            (index, matrix_view(arg, matrices.sparse_shapes, matrices.views))
+            (index, _matrix_view(arg, matrices.sparse_shapes, matrices.views))
             for index, arg in enumerate(args)
         ]
         for index, view in sparse_inputs:

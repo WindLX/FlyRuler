@@ -12,7 +12,7 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core import runtime, targets
 from fly_ruler_std.runtime import plot
-from fly_ruler_std.runtime.plot.data import display, nearest
+from fly_ruler_std.runtime.plot.data import _display, _nearest
 from fly_ruler_std.runtime.plot.model import CurveData
 from fly_ruler_std.runtime.record import Loader
 
@@ -111,23 +111,23 @@ def test_peak_gap_and_nonmonotonic_xy_display():
     y[12345] = 1000
     y[33333:33340] = np.nan
     curve = CurveData(x, y)
-    sampled = np.frombuffer(display(curve, 800), dtype="<f8").reshape(-1, 2)
+    sampled = np.frombuffer(_display(curve, 800), dtype="<f8").reshape(-1, 2)
     assert np.nanmax(sampled[:, 1]) == 1000
     assert np.isnan(sampled[:, 1]).any()
     finite = sampled[np.isfinite(sampled).all(axis=1)]
     assert np.all(np.diff(finite[:, 0]) > 0)
     assert len(sampled) < 10_000
-    detailed = np.frombuffer(display(curve, 800, 12340, 12350), dtype="<f8").reshape(
+    detailed = np.frombuffer(_display(curve, 800, 12340, 12350), dtype="<f8").reshape(
         -1, 2
     )
     assert 1000 in detailed[:, 1]
-    assert nearest(curve, 12345)["index"] == 12345
+    assert _nearest(curve, 12345)["index"] == 12345
     xy = CurveData(np.array([0.0, 3.0, 1.0, 4.0]), np.array([4.0, 2.0, 1.0, 0.0]))
-    assert np.frombuffer(display(xy, 100), dtype="<f8").reshape(-1, 2)[
+    assert np.frombuffer(_display(xy, 100), dtype="<f8").reshape(-1, 2)[
         :, 0
     ].tolist() == [0, 3, 1, 4]
     # Segment crosses the viewport although neither endpoint is inside.
-    crossing = np.frombuffer(display(xy, 100, 1.2, 1.5), dtype="<f8").reshape(-1, 2)
+    crossing = np.frombuffer(_display(xy, 100, 1.2, 1.5), dtype="<f8").reshape(-1, 2)
     assert len(crossing) >= 2
 
 

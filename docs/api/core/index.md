@@ -14,5 +14,5 @@ FlyRuler 模型准备、目标生成、产物读取与工程导出入口。
 | [`artifacts`](artifacts/index.md) | 模块 | [fly_ruler_core.artifacts](artifacts/index.md) |
 | [`projects`](projects.md) | 模块 | [fly_ruler_core.projects](projects.md) |
 | [`ModelSettings`](model/settings.md#modelsettings) | 类 | [fly_ruler_core.model.settings](model/settings.md) |
-| [`CompileOptions`](compiler/options.md#compileoptions) | 类 | [fly_ruler_core.compiler.options](compiler/options.md) |
+| [`CompileOptions`](codegen/options.md#compileoptions) | 类 | [fly_ruler_core.codegen.options](codegen/options.md) |
 | [`OperationContext`](operation.md#operationcontext) | 类 | [fly_ruler_core.operation](operation.md) |

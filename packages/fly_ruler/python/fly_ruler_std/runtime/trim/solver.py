@@ -5,17 +5,25 @@
 
 from __future__ import annotations
 
-from typing import cast
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, cast
 
 import casadi as ca
 import numpy as np
 from fly_ruler_core.model.description import VariableInfo
-from fly_ruler_core.runtime import providers
-from fly_ruler_core.runtime.backend import BuildValue, CasadiDMArray
-from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
+from fly_ruler_core.runtime import (
+    BuildValue,
+    CasadiDMArray,
+    CasadiModel,
+    RuntimeInstance,
+    providers,
+)
 
 from .result import TrimResult
 from .spec import TrimSpec
+
+if TYPE_CHECKING:
+    from casadi.casadi import _GenericType as _SolverOption
 
 
 class TrimSolver:
@@ -31,7 +39,7 @@ class TrimSolver:
         ```
     """
 
-    def __init__(self, model: CasadiModel, spec: TrimSpec):
+    def __init__(self, model: CasadiModel, spec: TrimSpec) -> None:
         """保存模型与规格并校验后端、键名与变量尺寸。
 
         Args:
@@ -75,6 +83,7 @@ class TrimSolver:
             )
 
     def _validate_keys(self) -> None:
+        """核对规格中的状态、切空间导数、输入、输出及参数完整路径，拒绝未知引用。"""
         valid_x = set(self.model.x.keys)
         valid_xdot = set(self.model.xdot.keys)
         valid_u = set(self.model.u.keys)
@@ -164,6 +173,7 @@ class TrimSolver:
         y_slices = _build_slices(self.model.y.keys, self._y_sizes)
 
         def _get(flat: ca.SX, key: str) -> ca.SX:
+            """按当前变量空间切片定位约束符号，找不到指定完整路径时报告错误。"""
             slc = (
                 x_slices.get(key)
                 or xdot_slices.get(key)
@@ -181,6 +191,7 @@ class TrimSolver:
         ubg: list[float] = []
 
         def _add_eq(sym_expr: ca.SX, target: float | np.ndarray, label: str) -> None:
+            """广播或核对目标维数，追加等式残差、零上下界与对应诊断标签。"""
             n = int(sym_expr.numel())
             target_vec = _constraint_vector(target, n, "equality target")
             expr = sym_expr - ca.DM(target_vec)
@@ -195,6 +206,7 @@ class TrimSolver:
             ub: float | np.ndarray | None,
             label: str,
         ) -> None:
+            """追加符号量及逐元素上下界；None 一侧使用相应无穷界。"""
             g.append(sym_expr)
             n = int(sym_expr.numel())
             g_labels.extend([label] * n)
@@ -360,7 +372,7 @@ class TrimSolver:
                 "trim initial guess produced non-finite values: " + ", ".join(issues)
             )
 
-        opts = {
+        opts: dict[str, object] = {
             "ipopt.print_level": 5 if verbose else 0,
             "ipopt.max_iter": 500,
             "ipopt.tol": 1e-4,
@@ -372,7 +384,10 @@ class TrimSolver:
         opts.update(self.spec.solver_opts)
 
         solver = ca.nlpsol(
-            "trim", self.spec.solver_name, {"x": z_sym, "f": obj, "g": g_vec}, opts
+            "trim",
+            self.spec.solver_name,
+            {"x": z_sym, "f": obj, "g": g_vec},
+            cast("Mapping[str, _SolverOption]", opts),
         )
         sol = solver(
             x0=z0, lbg=lbg if lbg else ca.DM([]), ubg=ubg if ubg else ca.DM([])
@@ -418,6 +433,7 @@ class TrimSolver:
 
 
 def _compute_sizes(model: RuntimeInstance, category: str) -> dict[str, int]:
+    """取得指定变量空间各完整路径的元素数，拒绝未知空间类别。"""
     if category == "x":
         infos = model.x.infos
     elif category == "xdot":
@@ -432,6 +448,7 @@ def _compute_sizes(model: RuntimeInstance, category: str) -> dict[str, int]:
 
 
 def _build_slices(keys: list[str], sizes: dict[str, int]) -> dict[str, slice]:
+    """按给定路径顺序累加元素数并交付半开切片，不重新排序变量。"""
     off = 0
     result: dict[str, slice] = {}
     for k in keys:
@@ -448,6 +465,7 @@ def _build_z0(
     u_slices: dict[str, slice],
     spec: TrimSpec,
 ) -> np.ndarray:
+    """构造状态与输入组成的初猜向量，并按规范切片应用显式猜测与固定值。"""
     z0 = np.zeros(nx + nu)
 
     for key, guess_val in spec.initial_guess.items():
@@ -476,6 +494,7 @@ def _constraint_vector(
     size: int,
     label: str,
 ) -> np.ndarray:
+    """把标量广播到 size 个元素，或要求数组恰有 size 项；维数不符带标签报错。"""
     arr = np.asarray(value, dtype=float).reshape(-1)
     if arr.size == 1:
         return np.full(size, float(arr[0]))
@@ -490,6 +509,7 @@ def _bound_vector(
     default: float,
     label: str,
 ) -> list[float]:
+    """把缺省边界展开为 default，否则按约束广播规则生成逐元素边界。"""
     if value is None:
         return [default] * size
     return _constraint_vector(value, size, label).tolist()

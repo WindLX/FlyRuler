@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import numpy as np
 from fly_ruler_core import OperationContext, compiler, runtime
-from fly_ruler_core.runtime import providers
-from fly_ruler_core.runtime.backend import NumpyArray
-from fly_ruler_core.runtime.batch import BatchModel
-from fly_ruler_core.runtime.instance import CasadiModel, NativeModel
+from fly_ruler_core.runtime import (
+    BatchModel,
+    CasadiModel,
+    NativeModel,
+    NumpyArray,
+    providers,
+)
 from fly_ruler_core.targets import NativeBatchTarget, NativeTarget
 
-from .base import FlyRulerEnv, FlyRulerVectorizedEnv, batch_runtime, scalar_runtime
+from .base import FlyRulerEnv, FlyRulerVectorizedEnv, _batch_runtime, _scalar_runtime
 
 
 class CasADiEnv(FlyRulerEnv[NumpyArray]):
@@ -21,7 +24,7 @@ class CasADiEnv(FlyRulerEnv[NumpyArray]):
         model: CasadiModel,
         target: NativeTarget | None = None,
         context: OperationContext | None = None,
-    ):
+    ) -> None:
         """转换 CasADi 模型并创建 native 环境。
 
         Args:
@@ -41,7 +44,7 @@ class CasADiEnv(FlyRulerEnv[NumpyArray]):
         native_model: NativeModel = runtime.bind(
             compiler.compile(model.program, target=native_target, context=context)
         )
-        execution = scalar_runtime(
+        execution = _scalar_runtime(
             native_model,
             lambda value: np.asarray(value, dtype=np.float64),
         )
@@ -57,7 +60,7 @@ class CasADiVectorizedEnv(FlyRulerVectorizedEnv[NumpyArray]):
         num_envs: int,
         target: NativeBatchTarget | None = None,
         context: OperationContext | None = None,
-    ):
+    ) -> None:
         """转换 CasADi 模型并创建固定批次的 native 环境。
 
         Args:
@@ -88,7 +91,7 @@ class CasADiVectorizedEnv(FlyRulerVectorizedEnv[NumpyArray]):
             compiler.compile(model.program, target=native_target, context=context)
         )
         super().__init__(
-            batch_runtime(
+            _batch_runtime(
                 native_model,
                 lambda value: np.asarray(value, dtype=np.float64),
             ),

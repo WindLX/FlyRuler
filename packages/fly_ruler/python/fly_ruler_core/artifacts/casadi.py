@@ -11,14 +11,13 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     import casadi as ca
 
-
-from fly_ruler_core._filesystem import filesystem_path
+from fly_ruler_core._filesystem import _filesystem_path
 from fly_ruler_core.artifacts import ArtifactFile
 
 
 @dataclass(frozen=True)
 class CasadiGraph:
-    """Symbolic entry graph, without numeric adapters or simulation state."""
+    """符号入口图，不持有数值适配器或当前仿真状态。"""
 
     continuous: ca.Function
     constrain: ca.Function
@@ -27,10 +26,11 @@ class CasadiGraph:
     observe: ca.Function | None = None
 
 
-def persist_graph(functions: CasadiGraph, directory: Path) -> dict[ArtifactFile, Path]:
+def _persist_graph(functions: CasadiGraph, directory: Path) -> dict[ArtifactFile, Path]:
+    """把符号函数及共享依赖保存为图文件，交付文件角色映射；不创建数值工作区。"""
     import casadi as ca
 
-    directory = filesystem_path(directory)
+    directory = _filesystem_path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     raw_functions: list[tuple[ArtifactFile, str, ca.Function]] = [
         (ArtifactFile.CONTINUOUS_FUNCTION, "continuous.casadi", functions.continuous),
@@ -64,9 +64,10 @@ def persist_graph(functions: CasadiGraph, directory: Path) -> dict[ArtifactFile,
     return files
 
 
-def graph_serializations(
+def _graph_serializations(
     functions: CasadiGraph,
 ) -> tuple[str, ...]:
+    """按稳定入口顺序序列化符号函数，用于记录完整图身份及依赖。"""
     serializations: tuple[str, ...] = (
         functions.continuous.serialize(),
         functions.constrain.serialize(),
@@ -82,9 +83,10 @@ def graph_serializations(
     return serializations
 
 
-def read_graph(
+def _read_graph(
     files: Mapping[ArtifactFile, Path],
 ) -> CasadiGraph:
+    """按文件角色加载已保存的 CasADi 图并恢复共享依赖；缺少主图时明确失败。"""
     import casadi as ca
 
     graph_path = files.get(ArtifactFile.CASADI_FUNCTION_GRAPH)
@@ -93,7 +95,7 @@ def read_graph(
             "CasADi artifact requires a shared function graph; recompile this model"
         )
     raw: object = ca.StringDeserializer(
-        filesystem_path(graph_path).read_text(encoding="ascii")
+        _filesystem_path(graph_path).read_text(encoding="ascii")
     ).unpack()
     if not isinstance(raw, list) or not all(isinstance(f, ca.Function) for f in raw):
         raise ValueError("CasADi function graph must contain a Function vector")
@@ -110,6 +112,3 @@ def read_graph(
         roots[3] if has_flow else None,
         roots[3 + int(has_flow)] if has_observe else None,
     )
-
-
-__all__: list[str] = []

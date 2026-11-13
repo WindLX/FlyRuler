@@ -79,7 +79,7 @@ flowchart TB
 
 | 对象 | 关键成员 | 用途 |
 | --- | --- | --- |
-| `Recorder`、`AsyncRecorder` | `record`、`record_batch`、`save`、`samples`、`metadata` | 按模型布局把每步写入内存并落盘 |
+| `Recorder`、`AsyncRecorder` | `record`、`record_batch`、`_save`、`samples`、`metadata` | 按模型布局把每步写入内存并落盘 |
 | `Loader` | `get_x`、`get_y`、`get_dataframe`、`columns`、`batches`、`time_range` | 按完整路径、下标或时间区间读回记录 |
 | `SimulationContext`、`LoopTask`、`SyncLoop`、`AsyncRealtimeLoop` | `run`、`stats`、`make_discrete_model_task` | 固定频率推进、阶段排序与超限统计 |
 | `TrimSolver`、`LinearizationSolver` | `solve` | 求配平工作点与状态空间线性化 |

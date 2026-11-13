@@ -42,12 +42,15 @@ class PreparedResources(Mapping[str, Mapping[str, object]]):
         self._paths = tuple(sorted(payloads))
 
     def __getitem__(self, key: str) -> Mapping[str, object]:
+        """解码指定路径的独立资源投影，调用方修改嵌套容器不会改变保存事实。"""
         return cast(dict[str, object], json.loads(self._payloads_json[key]))
 
     def __iter__(self) -> Iterator[str]:
+        """按固定的排序路径遍历，不批量反序列化全部资源。"""
         return iter(self._paths)
 
     def __len__(self) -> int:
+        """返回完整准备资源的路径数，不按目标活根裁剪。"""
         return len(self._paths)
 
     def to_dict(self) -> dict[str, dict[str, object]]:

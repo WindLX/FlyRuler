@@ -1,17 +1,18 @@
-"""Generate target files and native builds without binding execution resources."""
+"""生成目标文件并组织本机构建，不绑定数值执行资源。"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from fly_ruler_core.artifacts.types import ArtifactDraft, ArtifactFile
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operation import OperationContext, _CompilationReporter
+from fly_ruler_core.operators._requirements import _validate_requirements
 from fly_ruler_core.targets import NativeBatchTarget, NativeTarget, PythonTarget
 
 
-def emit_target(
+def _emit_target(
     program: ModelProgram,
     target: object,
     options: CompileOptions,
@@ -20,6 +21,7 @@ def emit_target(
     identity: str,
     reporter: _CompilationReporter,
 ) -> ArtifactDraft:
+    """按明确目标分发文件生成，原生目标额外构建扩展；不绑定运行实例。"""
     from fly_ruler_core import backends, targets
 
     if isinstance(target, NativeTarget | NativeBatchTarget):
@@ -48,17 +50,17 @@ def _emit_native(
     identity: str,
     reporter: _CompilationReporter,
 ) -> ArtifactDraft:
-    from fly_ruler_core.codegen.casadi.builder import build_native_module
+    """从准备模型生成 C 与包装工程并执行本机构建，交付可发布文件草稿。"""
+    from fly_ruler_core.codegen.casadi.builder import _build_native_module
     from fly_ruler_core.codegen.casadi.native import (
-        generate_native_code,
-        native_module_name,
-        native_target_name,
+        _generate_native_code,
+        _native_module_name,
+        _native_target_name,
     )
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
     from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
-    from fly_ruler_core.model.operators import _validate_requirements
 
-    analysis = analyze_plan(
+    analysis = _analyze_plan(
         program.plan,
         "casadi",
         resource_map=program.resources,
@@ -80,9 +82,9 @@ def _emit_native(
         resource_map=program.resources,
         assets=program.assets,
     )
-    module_name = native_module_name(identity, native_target_name(target))
+    module_name = _native_module_name(identity, _native_target_name(target))
     source = stage / "native" / "src"
-    generate_native_code(
+    _generate_native_code(
         graph,
         program.description,
         program.settings,
@@ -94,7 +96,7 @@ def _emit_native(
         analysis=analysis,
         options=options,
     )
-    module = build_native_module(
+    module = _build_native_module(
         source,
         stage / "native" / "build",
         target,
@@ -136,6 +138,3 @@ def _emit_native(
             "casadi_blocks": [d.details() for d in decisions],
         },
     )
-
-
-__all__: list[str] = []

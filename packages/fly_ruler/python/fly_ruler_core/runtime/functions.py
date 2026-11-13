@@ -1,15 +1,13 @@
+"""运行函数协议及结果；所有向量使用模型规范布局，状态由调用方写回。"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, TypeVar
 
 from fly_ruler_core.artifacts.casadi import CasadiGraph
-from fly_ruler_core.runtime.backend import (
-    CasadiDMArray,
-    CasadiMXArray,
-    CasadiSXArray,
-    RuntimeInput,
-)
+
+from .backend import CasadiDMArray, CasadiMXArray, CasadiSXArray, RuntimeInput
 
 if TYPE_CHECKING:
     import casadi as ca
@@ -55,7 +53,19 @@ class StepFn(Protocol[ArrayT]):
         xd0: RuntimeInput[ArrayT],
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
-    ) -> ContinuousResult[ArrayT]: ...
+    ) -> ContinuousResult[ArrayT]:
+        """在当前时刻求值动力学、离散候选、输出与效应，不替调用方更新状态。
+
+        Args:
+            t0: 求值起始时间，单位秒；批量入口按目标契约使用共享时间。
+            x0: 按规范连续状态布局打包的当前状态。
+            xd0: 按规范离散状态布局打包的当前状态。
+            u: 本次调用的输入向量，顺序由模型输入空间确定。
+            p: 本次调用的参数向量，顺序由模型参数空间确定。
+
+        Returns:
+            按 xdot、xd_next、y、effects 排列的结果；每项使用对应规范变量空间。"""
+        ...
 
 
 class DiscreteFn(Protocol[ArrayT]):
@@ -68,7 +78,19 @@ class DiscreteFn(Protocol[ArrayT]):
         xd0: RuntimeInput[ArrayT],
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
-    ) -> DiscreteResult[ArrayT]: ...
+    ) -> DiscreteResult[ArrayT]:
+        """按模型固定步长推进一次，返回新状态及该步输出与效应。
+
+        Args:
+            t0: 求值起始时间，单位秒；批量入口按目标契约使用共享时间。
+            x0: 按规范连续状态布局打包的当前状态。
+            xd0: 按规范离散状态布局打包的当前状态。
+            u: 本次调用的输入向量，顺序由模型输入空间确定。
+            p: 本次调用的参数向量，顺序由模型参数空间确定。
+
+        Returns:
+            按 x_next、xd_next、y、effects 排列的结果；调用方决定是否写回状态。"""
+        ...
 
 
 class FlowFn(Protocol[ArrayT]):
@@ -82,7 +104,20 @@ class FlowFn(Protocol[ArrayT]):
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
         duration_s: float | RuntimeInput[ArrayT],
-    ) -> ArrayT: ...
+    ) -> ArrayT:
+        """按给定时长推进连续状态，保持当前离散状态及输入参数。
+
+        Args:
+            t0: 求值起始时间，单位秒；批量入口按目标契约使用共享时间。
+            x0: 按规范连续状态布局打包的当前状态。
+            xd0: 按规范离散状态布局打包的当前状态。
+            u: 本次调用的输入向量，顺序由模型输入空间确定。
+            p: 本次调用的参数向量，顺序由模型参数空间确定。
+            duration_s: 连续流持续时长，单位秒；形状及取值条件由目标执行契约确定。
+
+        Returns:
+            按连续状态存储布局打包的新状态，不附带离散更新或输出。"""
+        ...
 
 
 class ConstrainFn(Protocol[ArrayT]):
@@ -95,7 +130,19 @@ class ConstrainFn(Protocol[ArrayT]):
         xd0: RuntimeInput[ArrayT],
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
-    ) -> ArrayT: ...
+    ) -> ArrayT:
+        """把当前连续状态投影到模型声明的约束集合。
+
+        Args:
+            t0: 求值起始时间，单位秒；批量入口按目标契约使用共享时间。
+            x0: 按规范连续状态布局打包的当前状态。
+            xd0: 按规范离散状态布局打包的当前状态。
+            u: 本次调用的输入向量，顺序由模型输入空间确定。
+            p: 本次调用的参数向量，顺序由模型参数空间确定。
+
+        Returns:
+            按连续状态存储布局打包的约束后状态，不原地修改输入。"""
+        ...
 
 
 class ObserveFn(ConstrainFn[ArrayT], Protocol[ArrayT]):
@@ -105,7 +152,12 @@ class ObserveFn(ConstrainFn[ArrayT], Protocol[ArrayT]):
 class DefaultPFn(Protocol[ArrayCovT]):
     """返回扁平参数空间默认值的无参数调用协议。"""
 
-    def __call__(self) -> ArrayCovT: ...
+    def __call__(self) -> ArrayCovT:
+        """构造规范参数布局的默认向量。
+
+        Returns:
+            本次调用的参数默认值；数值后端不向调用方泄漏共享可写缓冲区。"""
+        ...
 
 
 @dataclass(frozen=True)

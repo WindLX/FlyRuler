@@ -6,13 +6,13 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
+from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
 from fly_ruler_core.codegen.casadi.native_resources import (
-    NativeResourcePlan,
-    add_interpolation,
-    build_linear_matrix_product,
+    _add_interpolation,
+    _build_linear_matrix_product,
+    _NativeResourcePlan,
 )
-from fly_ruler_core.codegen.casadi.units import emit_c_units
+from fly_ruler_core.codegen.casadi.units import _emit_c_units
 
 from .codegen.compiler_support import compile_c
 
@@ -24,7 +24,7 @@ def test_fused_kernel_value_and_third_ad_in_generated_c(strategy, sparse, tmp_pa
     a = np.array([[0.0, 0.0, 3.0], [0.0, 4.0, 0.0]])
     b = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
     table = a[None] + grid[:, None, None] * b
-    plan = NativeResourcePlan()
+    plan = _NativeResourcePlan()
     pointers = None
     columns = None
     if sparse:
@@ -35,9 +35,9 @@ def test_fused_kernel_value_and_third_ad_in_generated_c(strategy, sparse, tmp_pa
     else:
         values = table
         offsets = plan.add("A", "rows", np.arange(2) * 3)
-    layout = add_interpolation(plan, "A", [grid], values)
+    layout = _add_interpolation(plan, "A", [grid], values)
     plan.seal()
-    kernel = build_linear_matrix_product(
+    kernel = _build_linear_matrix_product(
         "fused",
         plan,
         layout,
@@ -59,7 +59,7 @@ def test_fused_kernel_value_and_third_ad_in_generated_c(strategy, sparse, tmp_pa
         ref = ca.jacobian(ca.vec(ref), x)
     f = ca.Function("jet", [x, plan.symbol], outputs, {"is_diff_in": [True, False]})
     oracle = ca.Function("oracle", [x], expected)
-    units = emit_c_units([f], tmp_path, resource_abi_version=1)
+    units = _emit_c_units([f], tmp_path, resource_abi_version=1)
     built = compile_c(tmp_path, [tmp_path / p for p in units.sources], name="fused")
     native = ca.external("jet", str(built.library))
     for value in [-2.0, 0.0, np.sqrt(0.3), 1.0, 2.0]:
@@ -122,7 +122,7 @@ def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_pat
             context=compiler_context,
         )
     )
-    lowered, plan = lower_native_program(
+    lowered, plan = _lower_native_program(
         base.program.plan,
         base.description,
         base.settings,
@@ -175,7 +175,7 @@ def test_shared_matrix_consumers_are_not_blindly_fused(observe_matrix, double):
             target=targets.casadi,
         )
     )
-    lowered, plan = lower_native_program(
+    lowered, plan = _lower_native_program(
         base.program.plan,
         base.description,
         base.settings,
@@ -191,17 +191,17 @@ def test_shared_matrix_consumers_are_not_blindly_fused(observe_matrix, double):
 
 @pytest.mark.parametrize("nodes", [4, 26])
 def test_fused_workspace_is_independent_of_full_table_size(nodes, tmp_path):
-    plan = NativeResourcePlan()
+    plan = _NativeResourcePlan()
     rows, columns = 32, 64
     offsets = plan.add("A", "rows", np.arange(rows) * columns)
-    layout = add_interpolation(
+    layout = _add_interpolation(
         plan, "A", [np.linspace(0, 1, nodes)], np.ones((nodes, rows, columns))
     )
     plan.seal()
-    function = build_linear_matrix_product(
+    function = _build_linear_matrix_product(
         "product", plan, layout, (rows, columns), offsets
     )
-    units = emit_c_units([function], tmp_path, resource_abi_version=1)
+    units = _emit_c_units([function], tmp_path, resource_abi_version=1)
     assert units.workspaces["product"][3] < 128 * (rows + columns)
     sources = "\n".join((tmp_path / p).read_text() for p in units.sources)
     assert f"casadi_zeros[{plan.symbol.numel()}]" not in sources
@@ -255,11 +255,11 @@ def test_piecewise_slopes_right_cell_extrapolation_and_zero_crossing(
     table[:, 0, 0] = coefficients
     table[:, 0, 2] = 3.0
     table[:, 1, 1] = 4.0
-    plan = NativeResourcePlan()
+    plan = _NativeResourcePlan()
     offsets = plan.add("A", "rows", np.array([0, 3]))
-    layout = add_interpolation(plan, "A", [grid], table)
+    layout = _add_interpolation(plan, "A", [grid], table)
     plan.seal()
-    kernel = build_linear_matrix_product(
+    kernel = _build_linear_matrix_product(
         "piecewise", plan, layout, (2, 3), offsets, strategy=strategy
     )
     z = ca.MX.sym("z", 4)
@@ -270,7 +270,7 @@ def test_piecewise_slopes_right_cell_extrapolation_and_zero_crossing(
         [y, ca.jacobian(y, z), ca.hessian(ca.dot(y, y), z)[0]],
         {"is_diff_in": [True, False]},
     )
-    units = emit_c_units([f], tmp_path, resource_abi_version=1)
+    units = _emit_c_units([f], tmp_path, resource_abi_version=1)
     lib = compile_c(
         tmp_path, [tmp_path / p for p in units.sources], name="piecewise"
     ).library
@@ -305,7 +305,7 @@ def test_readonly_subviews_require_binding_but_dynamic_inputs_remain_nullable(tm
         [ca.dot(dynamic, readonly[:16])],
         {"is_diff_in": [True, False]},
     )
-    units = emit_c_units([f], tmp_path, resource_abi_version=1)
+    units = _emit_c_units([f], tmp_path, resource_abi_version=1)
     sources = "\n".join((tmp_path / p).read_text() for p in units.sources)
     assert "casadi_zeros[8192]" not in sources
     assert "casadi_zeros[16]" in sources

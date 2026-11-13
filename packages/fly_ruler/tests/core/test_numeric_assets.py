@@ -15,8 +15,8 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import api as payloads
 from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core._core import expr
-from fly_ruler_core.artifacts._assets import read_assets, write_assets
-from fly_ruler_core.codegen.assets import AssetManifest
+from fly_ruler_core.artifacts._assets import _read_assets, _write_assets
+from fly_ruler_core.codegen.assets import _AssetManifest
 from fly_ruler_core.model.assets import _PAYLOADS
 
 
@@ -51,8 +51,8 @@ def test_policy_threshold_identity_snapshot_and_context_isolation(tmp_path):
         _PAYLOADS.resolve(external_ref, assets=external.assets), np.arange(4.0)
     )
     archive = tmp_path / "assets.npz"
-    write_assets(archive, external.assets)
-    restored = read_assets(archive)
+    _write_assets(archive, external.assets)
+    restored = _read_assets(archive)
     assert not _PAYLOADS.resolve(external_ref, assets=restored).flags.writeable
     np.testing.assert_array_equal(
         _PAYLOADS.resolve(external_ref, assets=restored), np.arange(4.0)
@@ -170,7 +170,7 @@ def test_all_numeric_paths_defaults_and_relocated_archive(backend, tmp_path):
     )
     np.testing.assert_allclose(evaluate(model), [8.0, 9.0, 82.484375], rtol=1e-6)
     assert model.p.info("Root.b::p").dim == (2, 1)
-    manifest = AssetManifest.from_plan(model.program.plan)
+    manifest = _AssetManifest.from_plan(model.program.plan)
     assert len(manifest.literals) >= 4
     assert any(ref["kind"] == "state" for ref in manifest.references.values())
     saved = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
@@ -222,16 +222,16 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
     np.testing.assert_allclose(evaluate(native), evaluate(reference))
     # Verify the native symbolic graph, including first and second query derivatives.
     import casadi as ca
-    from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
-    functions, layout = lower_native_program(
+    functions, layout = _lower_native_program(
         reference.program.plan,
         reference.description,
         reference.settings,
         reference.function_set.graph,
         options=reference.options,
-        analysis=analyze_plan(
+        analysis=_analyze_plan(
             reference.program.plan, "casadi", assets=reference.program.assets
         ),
     )
@@ -303,9 +303,9 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
     import zipfile
 
     import casadi as ca
-    from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
-    from fly_ruler_core.codegen.casadi.units import emit_c_units
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
+    from fly_ruler_core.codegen.casadi.units import _emit_c_units
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
     values = np.sin(np.arange(4096) * 0.37)
     constant = fr.math.vector(values)
@@ -330,13 +330,13 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
             target=targets.casadi,
         )
     )
-    functions, layout = lower_native_program(
+    functions, layout = _lower_native_program(
         reference.program.plan,
         reference.description,
         reference.settings,
         reference.function_set.graph,
         options=reference.options,
-        analysis=analyze_plan(
+        analysis=_analyze_plan(
             reference.program.plan, "casadi", assets=reference.program.assets
         ),
     )
@@ -355,7 +355,7 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
         np.array(jet(0.7, layout.array())).reshape(-1),
         np.sum(values) * np.array([0.49, 1.4, 2.0]),
     )
-    emitted = emit_c_units(
+    emitted = _emit_c_units(
         [functions.continuous, functions.discrete, jet],
         tmp_path,
         resource_abi_version=1,

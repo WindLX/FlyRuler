@@ -18,10 +18,9 @@ import numpy as np
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from numpy.typing import ArrayLike
 
-from fly_ruler_core.codegen.casadi.resources import (
-    build_cubic_interpolant as symbolic_interpolant,
-)
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
+
+from .resources import build_cubic_interpolant as symbolic_interpolant
 
 if TYPE_CHECKING:
     from casadi.casadi import _GenericType
@@ -32,7 +31,8 @@ if TYPE_CHECKING:
     from fly_ruler_core.model.description import ModelDescription
     from fly_ruler_core.model.settings import ModelSettings
 
-type KernelLoad = Literal[
+
+type _KernelLoad = Literal[
     "value",
     "gradient",
     "jet",
@@ -54,13 +54,13 @@ _templates = Environment(
 )
 
 
-def cubic_kernel_body(
+def _cubic_kernel_body(
     breaks: Sequence[Sequence[float]],
     basis: Sequence[ArrayLike],
     coefficients: ArrayLike,
     grid_sizes: Sequence[int],
     n_out: int,
-    load: KernelLoad,
+    load: _KernelLoad,
     *,
     derivative_order: Literal[0, 1, 2] = 2,
 ) -> str:
@@ -159,7 +159,7 @@ def build_cubic_interpolant(
     gradient_name = name + "_gradient"
     functions = []
     specifications: tuple[
-        tuple[str, KernelLoad, list[tuple[str, int, int]], int, int, bool], ...
+        tuple[str, _KernelLoad, list[tuple[str, int, int]], int, int, bool], ...
     ] = (
         (name, "value", [("q", d, 1)], n_out, 1, False),
         (
@@ -225,7 +225,7 @@ def build_cubic_interpolant(
                     )
                 ),
                 "directional_value": directional_value,
-                "body": cubic_kernel_body(
+                "body": _cubic_kernel_body(
                     breaks, basis, coefficients, grid_sizes, n_out, load
                 ),
             }
@@ -276,7 +276,7 @@ def build_cubic_interpolant(
     return value
 
 
-def lower_cubic_program(
+def _lower_cubic_program(
     plan: PyCompiledPlan,
     description: ModelDescription,
     settings: ModelSettings,
@@ -291,11 +291,11 @@ def lower_cubic_program(
     融合外部节点，CodeGenerator 内联其模板运算体；生成产物无 DLL 依赖。
     exact forward 规则保留任意阶符号 AD，有限差分始终关闭。
     """
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
     from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 
     if analysis is None:
-        analysis = analyze_plan(plan, "casadi", prune_unused=options.prune_unused)
+        analysis = _analyze_plan(plan, "casadi", prune_unused=options.prune_unused)
     if not analysis.resources.has_cubic:
         return canonical
     generator: _PythonModuleGenerator = _PythonModuleGenerator(

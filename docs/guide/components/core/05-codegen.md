@@ -198,7 +198,7 @@ model = runtime.bind(compiler.compile(program))
 
 完整归档从声明/模型拥有的资产保存数据，目标运行包从计划筛选活资产；两者用途不同：
 
-- **系统源资产 `assets.npz`**：系统 artifact 发布或 `artifacts.save(program)` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
+- **系统源资产 `assets.npz`**：系统 artifact 发布或 `artifacts._save(program)` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
 - **native 运行资源 `resources/native_resources.npz`**：native/native_batch 转换及 C++/PX4 工程导出时，选择活的固定资源和字面量，派生内核消费布局。这里没有大小阈值：linear 网格/节点、cubic 几何/系数、固定矩阵值及必要索引、固定字面量统一绑定资源。用户参数、默认值和状态初值不进入此只读区。embedded 使用同一布局生成 BIN，再转换成只读对象，不生成运行 NPZ。
 
 cubic 原始采样表保留在系统源资产，不重复打包为运行节点表。默认裁剪不带入未使用表达式和资源；关闭裁剪则保留计划资源。查询坐标、动态矩阵系数及右端项继续走原有运行输入。
@@ -284,8 +284,8 @@ project = projects.export(
 ## 这一章用到的 API
 
 - [后端与目标](/api/core/targets)：`DenormalMode`、`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget`、`CppTarget`、`Px4Target`
-- [编译产物](/api/core/artifacts/index)：`save`、`open`、`read_program`、`read_target` 与 artifact 元数据
+- [编译产物](/api/core/artifacts/index)：`_save`、`open`、`_read_program`、`_read_target` 与 artifact 元数据
 - [代码生成接口](/api/core/codegen/index)：`ResourceMap`、`BackendCapabilityError`
 - [运行期与变量视图](/api/core/runtime/index)：`NativeModel`、`BatchModel`、`BatchVariableView`
-- [用户算子](/api/core/model/operators)：`OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、`register`
-- [后端实现](/api/core/backends)与[后端协议](/api/core/backend_spec)：内建后端与自定义后端边界
+- [算子契约](/api/core/model/operators)：`OperatorDefinition`、`TensorSpec`、`AttributeSpec`；[提供者](/api/core/operators/)：`BackendImplementation`、`register`
+- [后端实现](/api/core/backends)、[生成协议](/api/core/codegen/protocols)与[执行协议](/api/core/runtime/protocols)：内建后端与自定义后端边界

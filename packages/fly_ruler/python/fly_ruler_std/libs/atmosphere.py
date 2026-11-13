@@ -12,6 +12,11 @@ from typing import NamedTuple
 from fly_ruler_core import api as fr
 from fly_ruler_core.api.types import Signal
 
+__all__ = [
+    "AtmResult",
+    "atmos76",
+]
+
 
 class AtmResult(NamedTuple):
     """由 `atmos76` 返回的大气状态，各字段为随高度变化的信号。"""
@@ -88,9 +93,3 @@ def atmos76(altitude: Signal) -> AtmResult:
         sqrt_density_ratio=fr.math.sqrt(sigma),
         temp_ratio=theta,
     )
-
-
-__all__ = [
-    "AtmResult",
-    "atmos76",
-]

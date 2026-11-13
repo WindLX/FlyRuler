@@ -48,7 +48,7 @@ def Sys():
     fr.export(y=delay.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:55`
 
 <a id="delayconfig"></a>
 
@@ -70,7 +70,7 @@ steps: int = 1
 
 延迟步数，必须为正整数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:20`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:21`
 
 <a id="delayconfig-shape"></a>
 
@@ -82,7 +82,7 @@ shape: tuple[int,] | tuple[int, int] = (1,)
 
 输入信号形状，支持一维或二维且各维为正整数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:22`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:23`
 
 <a id="delayconfig-initial_value"></a>
 
@@ -94,9 +94,9 @@ initial_value: list[float] | list[list[float]] | None = None
 
 每个延迟步的输入形状初值；`None` 表示全零。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:27`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/delay.py:18`
 
 <a id="memory"></a>
 
@@ -127,7 +127,7 @@ def Sys():
     fr.export(y=mem.output)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:56`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:58`
 
 <a id="memoryconfig"></a>
 
@@ -149,7 +149,7 @@ shape: tuple[int,] | tuple[int, int] = (1,)
 
 输入信号形状，支持一维或二维且各维为正整数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:22`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:23`
 
 <a id="memoryconfig-initial_value"></a>
 
@@ -161,7 +161,7 @@ initial_value: list[float] | list[list[float]] | None = None
 
 离散状态初值，必须与 `shape` 完全一致；`None` 表示全零。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:27`
 
 <a id="memoryconfig-sample_at"></a>
 
@@ -173,9 +173,9 @@ sample_at: Literal['start', 'end'] = 'end'
 
 候选在主步步初或步末采样，默认步末；均在积分完成后提交。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:32`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/memory.py:20`
 
 <a id="statespace"></a>
 
@@ -197,7 +197,7 @@ def StateSpace(cfg: StateSpaceConfig = _DEFAULT_STATE_SPACE_CONFIG) -> None
 >
 > 状态位于 model.xd，默认零初值，完整路径为实例路径加 state_name。u:(m,)，y:(p,)，x_out:(n,) 读取当前离散状态，单位与状态相同。不声明连续状态。A/B/C/D 参数默认依次为零矩阵、零矩阵、矩形单位阵和零矩阵；固定矩阵不占 model.p。使用 sample_at="start" 计算步初更新候选，每次 discrete_fn 提交一次。continuous_fn 不推进状态；discrete_fn 返回 xd_next，同时 y 读取提交前的旧状态，不能把它当作 y[k+1]。若混合模型的输入随连续状态变化，返回 y 使用积分端点输入与旧离散状态。x_out 也读取提交前的旧离散状态；下一状态以 xd_next 为准。调用方须接住 xd_next。采样步长由调用方和 ModelSettings 管理，Block 不乘 dt 或自动 c2d。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/state_space.py:10`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/state_space.py:13`
 
 <a id="statespaceconfig"></a>
 
@@ -219,7 +219,7 @@ xdim: int = 1
 
 状态维数；固定矩阵用法自动推导，显式指定时必须一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:50`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:52`
 
 <a id="statespaceconfig-udim"></a>
 
@@ -231,7 +231,7 @@ udim: int = 1
 
 输入维数；固定矩阵用法自动推导，显式指定时必须一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:52`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:54`
 
 <a id="statespaceconfig-ydim"></a>
 
@@ -243,7 +243,7 @@ ydim: int = 1
 
 输出维数；固定矩阵用法自动推导，显式指定时必须一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:54`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:56`
 
 <a id="statespaceconfig-a"></a>
 
@@ -255,7 +255,7 @@ A: list[list[float]] | None = None
 
 固定状态矩阵 (n,n)；省略四矩阵时声明运行参数 A。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:56`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:58`
 
 <a id="statespaceconfig-b"></a>
 
@@ -267,7 +267,7 @@ B: list[list[float]] | None = None
 
 固定输入矩阵 (n,m)；省略四矩阵时声明运行参数 B。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:58`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:60`
 
 <a id="statespaceconfig-c"></a>
 
@@ -279,7 +279,7 @@ C: list[list[float]] | None = None
 
 固定输出矩阵 (p,n)；省略四矩阵时声明运行参数 C。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:60`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:62`
 
 <a id="statespaceconfig-d"></a>
 
@@ -291,7 +291,7 @@ D: list[list[float]] | None = None
 
 固定直馈矩阵 (p,m)；省略四矩阵时声明运行参数 D。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:62`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:64`
 
 <a id="statespaceconfig-sparse"></a>
 
@@ -303,7 +303,7 @@ sparse: bool = False
 
 仅压缩固定矩阵的严格零项；运行参数模式必须为 False。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:64`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:66`
 
 <a id="statespaceconfig-state_name"></a>
 
@@ -315,7 +315,7 @@ state_name: str = 'x'
 
 状态名称，默认保留原 x 路径。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:66`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:68`
 
 <a id="statespaceconfig-x_unit"></a>
 
@@ -327,7 +327,7 @@ x_unit: str = ''
 
 状态单位，不做自动单位换算。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:68`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:70`
 
 <a id="statespaceconfig-u_unit"></a>
 
@@ -339,7 +339,7 @@ u_unit: str = ''
 
 控制输入单位。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:70`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:72`
 
 <a id="statespaceconfig-y_unit"></a>
 
@@ -351,9 +351,9 @@ y_unit: str = ''
 
 输出单位。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:72`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:74`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/continous/state_space.py:49`
 
 <a id="lpvstatespace"></a>
 
@@ -375,7 +375,7 @@ def LPVStateSpace(cfg: LPVStateSpaceConfig) -> None
 >
 > 输入 u:(m,) 和 rho:(网格轴数,)，输出 y:(p,) 与 x_out:(n,)。状态位于 model.xd；x_out 单位与状态相同。输出 y=C(rho)*x+D(rho)*u 使用提交前的旧离散状态。sample_at="start" 在步初冻结更新候选的查询与输入，discrete_fn 提交一次并返回 xd_next；返回 y 不是提交后端点输出。x_out 也读取提交前旧状态，可用于用户外部计算 rho(x_out)。混合模型中若外部 rho/u 随连续状态变化，返回 y 使用积分端点的 rho/u，但仍使用旧离散状态。continuous_fn 不提交状态。不声明连续状态或矩阵运行参数，默认状态初值为零，可用 xd.build 覆盖。Block 只接受 cfg，无调度回调或内部 rho(x) helper，不自动离散化。dt 由调用方和 ModelSettings 管理，必须与外部准备离散矩阵的步长一致。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/lpv_state_space.py:8`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/discrete/lpv_state_space.py:11`
 
 <a id="lpvstatespaceconfig"></a>
 

@@ -1,4 +1,4 @@
-"""Decode prepared model and generated target facts; never bind a runtime."""
+"""恢复已准备模型与已生成目标事实，不创建运行实例。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from fly_ruler_core.operation import CompilationReport
 
 from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core.compiler.options import CompileOptions, _restore_options
+from fly_ruler_core.codegen.options import CompileOptions, _restore_options
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.model.target import TargetDescription, TargetKind
@@ -20,7 +20,8 @@ from .description import _validate_effects_layout
 from .reader import ArtifactReader
 
 
-def read_program(value: str | Path | ArtifactReader) -> ModelProgram:
+def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
+    """从受支持闭包解码模型计划、布局与准备资源，核对完整模型身份而不重新准备。"""
     reader = value if isinstance(value, ArtifactReader) else ArtifactReader(Path(value))
     if reader.kind not in (
         "model-program",
@@ -51,10 +52,10 @@ def read_program(value: str | Path | ArtifactReader) -> ModelProgram:
     from fly_ruler_core.model.assets import SourceAssets
     from fly_ruler_core.model.description import ModelDescription
 
-    from ._assets import read_assets
+    from ._assets import _read_assets
 
     assets = (
-        read_assets(reader.file("assets"))
+        _read_assets(reader.file("assets"))
         if reader.has_file("assets")
         else SourceAssets({})
     )
@@ -95,7 +96,8 @@ def read_program(value: str | Path | ArtifactReader) -> ModelProgram:
     )
 
 
-def read_target(value: str | Path | ArtifactReader) -> TargetProgram:
+def _read_target(value: str | Path | ArtifactReader) -> TargetProgram:
+    """恢复已发布目标的来源模型、有效描述与文件闭包，不执行源码或加载动态库。"""
     reader = value if isinstance(value, ArtifactReader) else ArtifactReader(Path(value))
     if reader.kind != "target-program":
         raise ValueError(f"read_target requires target-program, got {reader.kind}")
@@ -112,21 +114,21 @@ def read_target(value: str | Path | ArtifactReader) -> TargetProgram:
     prune = metadata.get("prune_unused")
     if not isinstance(prune, bool):
         raise ValueError("Target artifact has no pruning policy")
-    program = read_program(reader)
+    program = _read_program(reader)
     _validate_effects_layout(program, metadata)
     return TargetProgram(
         program,
         artifact,
-        target_description(artifact.metadata, key=artifact.key),
+        _target_description(artifact.metadata, key=artifact.key),
         CompileOptions(prune, _restore_options(metadata)),
-        saved_report(program.name, metadata),
+        _saved_report(program.name, metadata),
     )
 
 
-def target_description(
+def _target_description(
     metadata: Mapping[str, object], *, key: str
 ) -> TargetDescription:
-    """Decode concrete target facts without importing a numerical backend."""
+    """解码确定目标的有效事实，不装载数值后端。"""
     backend, kind, size = (
         metadata.get("backend"),
         metadata.get("target"),
@@ -196,11 +198,10 @@ def target_description(
     )
 
 
-__all__: list[str] = []
-
-
-def saved_report(name: str, metadata: Mapping[str, object]) -> CompilationReport | None:
-    """Recover persisted representation decisions, without inventing compile time."""
+def _saved_report(
+    name: str, metadata: Mapping[str, object]
+) -> CompilationReport | None:
+    """恢复保存的表示决策，不补造原生成操作的耗时。"""
     from fly_ruler_core.operation import CompilationEvent, CompilationReport
 
     raw = metadata.get("casadi_blocks", [])

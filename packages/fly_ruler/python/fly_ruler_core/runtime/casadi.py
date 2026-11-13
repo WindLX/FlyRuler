@@ -1,4 +1,4 @@
-"""Bind saved CasADi graphs to numeric and SX/MX call adapters."""
+"""将已保存的 CasADi 图绑定为数值和 SX/MX 调用适配。"""
 
 from __future__ import annotations
 
@@ -8,14 +8,15 @@ from typing import cast
 import casadi as ca
 
 from fly_ruler_core.artifacts.casadi import CasadiGraph
-from fly_ruler_core.runtime.backend import (
+
+from .backend import (
     CasadiArray,
     CasadiDMArray,
     CasadiMXArray,
     CasadiSXArray,
     RuntimeInput,
 )
-from fly_ruler_core.runtime.functions import (
+from .functions import (
     CasadiFunctionSet,
     ConstrainFn,
     ContinuousResult,
@@ -39,6 +40,7 @@ def _call_function(
     u: CasadiCallValue,
     p: CasadiCallValue,
 ) -> object:
+    """在 CasADi 调用边界接收五个 ABI 输入，不把符号结果转换为宿主数值。"""
     call = cast(Callable[..., object], function)
     return call(t, x, xd, u, p)
 
@@ -51,6 +53,8 @@ def _runtime_functions[ArrayT](
     default_p_fn: DefaultPFn[ArrayT] | None,
     observe: ca.Function | None = None,
 ) -> RuntimeFunctions[ArrayT]:
+    """为已有 CasADi 函数建立本次绑定的类型化调用适配，不重新构图。"""
+
     def continuous_call(
         t: float | RuntimeInput[ArrayT],
         x: RuntimeInput[ArrayT],
@@ -58,6 +62,7 @@ def _runtime_functions[ArrayT](
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
     ) -> ContinuousResult[ArrayT]:
+        """保持后端数组种类，把已有连续函数结果包装为四类命名结果。"""
         return ContinuousResult(
             *cast(
                 tuple[ArrayT, ArrayT, ArrayT, ArrayT],
@@ -79,6 +84,7 @@ def _runtime_functions[ArrayT](
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
     ) -> ArrayT:
+        """调用已有状态约束图，保留返回的数值或符号种类。"""
         return cast(
             ArrayT,
             _call_function(
@@ -98,6 +104,7 @@ def _runtime_functions[ArrayT](
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
     ) -> DiscreteResult[ArrayT]:
+        """调用已有离散图，按新连续状态、离散状态、输出和效应组织结果。"""
         return DiscreteResult(
             *cast(
                 tuple[ArrayT, ArrayT, ArrayT, ArrayT],
@@ -120,6 +127,7 @@ def _runtime_functions[ArrayT](
         p: RuntimeInput[ArrayT],
         duration_s: float | RuntimeInput[ArrayT],
     ) -> ArrayT:
+        """调用可用的连续流图并传入持续秒数，缺失入口时明确失败。"""
         if flow is None:
             raise RuntimeError("CasADi flow function is unavailable")
         call = cast(Callable[..., object], flow)
@@ -142,6 +150,7 @@ def _runtime_functions[ArrayT](
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
     ) -> ArrayT:
+        """仅调用保存的观测图，缺少该能力时明确失败，不回退到完整求值。"""
         if observe is None:
             raise RuntimeError("CasADi observe function is unavailable")
         return cast(
@@ -168,10 +177,10 @@ def _runtime_functions[ArrayT](
     )
 
 
-def bind_graph(
+def _bind_graph(
     graph: CasadiGraph, default_p_fn: DefaultPFn[CasadiDMArray] | None
 ) -> CasadiFunctionSet:
-    """Create per-binding call adapters without rebuilding a symbolic graph."""
+    """从已有符号图建立本次绑定独有的调用适配，不重新构图。"""
     continuous, constrain, discrete, flow, observe = (
         graph.continuous,
         graph.constrain,
@@ -191,9 +200,11 @@ def bind_graph(
     else:
 
         def sx_default() -> CasadiSXArray:
+            """把数值参数默认值提升为 SX，不引入自由符号参数。"""
             return ca.SX(default_p_fn())
 
         def mx_default() -> CasadiMXArray:
+            """把数值参数默认值提升为 MX，保持保存参数的规范顺序。"""
             return ca.MX(default_p_fn())
 
     sx = cast(
@@ -224,6 +235,3 @@ def bind_graph(
         sx=sx,
         mx=mx,
     )
-
-
-__all__: list[str] = []

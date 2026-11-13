@@ -20,6 +20,7 @@ class _PayloadCollector(_PayloadValues):
     """仅在一次顶层声明期间拥有外置数组。"""
 
     def __init__(self, externalize_threshold: int) -> None:
+        """建立本次声明独占的数组快照表，并固定外置阈值，不共享活动构建状态。"""
         self._externalize_threshold = externalize_threshold
         self._arrays: dict[str, np.ndarray] = {}
 

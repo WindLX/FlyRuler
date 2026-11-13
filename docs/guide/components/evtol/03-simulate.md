@@ -78,7 +78,7 @@ recorder = Recorder(model, output_dir)
 for step in range(100):
     x, xd, y, effects = model.discrete_fn(step * 0.01, x, xd, u, p)
     recorder.record(step, (step + 1) * 0.01, x=x, xd=xd, y=y, u=u, p=p, effect=effects)
-recorder.save("skeleton")
+recorder._save("skeleton")
 
 loader = Loader(output_dir, filename="skeleton", model=model)
 pos_ned = loader.get_y("Root::pos_ned")

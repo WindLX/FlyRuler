@@ -11,9 +11,13 @@ from typing import cast
 import casadi as ca
 import numpy as np
 from fly_ruler_core.model.description import VariableInfo
-from fly_ruler_core.runtime import providers
-from fly_ruler_core.runtime.backend import BuildValue, CasadiDMArray, NumpyArray
-from fly_ruler_core.runtime.instance import CasadiModel
+from fly_ruler_core.runtime import (
+    BuildValue,
+    CasadiDMArray,
+    CasadiModel,
+    NumpyArray,
+    providers,
+)
 
 from fly_ruler_std.runtime.trim.solver import _build_slices
 
@@ -34,7 +38,7 @@ class LinearizationSolver:
         ```
     """
 
-    def __init__(self, model: CasadiModel, spec: LinearizationSpec):
+    def __init__(self, model: CasadiModel, spec: LinearizationSpec) -> None:
         """保存模型与规格并校验后端、键名与变量尺寸。
 
         Args:
@@ -67,6 +71,7 @@ class LinearizationSolver:
             )
 
     def _validate_keys(self) -> None:
+        """按模型完整路径检查操作点、参数覆盖和状态变换的引用，未知路径立即报错。"""
         valid_x = set(self.model.x.keys)
         valid_u = set(self.model.u.keys)
         valid_y = set(self.model.y.keys)
@@ -115,6 +120,7 @@ class LinearizationSolver:
         return {info.path: info.size for info in infos}
 
     def _resolve_keys_and_sizes(self) -> None:
+        """固定所选路径、每项维数与符号切片，使线性化矩阵使用一致顺序。"""
         self.x_keys = list(self.spec.x_keys if self.spec.x_keys else self.model.x.keys)
         self.u_keys = list(self.spec.u_keys if self.spec.u_keys else self.model.u.keys)
         self.y_keys = list(self.spec.y_keys if self.spec.y_keys else self.model.y.keys)
@@ -263,6 +269,7 @@ class LinearizationSolver:
         sizes: dict[str, int],
         user_vals: dict[str, float | list[float]],
     ) -> NumpyArray:
+        """按 all_keys 顺序打包操作点；未给出的变量补零，显式值必须匹配变量维数。"""
         total = sum(sizes.values())
         vec = np.zeros(total)
         slices = _build_slices(all_keys, sizes)
@@ -291,6 +298,7 @@ class LinearizationSolver:
 
     @staticmethod
     def _slice_symbol(sym: ca.SX, slices: dict[str, slice], keys: list[str]) -> ca.SX:
+        """按 keys 顺序纵向拼接符号切片；空选择返回零维 SX 向量。"""
         parts = [sym[int(slices[k].start) : int(slices[k].stop)] for k in keys]
         return cast(ca.SX, ca.vertcat(*parts)) if parts else cast(ca.SX, ca.SX.zeros(0))
 

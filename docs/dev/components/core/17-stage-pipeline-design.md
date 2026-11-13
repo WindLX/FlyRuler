@@ -67,8 +67,8 @@ target = compiler.compile(
 )
 model = runtime.bind(target)
 
-artifacts.save(target, output_dir=saved_dir)
-restored_target = artifacts.read_target(saved_dir)
+artifacts._save(target, output_dir=saved_dir)
+restored_target = artifacts._read_target(saved_dir)
 restored_model = runtime.bind(restored_target)
 ```
 
@@ -166,7 +166,7 @@ B 的 seam 是模型事实进入不同阶段的位置。Graph、产物、生成�
 
 产物 module 吸收当前 compiler、projects、save 和 codegen 工程模块中散落的定位、锁、角色复制、manifest、inventory、覆盖与回滚。阶段调用者提供模型事实、目标配置和真实 emitter；不传内部 kind，不拼 cache 目录，不手工删 MODEL_INFO 规避角色冲突。
 
-只用一份 ArtifactDraft 表达 emitter 写入 staging 后的文件角色、必要生成元数据和诊断；它不包含 RuntimeFunctions、数值 backend 或仿真状态。它是低层后端扩展合同的一部分，由 backends namespace 规范导出，不是普通用户需要构造的模型对象；目标和工程发布复用这一结构，不为每个后端再定义运输类。
+只用一份 ArtifactDraft 表达 emitter 写入 staging 后的文件角色、必要生成元数据和诊断；它不包含 RuntimeFunctions、数值 backend 或仿真状态。它是低层后端扩展合同的一部分，由 artifacts.types 规范导出，不是普通用户需要构造的模型对象；目标和工程发布复用这一结构，不为每个后端再定义运输类。
 
 ```text
 # 内部发布接缝，不是用户编排入口。
@@ -237,7 +237,7 @@ RuntimeOps 保持变量视图所需的窄数组合同；绑定能力由执行 ad
 | 执行 adapter.bind | 确定目标 → BoundProgram | 恢复该目标的函数与执行资源；不生成文件 |
 | RuntimeOps | 原生数组 → 数组/宿主值 | 构造、shape 与转换；不承担 artifact 定位 |
 
-Backend 继续配对生成 factory 与执行 factory；执行 factory 返回 BackendRuntime，提供 bind 与数组操作，变量视图只依赖其中的 RuntimeOps。BackendGenerator、BackendRuntime、ArtifactDraft、BoundProgram 的规范扩展入口统一在 backends，不能让自定义后端依赖未导出的私有返回类型。两个 factory 的类型关联保持同一 ArrayT，运行实例只保存已构造的执行 adapter，不保存 Backend 的生成 factory。
+Backend 继续配对生成 factory 与执行 factory；执行 factory 返回 BackendRuntime，提供 bind 与数组操作，变量视图只依赖其中的 RuntimeOps。BackendGenerator、BackendRuntime、ArtifactDraft、BoundProgram 分别从 codegen.protocols、runtime.protocols、artifacts.types、runtime.bound 导入；配对描述及内置后端从 backends 导入，不再聚合重复的扩展入口。两个 factory 的类型关联保持同一 ArrayT，运行实例只保存已构造的执行 adapter，不保存 Backend 的生成 factory。
 
 复用原 BackendProgram 为仅绑定阶段使用的 BoundProgram，承载函数与必要执行 owner；删除旧 BackendProgram，不保留两份并行结构。CasADi 符号图是生成实现的数据，不再通过数值 RuntimeInstance 暴露给工程生成器。
 
@@ -292,12 +292,11 @@ fly_ruler_core/
 | `compilation.py` | api/_build：声明预算，不与目标生成 options 混同 |
 | `numeric.py` | model/numeric：数值序列与宿主转换；移除对运行 adapter 的反向依赖，NumPy adapter 复用宿主转换规则，数学与拷贝行为保持 |
 | `program.py` | model/program：ModelProgram / TargetProgram 与事实引用 |
-| `settings.py` | ModelSettings→model；CompileOptions→compiler/options；OperationContext→operation |
-| `casadi_options.py` | compiler/options；保留真实 CasADi 表示选择 |
+| `settings.py` | ModelSettings→model；CompileOptions→codegen/options；OperationContext→operation |
+| `casadi_options.py` | codegen/options；保留真实 CasADi 表示选择 |
 | `progress.py` | operation：事件/报告与本次呈现设置 |
-| `ops.py` | model/operators：数学定义与提供者规则；先去 Torch，不为每个定义拆文件 |
+| `ops.py` | model/operators 保存数学契约，operators 保存提供者注册、修订、能力与绑定；不为每个定义拆文件 |
 | `assets.py` | model/assets：独立源资产与显式解析；声明收集归 api，归档存储归 artifacts |
-| `backend_spec.py` | Backend→backends；生成协议→codegen；RuntimeOps→runtime，移除只转发数组操作的重复 surface |
 | `backends.py` | 保留真实后端配对，不挂在运行实例上；删除 Torch 工厂 |
 | `jax_runtime.py` | runtime 的显式 JAX 配置入口，仍在导入 JAX 前生效 |
 | `_paths.py` | `_filesystem.py`；保留具体平台语义，迁移所有直接 import |

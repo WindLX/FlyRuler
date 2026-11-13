@@ -15,27 +15,33 @@ from fly_ruler_core._core import (
 
 
 @dataclass(frozen=True)
-class ExpressionRoot:
+class _ExpressionRoot:
+    """一个阶段结果的表达式根，保存目标标签、Block 完整路径与 Rust 节点。"""
+
     target: str
     path: str
     node: PyExprNode
 
 
 @dataclass(frozen=True)
-class BlockExpressions:
-    state_outputs: tuple[ExpressionRoot, ...]
-    input_outputs: tuple[ExpressionRoot, ...]
-    dynamics: tuple[ExpressionRoot, ...]
-    next_step: tuple[ExpressionRoot, ...]
-    constraints: tuple[ExpressionRoot, ...]
-    effects: tuple[ExpressionRoot, ...]
+class _BlockExpressions:
+    """按状态输出、输入输出、动力学、转移、约束和效应分组的有序 Block 活根。"""
+
+    state_outputs: tuple[_ExpressionRoot, ...]
+    input_outputs: tuple[_ExpressionRoot, ...]
+    dynamics: tuple[_ExpressionRoot, ...]
+    next_step: tuple[_ExpressionRoot, ...]
+    constraints: tuple[_ExpressionRoot, ...]
+    effects: tuple[_ExpressionRoot, ...]
 
     @property
-    def phase1(self) -> tuple[ExpressionRoot, ...]:
+    def phase1(self) -> tuple[_ExpressionRoot, ...]:
+        """返回可在状态阶段求值的根，不混入依赖当前输入的计算。"""
         return self.state_outputs
 
     @property
-    def phase2(self) -> tuple[ExpressionRoot, ...]:
+    def phase2(self) -> tuple[_ExpressionRoot, ...]:
+        """按公开阶段次序合并输入相关输出、动力学、约束、转移和效应根。"""
         return (
             *self.input_outputs,
             *self.dynamics,
@@ -44,8 +50,9 @@ class BlockExpressions:
             *self.effects,
         )
 
-    def select(self, slices: Sequence[PyBlockExecutionSlice]) -> BlockExpressions:
-        return BlockExpressions(
+    def select(self, slices: Sequence[PyBlockExecutionSlice]) -> _BlockExpressions:
+        """按执行切片保留目标名匹配的根，保持原分组与顺序。"""
+        return _BlockExpressions(
             *(
                 tuple(
                     root
@@ -64,34 +71,35 @@ class BlockExpressions:
         )
 
 
-class PlanExpressions:
+class _PlanExpressions:
     """能力检查、资源扫描与阶段 SSA 共用的表达式事实。"""
 
     def __init__(self, plan: PyCompiledPlan, *, prune_unused: bool) -> None:
+        """从 Rust 计划和裁切策略固定活根及阶段变体，供能力、资源和 SSA 共用。"""
         self.plan = plan
         self.prune_unused = prune_unused
         self.blocks = {
-            path: BlockExpressions(
+            path: _BlockExpressions(
                 tuple(
-                    ExpressionRoot(n, f"{path}::{n}", v)
+                    _ExpressionRoot(n, f"{path}::{n}", v)
                     for n, v in sorted(b.state_outputs.items())
                 ),
                 tuple(
-                    ExpressionRoot(n, f"{path}::{n}", v)
+                    _ExpressionRoot(n, f"{path}::{n}", v)
                     for n, v in sorted(b.input_outputs.items())
                 ),
                 tuple(
-                    ExpressionRoot(e.name, e.path, e.expr) for e in b.dynamics_entries
+                    _ExpressionRoot(e.name, e.path, e.expr) for e in b.dynamics_entries
                 ),
                 tuple(
-                    ExpressionRoot(e.name, e.path, e.expr) for e in b.next_step_entries
+                    _ExpressionRoot(e.name, e.path, e.expr) for e in b.next_step_entries
                 ),
                 tuple(
-                    ExpressionRoot(f"_constrain::{e.name}", e.path, e.expr)
+                    _ExpressionRoot(f"_constrain::{e.name}", e.path, e.expr)
                     for e in b.constraint_entries
                 ),
                 tuple(
-                    ExpressionRoot(n, f"{path}::{n}", v)
+                    _ExpressionRoot(n, f"{path}::{n}", v)
                     for n, v in sorted(b.effects.items())
                 ),
             )
@@ -113,7 +121,7 @@ class PlanExpressions:
             for q in plan.jacobian_plans
             if not prune_unused or q.block_path in query_paths
         )
-        self._variants: dict[str, list[tuple[str, BlockExpressions]]] = {}
+        self._variants: dict[str, list[tuple[str, _BlockExpressions]]] = {}
         for suffix, slices in (
             ("", (plan.continuous_slice,)),
             ("_dynamics", (plan.dynamics_slice,)),
@@ -143,7 +151,10 @@ class PlanExpressions:
         self.operations = tuple(operations)
         self.resource_paths = frozenset(resources)
 
-    def select(self, slices: Sequence[PyExecutionSlice]) -> dict[str, BlockExpressions]:
+    def select(
+        self, slices: Sequence[PyExecutionSlice]
+    ) -> dict[str, _BlockExpressions]:
+        """归并各执行切片的 Block 选择，交付按 Block 路径索引的保留根。"""
         selected: dict[str, list[PyBlockExecutionSlice]] = {}
         for execution_slice in slices:
             for block in execution_slice.blocks:
@@ -154,13 +165,15 @@ class PlanExpressions:
             if path in self.blocks
         }
 
-    def variants(self, path: str) -> Iterator[tuple[str, BlockExpressions]]:
+    def variants(self, path: str) -> Iterator[tuple[str, _BlockExpressions]]:
+        """按既定顺序产出指定 Block 的阶段变体；没有变体时产出空序列。"""
         yield from self._variants.get(path, ())
 
     def walk(self) -> Iterator[tuple[PyExprNode, str]]:
+        """按作用域内节点身份去重遍历活根及 Jacobian 表达式，不递归展开共享 DAG。"""
         scopes = [tuple((*b.phase1, *b.phase2)) for b in self.live.values()]
         scopes.extend(
-            (ExpressionRoot("value", q.block_path, q.expression),)
+            (_ExpressionRoot("value", q.block_path, q.expression),)
             for q in self.jacobian_plans
         )
         for roots in scopes:

@@ -12,10 +12,12 @@ from pydantic import BaseModel, Field, model_validator
 
 
 def _zeros(rows: int, cols: int) -> list[list[float]]:
+    """按行创建独立的矩形零矩阵，不在行之间共享可写列表。"""
     return [[0.0 for _ in range(cols)] for _ in range(rows)]
 
 
 def _rect_identity(rows: int, cols: int) -> list[list[float]]:
+    """创建矩形单位映射；公共对角线为一，其余元素为零。"""
     return [[1.0 if row == col else 0.0 for col in range(cols)] for row in range(rows)]
 
 
@@ -74,6 +76,7 @@ class StateSpaceConfig(BaseModel):
 
     @model_validator(mode="after")
     def _validate_matrices(self) -> Self:
+        """固定并核对 A/B/C/D 的状态、输入和输出维数；稀疏声明必须提供显式矩阵。"""
         supplied = (self.A, self.B, self.C, self.D)
         if all(value is None for value in supplied):
             if self.sparse:

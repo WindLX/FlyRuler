@@ -2,9 +2,15 @@
 
 import numpy as np
 from fly_ruler_core import api as fr
+from fly_ruler_core.api.types import Signal
 from pydantic import BaseModel, Field, field_validator
 
 from fly_ruler_std.libs.units import Length, Speed
+
+
+def _smooth_floor(value: Signal, lower: float) -> Signal:
+    """以平滑正部函数约束滤波尺度下限，避免长度或速度接近零时的奇异系数。"""
+    return lower + fr.math.smooth_positive(value - lower, epsilon=lower * 1.0e-3)
 
 
 class DrydenConfig(BaseModel):
@@ -83,9 +89,9 @@ _SIGMA_VEC = np.array(
 ).T
 _TURB_PROB_VEC = np.array([0, 1, 2, 3, 4, 5, 6, 7])
 
-MAX_HEIGHT_LOW = 1000.0  # feet
+_MAX_HEIGHT_LOW = 1000.0  # feet
 """低空模型的适用高度上限，单位英尺。"""
-MIN_HEIGHT_HIGH = 2000.0  # feet
+_MIN_HEIGHT_HIGH = 2000.0  # feet
 """高空模型的适用高度下限，单位英尺。"""
 
 
@@ -181,14 +187,11 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN) -> None:
     minimum_airspeed_fps = float(Speed.mps_to_fps(cfg.minimum_airspeed))
     minimum_length_ft = float(Length.m_to_ft(cfg.minimum_scale_length))
 
-    def smooth_floor(value, lower: float):
-        return lower + fr.math.smooth_positive(value - lower, epsilon=lower * 1.0e-3)
-
-    V_fps = smooth_floor(V_fps, minimum_airspeed_fps)
-    wing_ft = smooth_floor(wing_ft, minimum_length_ft)
+    V_fps = _smooth_floor(V_fps, minimum_airspeed_fps)
+    wing_ft = _smooth_floor(wing_ft, minimum_length_ft)
 
     # ---- 低空参数 ----
-    alt_low = fr.math.clip(alt_ft, 0.0, MAX_HEIGHT_LOW)
+    alt_low = fr.math.clip(alt_ft, 0.0, _MAX_HEIGHT_LOW)
     L_ug_low = alt_low / fr.math.power(0.177 + 0.000823 * alt_low, 1.2)
     L_wg_low = alt_low
     low_intensity = 1.0 / fr.math.power(0.177 + 0.000823 * alt_low, 0.4)
@@ -209,7 +212,7 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN) -> None:
 
     # ---- 混合因子 ----
     alpha = fr.math.clip(
-        (alt_ft - MAX_HEIGHT_LOW) / (MIN_HEIGHT_HIGH - MAX_HEIGHT_LOW), 0.0, 1.0
+        (alt_ft - _MAX_HEIGHT_LOW) / (_MIN_HEIGHT_HIGH - _MAX_HEIGHT_LOW), 0.0, 1.0
     )
 
     # ---- 速度成形滤波器 ----
@@ -217,16 +220,17 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN) -> None:
     sqrt3 = np.sqrt(3.0)
 
     def velocity_filter(
-        length_u,
-        length_v,
-        length_w,
-        sigma_u,
-        sigma_v,
-        sigma_w,
-    ):
-        length_u = smooth_floor(length_u, minimum_length_ft)
-        length_v = smooth_floor(length_v, minimum_length_ft)
-        length_w = smooth_floor(length_w, minimum_length_ft)
+        length_u: Signal,
+        length_v: Signal,
+        length_w: Signal,
+        sigma_u: Signal,
+        sigma_v: Signal,
+        sigma_w: Signal,
+    ) -> tuple[Signal, Signal]:
+        """声明三轴 Dryden 速度滤波状态，使用英尺单位尺度与当前空速组织连续动力学。"""
+        length_u = _smooth_floor(length_u, minimum_length_ft)
+        length_v = _smooth_floor(length_v, minimum_length_ft)
+        length_w = _smooth_floor(length_w, minimum_length_ft)
         tau_u = length_u / V_fps
         tau_v = length_v / V_fps
         tau_w = length_w / V_fps
@@ -241,8 +245,14 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN) -> None:
         gust = fr.math.vector([sigma_u * u_gw[0], sigma_v * v_gw[1], sigma_w * w_gw[1]])
         return derivative, gust
 
-    def angular_filter(length_w, sigma_w, lateral_gust, vertical_gust):
-        length_w = smooth_floor(length_w, minimum_length_ft)
+    def angular_filter(
+        length_w: Signal,
+        sigma_w: Signal,
+        lateral_gust: Signal,
+        vertical_gust: Signal,
+    ) -> tuple[Signal, Signal]:
+        """声明由侧向与垂向阵风驱动的角速率滤波状态，保持翼展与空速的单位配对。"""
+        length_w = _smooth_floor(length_w, minimum_length_ft)
         dp = (pi_val * V_fps / 4.0 / wing_ft) * (
             fr.math.sqrt(0.8 / V_fps)
             / fr.math.power(length_w, 1.0 / 3.0)

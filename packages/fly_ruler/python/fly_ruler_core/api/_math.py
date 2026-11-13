@@ -1194,7 +1194,7 @@ class _MathNamespace:
             TypeError: definition 不是 OperatorDefinition，或静态属性值不支持。
         """
         if not isinstance(definition, OperatorDefinition):
-            raise TypeError("call requires a registered OperatorDefinition")
+            raise TypeError("call requires an OperatorDefinition")
         specification = _call_schema(definition, attributes)
         return operator_call(
             json.dumps(specification, sort_keys=True, allow_nan=False), *inputs

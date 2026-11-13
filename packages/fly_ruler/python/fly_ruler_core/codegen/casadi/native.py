@@ -1,3 +1,5 @@
+"""生成原生扩展所需的 C 内核、C++ 包装与 CMake 源码，不负责数值绑定。"""
+
 from __future__ import annotations
 
 import json
@@ -9,22 +11,23 @@ import pybind11
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from fly_ruler_core._core import PyCompiledPlan
-from fly_ruler_core._filesystem import filesystem_path
+from fly_ruler_core._filesystem import _filesystem_path
 from fly_ruler_core.artifacts.casadi import CasadiGraph
-from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
-from fly_ruler_core.codegen.casadi.native_resources import emit_resource_adapter
-from fly_ruler_core.codegen.casadi.units import emit_c_units
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
-from fly_ruler_core.compiler.options import CompileOptions
 from fly_ruler_core.model.description import ModelDescription
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.operation import _CompilationReporter
 from fly_ruler_core.targets import NativeBatchTarget, NativeTarget
 
+from .native_lowering import _lower_native_program
+from .native_resources import _emit_resource_adapter
+from .units import _emit_c_units
+
 _NATIVE_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "native_python"
 
 
-def cmake_path(path: str | Path) -> str:
+def _cmake_path(path: str | Path) -> str:
     """把本地路径渲染成 CMake 代码里的正斜杠形式。
 
     CMake 解析带引号的字符串时把反斜杠当转义字符，Windows 路径
@@ -40,19 +43,22 @@ def cmake_path(path: str | Path) -> str:
     return str(path).replace("\\", "/")
 
 
-def native_target_name(target: NativeTarget | NativeBatchTarget) -> str:
+def _native_target_name(target: NativeTarget | NativeBatchTarget) -> str:
+    """按标量或固定批量形态选择稳定的原生目标名。"""
     return "native" if isinstance(target, NativeTarget) else "native_batch"
 
 
-def native_target_batch_size(target: NativeTarget | NativeBatchTarget) -> int:
+def _native_target_batch_size(target: NativeTarget | NativeBatchTarget) -> int:
+    """返回包装模板使用的批大小；标量原生目标采用一个实例。"""
     return 1 if isinstance(target, NativeTarget) else target.batch_size
 
 
-def native_target_num_threads(target: NativeTarget | NativeBatchTarget) -> int | None:
+def _native_target_num_threads(target: NativeTarget | NativeBatchTarget) -> int | None:
+    """返回批量目标的显式线程选择；标量目标不请求并行调度。"""
     return None if isinstance(target, NativeTarget) else target.num_threads
 
 
-def generate_native_code(
+def _generate_native_code(
     function_set: CasadiGraph,
     description: ModelDescription,
     settings: ModelSettings,
@@ -65,12 +71,12 @@ def generate_native_code(
     analysis: _PythonPlanAnalysis | None = None,
     options: CompileOptions,
 ) -> Path:
-
-    output_dir = filesystem_path(output_dir)
+    """把已有函数图、资源布局和规范模型描述发射为 C 内核、C++ 包装及构建源码。"""
+    output_dir = _filesystem_path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
     reporter.event("casadi_lowering", "started")
-    lowered, resource_plan = lower_native_program(
+    lowered, resource_plan = _lower_native_program(
         plan,
         description,
         settings,
@@ -92,7 +98,7 @@ def generate_native_code(
     if resource_plan is not None:
         started = perf_counter()
         reporter.event("native_resources", "started")
-        emit_resource_adapter(
+        _emit_resource_adapter(
             resource_plan, output_dir, identity=module_name, mode=target.resource_mode
         )
         reporter.event(
@@ -112,7 +118,7 @@ def generate_native_code(
         functions.append(graph.flow)
     if graph.observe is not None:
         functions.append(graph.observe)
-    unit_plan = emit_c_units(
+    unit_plan = _emit_c_units(
         functions,
         output_dir,
         resource_abi_version=1 if resource_plan is not None else 0,
@@ -131,15 +137,15 @@ def generate_native_code(
     )
     started = perf_counter()
     spaces = description.spaces
-    batch_size = native_target_batch_size(target)
-    num_threads = native_target_num_threads(target)
+    batch_size = _native_target_batch_size(target)
+    num_threads = _native_target_num_threads(target)
     build_type = target.build_type
     dimensions = {
         "resource_abi_version": 1 if resource_plan is not None else 0,
         "observe_available": graph.observe is not None,
         "resource_mode": target.resource_mode,
         "denormal_mode": target.denormal_mode,
-        "target": native_target_name(target),
+        "target": _native_target_name(target),
         "n_x": spaces["x"].total_size,
         "n_xdot": spaces["xdot"].total_size,
         "n_xd": spaces["xd"].total_size,
@@ -190,10 +196,10 @@ def generate_native_code(
             C_SOURCES=unit_plan.sources,
             MODULE_NAME=module_name,
             BUILD_TYPE=build_type,
-            PYBIND11_CMAKE_DIR=cmake_path(Path(pybind11.get_cmake_dir())),
+            PYBIND11_CMAKE_DIR=_cmake_path(Path(pybind11.get_cmake_dir())),
             ENABLE_OPENMP="ON" if batch_size > 1 else "OFF",
             OUTPUT_DIR="${CMAKE_CURRENT_SOURCE_DIR}",
-            CASADI_INCLUDE=cmake_path(Path(ca.__file__).parent / "include"),
+            CASADI_INCLUDE=_cmake_path(Path(ca.__file__).parent / "include"),
             HAS_RESOURCES=resource_plan is not None,
             RESOURCE_MODE=target.resource_mode,
         ),
@@ -208,5 +214,6 @@ def generate_native_code(
     return output_dir
 
 
-def native_module_name(native_key: str, target_name: str) -> str:
+def _native_module_name(native_key: str, target_name: str) -> str:
+    """由目标种类和内容身份前缀构造扩展名，区分同进程装载的不同生成目标。"""
     return f"_fly_ruler_{target_name}_{native_key[:16]}"

@@ -11,12 +11,13 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
-from .._web.app import create_app as create_web_app
-from .data import display, nearest
+from fly_ruler_std.runtime._web.app import _create_app as create_web_app
+
+from .data import _display, _nearest
 from .model import Presentation, View
 
 
-def create_app(view: View) -> Starlette:
+def _create_app(view: View) -> Starlette:
     """冻结视图描述与曲线映射，不接受文件路径或执行代码请求。"""
     presentation, curves = view.snapshot()
 
@@ -33,6 +34,7 @@ def create_app(view: View) -> Starlette:
         }
 
     async def description(request: Request) -> Response:
+        """交付布局、曲线元数据与二进制编码描述，不重复传输全部样本。"""
         return JSONResponse(
             {
                 "presentation": presentation.model_dump(),
@@ -43,6 +45,7 @@ def create_app(view: View) -> Starlette:
         )
 
     async def series(request: Request) -> Response:
+        """按曲线 ID 与视口请求返回采样序列；未知曲线或非法查询明确响应错误。"""
         try:
             key = request.query_params["id"]
             if key not in curves:
@@ -66,8 +69,10 @@ def create_app(view: View) -> Starlette:
                 y = None if y_raw is None else float(y_raw)
                 if not isfinite(x) or (y is not None and not isfinite(y)):
                     raise ValueError("Coordinates must be finite")
-                return JSONResponse(await run_in_threadpool(nearest, curves[key], x, y))
-            content = await run_in_threadpool(display, curves[key], width, xmin, xmax)
+                return JSONResponse(
+                    await run_in_threadpool(_nearest, curves[key], x, y)
+                )
+            content = await run_in_threadpool(_display, curves[key], width, xmin, xmax)
             return Response(
                 content,
                 media_type="application/octet-stream",
@@ -77,6 +82,7 @@ def create_app(view: View) -> Starlette:
             return JSONResponse({"detail": str(error)}, status_code=400)
 
     async def export(request: Request) -> Response:
+        """校验用户提交的展示配置及曲线引用，再导出独立网页，不修改服务原配置。"""
         try:
             value = Presentation.model_validate(await request.json())
             refs = set(value.curves) | {

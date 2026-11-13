@@ -10,6 +10,7 @@ __all__ = [
     "SO3Integrator",
 ]
 
+
 type DType = Literal["Float", "Bool"]
 
 type Dimension = int | tuple[int, ...] | list[int]

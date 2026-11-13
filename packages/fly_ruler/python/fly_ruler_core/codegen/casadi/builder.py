@@ -12,6 +12,7 @@ import os
 import platform
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -19,16 +20,16 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 from fly_ruler_core._filesystem import (
-    copy_file,
-    copy_tree,
-    filesystem_path,
-    normalized_path,
+    _copy_file,
+    _copy_tree,
+    _filesystem_path,
+    _normalized_path,
 )
 from fly_ruler_core.operation import OperationContext, _CompilationReporter
 from fly_ruler_core.targets import NativeBatchTarget, NativeBuildOptions, NativeTarget
 
 
-def native_cmake_defines(options: NativeBuildOptions) -> dict[str, str]:
+def _native_cmake_defines(options: NativeBuildOptions) -> dict[str, str]:
     """返回配置变量；toolchain 路径相对调用方工作目录解析。"""
     defines = dict(options.cmake_defines)
     toolchain = defines.get(
@@ -39,7 +40,7 @@ def native_cmake_defines(options: NativeBuildOptions) -> dict[str, str]:
     return defines
 
 
-def native_toolchain_info(options: NativeBuildOptions) -> dict[str, object]:
+def _native_toolchain_info(options: NativeBuildOptions) -> dict[str, object]:
     """记录 native 构建输入，用于缓存键和 manifest。
 
     Args:
@@ -48,7 +49,7 @@ def native_toolchain_info(options: NativeBuildOptions) -> dict[str, object]:
     Returns:
         CMake、C/C++ 编译器身份、显式配置、环境输入及 toolchain 文件摘要。
     """
-    defines = native_cmake_defines(options)
+    defines = _native_cmake_defines(options)
     tools: dict[str, str] = {}
     for label, requested, defaults in (
         ("cmake", None, ("cmake",)),
@@ -124,7 +125,7 @@ def native_toolchain_info(options: NativeBuildOptions) -> dict[str, object]:
     }
 
 
-def build_native_module(
+def _build_native_module(
     source_dir: Path,
     build_dir: Path,
     config: NativeTarget | NativeBatchTarget,
@@ -159,9 +160,9 @@ def build_native_module(
         subprocess.CalledProcessError: CMake 的 configure 或 build 阶段返回非零。
     """
     context = context or OperationContext()
-    source_dir = normalized_path(source_dir)
-    build_dir = normalized_path(build_dir)
-    destination = normalized_path(output_dir) if output_dir is not None else source_dir
+    source_dir = _normalized_path(source_dir)
+    build_dir = _normalized_path(build_dir)
+    destination = _normalized_path(output_dir) if output_dir is not None else source_dir
     configure_log = configure_log or source_dir / "configure.log"
     build_log = build_log or source_dir / "build.log"
     if platform.system() == "Windows":
@@ -170,7 +171,7 @@ def build_native_module(
         with TemporaryDirectory(prefix="fr-native-") as temporary:
             workspace = Path(temporary)
             staged_source = workspace / "src"
-            copy_tree(source_dir, staged_source, stage="stage_native_sources")
+            _copy_tree(source_dir, staged_source, stage="stage_native_sources")
             module = _build_native_in_place(
                 staged_source,
                 workspace / "build",
@@ -181,7 +182,7 @@ def build_native_module(
                 context=context,
             )
             result = destination / module.name
-            copy_file(module, result, stage="publish_native_module")
+            _copy_file(module, result, stage="publish_native_module")
         return result
     module = _build_native_in_place(
         source_dir,
@@ -194,8 +195,8 @@ def build_native_module(
     )
     result = destination / module.name
     if result != module:
-        copy_file(module, result, stage="publish_native_module")
-        filesystem_path(module).unlink()
+        _copy_file(module, result, stage="publish_native_module")
+        _filesystem_path(module).unlink()
     return result
 
 
@@ -242,18 +243,17 @@ def _build_native_in_place(
         configure_cmd.extend(["-G", config.build.generator])
     configure_cmd.extend(
         f"-D{key}={value}"
-        for key, value in sorted(native_cmake_defines(config.build).items())
+        for key, value in sorted(_native_cmake_defines(config.build).items())
     )
 
     # Ninja/Make generators reject Visual Studio's architecture switch.
     generator = config.build.generator or os.environ.get("CMAKE_GENERATOR")
-    if platform.system() == "Windows" and (
-        generator is None or generator.startswith("Visual Studio")
+    if (
+        platform.system() == "Windows"
+        and (generator is None or generator.startswith("Visual Studio"))
+        and struct.calcsize("P") * 8 == 64
     ):
-        import struct
-
-        if struct.calcsize("P") * 8 == 64:
-            configure_cmd.extend(["-A", "x64"])
+        configure_cmd.extend(["-A", "x64"])
 
     build_cmd = [cmake, "--build", str(build_dir), "--config", config.build_type]
     if context.parallel_jobs is not None:
@@ -272,7 +272,7 @@ def _build_native_in_place(
             level="debug",
         )
         started = perf_counter()
-        log_path = filesystem_path(log_path)
+        log_path = _filesystem_path(log_path)
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w", encoding="utf-8") as output:
             if context.stream_output or reporter.verbosity == "debug":
@@ -320,7 +320,7 @@ def _build_native_in_place(
             )
             error = subprocess.CalledProcessError(return_code, command)
             error.add_note(
-                f"FlyRuler stage=cmake_{stage}; log={normalized_path(log_path)}"
+                f"FlyRuler stage=cmake_{stage}; log={_normalized_path(log_path)}"
             )
             raise error
         reporter.event(

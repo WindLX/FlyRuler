@@ -10,9 +10,9 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..record import Loader, Recorder
+from fly_ruler_std.runtime.record import Loader, Recorder
 
-PALETTE = ("#2563eb", "#e87924", "#059669", "#a855f7", "#dc4268", "#0891b2")
+_PALETTE = ("#2563eb", "#e87924", "#059669", "#a855f7", "#dc4268", "#0891b2")
 
 
 class CurveStyle(BaseModel):
@@ -312,7 +312,7 @@ class Panel:
         yy.flags.writeable = False
         key = color_group if color_group is not None else id
         palette_color = self._view._colors.get(
-            key, PALETTE[len(self._view._colors) % len(PALETTE)]
+            key, _PALETTE[len(self._view._colors) % len(_PALETTE)]
         )
         style = CurveStyle(
             label=label or id,

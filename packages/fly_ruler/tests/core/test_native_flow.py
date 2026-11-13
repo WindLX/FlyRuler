@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.runtime.batch import flow_duration_shape, flow_start_shape
-from fly_ruler_core.runtime.native import flow_duration_buffer, flow_start_buffer
+from fly_ruler_core.runtime.batch import _flow_duration_shape, _flow_start_shape
+from fly_ruler_core.runtime.native import _flow_duration_buffer, _flow_start_buffer
 
 _LOWER = -1.0
 _UPPER = 1.5
@@ -193,35 +193,35 @@ def test_native_batch_flow_rejects_broadcast_time_and_flat_duration(
 
 def test_flow_start_and_duration_buffers_follow_target_shape_contract() -> None:
     """native 缓冲区助手按标量/批量目标分别接受共享标量或 `(B, 1)`。"""
-    np.testing.assert_array_equal(flow_start_buffer(0.5, None), np.array([0.5]))
+    np.testing.assert_array_equal(_flow_start_buffer(0.5, None), np.array([0.5]))
     np.testing.assert_array_equal(
-        flow_start_buffer(np.array([[1.0], [2.0]]), 2), np.array([[1.0], [2.0]])
+        _flow_start_buffer(np.array([[1.0], [2.0]]), 2), np.array([[1.0], [2.0]])
     )
     with pytest.raises(ValueError, match="flow t0"):
-        flow_start_buffer(np.array([0.5]), None)
+        _flow_start_buffer(np.array([0.5]), None)
     with pytest.raises(ValueError, match="flow t0"):
-        flow_start_buffer(np.array([1.0, 2.0]), 2)
+        _flow_start_buffer(np.array([1.0, 2.0]), 2)
 
-    np.testing.assert_array_equal(flow_duration_buffer(0.01, None), np.array([0.01]))
+    np.testing.assert_array_equal(_flow_duration_buffer(0.01, None), np.array([0.01]))
     np.testing.assert_array_equal(
-        flow_duration_buffer(np.array([[0.01], [0.02]]), 2),
+        _flow_duration_buffer(np.array([[0.01], [0.02]]), 2),
         np.array([[0.01], [0.02]]),
     )
     with pytest.raises(ValueError, match="flow duration"):
-        flow_duration_buffer(np.array([[0.01], [0.02]]), None)
+        _flow_duration_buffer(np.array([[0.01], [0.02]]), None)
     with pytest.raises(ValueError, match="flow duration"):
-        flow_duration_buffer(np.array([0.01, 0.02]), 2)
+        _flow_duration_buffer(np.array([0.01, 0.02]), 2)
 
 
 def test_batch_flow_shape_helpers_accept_shared_or_row_time() -> None:
     """批量形状助手允许共享标量或逐行起点，时长只允许 `(B, 1)`。"""
-    flow_start_shape(0.5, 3)
-    flow_start_shape(np.zeros((3, 1)), 3)
+    _flow_start_shape(0.5, 3)
+    _flow_start_shape(np.zeros((3, 1)), 3)
     with pytest.raises(ValueError, match="flow t0"):
-        flow_start_shape(np.zeros((3,)), 3)
-    flow_duration_shape(np.zeros((3, 1)), 3)
+        _flow_start_shape(np.zeros((3,)), 3)
+    _flow_duration_shape(np.zeros((3, 1)), 3)
     with pytest.raises(ValueError, match="flow duration"):
-        flow_duration_shape(np.zeros((3,)), 3)
+        _flow_duration_shape(np.zeros((3,)), 3)
 
 
 # ---------------------------------------------------------------------------

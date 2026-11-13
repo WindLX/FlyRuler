@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Protocol, cast
 
 from .context import SimulationContext
 from .task import LoopTask
 
 
-def make_discrete_model_task(
-    model: Any,
+class _DiscreteModel[ValueT](Protocol):
+    """循环所需的最小离散推进契约；四个返回项按 x、xd、y、effects 排列。"""
+
+    def discrete_fn(
+        self, t: float, x: ValueT, xd: ValueT, u: ValueT, p: ValueT
+    ) -> tuple[object, object, object, object]:
+        """在调用方时间与输入上推进一次，不维护循环上下文。"""
+        ...
+
+
+def make_discrete_model_task[ValueT](
+    model: _DiscreteModel[ValueT],
     *,
     name: str = "model",
     rate_hz: float,
@@ -47,12 +57,13 @@ def make_discrete_model_task(
     """
 
     def step_model(ctx: SimulationContext) -> None:
+        """从开放状态字典读取本模型的输入，再替换本次返回的四个状态项。"""
         x, xd, y, effects = model.discrete_fn(
             ctx.time,
-            ctx.state[x_key],
-            ctx.state[xd_key],
-            ctx.state[u_key],
-            ctx.state[p_key],
+            cast(ValueT, ctx.state[x_key]),
+            cast(ValueT, ctx.state[xd_key]),
+            cast(ValueT, ctx.state[u_key]),
+            cast(ValueT, ctx.state[p_key]),
         )
         ctx.state[x_key] = x
         ctx.state[xd_key] = xd

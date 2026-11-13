@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from fly_ruler_core._filesystem import windows_extended_path
+from fly_ruler_core._filesystem import _windows_extended_path
 from fly_ruler_core.runtime import native
 
 
@@ -28,9 +28,9 @@ def test_windows_library_load_uses_extended_absolute_path(
         scope.setattr(native.sys, "platform", "win32")
         scope.setattr(native.importlib.machinery, "EXTENSION_SUFFIXES", [".pyd"])
         scope.setattr(
-            native, "filesystem_path", lambda path: windows_extended_path(source)
+            native, "filesystem_path", lambda path: _windows_extended_path(source)
         )
         scope.setattr(native.importlib.util, "spec_from_file_location", capture)
         with pytest.raises(RuntimeError, match="Failed to load native module"):
-            native.load_native_functions(Path("library.pyd"), None, batch_size=None)
+            native._load_native_functions(Path("library.pyd"), None, batch_size=None)
     assert locations == [("library", expected)]

@@ -222,7 +222,7 @@ CasADi NLP 求解器名称，例如 `ipopt`、`sqpmethod`。
 #### `solver_opts`
 
 ```python
-solver_opts: Mapping[str, Any] = {}
+solver_opts: Mapping[str, object] = {}
 ```
 
 求解器选项，与默认选项合并后传给 CasADi。
@@ -253,7 +253,7 @@ result = solver.solve(verbose=True)
 #### `__init__`
 
 ```python
-def __init__(model: CasadiModel, spec: TrimSpec)
+def __init__(model: CasadiModel, spec: TrimSpec) -> None
 ```
 
 保存模型与规格并校验后端、键名与变量尺寸。
@@ -272,7 +272,7 @@ def __init__(model: CasadiModel, spec: TrimSpec)
 | <code>TypeError</code> | 模型不是用 CasADi 后端编译的。         |
 | <code>KeyError</code>  | 规格中的键不在模型对应的变量键集合中。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:34`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:42`
 
 <a id="trimsolver-model"></a>
 
@@ -284,7 +284,7 @@ model = model
 
 以 CasADi 后端编译的模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:53`
 
 <a id="trimsolver-spec"></a>
 
@@ -296,7 +296,7 @@ spec = spec
 
 配平规格。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:55`
 
 <a id="trimsolver-solve"></a>
 
@@ -329,9 +329,9 @@ def solve(verbose: bool = False) -> TrimResult
 | <code>ValueError</code> | 模型缺少向量布局、SO3 表示不受支持、SO3 初始值非法， 或初始猜测在目标、约束或雅可比上产生非有限值。 |
 | <code>KeyError</code> | 约束中引用了不在任何变量切片中的键。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:115`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:124`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/trim/solver.py:29`
 
 <a id="trimresult"></a>
 
@@ -345,9 +345,9 @@ class TrimResult(NamedTuple)
 
 **运算符**
 
-| 运算符              | 方法                                  | 说明 |
-| ------------------- | ------------------------------------- | ---- |
-| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | —    |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 显示收敛状态、最优变量维数、代价与求解器状态摘要。 |
 
 <a id="trimresult-success"></a>
 

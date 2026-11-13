@@ -113,9 +113,10 @@ class ReferenceRenderTests(unittest.TestCase):
         native_batch = self.core.members["targets"].members["NativeBatchTarget"]
         self.assertIn("batch_size: int", render_signature(native_batch))
 
-        backend_spec = self.core.members["backend_spec"].members
-        self.assertIn("Protocol", render_signature(backend_spec["BackendGenerator"]))
-        self.assertIn("Protocol", render_signature(backend_spec["RuntimeOps"]))
+        generator = self.core.members["codegen"].members["protocols"].members
+        execution = self.core.members["runtime"].members["protocols"].members
+        self.assertIn("Protocol", render_signature(generator["BackendGenerator"]))
+        self.assertIn("Protocol", render_signature(execution["RuntimeOps"]))
 
     def test_signal_operator_table_has_descriptions_and_literal_dunder_names(
         self,

@@ -1,4 +1,4 @@
-"""One complete JSON projection shared by artifacts and deployment projects."""
+"""产物与部署工程共用的完整 JSON 描述投影。"""
 
 from __future__ import annotations
 
@@ -6,17 +6,18 @@ import json
 from collections.abc import Mapping
 from dataclasses import asdict
 
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
 from fly_ruler_core.model.program import ModelProgram
 
 
-def describe_program(
+def _describe_program(
     program: ModelProgram,
     *,
     options: CompileOptions | None = None,
     target: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
+    """把模型事实与可选目标事实投影为可序列化描述，不创建执行函数或工作区。"""
     description = program.description
     plan = program.plan
     resolved = {

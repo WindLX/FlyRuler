@@ -2,6 +2,8 @@
 
 > 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
+轻量生成契约；导入本模块不装载 lowering 或数值后端。
+
 ## 公开成员
 
 | 名称                                                | 类型     | 定义位置 |
@@ -121,4 +123,6 @@ reason = reason
 type ResourceMap = Mapping[str, Mapping[str, object]]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/resources.py:18`
+完整资源路径到目标分析所消费的资源声明或准备结果。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/_types.py:5`

@@ -10,16 +10,17 @@ from typing import TYPE_CHECKING, Callable, Literal, cast
 
 from fly_ruler_core._core import PyExprNode
 from fly_ruler_core.codegen.errors import BackendCapabilityError
+from fly_ruler_core.codegen.options import CasadiOptions
 from fly_ruler_core.codegen.python.expression_program import (
-    BlockVariant,
-    ExpressionProgram,
-    LoweredExpressionProgram,
+    _BlockVariant,
+    _ExpressionProgram,
+    _LoweredExpressionProgram,
 )
-from fly_ruler_core.codegen.python.templates import render
-from fly_ruler_core.compiler.options import CasadiOptions
+from fly_ruler_core.codegen.python.templates import _render
 
 if TYPE_CHECKING:
     import casadi as ca
+
 
 _BUDGET = 1024
 _INLINE_SX_COST = 32
@@ -112,7 +113,9 @@ _SX_UNSUPPORTED = frozenset({"call", "get_at", "system_jacobian"})
 
 
 @dataclass(frozen=True)
-class BlockDecision:
+class _BlockDecision:
+    """一个完整 Block 路径的实际 SX/MX 选择及来源、成本、预算与裁切诊断。"""
+
     path: str
     mode: Literal["mx", "sx"]
     source: str
@@ -122,6 +125,7 @@ class BlockDecision:
     budget: int = _BUDGET
 
     def details(self) -> dict[str, str | int | float | bool]:
+        """投影终端事件所需的标量诊断字段；未知成本以负一表示。"""
         return {
             "path": self.path,
             "mode": self.mode,
@@ -133,11 +137,11 @@ class BlockDecision:
         }
 
 
-def choose_block(
+def _choose_block(
     path: str,
-    programs: Sequence[ExpressionProgram],
+    programs: Sequence[_ExpressionProgram],
     options: CasadiOptions,
-) -> BlockDecision:
+) -> _BlockDecision:
     """各阶段内部先 CSE，再累加实际阶段的预计标量工作量。"""
     operations = {
         binding.operation for program in programs for binding in program.bindings
@@ -169,30 +173,30 @@ def choose_block(
                 cost += size * (2 if op == "clip" else 1)
             elif op == "matmul":
                 arguments = binding.node.args or []
-                left = node_shape(arguments[0]) if arguments else ()
+                left = _node_shape(arguments[0]) if arguments else ()
                 if left:
                     cost += size * max(0, 2 * left[-1] - 1)
                 else:
                     unknown = True
             elif op in {"sum", "mean", "prod", "max_reduce", "min_reduce"}:
                 args = binding.node.args or []
-                count = prod(node_shape(args[0])) if args else 0
+                count = prod(_node_shape(args[0])) if args else 0
                 cost += max(0, count - size) + (size if op == "mean" else 0)
             else:
                 unknown = True
     estimate = None if unknown else cost
     if forced is not None:
-        return BlockDecision(path, forced, source, "explicit representation", estimate)
+        return _BlockDecision(path, forced, source, "explicit representation", estimate)
     protected = operations & _PROTECTED
     if protected:
-        return BlockDecision(
+        return _BlockDecision(
             path, "mx", "auto", "protected: " + ", ".join(sorted(protected)), estimate
         )
     if unknown:
-        return BlockDecision(
+        return _BlockDecision(
             path, "mx", "auto", "unknown scalar cost or SX capability", None
         )
-    return BlockDecision(
+    return _BlockDecision(
         path,
         "sx" if cost <= _BUDGET else "mx",
         "auto",
@@ -201,55 +205,68 @@ def choose_block(
     )
 
 
-def node_shape(node: PyExprNode) -> tuple[int, ...]:
+def _node_shape(node: PyExprNode) -> tuple[int, ...]:
+    """从 Signal 的 dim 或普通表达式的 shape 读取静态逻辑形状，标量返回空元组。"""
     return tuple((node.dim if node.kind == "signal" else node.shape) or ())
 
 
 @dataclass(frozen=True)
-class KernelArgument:
+class _KernelArgument:
+    """阶段内核的符号参数名、外部访问表达式及扁平元素数。"""
+
     symbol: str
     access: str
     size: int
 
 
 @dataclass(frozen=True)
-class KernelBinding:
+class _KernelBinding:
+    """内核依赖访问位置与其绑定值代码，不拥有数值数组。"""
+
     access: str
     value: str
 
 
 @dataclass(frozen=True)
-class KernelResult:
+class _KernelResult:
+    """内核结果的赋值目标和恢复逻辑形状所用代码。"""
+
     target: str
     reshape: str
 
 
 @dataclass(frozen=True)
-class KernelPhase:
-    arguments: tuple[KernelArgument, ...]
-    bindings: tuple[KernelBinding, ...]
-    results: tuple[KernelResult, ...]
+class _KernelPhase:
+    """一个阶段的有序参数、绑定、结果与内核初始化选择。"""
+
+    arguments: tuple[_KernelArgument, ...]
+    bindings: tuple[_KernelBinding, ...]
+    results: tuple[_KernelResult, ...]
     kernel_name: str
     initialize: bool
 
 
 @dataclass(frozen=True)
-class KernelVariant:
+class _KernelVariant:
+    """同一 Block 阶段变体的两阶段表达式程序及其独立参数布局。"""
+
     suffix: str
-    phase1_program: LoweredExpressionProgram
-    phase2_program: LoweredExpressionProgram
-    phase1_context: KernelPhase
-    phase2_context: KernelPhase
+    phase1_program: _LoweredExpressionProgram
+    phase2_program: _LoweredExpressionProgram
+    phase1_context: _KernelPhase
+    phase2_context: _KernelPhase
 
 
 @dataclass(frozen=True)
-class RenderedBlock:
+class _RenderedBlock:
+    """本次 Block 渲染交付的源码和初始化片段，不保存在可复用分析对象中。"""
+
     source: str
     initializers: tuple[str, ...]
 
 
 @dataclass
-class BlockCompilation:
+class _BlockCompilation:
     """同一 plan 的 CasADi 表示、阶段依赖与函数体共享计划。
 
     canonical 与 fused 渲染复用决策；每次渲染只重建其源码依赖，不缓存运行值。
@@ -257,9 +274,10 @@ class BlockCompilation:
 
     options: CasadiOptions
     native_resources: bool = False
-    _decisions: dict[str, BlockDecision] = field(default_factory=dict, init=False)
+    _decisions: dict[str, _BlockDecision] = field(default_factory=dict, init=False)
 
     def validate_paths(self, block_paths: Sequence[str]) -> None:
+        """核对精确覆盖路径确实属于声明 Block，未知路径带后端能力上下文报错。"""
         for path in self.options.overrides:
             if path not in block_paths:
                 raise BackendCapabilityError(
@@ -273,10 +291,12 @@ class BlockCompilation:
                 )
 
     def begin_render(self, options: CasadiOptions) -> None:
+        """核对渲染请求与分析时固定的 CasADi 表示策略一致。"""
         if options != self.options:
             raise ValueError("Analysis belongs to a different CasADi Block policy")
 
-    def finish(self, query_paths: Sequence[str]) -> tuple[BlockDecision, ...]:
+    def finish(self, query_paths: Sequence[str]) -> tuple[_BlockDecision, ...]:
+        """补齐查询 Block 的实际表示决策，拒绝强制 SX 的不支持路径。"""
         for path in query_paths:
             requested = self.options.overrides.get(path, self.options.block_mode)
             if requested == "sx":
@@ -286,7 +306,7 @@ class BlockCompilation:
                     path=path,
                     reason="system Jacobian assembly requires an MX Block",
                 )
-            self._decisions[path] = BlockDecision(
+            self._decisions[path] = _BlockDecision(
                 path,
                 "mx",
                 "override"
@@ -297,7 +317,7 @@ class BlockCompilation:
             )
         for path, mode in self.options.overrides.items():
             if path not in self._decisions:
-                self._decisions[path] = BlockDecision(
+                self._decisions[path] = _BlockDecision(
                     path, mode, "override", "pruned", 0, True
                 )
         return tuple(value for _, value in sorted(self._decisions.items()))
@@ -306,9 +326,10 @@ class BlockCompilation:
         self,
         path: str,
         safe_name: str,
-        variants: Sequence[BlockVariant],
+        variants: Sequence[_BlockVariant],
         var_env: Mapping[str, str],
-    ) -> RenderedBlock:
+    ) -> _RenderedBlock:
+        """为选定的 Block 阶段变体生成源码与初始化片段，复用已固定的表示决策。"""
         programs = [
             phase.expression
             for variant in variants
@@ -317,12 +338,12 @@ class BlockCompilation:
         ]
         decision = self._decisions.get(path)
         if decision is None:
-            decision = choose_block(path, programs, self.options)
+            decision = _choose_block(path, programs, self.options)
             self._decisions[path] = decision
         kernels: dict[
-            tuple[LoweredExpressionProgram, tuple[KernelArgument, ...]], str
+            tuple[_LoweredExpressionProgram, tuple[_KernelArgument, ...]], str
         ] = {}
-        rendered: list[KernelVariant] = []
+        rendered: list[_KernelVariant] = []
         initializers: list[str] = []
         for variant in variants:
             contexts = []
@@ -335,10 +356,10 @@ class BlockCompilation:
                 if initialize:
                     initializers.append(own_name)
                 contexts.append(
-                    KernelPhase(arguments, bindings, results, kernel_name, initialize)
+                    _KernelPhase(arguments, bindings, results, kernel_name, initialize)
                 )
             rendered.append(
-                KernelVariant(
+                _KernelVariant(
                     variant.suffix,
                     variant.phase1.program,
                     variant.phase2.program,
@@ -346,7 +367,7 @@ class BlockCompilation:
                     contexts[1],
                 )
             )
-        source = render(
+        source = _render(
             "casadi_block_functions.jinja2",
             block_path=path,
             safe_name=safe_name,
@@ -359,10 +380,12 @@ class BlockCompilation:
             native_resources=self.native_resources,
         )
 
-        return RenderedBlock(source, tuple(initializers))
+        return _RenderedBlock(source, tuple(initializers))
 
 
-def initialize_block_functions(namespace: dict[str, object]) -> tuple[ca.Function, ...]:
+def _initialize_block_functions(
+    namespace: dict[str, object],
+) -> tuple[ca.Function, ...]:
     """执行生成模块唯一的 Block 初始化入口；调用方先绑定用户算子。"""
     initialize = cast(
         "Callable[[], tuple[ca.Function, ...]]", namespace["_initialize_casadi_blocks"]
@@ -370,7 +393,7 @@ def initialize_block_functions(namespace: dict[str, object]) -> tuple[ca.Functio
     return initialize()
 
 
-def restore_block_decisions(raw: object) -> tuple[BlockDecision, ...]:
+def _restore_block_decisions(raw: object) -> tuple[_BlockDecision, ...]:
     """只在持久化/生成源码 seam 将无类型记录还原为决策。"""
     if not isinstance(raw, (list, tuple)):
         raise ValueError("Invalid CasADi Block decision records")
@@ -393,7 +416,7 @@ def restore_block_decisions(raw: object) -> tuple[BlockDecision, ...]:
         ):
             raise ValueError("Invalid CasADi Block decision fields")
         result.append(
-            BlockDecision(
+            _BlockDecision(
                 path,
                 cast(Literal["mx", "sx"], mode),
                 source,
@@ -410,12 +433,14 @@ def _phase_dependencies(
     roots: Sequence[tuple[str, PyExprNode]],
     var_env: Mapping[str, str],
 ) -> tuple[
-    tuple[KernelArgument, ...], tuple[KernelBinding, ...], tuple[KernelResult, ...]
+    tuple[_KernelArgument, ...], tuple[_KernelBinding, ...], tuple[_KernelResult, ...]
 ]:
+    """按表达式依赖的稳定遍历次序固定内核参数、绑定与结果恢复，不复制模型布局。"""
     dependencies: dict[str, tuple[int, ...]] = {}
     visited: set[tuple[str, str]] = set()
 
     def visit(node: PyExprNode) -> None:
+        """在本阶段按节点身份去重收集外部变量依赖，保留首次出现顺序。"""
         if node.expr_id is not None:
             identity = (node.kind, node.expr_id)
             if identity in visited:
@@ -425,7 +450,7 @@ def _phase_dependencies(
             key = node.path if node.path in var_env else node.name
             if key in var_env:
                 assert key is not None
-                dependencies[var_env[key]] = node_shape(node)
+                dependencies[var_env[key]] = _node_shape(node)
                 return
             if node.expr is not None:
                 visit(node.expr)
@@ -444,19 +469,20 @@ def _phase_dependencies(
     arguments, bindings = [], []
     for index, (access, shape) in enumerate(sorted(dependencies.items())):
         flat = f"_a{index}"
-        arguments.append(KernelArgument(flat, access, prod(shape)))
-        bindings.append(KernelBinding("_" + access, _reshape(flat, shape)))
+        arguments.append(_KernelArgument(flat, access, prod(shape)))
+        bindings.append(_KernelBinding("_" + access, _reshape(flat, shape)))
     return (
         tuple(arguments),
         tuple(bindings),
         tuple(
-            KernelResult(name, _reshape(f"_values[{i}]", node_shape(node)))
+            _KernelResult(name, _reshape(f"_values[{i}]", _node_shape(node)))
             for i, (name, node) in enumerate(roots)
         ),
     )
 
 
 def _reshape(flat: str, shape: tuple[int, ...]) -> str:
+    """按公开行主序生成矩阵恢复代码；标量和向量无需额外二维重排。"""
     if len(shape) <= 1:
         return flat
     return f"ca.reshape({flat}, {shape[1]}, {shape[0]}).T"

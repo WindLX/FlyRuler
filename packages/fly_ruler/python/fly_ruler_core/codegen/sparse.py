@@ -10,7 +10,7 @@ from fly_ruler_core.runtime.backend import JaxArray
 
 
 @dataclass(frozen=True)
-class SparseMatrixKernel:
+class _SparseMatrixKernel:
     """模块初始化绑定的静态结构；每次仅消费动态系数与右端项。"""
 
     multiply: Callable[..., object]
@@ -18,7 +18,7 @@ class SparseMatrixKernel:
 
 
 @dataclass(frozen=True)
-class CscMatrixLayout:
+class _CscMatrixLayout:
     """原生CasADi矩阵构造及其静态通道排列，不包装后端已有矩阵代数。"""
 
     construct: Callable[..., object]
@@ -30,7 +30,7 @@ def build_sparse_matrix(
     shape: Sequence[int],
     row_ptr: ArrayLike,
     columns: ArrayLike,
-) -> SparseMatrixKernel | CscMatrixLayout:
+) -> _SparseMatrixKernel | _CscMatrixLayout:
     """支持二维矩阵、转置与多右端项，不向模型端口暴露稀疏对象。"""
     n_rows, n_cols = shape
     pointers = np.asarray(row_ptr, dtype=np.int64)
@@ -52,7 +52,7 @@ def build_sparse_matrix(
             {"always_inline": True},
         )
 
-        return CscMatrixLayout(construct, order)
+        return _CscMatrixLayout(construct, order)
     if backend == "numpy":
 
         def numpy_multiply(
@@ -60,6 +60,7 @@ def build_sparse_matrix(
             x: NDArray[np.float64],
             transposed: bool = False,
         ) -> NDArray[np.float64]:
+            """按预先绑定的静态非零位置累加动态系数与多右端乘积，不物化完整矩阵。"""
             dst, src = (cols, rows) if transposed else (rows, cols)
             m, n = (n_cols, n_rows) if transposed else (n_rows, n_cols)
             right = np.asarray(x)
@@ -81,11 +82,12 @@ def build_sparse_matrix(
         def numpy_dense(
             values: NDArray[np.float64], transposed: bool = False
         ) -> NDArray[np.float64]:
+            """把动态系数按静态位置散布为普通矩阵，保持声明的逻辑行列顺序。"""
             result = np.zeros((n_rows, n_cols), dtype=values.dtype)
             result[rows, cols] = values.reshape(-1)
             return result.T if transposed else result
 
-        return SparseMatrixKernel(numpy_multiply, numpy_dense)
+        return _SparseMatrixKernel(numpy_multiply, numpy_dense)
     if backend == "jax":
         import jax.numpy as jnp
 
@@ -94,6 +96,7 @@ def build_sparse_matrix(
         def jax_multiply(
             values: JaxArray, x: JaxArray, transposed: bool = False
         ) -> JaxArray:
+            """用 JAX 索引与累加计算紧凑乘积，保留系数和右端的求导链。"""
             dst, src = (jcols, jrows) if transposed else (jrows, jcols)
             m, n = (n_cols, n_rows) if transposed else (n_rows, n_cols)
             right = jnp.asarray(x)
@@ -109,6 +112,7 @@ def build_sparse_matrix(
             return result
 
         def jax_dense(values: JaxArray, transposed: bool = False) -> JaxArray:
+            """用 JAX 静态索引恢复完整矩阵；形状在工厂创建时固定。"""
             result = (
                 jnp.zeros((n_rows, n_cols), dtype=values.dtype)
                 .at[jrows, jcols]
@@ -116,5 +120,5 @@ def build_sparse_matrix(
             )
             return result.T if transposed else result
 
-        return SparseMatrixKernel(jax_multiply, jax_dense)
+        return _SparseMatrixKernel(jax_multiply, jax_dense)
     raise ValueError(f"Unsupported sparse matrix backend: {backend!r}")

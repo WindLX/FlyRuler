@@ -4,22 +4,25 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from fly_ruler_core._core import PyExprNode
-from fly_ruler_core.codegen.expressions import PlanExpressions
-from fly_ruler_core.codegen.resources import MatrixResource, ResourceCatalog
+
+from .expressions import _PlanExpressions
+from .resources import _MatrixResource, _ResourceCatalog
 
 
 @dataclass(frozen=True)
-class MatrixView:
+class _MatrixView:
+    """静态矩阵资源路径、逻辑 shape 与转置标记，不持有数值工作区。"""
+
     path: str
     shape: tuple[int, int]
     transposed: bool = False
 
 
-def matrix_view(
+def _matrix_view(
     node: PyExprNode,
     shapes: Mapping[str, tuple[int, int]],
-    cache: dict[str, MatrixView | None] | None = None,
-) -> MatrixView | None:
+    cache: dict[str, _MatrixView | None] | None = None,
+) -> _MatrixView | None:
     """迭代追踪局部资源/转置链；cache由一次分析持有，不跨编译保存。"""
     if not shapes:
         return None
@@ -46,35 +49,36 @@ def matrix_view(
                 resource = (current.kwargs or {}).get("resource")
                 path = resource.path if resource is not None else None
                 if path is not None and path in shapes:
-                    view = MatrixView(path, shapes[path])
+                    view = _MatrixView(path, shapes[path])
             chain.append((key, False))
             break
     for key, transposed in reversed(chain):
         if view is not None and transposed:
-            view = MatrixView(view.path, view.shape[::-1], not view.transposed)
+            view = _MatrixView(view.path, view.shape[::-1], not view.transposed)
         if key is not None:
             views[key] = view
     return view
 
 
 @dataclass(frozen=True)
-class MatrixProduct:
+class _MatrixProduct:
     """局部矩阵表向量消费者；资源调用保留查询依赖，不穿越物理端口。"""
 
-    view: MatrixView
+    view: _MatrixView
     call: PyExprNode
     right: PyExprNode
 
 
-def matrix_product(
+def _matrix_product(
     node: PyExprNode, shapes: Mapping[str, tuple[int, int]]
-) -> MatrixProduct | None:
+) -> _MatrixProduct | None:
+    """识别受支持的静态资源矩阵乘积；不满足条件时返回 None 让通用 lowering 处理。"""
     if node.op != "matmul" or not node.args:
         return None
     left, right = node.args
     if len(right.shape or right.dim or ()) != 1:
         return None
-    view = matrix_view(left, shapes)
+    view = _matrix_view(left, shapes)
     if view is None or view.transposed:
         return None
     current = left
@@ -82,16 +86,17 @@ def matrix_product(
         current = current.expr
     if current.op != "resource_call":
         return None
-    return MatrixProduct(view, current, right)
+    return _MatrixProduct(view, current, right)
 
 
-class MatrixAnalysis:
+class _MatrixAnalysis:
     """从已解码资源和活 DAG 构造只属于本次编译的矩阵索引。"""
 
     def __init__(
-        self, resources: ResourceCatalog, expressions: PlanExpressions
+        self, resources: _ResourceCatalog, expressions: _PlanExpressions
     ) -> None:
-        matrices = [r for r in resources.specs if isinstance(r, MatrixResource)]
+        """从资源和共同表达式视图固定矩阵形状、视图与可融合乘积，不读取运行时参数。"""
+        matrices = [r for r in resources.specs if isinstance(r, _MatrixResource)]
         self.shapes = {r.path: r.shape for r in matrices}
         self.sparse_shapes = {
             r.path: r.shape for r in matrices if r.sparsity is not None
@@ -100,8 +105,8 @@ class MatrixAnalysis:
             node.expr_id: product
             for node, _ in expressions.operations
             if node.expr_id is not None
-            and (product := matrix_product(node, self.shapes)) is not None
+            and (product := _matrix_product(node, self.shapes)) is not None
         }
-        self.views: dict[str, MatrixView | None] = {}
+        self.views: dict[str, _MatrixView | None] = {}
         for node, _ in expressions.operations:
-            matrix_view(node, self.sparse_shapes, self.views)
+            _matrix_view(node, self.sparse_shapes, self.views)

@@ -23,6 +23,7 @@ __all__ = [
     "ArrayValue",
 ]
 
+
 type NumericValue = ArrayLike
 """可转换为实数或布尔数组的常量；限零至二维，不接受字符串、复数或对象数组。"""
 type ExpressionValue = Signal | NumericValue

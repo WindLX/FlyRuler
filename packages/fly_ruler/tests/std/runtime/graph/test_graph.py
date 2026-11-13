@@ -15,7 +15,7 @@ import pytest
 from fly_ruler_core import OperationContext, artifacts, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.artifacts.manifest import LAYOUT_VERSION, SCHEMA_VERSION
+from fly_ruler_core.artifacts.manifest import _LAYOUT_VERSION, _SCHEMA_VERSION
 from fly_ruler_std.runtime import graph
 from fly_ruler_std.runtime.graph.cli import app
 from typer.testing import CliRunner
@@ -53,8 +53,8 @@ def artifact(root: Path, name: str = "Root") -> Path:
     (root / "manifest.json").write_text(
         json.dumps(
             {
-                "schema_version": SCHEMA_VERSION,
-                "layout_version": LAYOUT_VERSION,
+                "schema_version": _SCHEMA_VERSION,
+                "layout_version": _LAYOUT_VERSION,
                 "kind": "model-program",
                 "key": "test",
                 "metadata": {},
@@ -139,8 +139,8 @@ class BlockEngines(importlib.abc.MetaPathFinder):
         return None
 
 sys.meta_path.insert(0, BlockEngines())
-from fly_ruler_std.runtime.graph.source import snapshot
-assert json.loads(snapshot(ARTIFACT))['name'] == 'Root'
+from fly_ruler_std.runtime.graph.source import _snapshot
+assert json.loads(_snapshot(ARTIFACT))['name'] == 'Root'
 assert not {'numpy', 'casadi', 'fly_ruler_core._core'} & sys.modules.keys()
 """.replace("ARTIFACT", repr(str(path)))
     result = subprocess.run(
@@ -171,14 +171,14 @@ def test_read_saved_model_and_cache(model, tmp_path: Path) -> None:
 def test_explicit_artifact_does_not_follow_latest_cache(tmp_path: Path) -> None:
     import os
 
-    from fly_ruler_std.runtime.graph.source import snapshot
+    from fly_ruler_std.runtime.graph.source import _snapshot
 
     earlier = artifact(tmp_path / "first", "First")
     latest = artifact(tmp_path / "second", "Latest")
     os.utime(earlier / "manifest.json", ns=(1, 1))
     os.utime(latest / "manifest.json", ns=(2, 2))
-    assert json.loads(snapshot(earlier))["name"] == "First"
-    assert json.loads(snapshot(tmp_path))["name"] == "Latest"
+    assert json.loads(_snapshot(earlier))["name"] == "First"
+    assert json.loads(_snapshot(tmp_path))["name"] == "Latest"
 
 
 def test_ports_multiple_servers_and_context_exception(model) -> None:
@@ -314,8 +314,8 @@ def test_artifact_dependency_entries(kind: str, tmp_path: Path) -> None:
     (parent / "manifest.json").write_text(
         json.dumps(
             {
-                "schema_version": SCHEMA_VERSION,
-                "layout_version": LAYOUT_VERSION,
+                "schema_version": _SCHEMA_VERSION,
+                "layout_version": _LAYOUT_VERSION,
                 "kind": kind,
                 "key": kind,
                 "metadata": {},

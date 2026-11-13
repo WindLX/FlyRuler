@@ -6,76 +6,111 @@
 
 ## 公开成员
 
-| 名称 | 类型 | 定义位置 |
-| --- | --- | --- |
-| [`ArtifactDraft`](#artifactdraft) | 类 | 本页 |
-| [`Backend`](backend_spec.md#backend) | 类 | [fly_ruler_core.backend_spec](backend_spec.md) |
-| [`BackendGenerator`](backend_spec.md#backendgenerator) | 类 | [fly_ruler_core.backend_spec](backend_spec.md) |
-| [`BackendRuntime`](backend_spec.md#backendruntime) | 类 | [fly_ruler_core.backend_spec](backend_spec.md) |
-| [`RuntimeOps`](backend_spec.md#runtimeops) | 类 | [fly_ruler_core.backend_spec](backend_spec.md) |
-| [`casadi`](#casadi) | 属性 | 本页 |
-| [`jax`](#jax) | 属性 | 本页 |
-| [`numpy`](#numpy) | 属性 | 本页 |
+| 名称                  | 类型 | 定义位置 |
+| --------------------- | ---- | -------- |
+| [`Backend`](#backend) | 类   | 本页     |
+| [`casadi`](#casadi)   | 属性 | 本页     |
+| [`jax`](#jax)         | 属性 | 本页     |
+| [`numpy`](#numpy)     | 属性 | 本页     |
 
 ## 定义
 
-<a id="artifactdraft"></a>
+<a id="backend"></a>
 
-### `ArtifactDraft`
-
-```python
-class ArtifactDraft(files: Mapping[ArtifactFile, Path], metadata: Mapping[str, object] = dict(), report: CompilationReport | None = None)
-```
-
-保存暂存目录中生成的文件角色、元数据与诊断。
-
-<a id="artifactdraft-files"></a>
-
-#### `files`
+### `Backend`
 
 ```python
-files: Mapping[ArtifactFile, Path]
+class Backend(name: str, codegen_factory: Callable[[], BackendGenerator], runtime_factory: Callable[[], BackendRuntime[ArrayT]], options: Mapping[str, str] = dict())
 ```
 
-生成文件的角色映射；路径须位于指定暂存目录内。
+将生成器工厂与同名的执行提供者工厂配对。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:209`
+**参数**
 
-<a id="artifactdraft-metadata"></a>
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>name</code> | <code>str</code> | <code>—</code> | 参与目标身份的稳定名称；执行提供者必须使用同一名称。 |
+| <code>codegen_factory</code> | <code>Callable[[], BackendGenerator]</code> | <code>—</code> | 为一次生成操作创建文件生成器，不创建运行实例。 |
+| <code>runtime_factory</code> | <code>Callable[[], BackendRuntime[ArrayT]]</code> | <code>—</code> | 提供已有目标的绑定能力；各次绑定独立拥有运行资源。 |
+| <code>options</code> | <code>Mapping[str, str]</code> | <code>dict()</code> | 影响数值实现的字符串选项，构造时复制并固定为只读映射。 |
 
-#### `metadata`
+<a id="backend-name"></a>
+
+#### `name`
 
 ```python
-metadata: Mapping[str, object] = field(default_factory=dict)
+name: str
 ```
 
-目标生成元数据，不含运行函数或实例工作区。
+参与目标身份的稳定后端名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:211`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:34`
 
-<a id="artifactdraft-report"></a>
+<a id="backend-codegen_factory"></a>
 
-#### `report`
+#### `codegen_factory`
 
 ```python
-report: CompilationReport | None = None
+codegen_factory: Callable[[], BackendGenerator]
 ```
 
-生成这些文件时收集的可选诊断。
+创建只写生成文件的新生成器。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:213`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:36`
 
-<a id="artifactdraft-__init__"></a>
+<a id="backend-runtime_factory"></a>
+
+#### `runtime_factory`
+
+```python
+runtime_factory: Callable[[], BackendRuntime[ArrayT]]
+```
+
+取得可独立使用的执行提供者。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:38`
+
+<a id="backend-options"></a>
+
+#### `options`
+
+```python
+options: Mapping[str, str] = field(default_factory=dict)
+```
+
+后端数值选项；绑定时须与保存目标一致。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:40`
+
+<a id="backend-create_codegen"></a>
+
+#### `create_codegen`
+
+```python
+def create_codegen() -> BackendGenerator
+```
+
+创建新的文件生成器。
+
+**返回**
+
+| 类型                          | 说明                           |
+| ----------------------------- | ------------------------------ |
+| <code>BackendGenerator</code> | 实现文件生成协议的后端生成器。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:47`
+
+<a id="backend-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(files: Mapping[ArtifactFile, Path], metadata: Mapping[str, object] = dict(), report: CompilationReport | None = None) -> None
+def __init__(name: str, codegen_factory: Callable[[], BackendGenerator], runtime_factory: Callable[[], BackendRuntime[ArrayT]], options: Mapping[str, str] = dict()) -> None
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:205`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:23`
 
 <a id="casadi"></a>
 
@@ -87,7 +122,7 @@ casadi: Backend[CasadiDMArray] = Backend('casadi', _casadi_codegen, _casadi_runt
 
 使用 CasADi 方言构建可保存的符号图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:102`
 
 <a id="jax"></a>
 
@@ -99,7 +134,7 @@ jax: Backend[JaxArray] = Backend('jax', _jax_codegen, _jax_runtime)
 
 生成 JAX 数组方言的 Python 源码。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:100`
 
 <a id="numpy"></a>
 
@@ -111,4 +146,4 @@ numpy: Backend[NumpyArray] = Backend('numpy', _numpy_codegen, _numpy_runtime)
 
 生成 NumPy 数组方言的 Python 源码。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/backends.py:98`

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 type ConstraintValue = float | np.ndarray
 type OptionalConstraintValue = ConstraintValue | None
@@ -112,13 +112,8 @@ class TrimSpec(BaseModel):
     )
     """CasADi NLP 求解器名称，例如 `ipopt`、`sqpmethod`。"""
 
-    solver_opts: Mapping[str, Any] = Field(
+    solver_opts: Mapping[str, object] = Field(
         default_factory=dict,
         description="求解器选项字典，会与默认值合并。",
     )
     """求解器选项，与默认选项合并后传给 CasADi。"""
-
-    @model_validator(mode="after")
-    def _validate_keys_hint(self) -> TrimSpec:
-        """仅提供文档提示，实际校验在 TrimSolver 中完成。"""
-        return self

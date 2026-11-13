@@ -15,12 +15,12 @@ from time import perf_counter
 import casadi as ca
 import numpy as np
 from fly_ruler_core.codegen.casadi.native_resources import (
-    NativeResourcePlan,
-    add_interpolation,
-    build_interpolation,
-    build_linear_matrix_product,
+    _add_interpolation,
+    _build_interpolation,
+    _build_linear_matrix_product,
+    _NativeResourcePlan,
 )
-from fly_ruler_core.codegen.casadi.units import emit_c_units
+from fly_ruler_core.codegen.casadi.units import _emit_c_units
 
 
 def main():
@@ -41,7 +41,7 @@ def main():
     rng = np.random.default_rng(221)
     grid = np.linspace(-1, 2, 26)
     table = rng.normal(size=(26, m, n))
-    plan = NativeResourcePlan()
+    plan = _NativeResourcePlan()
     pointers = None
     column_entry = None
     if args.storage == "sparse":
@@ -57,12 +57,12 @@ def main():
     else:
         values = table
         offsets = plan.add("A", "row_offsets", np.arange(m) * n)
-    layout = add_interpolation(plan, "A", [grid], values)
+    layout = _add_interpolation(plan, "A", [grid], values)
     plan.seal()
     q = ca.MX.sym("q")
     z = ca.MX.sym("z", n)
     if args.scheme == "materialized":
-        interpolated = build_interpolation("table", plan, layout)(q, plan.symbol)
+        interpolated = _build_interpolation("table", plan, layout)(q, plan.symbol)
         if pointers is None:
             result = ca.mtimes(z.T, ca.reshape(interpolated, n, m)).T
         else:
@@ -86,7 +86,7 @@ def main():
             {"is_diff_in": [True, True, False]},
         )
     else:
-        f = build_linear_matrix_product(
+        f = _build_linear_matrix_product(
             "matrix_product",
             plan,
             layout,
@@ -97,7 +97,7 @@ def main():
             strategy=args.scheme.replace("-", "_"),
         )
     started = perf_counter()
-    units = emit_c_units([f], args.output, resource_abi_version=1)
+    units = _emit_c_units([f], args.output, resource_abi_version=1)
     generate = perf_counter() - started
     library = args.output / "product.so"
     command = [

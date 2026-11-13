@@ -1,11 +1,12 @@
 """Graph 模型快照与共用网页服务器的公开入口。"""
 
-from .._web.server import WebServer, start_app
-from .app import create_app
-from .source import GraphSource, snapshot
+from fly_ruler_std.runtime._web.server import _start_app, _WebServer
+
+from .app import _create_app
+from .source import GraphSource, _snapshot
 
 
-class GraphServer(WebServer):
+class GraphServer(_WebServer):
     """已启动的Graph服务，公开url、close与上下文管理。"""
 
     name = "Graph"
@@ -30,8 +31,8 @@ def start(
     Returns:
         具有url、close与上下文管理能力的就绪服务句柄。
     """
-    return start_app(
-        create_app(snapshot(source)),
+    return _start_app(
+        _create_app(_snapshot(source)),
         host=host,
         port=port,
         open_browser=open_browser,

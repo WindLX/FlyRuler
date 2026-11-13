@@ -155,6 +155,7 @@ def solve_static_ground_pose(
     length_scale = max(float(np.max(np.linalg.norm(points, axis=1))), 1.0)
 
     def residual(candidate: np.ndarray) -> np.ndarray:
+        """由 NED Down 位置、横滚和俯仰计算接触点高度残差，供静态姿态最小二乘使用。"""
         down, roll, pitch = candidate
         cr, sr = np.cos(roll), np.sin(roll)
         cp, sp = np.cos(pitch), np.sin(pitch)
@@ -349,6 +350,7 @@ def GroundContact(cfg: GroundContactConfig) -> None:
 
     @fr.block
     def _ground_plane_parameters() -> None:
+        """在当前 Block 声明地面 NED Down 高度与法向参数，供接触子系统共享。"""
         ground_down = fr.param(
             "ground_down",
             (1,),

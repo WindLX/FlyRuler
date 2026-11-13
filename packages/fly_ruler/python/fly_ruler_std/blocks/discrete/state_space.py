@@ -2,7 +2,10 @@
 
 from fly_ruler_core import api as fr
 
-from ..continous.state_space import StateSpaceConfig, _state_space_matrices
+from fly_ruler_std.blocks.continous.state_space import (
+    StateSpaceConfig,
+    _state_space_matrices,
+)
 
 _DEFAULT_STATE_SPACE_CONFIG = StateSpaceConfig()
 

@@ -1,28 +1,36 @@
-"""Artifact publication owns staging, closure copying and atomic replacement."""
+"""管理产物暂存、完整闭包复制与原子发布。"""
 
 from __future__ import annotations
 
 import hashlib
+import importlib.metadata
+import platform
 import shutil
+import sysconfig
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
+from dataclasses import asdict, replace
 from pathlib import Path
 from subprocess import SubprocessError
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import TYPE_CHECKING
 
-from fly_ruler_core._filesystem import copy_file, filesystem_path, normalized_path
-from fly_ruler_core.artifacts._assets import write_assets
-from fly_ruler_core.compiler.options import CompileOptions
-from fly_ruler_core.model.operators import _CallRequirement
+from fly_ruler_core._filesystem import _copy_file, _filesystem_path, _normalized_path
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.operation import (
     CompilationReport,
     OperationContext,
     _CompilationReporter,
 )
+from fly_ruler_core.operators._requirements import (
+    _CallRequirement,
+    _fingerprint,
+    _requirements,
+)
 
-from .description import _effects_layout, describe_program
+from ._assets import _write_assets
+from .description import _describe_program, _effects_layout
 from .store import _ArtifactStore
 from .types import Artifact, ArtifactDraft, ArtifactFile
 
@@ -31,15 +39,15 @@ if TYPE_CHECKING:
 
 
 @contextmanager
-def staged_output(
+def _staged_output(
     output_dir: Path,
     *,
     overwrite: bool,
     require_manifest: bool = False,
     retain_failed: bool = False,
 ) -> Generator[Path, None, None]:
-    """Commit a complete sibling tree; failures keep the previous destination."""
-    destination = filesystem_path(normalized_path(output_dir))
+    """从同级暂存目录发布完整目录树，失败时保留原目标。"""
+    destination = _filesystem_path(_normalized_path(output_dir))
     if destination.exists():
         if not destination.is_dir():
             raise NotADirectoryError(destination)
@@ -50,7 +58,7 @@ def staged_output(
     previous = stage.with_name(stage.name + ".previous")
     committed = False
     try:
-        yield normalized_path(stage)
+        yield _normalized_path(stage)
         if require_manifest and not (stage / "manifest.json").is_file():
             raise FileNotFoundError(f"Incomplete artifact publication: {stage}")
         if destination.exists():
@@ -65,7 +73,7 @@ def staged_output(
     except (OSError, ValueError, RuntimeError, SubprocessError) as error:
         if retain_failed:
             error.add_note(
-                f"FlyRuler build files/logs retained at {normalized_path(stage)}"
+                f"FlyRuler build files/logs retained at {_normalized_path(stage)}"
             )
         raise
     finally:
@@ -75,25 +83,24 @@ def staged_output(
             shutil.rmtree(previous)
 
 
-def copy_closed(
+def _copy_closed(
     artifact: Artifact, output_dir: str | Path, *, overwrite: bool = False
 ) -> Path:
-    """Copy the declared closure without dependencies outside the destination."""
-    from dataclasses import replace
+    """复制声明的完整文件闭包，不遗留指向目标目录之外的依赖。"""
 
     artifact = replace(
         _ArtifactStore(artifact.path.parent).open(artifact.path), _owner=artifact._owner
     )
-    destination = normalized_path(output_dir)
+    destination = _normalized_path(output_dir)
     if destination == artifact.path:
         return destination
-    with staged_output(destination, overwrite=overwrite) as stage:
+    with _staged_output(destination, overwrite=overwrite) as stage:
         store = _ArtifactStore(stage)
         files: dict[ArtifactFile, Path] = {}
         for role, original in artifact.files.items():
             path = stage / "files" / role.value / original.name
             path.parent.mkdir(parents=True, exist_ok=True)
-            copy_file(original, path, stage="save_artifact_closure")
+            _copy_file(original, path, stage="save_artifact_closure")
             files[role] = path
         store.publish(
             stage,
@@ -106,20 +113,21 @@ def copy_closed(
     return destination
 
 
-def save(
+def _save(
     value: ModelProgram | TargetProgram[object],
     *,
     output_dir: str | Path,
     overwrite: bool = False,
 ) -> Path:
+    """保存模型事实或复制已发布目标的完整闭包，不读取当前注册表重新解释实现。"""
     if isinstance(value, TargetProgram):
-        return copy_closed(value.artifact, output_dir, overwrite=overwrite)
+        return _copy_closed(value.artifact, output_dir, overwrite=overwrite)
     if not isinstance(value, ModelProgram):
         raise TypeError(
             "save requires ModelProgram or TargetProgram, not a runtime instance"
         )
-    destination = normalized_path(output_dir)
-    with staged_output(destination, overwrite=overwrite) as stage:
+    destination = _normalized_path(output_dir)
+    with _staged_output(destination, overwrite=overwrite) as stage:
         store = _ArtifactStore(stage)
         files = _write_model(value, stage)
         metadata = _model_metadata(value)
@@ -134,10 +142,8 @@ def save(
     return destination
 
 
-__all__: list[str] = []
-
-
 def _model_metadata(program: ModelProgram) -> dict[str, object]:
+    """投影模型身份、数值设置、格式版本与 effects 布局，不包含当前运行状态。"""
     return {
         "name": program.name,
         "plan_key": program.plan_key,
@@ -159,8 +165,7 @@ def _write_model(
     model_dir: Path | None = None,
     description_path: Path | None = None,
 ) -> dict[ArtifactFile, Path]:
-    """Write the single model-fact projection shared by all closed deliveries."""
-    from dataclasses import asdict
+    """写入模型、目标与工程共同使用的规范模型事实投影。"""
 
     store = _ArtifactStore(stage)
     directory = model_dir or stage / "model"
@@ -178,7 +183,7 @@ def _write_model(
     )
     store.write_json(
         files[ArtifactFile.MODEL_INFO],
-        describe_program(program, options=options, target=target),
+        _describe_program(program, options=options, target=target),
     )
     store.write_json(
         files[ArtifactFile.LAYOUT],
@@ -203,7 +208,7 @@ def _write_model(
     )
     if program.assets:
         arrays = directory / "assets.npz"
-        write_assets(arrays, program.assets)
+        _write_assets(arrays, program.assets)
         files[ArtifactFile.ASSETS] = arrays
     return files
 
@@ -211,14 +216,10 @@ def _write_model(
 def _target_inputs(
     program: ModelProgram, target: object, options: CompileOptions
 ) -> tuple[dict[str, object], tuple[_CallRequirement, ...], tuple[Path, ...]]:
-    """Resolve generation identity without loading numerical execution adapters."""
-    import importlib.metadata
-    import platform
-    import sysconfig
+    """解析本次生成身份，不装载数值执行适配器。"""
 
     from fly_ruler_core import targets
-    from fly_ruler_core.codegen.casadi.builder import native_toolchain_info
-    from fly_ruler_core.model.operators import _requirements
+    from fly_ruler_core.codegen.casadi.builder import _native_toolchain_info
 
     metadata: dict[str, object]
     if isinstance(target, targets.NativeTarget | targets.NativeBatchTarget):
@@ -240,7 +241,7 @@ def _target_inputs(
             },
             "batch_size": batch,
             "denormal_mode": target.denormal_mode,
-            "toolchain": native_toolchain_info(target.build),
+            "toolchain": _native_toolchain_info(target.build),
             "platform": platform.system(),
             "machine": platform.machine(),
             "python_abi": sysconfig.get_config_var("SOABI"),
@@ -270,7 +271,11 @@ def _target_inputs(
     fingerprints = tuple(
         sorted(
             path
-            for directory in (codegen, codegen.parent / "integrator")
+            for directory in (
+                codegen,
+                codegen.parent / "integrator",
+                codegen.parent / "operators",
+            )
             for path in directory.rglob("*")
             if path.is_file()
             and path.suffix in (".py", ".jinja2", ".cpp", ".h", ".hpp", ".cmake")
@@ -286,18 +291,15 @@ def _target_inputs(
     return metadata, requirements, fingerprints
 
 
-def publish_target(
+def _publish_target(
     program: ModelProgram,
     target: object,
     options: CompileOptions,
     emit: Callable[[Path, str, _CompilationReporter], ArtifactDraft],
     context: OperationContext,
 ) -> tuple[Artifact, CompilationReport | None]:
-    """Publish one closed generated target; only a cache miss invokes its emitter."""
-    from dataclasses import replace
-    from tempfile import TemporaryDirectory
+    """发布一个闭合目标，仅在缓存未命中时调用发射函数。"""
 
-    from fly_ruler_core.model.operators import _fingerprint
     from fly_ruler_core.operation import _CompilationReporter
 
     owner: TemporaryDirectory[str] | None = None
@@ -332,9 +334,10 @@ def publish_target(
     )
 
     def cached_report(artifact: Artifact) -> CompilationReport:
-        from fly_ruler_core.codegen.casadi.blocks import restore_block_decisions
+        """从缓存元数据恢复 Block 决策诊断，不重新分析、生成或绑定数值函数。"""
+        from fly_ruler_core.codegen.casadi.blocks import _restore_block_decisions
 
-        for decision in restore_block_decisions(
+        for decision in _restore_block_decisions(
             artifact.metadata.get("casadi_blocks", [])
         ):
             reporter.event(
@@ -357,7 +360,7 @@ def publish_target(
         cached = _cache_entry(store, destination, "target-program", context, reporter)
         if cached is not None:
             return cached, cached_report(cached)
-        with staged_output(
+        with _staged_output(
             destination,
             overwrite=True,
             require_manifest=True,
@@ -399,9 +402,9 @@ def publish_target(
         artifact = store.open(
             destination, expected_kind="target-program", cache_hit=False
         )
-    from .codec import saved_report
+    from .codec import _saved_report
 
-    decisions = saved_report(program.name, artifact.metadata)
+    decisions = _saved_report(program.name, artifact.metadata)
     if decisions is not None:
         for event in decisions.events:
             reporter.event(
@@ -420,6 +423,7 @@ def _cache_entry(
     context: OperationContext,
     reporter: _CompilationReporter,
 ) -> Artifact | None:
+    """按 reuse、refresh、readonly 策略查找并校验完整条目；只读缺失明确失败。"""
     if context.cache == "refresh" or not (destination / "manifest.json").is_file():
         return None
     try:
@@ -432,7 +436,7 @@ def _cache_entry(
 
 
 def _write_inventory(directory: Path) -> Path:
-    """Record the full delivered tree, including portable model source files."""
+    """登记完整交付目录，包括可搬迁的模型源文件。"""
     path = directory / ".flyruler" / "project_inventory.json"
     records = [
         {
@@ -450,8 +454,10 @@ def _write_inventory(directory: Path) -> Path:
 def _deliver_project(
     artifact: Artifact, output_dir: Path, *, overwrite: bool
 ) -> Artifact:
-    """Materialize a verified project tree without flattening its CMake file layout."""
-    with staged_output(output_dir, overwrite=overwrite, require_manifest=True) as stage:
+    """交付已校验工程目录，保留 CMake 工程原有的文件层级。"""
+    with _staged_output(
+        output_dir, overwrite=overwrite, require_manifest=True
+    ) as stage:
         shutil.copytree(artifact.path, stage, dirs_exist_ok=True)
         files = {
             role: stage / path.relative_to(artifact.path)
@@ -479,7 +485,7 @@ def _deliver_project(
     )
 
 
-def publish_project(
+def _publish_project(
     program: ModelProgram,
     target: CppTarget | Px4Target,
     options: CompileOptions,
@@ -491,16 +497,12 @@ def publish_project(
     requirements: tuple[_CallRequirement, ...],
     source_graph_key: str | None,
 ) -> tuple[Artifact, CompilationReport]:
-    """Publish and deliver a complete source project through the shared transaction."""
-    import importlib.metadata
-    from dataclasses import asdict
-    from tempfile import TemporaryDirectory
+    """通过共同事务发布并交付完整源码工程。"""
 
-    from fly_ruler_core.model.operators import _fingerprint
     from fly_ruler_core.operation import _CompilationReporter
     from fly_ruler_core.targets import CppTarget
 
-    destination = normalized_path(output_dir)
+    destination = _normalized_path(output_dir)
     if destination.exists():
         if not destination.is_dir():
             raise NotADirectoryError(destination)
@@ -526,7 +528,8 @@ def publish_project(
     fingerprints = tuple(
         sorted(
             path
-            for path in templates.rglob("*")
+            for directory in (templates, templates.parent.parent / "operators")
+            for path in directory.rglob("*")
             if path.is_file()
             and path.suffix in (".py", ".jinja2", ".h", ".hpp", ".cpp", ".cmake")
         )
@@ -554,7 +557,7 @@ def publish_project(
                 store, cache_path, "source-project", context, reporter
             )
             if artifact is None:
-                with staged_output(
+                with _staged_output(
                     cache_path,
                     overwrite=True,
                     require_manifest=True,

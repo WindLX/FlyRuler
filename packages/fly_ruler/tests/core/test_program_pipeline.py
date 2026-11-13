@@ -536,8 +536,8 @@ def test_generation_creates_no_execution_instances_and_binding_needs_no_generato
 
     with monkeypatch.context() as patch:
         patch.setattr(RuntimeInstance, "__post_init__", forbidden)
-        patch.setattr(casadi_binding, "bind_graph", forbidden)
-        patch.setattr(native_binding, "load_native_functions", forbidden)
+        patch.setattr(casadi_binding, "_bind_graph", forbidden)
+        patch.setattr(native_binding, "_load_native_functions", forbidden)
         for index, choice in enumerate(
             (targets.numpy, targets.jax, targets.casadi, targets.NativeTarget())
         ):
@@ -551,7 +551,10 @@ import sys
 
 class NoGeneration(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.startswith("fly_ruler_core.codegen"):
+        if fullname.startswith("fly_ruler_core.codegen") and fullname not in {
+            "fly_ruler_core.codegen", "fly_ruler_core.codegen.options",
+            "fly_ruler_core.codegen.errors", "fly_ruler_core.codegen._types",
+        }:
             raise AssertionError("binding imported generation: " + fullname)
 
 sys.meta_path.insert(0, NoGeneration())

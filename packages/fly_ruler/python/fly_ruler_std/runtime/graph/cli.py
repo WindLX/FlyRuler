@@ -13,14 +13,16 @@ from .server import serve
 app = typer.Typer(invoke_without_command=True, no_args_is_help=False)
 
 
+def _stop(signum: int, frame: FrameType | None) -> None:
+    """把进程终止信号转换成 KeyboardInterrupt，交给服务上下文执行统一关闭。"""
+    raise KeyboardInterrupt
+
+
 def run(artifact: Path, host: str, port: int, open_browser: bool) -> None:
     """显示启动信息并把可恢复的输入错误转为非零退出码。"""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
-    def stop(signum: int, frame: FrameType | None) -> None:
-        raise KeyboardInterrupt
-
-    previous = signal.signal(signal.SIGTERM, stop)
+    previous = signal.signal(signal.SIGTERM, _stop)
     try:
         serve(artifact, host=host, port=port, open_browser=open_browser)
     except KeyboardInterrupt:

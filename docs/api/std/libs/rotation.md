@@ -50,7 +50,7 @@ def Attitude():
     fr.output("quat_unit", Quaternion.identity(), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:22`
 
 <a id="quaternion-normalize"></a>
 
@@ -86,7 +86,7 @@ def Attitude():
     fr.output("quat_unit", Quaternion.normalize(quat), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:36`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:41`
 
 <a id="quaternion-conjugate"></a>
 
@@ -120,7 +120,7 @@ def InverseRotation():
     fr.output("quat_conj", Quaternion.conjugate(quat), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:66`
 
 <a id="quaternion-multiply"></a>
 
@@ -156,7 +156,7 @@ def Compose():
     fr.output("q12", Quaternion.multiply(q1, q2), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:84`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:89`
 
 <a id="quaternion-inverse"></a>
 
@@ -190,7 +190,7 @@ def InverseRotation():
     fr.output("quat_inv", Quaternion.inverse(quat), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:118`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:123`
 
 <a id="quaternion-derivative"></a>
 
@@ -226,7 +226,7 @@ def Kinematics():
     fr.output("quat_dot", Quaternion.derivative(quat, omega), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:141`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:146`
 
 <a id="quaternion-rotate_vector"></a>
 
@@ -264,7 +264,7 @@ def ToBody():
     fr.output("v_b", Quaternion.rotate_vector(q_ab, v_a), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:168`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:173`
 
 <a id="quaternion-from_euler"></a>
 
@@ -298,7 +298,7 @@ def Attitude():
     fr.output("quat", Quaternion.from_euler(rpy), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:200`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:205`
 
 <a id="quaternion-to_euler"></a>
 
@@ -336,7 +336,7 @@ def EulerAngles():
     fr.output("rpy", Quaternion.to_euler(quat), dim=(3,), unit="rad")
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:237`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:242`
 
 <a id="quaternion-from_matrix"></a>
 
@@ -374,7 +374,7 @@ def Attitude():
     fr.output("quat", Quaternion.from_matrix(dcm), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:268`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:273`
 
 <a id="quaternion-to_matrix"></a>
 
@@ -408,9 +408,9 @@ def BodyToNed():
     fr.output("dcm", Quaternion.to_matrix(quat), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:391`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:396`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:14`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:19`
 
 <a id="rotationmatrix"></a>
 
@@ -447,7 +447,7 @@ def Identity():
     fr.output("dcm_unit", RotationMatrix.identity(), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:437`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:442`
 
 <a id="rotationmatrix-transpose"></a>
 
@@ -481,7 +481,7 @@ def Transpose():
     fr.output("dcm_T", RotationMatrix.transpose(dcm), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:456`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:461`
 
 <a id="rotationmatrix-inverse"></a>
 
@@ -515,7 +515,7 @@ def Inverse():
     fr.output("dcm_inv", RotationMatrix.inverse(dcm), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:479`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:484`
 
 <a id="rotationmatrix-multiply"></a>
 
@@ -551,7 +551,7 @@ def Compose():
     fr.output("dcm12", RotationMatrix.multiply(dcm1, dcm2), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:502`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:507`
 
 <a id="rotationmatrix-derivative"></a>
 
@@ -587,7 +587,7 @@ def Kinematics():
     fr.output("dcm_dot", RotationMatrix.derivative(dcm, omega), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:527`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:532`
 
 <a id="rotationmatrix-rotate_vector"></a>
 
@@ -623,7 +623,7 @@ def RotateVector():
     fr.output("rotated", RotationMatrix.rotate_vector(dcm, vec), dim=(3,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:559`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:564`
 
 <a id="rotationmatrix-from_euler"></a>
 
@@ -657,7 +657,7 @@ def BodyToNed():
     fr.output("dcm", RotationMatrix.from_euler(rpy), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:584`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:589`
 
 <a id="rotationmatrix-to_euler"></a>
 
@@ -695,7 +695,7 @@ def EulerAngles():
     fr.output("rpy", RotationMatrix.to_euler(dcm), dim=(3,), unit="rad")
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:617`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:622`
 
 <a id="rotationmatrix-from_quaternion"></a>
 
@@ -729,7 +729,7 @@ def BodyToNed():
     fr.output("dcm", RotationMatrix.from_quaternion(quat), dim=(3, 3))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:648`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:653`
 
 <a id="rotationmatrix-to_quaternion"></a>
 
@@ -763,6 +763,6 @@ def Attitude():
     fr.output("quat", RotationMatrix.to_quaternion(dcm), dim=(4,))
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:671`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:676`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:434`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/rotation.py:439`

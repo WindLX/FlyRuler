@@ -13,13 +13,22 @@ artifact 锁、编译 Rust 计划、下沉后端、重建 CasADi 函数，还是
 from __future__ import annotations
 
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter
+from types import MappingProxyType
 from typing import Literal, TextIO
 
 from rich.console import Console
 from rich.text import Text
+
+__all__ = [
+    "OperationContext",
+    "CompilationEvent",
+    "CompilationReport",
+    "CompilationVerbosity",
+]
 
 type CompilationVerbosity = Literal["quiet", "summary", "detailed", "debug"]
 """编译输出详细程度，决定哪些事件被打印。"""
@@ -44,6 +53,15 @@ _VERBOSITY_RANK: dict[CompilationVerbosity, int] = {
 }
 
 
+def _format_duration(seconds: float) -> str:
+    """按微秒、毫秒或秒格式化已测耗时，仅用于终端展示。"""
+    if seconds < 0.001:
+        return f"{seconds * 1_000_000:.0f} us"
+    if seconds < 1.0:
+        return f"{seconds * 1000:.1f} ms"
+    return f"{seconds:.2f} s"
+
+
 @dataclass(frozen=True)
 class CompilationEvent:
     """编译或工程生成操作中的一次阶段事件。
@@ -64,8 +82,12 @@ class CompilationEvent:
     """该阶段耗时（秒），未知时为 None。"""
     message: str = ""
     """可读说明。"""
-    details: dict[str, str | int | float | bool] = field(default_factory=dict)
+    details: Mapping[str, str | int | float | bool] = field(default_factory=dict)
     """附加的标量细节。"""
+
+    def __post_init__(self) -> None:
+        """复制事件标量细节，确保报告冻结后不再受调用方字典修改影响。"""
+        object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
 
 
 @dataclass(frozen=True)
@@ -93,13 +115,11 @@ class CompilationReport:
 
 
 class _CompilationReporter:
-    """Collect events and optionally render them to a terminal stream.
+    """收集本次操作的事件，并按所选详细程度输出到终端。
 
-    The reporter deliberately measures only boundaries visible to Python.  A
-    `rust` event measures the complete PyO3 compiler call, while later events
-    measure Python lowering, CasADi graph construction, or external processes.
-    Timings are runtime observations and never enter content-addressed keys or
-    serialized compiled plans.
+    只度量 Python 可见的阶段：rust 事件覆盖整个 PyO3 编译调用，其余事件
+    对应 Python lowering、CasADi 构图或外部进程。耗时属于操作观察，
+    不进入内容键或模型计划。
     """
 
     def __init__(
@@ -111,6 +131,7 @@ class _CompilationReporter:
         color: bool = True,
         stream: TextIO | None = None,
     ) -> None:
+        """固定本次操作的呈现策略、事件列表与计时起点，不把终端状态写入内容身份。"""
         if verbosity not in _VERBOSITY_RANK:
             raise ValueError(
                 "verbosity must be 'quiet', 'summary', 'detailed', or 'debug', "
@@ -156,11 +177,11 @@ class _CompilationReporter:
         *,
         elapsed_seconds: float | None = None,
         message: str = "",
-        details: dict[str, str | int | float | bool] | None = None,
+        details: Mapping[str, str | int | float | bool] | None = None,
         level: CompilationEventLevel = "detailed",
         always: bool = False,
     ) -> None:
-        """Record an event and render it when the selected level permits.
+        """记录一个阶段事件，并按当前详细程度决定是否显示。
 
         Args:
             stage: 事件所属的阶段名。
@@ -188,7 +209,7 @@ class _CompilationReporter:
         duration = (
             ""
             if elapsed_seconds is None
-            else f" {self._format_duration(elapsed_seconds):>9}"
+            else f" {_format_duration(elapsed_seconds):>9}"
         )
         detail_text = " ".join(f"{key}={value}" for key, value in event.details.items())
         suffix = "  ".join(part for part in (message, detail_text) if part)
@@ -215,9 +236,9 @@ class _CompilationReporter:
     def finish(
         self,
         *,
-        details: dict[str, str | int | float | bool] | None = None,
+        details: Mapping[str, str | int | float | bool] | None = None,
     ) -> CompilationReport:
-        """Finish the operation, print its summary, and freeze all events."""
+        """结束本次计时、输出摘要并交付不可变事件报告。"""
         total = perf_counter() - self.started_at
         self.event(
             "total",
@@ -235,7 +256,7 @@ class _CompilationReporter:
         )
 
     def debug_output(self, text: str) -> None:
-        """Forward an external tool line only in debug mode.
+        """仅在调试详细程度下显示外部工具输出行。
 
         CMake output still goes to its durable log regardless of verbosity;
         this method merely mirrors the same bytes to the selected terminal.
@@ -246,22 +267,6 @@ class _CompilationReporter:
                 print(line, file=self.stream, flush=True)
             else:
                 self.console.print(Text(line, style="dim"), soft_wrap=True)
-
-    @staticmethod
-    def _format_duration(seconds: float) -> str:
-        if seconds < 0.001:
-            return f"{seconds * 1_000_000:.0f} us"
-        if seconds < 1.0:
-            return f"{seconds * 1000:.1f} ms"
-        return f"{seconds:.2f} s"
-
-
-__all__ = [
-    "OperationContext",
-    "CompilationEvent",
-    "CompilationReport",
-    "CompilationVerbosity",
-]
 
 
 @dataclass(frozen=True)
@@ -285,6 +290,7 @@ class OperationContext:
     """是否同步CMake输出；完整日志仍保存。"""
 
     def __post_init__(self) -> None:
+        """验证缓存与输出控制，固定缓存根的绝对位置；调度和日志不参与产物身份。"""
         if self.parallel_jobs is not None and (
             type(self.parallel_jobs) is not int or self.parallel_jobs < 1
         ):

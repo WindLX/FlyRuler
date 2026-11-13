@@ -94,7 +94,8 @@ native 目标包含构建完成的模块；独立源码工程是 `SourceProject`
 | 模块 | 拥有的职责 | 允许依赖 | 排除项 |
 | --- | --- | --- | --- |
 | model | 声明与模型程序契约、数学不变量、规范描述、资产所有权 | Rust 领域类型、NumPy、基础工具 | API、compiler、codegen、artifacts、runtime |
-| api | Python 语言适配、回调、作用域、输入规范化、声明封口 | model、Rust builder、声明期算子查询 | 后端生成、编译缓存、运行绑定 |
+| api | Python 语言适配、回调、作用域、输入规范化、声明封口 | model、Rust builder、数学契约检查 | 后端生成、编译缓存、运行绑定 |
+| operators | 显式后端实现注册、修订与能力、阶段要求和函数快照 | model、所选数值后端 | compiler、runtime、隐式提供者导入 |
 | compiler | 准备、目标选择、身份输入组装、生成/构建与发布编排 | model、codegen、artifacts、目标请求、提供者 | 原 Python 回调、活动声明环境 |
 | codegen | 目标分析、lowering、图、代码和目标资源布局 | model、artifacts 叶子契约、目标请求、提供者、integrator | compiler、runtime、声明注册状态 |
 | artifacts | 格式、编解码、文件闭包、读取、保存、锁和原子发布 | model、文件系统、格式所需第三方库 | compiler、codegen、runtime、隐式生成 |
@@ -147,7 +148,7 @@ compiler/
 
 codegen/
   options.py                CompileOptions / CasadiOptions
-  _contracts.py             生成器契约
+  protocols.py              BackendGenerator 生成协议
   _resources.py             活资源选择与生成侧视图
   _assets.py                目标活资产选择
   expressions.py            执行切片与表达式访问
@@ -157,6 +158,15 @@ codegen/
   python/                   分析、SSA、lowering、生成器与模板
   casadi/                   图、C/native/工程内容与资源布局生成
   jax/                      JAX 专属资源实现
+
+operators/
+  __init__.py               BackendImplementation、register 与显式提供者注册表
+  _requirements.py          活调用的目标要求、修订与能力核对
+  _binding.py               独立函数快照与后端 Tensor 适配
+
+runtime/
+  protocols.py              BackendRuntime / RuntimeOps 执行协议
+  loading.py                已发布目标的执行绑定
 
 artifacts/
   __init__.py               open / read_program / read_target / save
@@ -203,13 +213,15 @@ codegen 中的 Python、CasADi、JAX lowering 和模板分别保有实际实现�
 
 ## 算子：数学契约与实现生命周期
 
-`model.operators` 表达身份、版本、输入输出和属性约束。独立的算子提供者模块拥有后端实现、工厂、实现修订和能力声明。声明、生成和运行分别使用同一契约，在各自阶段完成检查。
+`model.operators` 表达身份、版本、输入输出和属性约束。独立的 `operators` 包拥有后端实现、工厂、实现修订和能力声明。其 `_requirements.py` 解析或核对目标要求，`_binding.py` 创建独立函数快照及 Tensor 适配器。声明、生成和运行分别使用同一契约，在各自阶段完成检查。
 
 - 声明解析数学契约并写入调用，不把实现函数写进 IR。
 - 模型程序保存调用契约与属性，可以在没有提供者实现的环境恢复和展示。
 - 重新 lowering 时，生成流程检查目标实现、能力和修订；缺失时明确报告需要的提供者。
 - 已保存 CasADi 图可直接支持的派生操作复用图，不为重新查询数学声明而要求原提供者；确需重新 lowering 时才请求实现。
 - 运行目标若依赖外部调用，则在执行契约中声明提供者要求；绑定时核对并建立实例拥有的实现快照。
+
+`codegen.protocols.BackendGenerator` 消费 `codegen.options.CompileOptions`；`runtime.protocols` 定义 `BackendRuntime` 与 `RuntimeOps`；`backends.Backend` 只组合生成和执行工厂，不拥有协议实现。
 
 提供者实现不反向依赖 compiler；模型契约不依赖后端数组运行类型。应用显式注册实现，artifact 不自动导入未知模块。
 
@@ -240,7 +252,7 @@ compiler 决定阶段身份、能力要求、缓存策略的阶段含义、生�
 
 目标 codec 恢复来源模型、目标事实、有效配置和文件闭包；读取时校验身份及布局联系，不加载 DLL、不执行生成的 Python，也不创建数值实例。CasADi 图 codec 保存共享函数依赖身份，实际函数加载属于绑定或明确请求的图读取操作。
 
-`open` 提供轻量清单、拓扑与 JSON 描述读取，不导入 Rust 扩展、数值后端或提供者。`read_program` 可以解码 Rust 计划；`read_target` 恢复目标事实。`save` 保存对象的完整闭包，不接受当前运行状态。格式不支持或依赖缺失时明确失败，不自动重新编译或切换后端。
+`open` 提供轻量清单、拓扑与 JSON 描述读取，不导入 Rust 扩展、数值后端或提供者。`_read_program` 可以解码 Rust 计划；`_read_target` 恢复目标事实。`_save` 保存对象的完整闭包，不接受当前运行状态。格式不支持或依赖缺失时明确失败，不自动重新编译或切换后端。
 
 ## 运行与下游消费
 

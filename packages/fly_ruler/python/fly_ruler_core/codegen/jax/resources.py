@@ -47,6 +47,7 @@ def build_cubic_interpolant(
     def local(
         q: jax.Array,
     ) -> tuple[jax.Array, list[jax.Array], list[jax.Array], list[jax.Array]]:
+        """选择局部样条块并计算各轴权重及一、二阶导数，边界策略与准备结果一致。"""
         starts: list[jax.Array] = []
         weights: list[jax.Array] = []
         derivatives: list[jax.Array] = []
@@ -75,12 +76,14 @@ def build_cubic_interpolant(
         return patch, weights, derivatives, second_derivatives
 
     def contract(patch: jax.Array, weight: jax.Array, axis: int) -> jax.Array:
+        """沿指定网格轴收缩局部样条块，采用 JAX 最高乘加精度策略。"""
         return jnp.tensordot(
             patch, weight, axes=((axis,), (0,)), precision=jax.lax.Precision.HIGHEST
         )
 
     @jax.custom_jvp
     def jet(q: jax.Array) -> tuple[jax.Array, jax.Array]:
+        """复用同一局部样条块返回值及完整一阶增益，供多方向线性化共享。"""
         patch, weights, derivatives, _ = local(q)
         columns: list[jax.Array] = []
         for axis in reversed(range(dimensions)):
@@ -95,6 +98,7 @@ def build_cubic_interpolant(
     def jet_jvp(
         primals: tuple[jax.Array], tangents: tuple[jax.Array]
     ) -> tuple[tuple[jax.Array, jax.Array], tuple[jax.Array, jax.Array]]:
+        """使用一阶与二阶局部权重传播值和增益的切向量，不重复拟合样条。"""
         (q,), (q_dot,) = primals, tangents
         patch, weights, derivatives, second_derivatives = local(q)
         prefix_dot: jax.Array | None = None
@@ -130,6 +134,7 @@ def build_cubic_interpolant(
 
     @jax.custom_jvp
     def evaluate(q: jax.Array) -> jax.Array:
+        """逐轴收缩局部样条权重并返回所有输出通道的值。"""
         patch, weights, _, _ = local(q)
         for axis in reversed(range(dimensions)):
             patch = contract(patch, weights[axis], axis)
@@ -139,6 +144,7 @@ def build_cubic_interpolant(
     def evaluate_jvp(
         primals: tuple[jax.Array], tangents: tuple[jax.Array]
     ) -> tuple[jax.Array, jax.Array]:
+        """按已选共享策略取得值与增益或逐轴切向量，传播查询坐标的方向导数。"""
         (q,), (q_dot,) = primals, tangents
         if share_direction_prefix:
             value, gain = jet(q)

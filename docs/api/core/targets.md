@@ -2,6 +2,8 @@
 
 > 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
+目标请求：选择生成形态、资源部署和本机构建设置，不持有运行实例。
+
 ## 公开成员
 
 | 名称                                        | 类型     | 定义位置 |
@@ -29,7 +31,7 @@ targets.numpy
 
 使用 NumPy 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:199`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:223`
 
 <a id="jax"></a>
 
@@ -41,7 +43,7 @@ targets.jax
 
 使用 JAX 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:201`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:225`
 
 <a id="casadi"></a>
 
@@ -53,7 +55,7 @@ targets.casadi
 
 使用 CasADi 后端编译 Python 模型的目标。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:203`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:227`
 
 <a id="pythontarget"></a>
 
@@ -81,7 +83,7 @@ backend: Backend[ArrayT]
 
 提供代码生成与运行时数组操作的 backend。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:57`
 
 <a id="pythontarget-__init__"></a>
 
@@ -93,7 +95,7 @@ def __init__(backend: Backend[ArrayT]) -> None
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:49`
 
 <a id="nativebuildoptions"></a>
 
@@ -107,9 +109,9 @@ Native构建内容契约；调度与输出由OperationContext控制。
 
 **运算符**
 
-| 运算符              | 方法                                  | 说明 |
-| ------------------- | ------------------------------------- | ---- |
-| <code>hash()</code> | <code>&#95;&#95;hash&#95;&#95;</code> | —    |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>hash()</code> | <code>&#95;&#95;hash&#95;&#95;</code> | 按生成器和排序后的变量内容计算哈希，不依赖字典插入顺序。 |
 
 <a id="nativebuildoptions-generator"></a>
 
@@ -121,7 +123,7 @@ generator: str | None = None
 
 CMake 生成器，例如 Ninja 或 Unix Makefiles。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:65`
 
 <a id="nativebuildoptions-cmake_defines"></a>
 
@@ -133,7 +135,7 @@ cmake_defines: Mapping[str, str] = field(default_factory=dict)
 
 CMake 配置变量；编译器与 flags 等设置参与 native 缓存键。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:67`
 
 <a id="nativebuildoptions-__init__"></a>
 
@@ -145,7 +147,7 @@ def __init__(generator: str | None = None, cmake_defines: Mapping[str, str] = di
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:61`
 
 <a id="denormalmode"></a>
 
@@ -157,7 +159,7 @@ type DenormalMode = Literal['inherit', 'flush_to_zero']
 
 subnormal执行策略：继承线程环境，或在支持的目标上作用域内清零。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:11`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:26`
 
 <a id="nativetarget"></a>
 
@@ -188,7 +190,7 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:85`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:105`
 
 <a id="nativetarget-build"></a>
 
@@ -200,7 +202,7 @@ build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
 
 CMake 配置与构建选项。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:87`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:107`
 
 <a id="nativetarget-resource_mode"></a>
 
@@ -212,7 +214,7 @@ resource_mode: Literal['external_npz', 'embedded'] = 'external_npz'
 
 固定只读资源的部署方式。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:89`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:109`
 
 <a id="nativetarget-denormal_mode"></a>
 
@@ -224,7 +226,7 @@ denormal_mode: DenormalMode = 'inherit'
 
 subnormal算术策略；不改变模型表达式，不影响其他backend。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:92`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:112`
 
 <a id="nativetarget-__init__"></a>
 
@@ -236,7 +238,7 @@ def __init__(build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeR
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:94`
 
 <a id="nativebatchtarget"></a>
 
@@ -269,7 +271,7 @@ batch_size: int
 
 每次调用处理的模型实例数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:118`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:139`
 
 <a id="nativebatchtarget-num_threads"></a>
 
@@ -281,7 +283,7 @@ num_threads: int | None = None
 
 OpenMP 工作线程数；`None` 使用构建器的默认值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:120`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:141`
 
 <a id="nativebatchtarget-build_type"></a>
 
@@ -293,7 +295,7 @@ build_type: Literal['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'] = 'Relea
 
 CMake 构建类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:122`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:143`
 
 <a id="nativebatchtarget-build"></a>
 
@@ -305,7 +307,7 @@ build: NativeBuildOptions = field(default_factory=NativeBuildOptions)
 
 CMake 配置与构建选项。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:124`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:145`
 
 <a id="nativebatchtarget-resource_mode"></a>
 
@@ -317,7 +319,7 @@ resource_mode: Literal['external_npz', 'embedded'] = 'external_npz'
 
 固定只读资源的部署方式；batch共享不可变资源。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:147`
 
 <a id="nativebatchtarget-denormal_mode"></a>
 
@@ -329,7 +331,7 @@ denormal_mode: DenormalMode = 'inherit'
 
 subnormal算术策略；不改变模型表达式，不影响其他backend。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:129`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:150`
 
 <a id="nativebatchtarget-__init__"></a>
 
@@ -341,7 +343,7 @@ def __init__(batch_size: int, num_threads: int | None = None, build_type: Litera
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:105`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:126`
 
 <a id="cpptarget"></a>
 
@@ -371,7 +373,7 @@ project_name: str = 'flyruler_model'
 
 生成工程使用的项目名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:156`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:178`
 
 <a id="cpptarget-resource_mode"></a>
 
@@ -383,7 +385,7 @@ resource_mode: Literal['external_npz', 'embedded'] = 'external_npz'
 
 固定只读资源的部署方式。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:158`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:180`
 
 <a id="cpptarget-denormal_mode"></a>
 
@@ -395,7 +397,7 @@ denormal_mode: DenormalMode = 'inherit'
 
 subnormal算术策略；不改变模型表达式，不影响其他backend。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:161`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:183`
 
 <a id="cpptarget-__init__"></a>
 
@@ -407,7 +409,7 @@ def __init__(project_name: str = 'flyruler_model', resource_mode: Literal['exter
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:146`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:168`
 
 <a id="px4target"></a>
 
@@ -438,7 +440,7 @@ project_name: str = 'flyruler_model'
 
 工程目录名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:181`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:204`
 
 <a id="px4target-module_name"></a>
 
@@ -450,7 +452,7 @@ module_name: str = 'flyruler_model'
 
 PX4 模块标识。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:183`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:206`
 
 <a id="px4target-resource_mode"></a>
 
@@ -462,7 +464,7 @@ resource_mode: Literal['external_npz', 'embedded'] = 'embedded'
 
 默认直接链接固定资源；外置模式需目标文件系统支持。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:185`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:208`
 
 <a id="px4target-denormal_mode"></a>
 
@@ -474,7 +476,7 @@ denormal_mode: DenormalMode = 'inherit'
 
 PX4当前只接受inherit，不修改执行线程的浮点环境。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:188`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:211`
 
 <a id="px4target-__init__"></a>
 
@@ -486,4 +488,4 @@ def __init__(project_name: str = 'flyruler_model', module_name: str = 'flyruler_
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:170`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/targets.py:193`

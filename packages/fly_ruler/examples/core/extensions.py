@@ -28,10 +28,12 @@ from fly_ruler_core import api as fr
 
 # 下面这批是扩展点所在的公开位置：计划对象、后端规格、工件与运行时协议。
 from fly_ruler_core.artifacts import ArtifactFile
-from fly_ruler_core.backend_spec import Backend, BackendGenerator, BackendRuntime
-from fly_ruler_core.backends import ArtifactDraft
+from fly_ruler_core.artifacts.types import ArtifactDraft
+from fly_ruler_core.backends import Backend
+from fly_ruler_core.codegen.protocols import BackendGenerator
 from fly_ruler_core.model.program import ModelProgram
-from fly_ruler_core.runtime.backend import BuildValue, NumpyArray
+from fly_ruler_core.runtime import BuildValue, NumpyArray
+from fly_ruler_core.runtime.protocols import BackendRuntime
 
 
 class NumpyRuntimeAdapter:
@@ -103,7 +105,7 @@ class NumpyGeneratorAdapter:
 # #region 06-extend-3
 def numpy_adapter_backend() -> Backend[NumpyArray]:
     """创建包装公开 NumPy 生成器与自定义运行时操作的 backend。"""
-    from fly_ruler_core.runtime.python import bind_source
+    from fly_ruler_core.runtime.python import _bind_source
 
     standard = backends.numpy
     # 自定义 backend 只需给出名字、生成器工厂与运行时工厂三个部分。
@@ -111,7 +113,7 @@ def numpy_adapter_backend() -> Backend[NumpyArray]:
         name="numpy-adapter",
         codegen_factory=lambda: NumpyGeneratorAdapter(standard.codegen_factory()),
         runtime_factory=lambda: BackendRuntime(
-            "numpy-adapter", lambda: NumpyRuntimeAdapter, bind_source
+            "numpy-adapter", lambda: NumpyRuntimeAdapter, _bind_source
         ),
     )
 

@@ -18,7 +18,7 @@ project = generate_project(
 )
 ```
 
-CLI 使用 `--model <保存产物> --output <目录> --package-name <包名>`。公开 reader 识别为 CasADi target-program 时，CLI 用 `runtime.bind(path).target_program` 保留保存图并直接导出；其他输入用 `artifacts.read_program(path)` 读取模型程序后生成。保存图能否免提供者复用，遵循 core 的[图复用条件](core/05-codegen.md#从保存的-casadi-目标继续导出)；无需原声明脚本或 Compiler 对象。
+CLI 使用 `--model <保存产物> --output <目录> --package-name <包名>`。公开 reader 识别为 CasADi target-program 时，CLI 用 `runtime.bind(path).target_program` 保留保存图并直接导出；其他输入用 `artifacts._read_program(path)` 读取模型程序后生成。保存图能否免提供者复用，遵循 core 的[图复用条件](core/05-codegen.md#从保存的-casadi-目标继续导出)；无需原声明脚本或 Compiler 对象。
 
 包名使用小写字母开头，后续允许小写字母、数字和下划线。非空输出目录默认拒绝；overwrite 仅替换 native 内容，保留根目录用户文件。Python 工具使用独立环境，在其目录运行 `just setup ../fly_ruler`。
 

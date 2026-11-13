@@ -16,6 +16,7 @@ JAX 数组不可变，`np.asarray(jax_array)` 可能是只读的零拷贝视图�
 
 from __future__ import annotations
 
+from types import ModuleType
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, cast
 
 import numpy as np
@@ -50,7 +51,7 @@ else:
     type CasadiMXArray = Any
 
 
-class NumPyRuntime:
+class _NumPyRuntime:
     """NumPy 后端的扁平向量操作实现。
 
     所有方法都是静态方法，直接以 `numpy` 数组完成构造、重塑与拼接，
@@ -172,7 +173,7 @@ class NumPyRuntime:
         return np.asarray(data, dtype=np.float64, order="C")
 
 
-class CasADiRuntime:
+class _CasADiRuntime:
     """CasADi 后端的扁平向量操作实现。
 
     FlyRuler 的公开 ABI 使用行主序，CasADi 矩阵使用列主序，因此扁平化与
@@ -181,7 +182,8 @@ class CasADiRuntime:
     """
 
     @staticmethod
-    def _require_casadi() -> Any:
+    def _require_casadi() -> ModuleType:
+        """在首次使用 CasADi 数组操作时加载可选依赖；缺失时给出安装入口。"""
         try:
             import casadi as ca
         except ImportError as exc:
@@ -208,7 +210,7 @@ class CasADiRuntime:
         Raises:
             ValueError: 当值的元素总数与 `shape` 的元素总数不一致时抛出。
         """
-        ca = CasADiRuntime._require_casadi()
+        ca = _CasADiRuntime._require_casadi()
         expected_size = int(np.prod(shape, dtype=np.int64))
 
         # CasADi 符号矩阵不能经过 `ca.DM` 转换：
@@ -231,7 +233,7 @@ class CasADiRuntime:
         # 可把行/列向量、主机矩阵与符号矩阵统一为规范形式，
         # 同时不改变其后端类型，也不转置其物理布局。
         flat = ca.vec(value.T)
-        return CasADiRuntime.reshape(flat, shape)
+        return _CasADiRuntime.reshape(flat, shape)
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> CasadiArray:
@@ -243,7 +245,7 @@ class CasADiRuntime:
         Returns:
             形状为 `shape`、元素全为 0 的 `DM` 矩阵。
         """
-        ca = CasADiRuntime._require_casadi()
+        ca = _CasADiRuntime._require_casadi()
 
         # CasADi DM.zeros 接受位置参数形式的整数，而不是元组
         if len(shape) == 1:
@@ -260,7 +262,7 @@ class CasADiRuntime:
         Returns:
             按行主序排列的列向量。
         """
-        ca = CasADiRuntime._require_casadi()
+        ca = _CasADiRuntime._require_casadi()
 
         # FlyRuler 向量采用与 NumPy 兼容的行主序外部布局。CasADi 的 vec
         # 是列主序，因此先转置对矩阵和列向量而言都正好是
@@ -278,7 +280,7 @@ class CasADiRuntime:
         Returns:
             形状为 `shape` 的 CasADi 矩阵。
         """
-        ca = CasADiRuntime._require_casadi()
+        ca = _CasADiRuntime._require_casadi()
 
         # ca.reshape 接受拆开的位置参数
         if len(shape) == 1:
@@ -324,7 +326,7 @@ class CasADiRuntime:
         Returns:
             拼接后的 CasADi 矩阵。
         """
-        ca = CasADiRuntime._require_casadi()
+        ca = _CasADiRuntime._require_casadi()
 
         if axis == 0:
             return cast(CasadiArray, ca.vertcat(*arrays))
@@ -347,7 +349,7 @@ class CasADiRuntime:
         Raises:
             TypeError: 当 `data` 是含自由变量的符号 `SX`/`MX` 时抛出。
         """
-        ca = CasADiRuntime._require_casadi()
+        ca = _CasADiRuntime._require_casadi()
 
         # SX/MX 可能表示常量表达式，也可能表示含自由符号的图。NumPy 无法
         # 在不破坏含义的前提下表示后者，
@@ -364,51 +366,64 @@ class CasADiRuntime:
         return np.asarray(data, dtype=np.float64, order="C")
 
 
-class CasADiDMRuntime:
+class _CasADiDMRuntime:
+    """只接受数值 DM 的数组操作，保持与符号运行时一致的行主序公开 ABI。"""
+
     @staticmethod
     def array(data: BuildValue[CasadiDMArray], shape: tuple[int, ...]) -> CasadiDMArray:
-        return cast(CasadiDMArray, CasADiRuntime.array(data, shape))
+        """把数值初值转换为指定逻辑 shape 的 DM；矩阵按公开行主序恢复。"""
+        return cast(CasadiDMArray, _CasADiRuntime.array(data, shape))
 
     @staticmethod
     def zeros(shape: tuple[int, ...]) -> CasadiDMArray:
-        return cast(CasadiDMArray, CasADiRuntime.zeros(shape))
+        """创建指定逻辑 shape 的数值零 DM，空向量保持零元素。"""
+        return cast(CasadiDMArray, _CasADiRuntime.zeros(shape))
 
     @staticmethod
     def flatten(x: CasadiDMArray) -> CasadiDMArray:
-        return cast(CasadiDMArray, CasADiRuntime.flatten(x))
+        """按逻辑矩阵的行主序展平 DM，不使用 CasADi 默认列主序。"""
+        return cast(CasadiDMArray, _CasADiRuntime.flatten(x))
 
     @staticmethod
     def reshape(x: CasadiDMArray, shape: tuple[int, ...]) -> CasadiDMArray:
-        return cast(CasadiDMArray, CasADiRuntime.reshape(x, shape))
+        """按行主序从扁平 DM 恢复向量或矩阵，与 flatten 互逆。"""
+        return cast(CasadiDMArray, _CasADiRuntime.reshape(x, shape))
 
     @staticmethod
     def slice(x: CasadiDMArray, start: int, stop: int) -> CasadiDMArray:
-        return cast(CasadiDMArray, CasADiRuntime.slice(x, start, stop))
+        """取得扁平 DM 的半开区间 [start, stop)，不改变公开顺序。"""
+        return cast(CasadiDMArray, _CasADiRuntime.slice(x, start, stop))
 
     @staticmethod
     def size(x: CasadiDMArray) -> int:
-        return CasADiRuntime.size(x)
+        """返回 DM 的元素数，而不是矩阵行数。"""
+        return _CasADiRuntime.size(x)
 
     @staticmethod
     def concatenate(arrays: list[CasadiDMArray], axis: int = 0) -> CasadiDMArray:
-        ca = CasADiRuntime._require_casadi()
+        """axis 为零时纵向拼接 DM，否则横向拼接，维数检查交给 CasADi。"""
+        ca = _CasADiRuntime._require_casadi()
         if axis == 0:
             return cast(CasadiDMArray, ca.vertcat(*arrays))
         return cast(CasadiDMArray, ca.horzcat(*arrays))
 
     @staticmethod
     def to_numpy(data: BuildValue[CasadiDMArray], *, copy: bool = True) -> NumpyArray:
-        return CasADiRuntime.to_numpy(data, copy=copy)
+        """转换成宿主数值数组；copy=True 返回可写独立副本。"""
+        return _CasADiRuntime.to_numpy(data, copy=copy)
 
 
 class _CasADiSymbolicRuntime(Generic[SymbolArrayT]):
+    """保持 SX 或 MX 种类的数组操作；不通过数值求值丢弃符号依赖。"""
+
     symbol_kind: Literal["SX", "MX"]
 
     @classmethod
     def array(
         cls, data: BuildValue[SymbolArrayT], shape: tuple[int, ...]
     ) -> SymbolArrayT:
-        ca = CasADiRuntime._require_casadi()
+        """保持本种类符号值；允许数值提升，按给定逻辑 shape 重排。"""
+        ca = _CasADiRuntime._require_casadi()
         target = ca.SX if cls.symbol_kind == "SX" else ca.MX
         if isinstance(data, target):
             value = data
@@ -426,7 +441,8 @@ class _CasADiSymbolicRuntime(Generic[SymbolArrayT]):
 
     @classmethod
     def zeros(cls, shape: tuple[int, ...]) -> SymbolArrayT:
-        ca = CasADiRuntime._require_casadi()
+        """创建本种类的符号零向量或矩阵，向量采用列向量 ABI。"""
+        ca = _CasADiRuntime._require_casadi()
         target = ca.SX if cls.symbol_kind == "SX" else ca.MX
         if len(shape) == 1:
             return cast(SymbolArrayT, target.zeros(shape[0], 1))
@@ -434,27 +450,32 @@ class _CasADiSymbolicRuntime(Generic[SymbolArrayT]):
 
     @classmethod
     def flatten(cls, x: SymbolArrayT) -> SymbolArrayT:
-        ca = CasADiRuntime._require_casadi()
+        """通过转置再 vec 实现行主序展平，保留原符号依赖。"""
+        ca = _CasADiRuntime._require_casadi()
         symbolic = cast(CasadiSXArray | CasadiMXArray, x)
         return cast(SymbolArrayT, ca.vec(symbolic.T))
 
     @classmethod
     def reshape(cls, x: SymbolArrayT, shape: tuple[int, ...]) -> SymbolArrayT:
+        """按行主序恢复逻辑 shape，与符号 flatten 互逆。"""
         return cast(SymbolArrayT, _casadi_reshape(x, shape))
 
     @classmethod
     def slice(cls, x: SymbolArrayT, start: int, stop: int) -> SymbolArrayT:
+        """取得扁平符号向量的半开切片，不进行数值求值。"""
         symbolic = cast(CasadiSXArray | CasadiMXArray, x)
         return cast(SymbolArrayT, symbolic[start:stop])
 
     @classmethod
     def size(cls, x: SymbolArrayT) -> int:
+        """返回符号矩阵的元素数；该维数在构图时已确定。"""
         symbolic = cast(CasadiSXArray | CasadiMXArray, x)
         return int(symbolic.numel())
 
     @classmethod
     def concatenate(cls, arrays: list[SymbolArrayT], axis: int = 0) -> SymbolArrayT:
-        ca = CasADiRuntime._require_casadi()
+        """沿指定轴拼接同种类符号数组，保持原表达式依赖。"""
+        ca = _CasADiRuntime._require_casadi()
         if axis == 0:
             return cast(SymbolArrayT, ca.vertcat(*arrays))
         return cast(SymbolArrayT, ca.horzcat(*arrays))
@@ -463,26 +484,32 @@ class _CasADiSymbolicRuntime(Generic[SymbolArrayT]):
     def to_numpy(
         cls, data: BuildValue[SymbolArrayT], *, copy: bool = True
     ) -> NumpyArray:
+        """在宿主边界转换可数值化对象；自由符号按 CasADiRuntime 规则拒绝。"""
         symbolic = cast(BuildValue[CasadiArray], data)
-        return CasADiRuntime.to_numpy(symbolic, copy=copy)
+        return _CasADiRuntime.to_numpy(symbolic, copy=copy)
 
 
 def _casadi_reshape(value: object, shape: tuple[int, ...]) -> object:
-    ca = CasADiRuntime._require_casadi()
+    """把行主序数据恢复为 CasADi 向量或矩阵，不使用默认列主序解释矩阵。"""
+    ca = _CasADiRuntime._require_casadi()
     if len(shape) == 1:
         return ca.reshape(value, shape[0], 1)
     return ca.reshape(value, shape[1], shape[0]).T
 
 
-class CasADiSXRuntime(_CasADiSymbolicRuntime[CasadiSXArray]):
+class _CasADiSXRuntime(_CasADiSymbolicRuntime[CasadiSXArray]):
+    """固定采用 SX 的符号数组操作，继承共同的行主序打包规则。"""
+
     symbol_kind: Literal["SX"] = "SX"
 
 
-class CasADiMXRuntime(_CasADiSymbolicRuntime[CasadiMXArray]):
+class _CasADiMXRuntime(_CasADiSymbolicRuntime[CasadiMXArray]):
+    """固定采用 MX 的符号数组操作，继承共同的行主序打包规则。"""
+
     symbol_kind: Literal["MX"] = "MX"
 
 
-class JAXRuntime:
+class _JAXRuntime:
     """JAX 后端的扁平向量操作实现。
 
     JAX 数组不可变，所有返回值都可能是对设备存储的零拷贝视图；
@@ -493,7 +520,8 @@ class JAXRuntime:
     """
 
     @staticmethod
-    def _require_jax() -> Any:
+    def _require_jax() -> ModuleType:
+        """在首次使用 JAX 数组操作时加载 jax.numpy，缺失时报告可选安装要求。"""
         try:
             import jax.numpy as jnp
         except ImportError as exc:
@@ -517,7 +545,7 @@ class JAXRuntime:
         Raises:
             ValueError: 当 `data` 的元素总数与 `shape` 的元素总数不一致时抛出。
         """
-        jnp = JAXRuntime._require_jax()
+        jnp = _JAXRuntime._require_jax()
         value = jnp.asarray(data, dtype=float)
         expected_size = int(np.prod(shape, dtype=np.int64))
         if int(value.size) != expected_size:
@@ -537,7 +565,7 @@ class JAXRuntime:
         Returns:
             形状为 `shape` 的全零 JAX 数组。
         """
-        jnp = JAXRuntime._require_jax()
+        jnp = _JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.zeros(shape))
 
@@ -551,7 +579,7 @@ class JAXRuntime:
         Returns:
             元素顺序为行主序的一维 JAX 数组。
         """
-        jnp = JAXRuntime._require_jax()
+        jnp = _JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.asarray(x).flatten())
 
@@ -566,7 +594,7 @@ class JAXRuntime:
         Returns:
             形状为 `shape` 的 JAX 数组。
         """
-        jnp = JAXRuntime._require_jax()
+        jnp = _JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.reshape(x, shape))
 
@@ -607,7 +635,7 @@ class JAXRuntime:
         Returns:
             拼接后的 JAX 数组。
         """
-        jnp = JAXRuntime._require_jax()
+        jnp = _JAXRuntime._require_jax()
 
         return cast(JaxArray, jnp.concatenate(arrays, axis=axis))
 
@@ -623,7 +651,7 @@ class JAXRuntime:
         Returns:
             类型为 `float64`、按 C 顺序存储的 NumPy 数组。
         """
-        JAXRuntime._require_jax()
+        _JAXRuntime._require_jax()
         import jax
 
         # device_get 会同步到主机。它返回的 NumPy 视图仍可能别名到

@@ -32,7 +32,7 @@ functions: RuntimeFunctions[ArrayT]
 
 绑定后的连续、离散、约束、流与观测函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/bound.py:12`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/bound.py:14`
 
 <a id="boundprogram-casadi"></a>
 
@@ -44,6 +44,6 @@ casadi: CasadiFunctionSet | None = None
 
 保存图的数值及符号适配；非 CasADi 目标为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/bound.py:14`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/bound.py:16`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/bound.py:8`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/bound.py:10`

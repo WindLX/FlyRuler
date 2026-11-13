@@ -1,6 +1,6 @@
 # 记录与回读
 
-`fly_ruler_std.runtime` 里的 `Recorder` 把每次推进后的数组写进内存，`save` 把它落成 Parquet 加一份 JSON 说明；`Loader` 再从同一目录读回来，按完整路径取出任意信号。读完这页你会知道该记录哪些量、`record` 与 `get_*` 的每个参数是什么意思，以及文件里到底存了什么。
+`fly_ruler_std.runtime` 里的 `Recorder` 把每次推进后的数组写进内存，`_save` 把它落成 Parquet 加一份 JSON 说明；`Loader` 再从同一目录读回来，按完整路径取出任意信号。读完这页你会知道该记录哪些量、`record` 与 `get_*` 的每个参数是什么意思，以及文件里到底存了什么。
 
 ```python
 from fly_ruler_std.runtime.record import Loader, Recorder
@@ -31,17 +31,17 @@ recorder.record(step=step + 1, time=(step + 1) * DT, x=x, xd=xd, y=y, u=u)
 ## 落盘
 
 ```python
-recorder.save("hybrid_recording")
+recorder._save("hybrid_recording")
 ```
 
-`save` 写出两个文件，缺一不可：
+`_save` 写出两个文件，缺一不可：
 
 | 文件                   | 内容                                           |
 | ---------------------- | ---------------------------------------------- |
 | `<stem>.parquet`       | 数值列与 `batch`、`step`、`time` 三个系统列    |
 | `<stem>_metadata.json` | 保存时间、记录条数、列清单，以及编译模型的描述 |
 
-`save` 不推进状态，也不清空内存；同名文件会被直接覆盖，所以每次任务最好给一个专属目录。没有任何样本时 `save` 只打印提示并返回，不会生成一个空的"成功文件"。`clear()` 清掉内存样本与已记录的类别，不会删除已经落盘的 Parquet。
+`_save` 不推进状态，也不清空内存；同名文件会被直接覆盖，所以每次任务最好给一个专属目录。没有任何样本时 `_save` 只打印提示并返回，不会生成一个空的"成功文件"。`clear()` 清掉内存样本与已记录的类别，不会删除已经落盘的 Parquet。
 
 ## 回读
 
@@ -88,7 +88,7 @@ Parquet 里的变量列写作 `类别:布局名称[分量]`，例如 `x:plant.x[
 
 | 现象 | 检查什么 |
 | --- | --- |
-| `FileNotFoundError` | 目录是否正确、是否已经 `save`、stem 是否写成了不带扩展名的名字 |
+| `FileNotFoundError` | 目录是否正确、是否已经 `_save`、stem 是否写成了不带扩展名的名字 |
 | `KeyError` | 路径是否在该模型里存在、记录时是否传了对应类别 |
 | 维度与预期不符 | 声明维度、记录时的数组形状、是否用了 `index` 降维 |
 | 时间列与状态错位 | 记录的是步前还是步后、是否写入了初始状态行 |

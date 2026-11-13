@@ -6,10 +6,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
 
 from .context import SimulationContext
 
@@ -46,9 +45,7 @@ class OverrunPolicy(str, Enum):
     """允许上一次运行继续并并发启动新实例。"""
 
 
-type TaskFn = Callable[[SimulationContext], Any | Awaitable[Any]]
-
-DEFAULT_STAGE_ORDER: tuple[str, ...] = (
+_DEFAULT_STAGE_ORDER: tuple[str, ...] = (
     "input",
     "control",
     "dynamics",
@@ -114,7 +111,7 @@ class LoopTask:
     name: str
     """任务唯一名称，同一循环内不可重复。"""
 
-    fn: TaskFn
+    fn: Callable[[SimulationContext], object]
     """任务回调，接收 `SimulationContext`，可为同步或异步函数。"""
 
     rate_hz: float
@@ -139,6 +136,8 @@ class LoopTask:
     """是否参与调度，默认 `True`。"""
 
     def __post_init__(self) -> None:
+        """验证任务身份、速率与调度策略，并快照依赖任务序列。"""
+        object.__setattr__(self, "wait_for", tuple(self.wait_for))
         if not self.name:
             msg = "LoopTask.name must be non-empty"
             raise ValueError(msg)

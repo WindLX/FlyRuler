@@ -55,7 +55,7 @@ u_op: dict[str, float | list[float]] = {}
 #### `p_override`
 
 ```python
-p_override: dict[str, Any] = {}
+p_override: dict[str, object] = {}
 ```
 
 参数覆盖 `{完整参数路径: 值}`，支持标量、列表与嵌套列表；默认使用编译时的值。
@@ -134,7 +134,7 @@ result = solver.solve()
 #### `__init__`
 
 ```python
-def __init__(model: CasadiModel, spec: LinearizationSpec)
+def __init__(model: CasadiModel, spec: LinearizationSpec) -> None
 ```
 
 保存模型与规格并校验后端、键名与变量尺寸。
@@ -153,7 +153,7 @@ def __init__(model: CasadiModel, spec: LinearizationSpec)
 | <code>TypeError</code> | 模型不是用 CasADi 后端编译的。         |
 | <code>KeyError</code>  | 规格中的键不在模型对应的变量键集合中。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:41`
 
 <a id="linearizationsolver-model"></a>
 
@@ -165,7 +165,7 @@ model = model
 
 以 CasADi 后端编译的模型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:48`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:52`
 
 <a id="linearizationsolver-spec"></a>
 
@@ -177,7 +177,7 @@ spec = spec
 
 线性化规格。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:50`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:54`
 
 <a id="linearizationsolver-solve"></a>
 
@@ -203,9 +203,9 @@ def solve() -> LinearizationResult
 | ----------------------- | ------------------------------------------------- |
 | <code>ValueError</code> | 操作点处 A、B、C、D、输出或状态导数出现非有限值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:134`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:140`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:24`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/linearize/solver.py:28`
 
 <a id="linearizationresult"></a>
 
@@ -219,9 +219,9 @@ class LinearizationResult(success: bool, x_op: NumpyArray, u_op: NumpyArray, y_o
 
 **运算符**
 
-| 运算符              | 方法                                  | 说明 |
-| ------------------- | ------------------------------------- | ---- |
-| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | —    |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>repr()</code> | <code>&#95;&#95;repr&#95;&#95;</code> | 显示是否采用状态变换及线性系统的状态、输入和输出维数。 |
 
 <a id="linearizationresult-success"></a>
 

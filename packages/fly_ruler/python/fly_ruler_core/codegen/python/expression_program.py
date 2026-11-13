@@ -22,7 +22,7 @@ from fly_ruler_core._core import PyExprNode
 
 
 @dataclass(frozen=True)
-class ExpressionBinding:
+class _ExpressionBinding:
     """降级前的一条拓扑有序 SSA 赋值。"""
 
     name: str
@@ -36,7 +36,7 @@ class ExpressionBinding:
 
 
 @dataclass(frozen=True)
-class ExpressionResult:
+class _ExpressionResult:
     """一个 Block 结果根节点，以及它共享的临时变量（若有）。"""
 
     target: str
@@ -48,19 +48,19 @@ class ExpressionResult:
 
 
 @dataclass(frozen=True)
-class ExpressionProgram:
+class _ExpressionProgram:
     """同一 Block 阶段内全部结果共享的确定性 SSA 图。"""
 
-    bindings: tuple[ExpressionBinding, ...]
+    bindings: tuple[_ExpressionBinding, ...]
     """按拓扑序排列的 SSA 赋值。"""
-    results: tuple[ExpressionResult, ...]
+    results: tuple[_ExpressionResult, ...]
     """该阶段每个结果根节点的落点。"""
     references: Mapping[str, str]
     """`expr_id` 到可复用 SSA 变量名的只读映射。"""
 
 
 @dataclass(frozen=True)
-class LoweredAssignment:
+class _LoweredAssignment:
     """一条 SSA 赋值在后端源码中的写法。"""
 
     name: str
@@ -74,7 +74,7 @@ class LoweredAssignment:
 
 
 @dataclass(frozen=True)
-class LoweredResult:
+class _LoweredResult:
     """填充一个 Block 结果项所需的后端源码。"""
 
     target: str
@@ -84,36 +84,36 @@ class LoweredResult:
 
 
 @dataclass(frozen=True)
-class LoweredExpressionProgram:
+class _LoweredExpressionProgram:
     """具体 lowering 返回、可直接交给模板的表达式程序。"""
 
-    assignments: tuple[LoweredAssignment, ...]
+    assignments: tuple[_LoweredAssignment, ...]
     """按拓扑序排列的后端赋值。"""
-    results: tuple[LoweredResult, ...]
+    results: tuple[_LoweredResult, ...]
     """每个结果项对应的后端源码。"""
 
 
 @dataclass(frozen=True)
-class BlockPhase:
+class _BlockPhase:
     """一个执行阶段的原始根、共享表达式和降低结果。"""
 
     roots: tuple[tuple[str, PyExprNode], ...]
-    expression: ExpressionProgram
-    program: LoweredExpressionProgram
+    expression: _ExpressionProgram
+    program: _LoweredExpressionProgram
 
 
 @dataclass(frozen=True)
-class BlockVariant:
+class _BlockVariant:
     """同一 Block 在一个执行切片中的两阶段计算。"""
 
     suffix: str
-    phase1: BlockPhase
-    phase2: BlockPhase
+    phase1: _BlockPhase
+    phase2: _BlockPhase
 
 
-def build_expression_program(
+def _build_expression_program(
     roots: Sequence[tuple[str, PyExprNode]],
-) -> ExpressionProgram:
+) -> _ExpressionProgram:
     """对同一 Block 阶段的表达式根节点做去重与拓扑排序。
 
     嵌套访问器把规范化集中在一处：物理信号由完整路径与元数据共同标识；路径为
@@ -130,12 +130,13 @@ def build_expression_program(
         ValueError: 表达式节点缺少算子名，或节点类型未知。
     """
 
-    bindings: list[ExpressionBinding] = []
-    binding_by_fingerprint: dict[str, ExpressionBinding] = {}
+    bindings: list[_ExpressionBinding] = []
+    binding_by_fingerprint: dict[str, _ExpressionBinding] = {}
     fingerprint_by_expr_id: dict[str, str] = {}
     references: dict[str, str] = {}
 
     def visit(node: PyExprNode) -> str:
+        """对子表达式后序访问并计算语义身份，复用等价绑定而不跨作用域合并变量。"""
         expr_id = node.expr_id
         if expr_id is not None and expr_id in fingerprint_by_expr_id:
             fingerprint = fingerprint_by_expr_id[expr_id]
@@ -229,7 +230,7 @@ def build_expression_program(
             if binding is None:
                 operation = node.op or "expr"
                 safe_operation = re.sub(r"[^a-zA-Z0-9_]+", "_", operation).strip("_")
-                binding = ExpressionBinding(
+                binding = _ExpressionBinding(
                     name=f"_e{len(bindings):04d}_{safe_operation or 'expr'}",
                     operation=operation,
                     shape=tuple(node.shape or ()),
@@ -244,19 +245,19 @@ def build_expression_program(
             fingerprint_by_expr_id[expr_id] = fingerprint
         return fingerprint
 
-    results: list[ExpressionResult] = []
+    results: list[_ExpressionResult] = []
     for target, node in roots:
         fingerprint = visit(node)
         binding = binding_by_fingerprint.get(fingerprint)
         results.append(
-            ExpressionResult(
+            _ExpressionResult(
                 target=target,
                 node=node,
                 reference=None if binding is None else binding.name,
             )
         )
 
-    return ExpressionProgram(
+    return _ExpressionProgram(
         bindings=tuple(bindings),
         results=tuple(results),
         references=MappingProxyType(references),

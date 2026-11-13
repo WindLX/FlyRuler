@@ -4,7 +4,7 @@
 
 ## 协议：三步接入
 
-`python/fly_ruler_core/backend_spec.py` 定义后端扩展契约：
+`codegen/protocols.py` 定义生成协议，`runtime/protocols.py` 定义执行提供者与数组操作；`backends.py` 定义组合两类工厂的 `Backend` 及内置后端：
 
 | 扩展契约 | 方法或字段 | 职责 |
 | --- | --- | --- |
@@ -36,33 +36,33 @@
 | 路径 | 职责 |
 | --- | --- |
 | `artifacts/types.py`、`runtime/bound.py` | 文件草稿 `ArtifactDraft` 与绑定资源 `BoundProgram` 分属不同阶段 |
-| `codegen/expressions.py`、`codegen/python/analysis.py` | `PlanExpressions` 与一次编译的阶段、能力、资源和 SSA 分析 |
+| `codegen/expressions.py`、`codegen/python/analysis.py` | `_PlanExpressions` 与一次编译的阶段、能力、资源和 SSA 分析 |
 | `codegen/capabilities.py` | `validate_backend_capabilities(plan, backend, expressions=...)` 消费共同视图，拒绝不支持的活算子 |
 | `codegen/resources.py`、`codegen/python/resources.py` | 类型化资源布局与后端初始化，标准/融合表示共用固定数学数据 |
 | `codegen/python/numpy_lowering.py`、`casadi_lowering.py` | 各后端的算子 lower 规则 |
 | `codegen/python/generator.py`、`expression_program.py`、`resources.py` | 模块组装、表达式程序与资源固化 |
 | `codegen/python/templates/` | 生成模块的模板 |
 | `codegen/casadi/blocks.py`、`functions.py`、`units.py`、`builder.py`、`native.py`、`project.py` | Block 表示、共享函数图、C 符号与文件计划、本机构建与工程导出 |
-| `runtime/native.py` | `load_native_functions`：把编译好的扩展加载成运行时函数 |
+| `runtime/native.py` | `_load_native_functions`：把编译好的扩展加载成运行时函数 |
 
 能力检查先于生成：`BackendCapabilityError` 带着 `.code`、`.backend`、`.operation`、`.path`、`.reason`，能直接指到不支持的算子与路径，而不是等编译报一行 C++ 错误。
 
 ## 资源载荷怎么进生成代码
 
-资源值（插值表等）留在 Python 侧：`api/_assets.py` 把大数组外置成 `PayloadRef`，封口声明拥有其 `SourceAssets`；编译时从模型资产显式解析，`ResourceCatalog` 从活资源解码一次形状与固定布局，`codegen/python/resources.py::render_resources` 生成各后端初始化与共享轴。通用模块生成器不读取 cubic 特有字段，也不选择资源实现模块。Rust 只接收元数据，所以 FFI 不会传大数组。
+资源值（插值表等）留在 Python 侧：`api/_assets.py` 把大数组外置成 `PayloadRef`，封口声明拥有其 `SourceAssets`；编译时从模型资产显式解析，`_ResourceCatalog` 从活资源解码一次形状与固定布局，`codegen/python/resources.py::_render_resources` 生成各后端初始化与共享轴。通用模块生成器不读取 cubic 特有字段，也不选择资源实现模块。Rust 只接收元数据，所以 FFI 不会传大数组。
 
 ## 生成器怎么消费执行切片
 
 Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`transition`、`start_transition`、`end_transition`、`constraint`、`observation`。每个切片记录「哪些块、每块要保留哪些表达式根」，以及该块输入端口的路由 `input_routes`；块顺序沿用原有调度顺序，所以裁切只减少计算量，不改变执行语义。
 
-`codegen/expressions.py::PlanExpressions` 从这些 Rust 切片建立一次共同视图：
+`codegen/expressions.py::_PlanExpressions` 从这些 Rust 切片建立一次共同视图：
 
 - 连续与约束闭包决定保留的 Block、资源和 Jacobian 查询；每个查询的展开表达式也是根。
 - 为 continuous、dynamics、constraint、start 与 final 构造阶段变体；final 是步末更新与 observation 的联合闭包。
 - 能力检查、资源定位和各阶段 SSA 共享该视图；按 Block/查询作用域内的 `(kind, expr_id)` 遍历 DAG，不展开共享子图。
 - `prune_unused=False` 时按完整计划检查和生成；start/final 仍有专用阶段函数。
 
-`validate_backend_capabilities` 消费 `expressions`，不再独立选择 roots。`_PythonPlanAnalysis` 保存结构分析；每次 Block 渲染返回自己的源码与 initializer，不把单次渲染列表放进可复用分析。死分支的不支持操作不阻断裁切构建，活分支仍带完整路径报错。用户 `call` 的具体 revision、能力与阶数由 `model/operators.py` 绑定 module 核对。
+`_validate_backend_capabilities` 消费 `expressions`，不再独立选择 roots。`_PythonPlanAnalysis` 保存结构分析；每次 Block 渲染返回自己的源码与 initializer，不把单次渲染列表放进可复用分析。死分支的不支持操作不阻断裁切构建，活分支仍带完整路径报错。用户 `call` 的具体 revision、能力与阶数由 `operators/_requirements.py` 在生成和绑定阶段核对。
 
 `_sample_start_fn` 只消费步初更新闭包，`_finalize_fn` 消费步末更新与 observation 的联合闭包，均返回按路径索引的候选。`discrete_fn` 先保留步初候选，再用完整旧离散向量积分，端点求值后合并候选并按统一布局打包；没有阶段间的状态写回。`continuous_fn` 继续即时求值全部更新规则。即使关闭依赖裁切，步初采样与端点最终求值仍分阶段生成专用函数，不调用完整连续函数代替。
 

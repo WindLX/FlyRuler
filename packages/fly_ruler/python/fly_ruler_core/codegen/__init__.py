@@ -1,4 +1,6 @@
-from fly_ruler_core.codegen.errors import BackendCapabilityError
-from fly_ruler_core.codegen.resources import ResourceMap
+"""轻量生成契约；导入本模块不装载 lowering 或数值后端。"""
+
+from ._types import ResourceMap
+from .errors import BackendCapabilityError
 
 __all__ = ["BackendCapabilityError", "ResourceMap"]

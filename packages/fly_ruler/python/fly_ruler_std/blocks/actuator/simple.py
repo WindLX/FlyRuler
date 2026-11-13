@@ -9,6 +9,7 @@ _NO_LIMIT = 1.0e12
 
 
 def _filled(size: int, value: float) -> list[float]:
+    """创建独立的逐通道默认标量列表，用于执行机构初值或参数。"""
     return [value] * size
 
 

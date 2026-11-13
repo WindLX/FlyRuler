@@ -25,9 +25,11 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
+from fly_ruler_core import operators as operator_providers
 from fly_ruler_core.model import operators as ops
-from fly_ruler_core.model.operators import OperatorFunction, StaticValue
-from fly_ruler_core.runtime.backend import CasadiArray, JaxArray, NumpyArray
+from fly_ruler_core.model.operators import StaticValue
+from fly_ruler_core.operators import OperatorFunction
+from fly_ruler_core.runtime import CasadiArray, JaxArray, NumpyArray
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 # #region operator-definition
@@ -107,17 +109,17 @@ def casadi_factory(
 # #region operator-registration
 def register_provider(revision: str = "1") -> None:
     """应用启动时主动注册，artifact 不自动导入这个模块。"""
-    ops.register(
+    operator_providers.register(
         DEFINITION,
         {
-            "numpy": ops.BackendImplementation(numpy_factory, revision),
-            "jax": ops.BackendImplementation(
+            "numpy": operator_providers.BackendImplementation(numpy_factory, revision),
+            "jax": operator_providers.BackendImplementation(
                 jax_factory,
                 revision,
                 frozenset({"value", "jvp", "vjp", "jit", "vmap"}),
                 max_derivative_order=2,
             ),
-            "casadi": ops.BackendImplementation(
+            "casadi": operator_providers.BackendImplementation(
                 casadi_factory,
                 revision,
                 frozenset({"value", "symbolic_ad", "codegen"}),

@@ -55,7 +55,7 @@ core 的公开面支持用户算子、自定义后端、自定义运行期数组
 
 ## 这一章用到的 API
 
-- [后端协议](/api/core/backend_spec)：`BackendGenerator`、`BackendRuntime`、`RuntimeOps`
+- [生成协议](/api/core/codegen/protocols)：`BackendGenerator`；[执行协议](/api/core/runtime/protocols)：`BackendRuntime`、`RuntimeOps`；[工厂配对](/api/core/backends)：`Backend`
 - [后端实现](/api/core/backends)：`Backend`、`backends.numpy`
 - [后端与目标](/api/core/targets)：`PythonTarget`
 - [代码生成接口](/api/core/codegen/index)：`ResourceMap`

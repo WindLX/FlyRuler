@@ -6,7 +6,7 @@
 
 | 源码（相对 `packages/fly_ruler`） | 阅读重点 |
 | --- | --- |
-| `python/fly_ruler_core/model/program.py`、`model/settings.py`、`compiler/options.py`、`operation.py` | ModelProgram、TargetProgram 与三类设置 |
+| `python/fly_ruler_core/model/program.py`、`model/settings.py`、`codegen/options.py`、`operation.py` | ModelProgram、TargetProgram 与三类设置 |
 | `python/fly_ruler_core/artifacts/reader.py`、`manifest.py` | 只读打开、版本边界、文件角色与依赖遍历 |
 | `python/fly_ruler_core/artifacts/codec.py`、`description.py` | 恢复模型/目标事实与描述投影 |
 | `python/fly_ruler_core/artifacts/store.py`、`publication.py` | 内容身份、缓存发布、目标运行文件与 staging |
@@ -18,8 +18,8 @@
 
 | 对象 | 保存内容 | 消费方式 |
 | --- | --- | --- |
-| `ModelProgram` | 规范拓扑、现有 Rust plan、模型设置、准备资源、完整身份、默认值与资产 | `read_program` 后再次生成支持的目标 |
-| `TargetProgram` | 模型依赖闭包、目标设置、生成文件、算子与运行要求 | `runtime.bind` 绑定已有实现；`read_program` 取回模型 |
+| `ModelProgram` | 规范拓扑、现有 Rust plan、模型设置、准备资源、完整身份、默认值与资产 | `_read_program` 后再次生成支持的目标 |
+| `TargetProgram` | 模型依赖闭包、目标设置、生成文件、算子与运行要求 | `runtime.bind` 绑定已有实现；`_read_program` 取回模型 |
 | `SourceProject` | 工程源码、模型闭包与 `flyruler_model.json` 部署描述 | 使用目标工具链构建；ROS2 等下游消费描述，不补写第二套布局 |
 
 外层清单使用 schema 7、layout_version 2，公开交付种类分别为 `model-program`、`target-program` 与 `source-project`。内部缓存按 plan、target-program、source-project 组织；这些阶段标签不是新的公共对象类型。旧公共产物格式拒绝读取，需从声明重新生成；不会扫描、搬迁或删除用户旧缓存。
@@ -44,7 +44,7 @@ native 身份还包含平台、Python ABI、固定 batch size、线程与构建�
 
 effects 的扁平 ABI 按完整公开路径的字典序分配，包含系统级路径提升与递归子系统，不依赖 HashMap 遍历或用户声明先后。目标身份还记录实际 effects 的 path/start/size/dim，因此在当前闭包中保留的不同历史 Rust 布局也生成不同目标与 native 模块名。
 
-生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。在模型程序版本 2 内，存在 effects、却缺少该身份的执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts.read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。模型程序版本 2 内没有 effects 的目标不因缺少该标记而失效；更早的模型程序外壳仍受版本 2 闭包要求约束。
+生成目标的 metadata 保存 `effects_layout`，读取与运行绑定核对其是否等于模型描述。在模型程序版本 2 内，存在 effects、却缺少该身份的执行目标必须重新生成；不通过改列名或重新排序返回数组掩盖错配。可以先 `artifacts._read_program(path)` 读取其模型，再用 `compiler.compile` 生成新目标。模型程序版本 2 内没有 effects 的目标不因缺少该标记而失效；更早的模型程序外壳仍受版本 2 闭包要求约束。
 
 表达式根使用 DAG v1 拓扑节点表，保留共享引用而不展开表达式树。编号按结构生成、关键字排序、会话 `expr_id` 不进入规范身份。格式细节见[编译资源章节](15-compilation-resources.md)。
 
@@ -66,13 +66,13 @@ from fly_ruler_core import artifacts
 reader = artifacts.open("saved-target")
 description = reader.describe()
 topology = reader.topology()
-program = artifacts.read_program(reader.path)
+program = artifacts._read_program(reader.path)
 model = runtime.bind("saved-target")
 ```
 
 `open` 校验清单边界；`describe` 读取描述投影，`topology` 只定位并校验拓扑角色，不读取计划、独立资产、生成源码或 DLL。Graph 直接使用这条轻量路径；构建目录自动发现属于 std Graph，不属于 core 格式解释层。
 
-`read_program` 解码既有 Rust plan、恢复模型数值设置和所需资产，返回可再次生成目标的 `ModelProgram`。它不执行生成代码，也不建立 backend 运行对象。读取描述、恢复模型、恢复执行是不同深度的操作，不能用一次完整加载替代全部需求。
+`_read_program` 解码既有 Rust plan、恢复模型数值设置和所需资产，返回可再次生成目标的 `ModelProgram`。它不执行生成代码，也不建立 backend 运行对象。读取描述、恢复模型、恢复执行是不同深度的操作，不能用一次完整加载替代全部需求。
 
 `runtime.bind` 只接受目标程序或其路径。backend device/dtype、native batch size 与 denormal 策略来自保存目标，不允许加载时覆盖模型设置或偷偷重新编译。CasADi 直接反序列化共享 `function_graph.casadi`；NumPy、JAX 恢复生成模块；native 加载已编译扩展。JAX 模块恢复不是 XLA executable 恢复，首次显式 JIT 需独立计时。
 
@@ -100,12 +100,12 @@ from pathlib import Path
 
 from fly_ruler_core import artifacts
 
-saved: Path = artifacts.save(model.target_program, output_dir="saved-target")
+saved: Path = artifacts._save(model.target_program, output_dir="saved-target")
 model_copy = runtime.bind(saved)
-artifacts.save(model.program, output_dir="saved-program")
+artifacts._save(model.program, output_dir="saved-program")
 ```
 
-`save` 接受 `ModelProgram` 或 `TargetProgram`，返回目的目录的 `Path`。运行实例通过 `.target_program` 提供已有目标，通过 `.program` 提供可再次生成的模型；不要把运行实例当作保存对象。保存不记录当前仿真 `x/xd/u/p`，不是 checkpoint。
+`_save` 接受 `ModelProgram` 或 `TargetProgram`，返回目的目录的 `Path`。运行实例通过 `.target_program` 提供已有目标，通过 `.program` 提供可再次生成的模型；不要把运行实例当作保存对象。保存不记录当前仿真 `x/xd/u/p`，不是 checkpoint。
 
 保存将清单声明的依赖闭包带入目的目录，不能留下指向原缓存或临时目录的引用。接收方移走原 store 后仍可读取描述、恢复执行或再次生成支持的目标。大型数组使用 NPZ，加载禁止 pickle；模型默认值与固定资源都沿现有 payload 描述保存，不根据默认零值推断结构。
 

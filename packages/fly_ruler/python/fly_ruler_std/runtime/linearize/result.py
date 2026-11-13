@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime import NumpyArray
 
 
 @dataclass
@@ -75,6 +75,7 @@ class LinearizationResult:
         return self.C.shape[0]
 
     def __repr__(self) -> str:
+        """显示是否采用状态变换及线性系统的状态、输入和输出维数。"""
         s = "TRANSFORMED" if self.use_state_transform else "STANDARD"
         return (
             f"LinearizationResult(status={s}, nx={self.num_states}, "

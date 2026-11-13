@@ -11,8 +11,8 @@ import fly_ruler_core as core
 import numpy as np
 import pytest
 from fly_ruler_core import artifacts, runtime, targets
-from fly_ruler_core.artifacts.store import SCHEMA_VERSION
-from fly_ruler_core.codegen.casadi.native import cmake_path
+from fly_ruler_core.artifacts.store import _SCHEMA_VERSION
+from fly_ruler_core.codegen.casadi.native import _cmake_path
 
 from ..scenarios import make_native_model, native_vectors
 
@@ -65,7 +65,7 @@ def test_native_discrete_outputs_match_casadi(tmp_path: Path) -> None:
     assert model.n_e == 1
     assert native.n_e == 1
     manifest = json.loads(native.artifact.manifest_path.read_text(encoding="utf-8"))
-    assert manifest["schema_version"] == SCHEMA_VERSION
+    assert manifest["schema_version"] == _SCHEMA_VERSION
     assert manifest["key"] == native.artifact.key
     assert model.artifact is not None
     assert native.program.plan_key == model.program.plan_key
@@ -203,10 +203,10 @@ def test_native_codegen_reports_cmake_output_and_warm_cache(
 
 
 def test_cmake_path_normalizes_windows_separators() -> None:
-    assert cmake_path(r"D:\a\_temp\venv\Lib\site-packages") == (
+    assert _cmake_path(r"D:\a\_temp\venv\Lib\site-packages") == (
         "D:/a/_temp/venv/Lib/site-packages"
     )
-    assert cmake_path(Path("relative/dir")) == "relative/dir"
+    assert _cmake_path(Path("relative/dir")) == "relative/dir"
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux compiler/linker flags")

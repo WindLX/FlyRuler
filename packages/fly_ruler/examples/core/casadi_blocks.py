@@ -24,7 +24,7 @@ from fly_ruler_core import (
     targets,
 )
 from fly_ruler_core import api as fr
-from fly_ruler_core.compiler.options import CasadiOptions
+from fly_ruler_core.codegen.options import CasadiOptions
 
 
 @fr.block

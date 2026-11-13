@@ -13,7 +13,7 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
-from fly_ruler_core.artifacts.publication import staged_output
+from fly_ruler_core.artifacts.publication import _staged_output
 
 
 @fr.block
@@ -224,7 +224,7 @@ def test_save_directory_protection_integrity_and_target(tmp_path: Path) -> None:
     assert marker.read_text() == "keep"
     with (
         pytest.raises(RuntimeError, match="generation failed"),
-        staged_output(destination, overwrite=True) as stage,
+        _staged_output(destination, overwrite=True) as stage,
     ):
         (stage / "incomplete").write_text("partial")
         raise RuntimeError("generation failed")

@@ -77,7 +77,7 @@ FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与�
 
 ## 第七步：落盘并回读
 
-`save` 写出 Parquet 和同名的 metadata JSON；`Loader` 需要你传入当初的 `model`，才能把记录里的列还原成完整路径。
+`_save` 写出 Parquet 和同名的 metadata JSON；`Loader` 需要你传入当初的 `model`，才能把记录里的列还原成完整路径。
 
 <<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#load
 

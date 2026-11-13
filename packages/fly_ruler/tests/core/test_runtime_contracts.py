@@ -13,9 +13,9 @@ from fly_ruler_core.model.description import (
 )
 from fly_ruler_core.model.target import TargetDescription, TargetKind
 from fly_ruler_core.runtime.backend import (
-    CasADiDMRuntime,
-    CasADiMXRuntime,
-    CasADiSXRuntime,
+    _CasADiDMRuntime,
+    _CasADiMXRuntime,
+    _CasADiSXRuntime,
 )
 from fly_ruler_core.runtime.functions import (
     ContinuousResult,
@@ -102,7 +102,9 @@ def test_batch_provenance_requires_a_positive_batch_size() -> None:
         TargetDescription(TargetKind.NATIVE, "native", "test-key", batch_size=4)
 
 
-@pytest.mark.parametrize("runtime", (CasADiDMRuntime, CasADiSXRuntime, CasADiMXRuntime))
+@pytest.mark.parametrize(
+    "runtime", (_CasADiDMRuntime, _CasADiSXRuntime, _CasADiMXRuntime)
+)
 def test_casadi_typed_runtime_preserves_row_major_matrix_layout(runtime) -> None:
     value = runtime.array([[1.0, 2.0], [3.0, 4.0]], (2, 2))
     flat = runtime.flatten(value)

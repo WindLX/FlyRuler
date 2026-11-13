@@ -45,7 +45,7 @@ def prepare(definition: ModelDeclaration, *, settings: ModelSettings | None = No
 | <code>ValueError</code>        | 模型检查、积分方法或资源准备失败。 |
 | <code>FileNotFoundError</code> | 只读准备缓存未命中。               |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/_prepare/__init__.py:14`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/_prepare/__init__.py:18`
 
 <a id="compile"></a>
 
@@ -87,4 +87,4 @@ def prepare(definition: ModelDeclaration, *, settings: ModelSettings | None = No
 | <code>ValueError</code>        | 计划不满足目标能力或操作符要求。 |
 | <code>FileNotFoundError</code> | 只读缓存没有所需生成阶段。       |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:79`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/compiler/__init__.py:81`

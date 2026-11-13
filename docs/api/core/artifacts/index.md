@@ -58,7 +58,7 @@ kind: ArtifactKind
 
 artifact 种类。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:113`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:114`
 
 <a id="artifact-key"></a>
 
@@ -70,7 +70,7 @@ key: str
 
 artifact 内容键。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:115`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:116`
 
 <a id="artifact-path"></a>
 
@@ -82,7 +82,7 @@ path: Path
 
 artifact 目录。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:117`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:118`
 
 <a id="artifact-cache_hit"></a>
 
@@ -94,7 +94,7 @@ cache_hit: bool
 
 是否来自缓存命中。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:119`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:120`
 
 <a id="artifact-files"></a>
 
@@ -106,7 +106,7 @@ files: Mapping[ArtifactFile, Path]
 
 文件角色到路径的映射。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:121`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:122`
 
 <a id="artifact-dependencies"></a>
 
@@ -118,7 +118,7 @@ dependencies: Mapping[str, Artifact]
 
 依赖名到 artifact 的映射。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:123`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:124`
 
 <a id="artifact-metadata"></a>
 
@@ -130,7 +130,7 @@ metadata: Mapping[str, object]
 
 该 artifact 的元数据。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:125`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:126`
 
 <a id="artifact-manifest_path"></a>
 
@@ -148,7 +148,7 @@ manifest_path: Path
 | ----------------- | ---------------------------------------------- |
 | <code>Path</code> | artifact 目录下的 <code>manifest.json</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:140`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:142`
 
 <a id="artifact-file"></a>
 
@@ -178,7 +178,7 @@ def file(role: ArtifactFile) -> Path
 | --------------------- | -------------------------- |
 | <code>KeyError</code> | 依赖图中不存在该文件角色。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:148`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:150`
 
 <a id="artifact-dependency"></a>
 
@@ -213,9 +213,9 @@ def dependency(kind: str) -> Artifact
 >
 > 清单里的依赖名描述边（例如 `backend`），而 `Artifact.kind` 描述节点。按节点种类查询，使中间 artifact 新增不同名的边时公开查询保持稳定。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:167`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:169`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:93`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:94`
 
 <a id="artifactkind"></a>
 
@@ -227,7 +227,7 @@ type ArtifactKind = Literal['system', 'plan', 'program', 'native', 'project', 'b
 
 artifact 种类字面量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:16`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:17`
 
 <a id="artifactcachepolicy"></a>
 
@@ -239,7 +239,7 @@ type ArtifactCachePolicy = Literal['reuse', 'refresh', 'readonly']
 
 缓存策略字面量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:29`
 
 <a id="open"></a>
 
@@ -263,7 +263,7 @@ def open(path: str | Path) -> ArtifactReader
 | --------------------------- | ---------------------------------------- |
 | <code>ArtifactReader</code> | 只消费请求文件、不加载执行引擎的读取器。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:29`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:41`
 
 <a id="read_program"></a>
 
@@ -287,7 +287,7 @@ def read_program(path: str | Path) -> ModelProgram
 | ------------------------- | -------------------------------------------- |
 | <code>ModelProgram</code> | 不依赖原始Python模型构造函数的ModelProgram。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:53`
 
 <a id="read_target"></a>
 
@@ -318,7 +318,7 @@ def read_target(path: str | Path) -> TargetProgram
 | <code>ValueError</code>        | 产物不是受支持的目标，或声明的文件损坏。 |
 | <code>FileNotFoundError</code> | 闭包中声明的文件缺失。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:67`
 
 <a id="save"></a>
 
@@ -344,7 +344,7 @@ def save(value: ModelProgram | TargetProgram[object], *, output_dir: str | Path,
 | ----------------- | -------------------- |
 | <code>Path</code> | 保存目录的绝对路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:85`
 
 <a id="artifactfile"></a>
 
@@ -366,7 +366,7 @@ SYSTEM_IR = 'system_ir'
 
 系统 IR 定义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:36`
 
 <a id="artifactfile-assets"></a>
 
@@ -378,7 +378,7 @@ ASSETS = 'assets'
 
 外置载荷压缩包。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:38`
 
 <a id="artifactfile-compiled_plan"></a>
 
@@ -390,7 +390,7 @@ COMPILED_PLAN = 'compiled_plan'
 
 序列化后的编译计划。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:40`
 
 <a id="artifactfile-prepared_resources"></a>
 
@@ -402,7 +402,7 @@ PREPARED_RESOURCES = 'prepared_resources'
 
 后端无关的资源数学准备结果。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:42`
 
 <a id="artifactfile-plan_summary"></a>
 
@@ -414,7 +414,7 @@ PLAN_SUMMARY = 'plan_summary'
 
 计划摘要与维度信息。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:44`
 
 <a id="artifactfile-backend_source"></a>
 
@@ -426,7 +426,7 @@ BACKEND_SOURCE = 'backend_source'
 
 生成的后端源码。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:46`
 
 <a id="artifactfile-layout"></a>
 
@@ -438,7 +438,7 @@ LAYOUT = 'layout'
 
 状态与输入布局说明。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:48`
 
 <a id="artifactfile-casadi_function_graph"></a>
 
@@ -450,7 +450,7 @@ CASADI_FUNCTION_GRAPH = 'casadi_function_graph'
 
 统一序列化的 CasADi 入口集合，保留各入口之间的共享函数身份。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:50`
 
 <a id="artifactfile-continuous_function"></a>
 
@@ -462,7 +462,7 @@ CONTINUOUS_FUNCTION = 'continuous_function'
 
 连续部分函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:52`
 
 <a id="artifactfile-discrete_function"></a>
 
@@ -474,7 +474,7 @@ DISCRETE_FUNCTION = 'discrete_function'
 
 离散部分函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:54`
 
 <a id="artifactfile-constrain_function"></a>
 
@@ -486,7 +486,7 @@ CONSTRAIN_FUNCTION = 'constrain_function'
 
 约束函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:56`
 
 <a id="artifactfile-observe_function"></a>
 
@@ -498,7 +498,7 @@ OBSERVE_FUNCTION = 'observe_function'
 
 纯观测 CasADi 函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:58`
 
 <a id="artifactfile-flow_function"></a>
 
@@ -510,7 +510,7 @@ FLOW_FUNCTION = 'flow_function'
 
 可变时长连续流函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:60`
 
 <a id="artifactfile-native_module"></a>
 
@@ -522,7 +522,7 @@ NATIVE_MODULE = 'native_module'
 
 编译好的本地模块。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:62`
 
 <a id="artifactfile-native_resource_description"></a>
 
@@ -534,7 +534,7 @@ NATIVE_RESOURCE_DESCRIPTION = 'native_resource_description'
 
 native只读资源布局、模式与ABI描述。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:64`
 
 <a id="artifactfile-native_resources"></a>
 
@@ -546,7 +546,7 @@ NATIVE_RESOURCES = 'native_resources'
 
 C++初始化读取的模型绑定NPZ。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:66`
 
 <a id="artifactfile-native_resource_build"></a>
 
@@ -558,7 +558,7 @@ NATIVE_RESOURCE_BUILD = 'native_resource_build'
 
 资源adapter及二进制对象的可重建输入归档。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:68`
 
 <a id="artifactfile-generated_c_source"></a>
 
@@ -570,7 +570,7 @@ GENERATED_C_SOURCE = 'generated_c_source'
 
 生成的 C 源码。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:69`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:70`
 
 <a id="artifactfile-generated_c_units"></a>
 
@@ -582,7 +582,7 @@ GENERATED_C_UNITS = 'generated_c_units'
 
 C 编译单元、内部头文件与依赖计划的可搬迁源码归档。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:72`
 
 <a id="artifactfile-generated_c_header"></a>
 
@@ -594,7 +594,7 @@ GENERATED_C_HEADER = 'generated_c_header'
 
 生成的 C 头文件。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:74`
 
 <a id="artifactfile-wrapper_source"></a>
 
@@ -606,7 +606,7 @@ WRAPPER_SOURCE = 'wrapper_source'
 
 本地模块包装源码。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:75`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:76`
 
 <a id="artifactfile-cmake_project"></a>
 
@@ -618,7 +618,7 @@ CMAKE_PROJECT = 'cmake_project'
 
 CMake 工程文件。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:77`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:78`
 
 <a id="artifactfile-project_inventory"></a>
 
@@ -630,7 +630,7 @@ PROJECT_INVENTORY = 'project_inventory'
 
 生成工程文件的相对路径、大小和内容校验清单。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:79`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:80`
 
 <a id="artifactfile-deployment_info"></a>
 
@@ -642,7 +642,7 @@ DEPLOYMENT_INFO = 'deployment_info'
 
 部署 ABI 的维度与资源条件描述。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:82`
 
 <a id="artifactfile-model_info"></a>
 
@@ -654,7 +654,7 @@ MODEL_INFO = 'model_info'
 
 模型元信息。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:83`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:84`
 
 <a id="artifactfile-readme"></a>
 
@@ -666,7 +666,7 @@ README = 'readme'
 
 产物说明文档。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:85`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:86`
 
 <a id="artifactfile-configure_log"></a>
 
@@ -678,7 +678,7 @@ CONFIGURE_LOG = 'configure_log'
 
 配置阶段日志。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:87`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:88`
 
 <a id="artifactfile-build_log"></a>
 
@@ -690,6 +690,6 @@ BUILD_LOG = 'build_log'
 
 构建阶段日志。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:89`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:90`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:32`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:33`

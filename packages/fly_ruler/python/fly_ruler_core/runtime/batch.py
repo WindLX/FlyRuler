@@ -21,8 +21,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from fly_ruler_core.artifacts import Artifact
-from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model._initial import _resolve_defaults
 from fly_ruler_core.model.description import (
     ModelDescription,
@@ -35,9 +34,10 @@ from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.model.target import TargetKind
 from fly_ruler_core.operation import CompilationReport
-from fly_ruler_core.runtime.backend import NumpyArray, NumPyRuntime, RuntimeInput
-from fly_ruler_core.runtime.bound import BoundProgram
-from fly_ruler_core.runtime.functions import (
+
+from .backend import NumpyArray, RuntimeInput, _NumPyRuntime
+from .bound import BoundProgram
+from .functions import (
     ConstrainFn,
     ContinuousResult,
     DiscreteFn,
@@ -47,6 +47,7 @@ from fly_ruler_core.runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
+from .protocols import BackendRuntime, RuntimeOps
 
 ArrayT = TypeVar("ArrayT")
 """批量视图使用的后端数组类型。"""
@@ -63,25 +64,31 @@ type BatchKey = str | VariableInfo
 class _ColumnSliceable(Protocol[ArrayCovT]):
     """支持按 `flat[:, start:stop]` 取列的后端二维数组。"""
 
-    def __getitem__(self, key: tuple[slice, slice], /) -> ArrayCovT: ...
+    def __getitem__(self, key: tuple[slice, slice], /) -> ArrayCovT:
+        """按批轴和变量列轴取得后端切片，保留具体后端数组类型。"""
+        ...
 
 
 class _VectorSliceable(Protocol[ArrayCovT]):
     """支持按一维半开区间取切片的后端向量。"""
 
-    def __getitem__(self, key: slice, /) -> ArrayCovT: ...
+    def __getitem__(self, key: slice, /) -> ArrayCovT:
+        """从后端一维向量取得连续半开切片。"""
+        ...
 
 
 class _Shaped(Protocol):
     """暴露只读 `shape` 的后端数组。"""
 
     @property
-    def shape(self) -> tuple[int, ...]: ...
+    def shape(self) -> tuple[int, ...]:
+        """提供批量校验所需的静态形状元组，不执行宿主数值转换。"""
+        ...
 
 
 def _uses_numpy_ops(ops: type[RuntimeOps[ArrayT]]) -> bool:
     """判断运行操作是否就是 NumPy 实现，用于保留精确形状检查。"""
-    return ops is cast(type[RuntimeOps[ArrayT]], NumPyRuntime)
+    return ops is cast(type[RuntimeOps[ArrayT]], _NumPyRuntime)
 
 
 def _column_slice(flat: ArrayT, start: int, stop: int) -> ArrayT:
@@ -230,9 +237,10 @@ class BatchVariableView(Generic[ArrayT]):
     _by_name: dict[str, VariableInfo] = field(init=False)
 
     def __post_init__(self) -> None:
+        """绑定数组操作并建立路径索引；缺省操作仅用于明确的 NumPy 变量视图。"""
         ops = self.backend
         if ops is None:
-            ops = cast(type[RuntimeOps[ArrayT]], NumPyRuntime)
+            ops = cast(type[RuntimeOps[ArrayT]], _NumPyRuntime)
         object.__setattr__(self, "_ops", ops)
         object.__setattr__(self, "_by_path", {info.path: info for info in self.infos})
         object.__setattr__(self, "_by_name", {info.name: info for info in self.infos})
@@ -538,14 +546,14 @@ def _normalize_duration(
         array = np.asarray(value, dtype=np.float64)
         if array.ndim == 0:
             return cast(ArrayT, np.full((batch_size, 1), float(array)))
-        flow_duration_shape(array, batch_size)
+        _flow_duration_shape(array, batch_size)
         return cast(ArrayT, array)
     host = _host_array(value)
     if host is not None:
         if host.ndim == 0:
             row = ops.array(cast(BatchValue[ArrayT], value), (1, 1))
             return _tile_rows(ops, row, batch_size)
-        flow_duration_shape(host, batch_size)
+        _flow_duration_shape(host, batch_size)
         return ops.array(cast(BatchValue[ArrayT], value), (batch_size, 1))
     size = ops.size(cast(ArrayT, value))
     if size == 1:
@@ -556,7 +564,7 @@ def _normalize_duration(
     raise ValueError(f"batch flow duration must have shape ({batch_size}, 1)")
 
 
-def shared_time_scalar(value: object) -> None:
+def _shared_time_scalar(value: object) -> None:
     """校验批量运行时时间是 0 维共享标量。
 
     Args:
@@ -569,7 +577,7 @@ def shared_time_scalar(value: object) -> None:
         raise ValueError("batch runtime time t0 must be a shared scalar")
 
 
-def flow_start_shape(value: object, batch_size: int) -> None:
+def _flow_start_shape(value: object, batch_size: int) -> None:
     """校验可变时长流的起点时间是共享标量或逐行 `(B, 1)`。
 
     Args:
@@ -589,7 +597,7 @@ def flow_start_shape(value: object, batch_size: int) -> None:
         )
 
 
-def flow_duration_shape(value: object, batch_size: int) -> None:
+def _flow_duration_shape(value: object, batch_size: int) -> None:
     """校验可变时长流的时长严格为 `(B, 1)`。
 
     Args:
@@ -611,11 +619,11 @@ def _check_flow_time(
 ) -> None:
     """校验可变时长流的起点时间接受共享标量或逐行 `(B, 1)`。"""
     if _uses_numpy_ops(ops):
-        flow_start_shape(value, batch_size)
+        _flow_start_shape(value, batch_size)
         return
     host = _host_array(value)
     if host is not None:
-        flow_start_shape(host, batch_size)
+        _flow_start_shape(host, batch_size)
         return
     size = ops.size(cast(ArrayT, value))
     if size not in (1, batch_size):
@@ -639,6 +647,7 @@ class _BatchStep(Generic[ArrayT]):
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
     ) -> ContinuousResult[ArrayT]:
+        """校验批量输入与共享时间，逐样本调用标量动力学并按批轴合并四类结果。"""
         nx, nxd, nu, np_, nx_dot, ny, ne = self.dimensions
         _check_step_time(self.ops, t0, self.batch_size)
         _require_shape(self.ops, x0, (self.batch_size, nx), "x0")
@@ -670,6 +679,7 @@ class _BatchDiscrete(Generic[ArrayT]):
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
     ) -> DiscreteResult[ArrayT]:
+        """校验固定批大小并逐样本推进同一步长，按批轴返回状态、输出与效应。"""
         nx, nxd, nu, np_, _nx_dot, ny, ne = self.dimensions
         _check_step_time(self.ops, t0, self.batch_size)
         _require_shape(self.ops, x0, (self.batch_size, nx), "x0")
@@ -703,6 +713,7 @@ class _BatchArrayFunction(Generic[ArrayT]):
         u: RuntimeInput[ArrayT],
         p: RuntimeInput[ArrayT],
     ) -> ArrayT:
+        """校验并拆分批量输入，执行逐样本单数组入口后按批轴合并。"""
         nx, nxd, nu, np_, _nx_dot, _ny, _ne = self.dimensions
         _check_step_time(self.ops, t0, self.batch_size)
         _require_shape(self.ops, x0, (self.batch_size, nx), "x0")
@@ -739,6 +750,7 @@ class _BatchFlow(Generic[ArrayT]):
         p: RuntimeInput[ArrayT],
         duration_s: float | RuntimeInput[ArrayT],
     ) -> ArrayT:
+        """按共享或逐样本时长推进批量连续状态，保持输出的固定批轴。"""
         nx, nxd, nu, np_, _nx_dot, _ny, _ne = self.dimensions
         _check_flow_time(self.ops, t0, self.batch_size)
         _require_shape(self.ops, x0, (self.batch_size, nx), "x0")
@@ -831,8 +843,9 @@ class BatchModel(Generic[ArrayT]):
     """效应量的批量变量视图。"""
 
     def __post_init__(self) -> None:
+        """核对批大小与执行提供者，再为本模型实例建立批量变量视图和函数适配。"""
         if not isinstance(self.backend, BackendRuntime):
-            raise TypeError("BatchModel requires a Backend instance")
+            raise TypeError("BatchModel requires a BackendRuntime provider")
         if self.batch_size < 1:
             raise ValueError("BatchModel.batch_size must be at least 1")
         kind = self.target_program.description.kind

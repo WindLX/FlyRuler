@@ -6,19 +6,19 @@ import json
 from pathlib import Path
 from typing import cast
 
-from fly_ruler_core._filesystem import filesystem_path
+from fly_ruler_core._filesystem import _filesystem_path
 
-SCHEMA_VERSION = 7
-LAYOUT_VERSION = 2
+_SCHEMA_VERSION = 7
+_LAYOUT_VERSION = 2
 
 
-def read_manifest(path: Path) -> dict[str, object]:
+def _read_manifest(path: Path) -> dict[str, object]:
     """读取当前格式清单；拓扑读取和完整运行产物加载共用同一结构规则。"""
-    raw: object = json.loads(filesystem_path(path).read_text(encoding="utf-8"))
+    raw: object = json.loads(_filesystem_path(path).read_text(encoding="utf-8"))
     if (
         not isinstance(raw, dict)
-        or raw.get("schema_version") != SCHEMA_VERSION
-        or raw.get("layout_version") != LAYOUT_VERSION
+        or raw.get("schema_version") != _SCHEMA_VERSION
+        or raw.get("layout_version") != _LAYOUT_VERSION
     ):
         raise ValueError(
             f"Unsupported FlyRuler artifact schema/layout; recompile this model: {path}"

@@ -3,7 +3,7 @@
 import casadi as ca
 
 
-def build_linear_solver(size: int, n_rhs: int) -> ca.Function:
+def _build_linear_solver(size: int, n_rhs: int) -> ca.Function:
     """使用原生 QR 求解，保留调用而不把求解器展开到 SX。
 
     MX 的默认 QR 求解器没有 eval_sx。此函数边界让值和导数继续使用

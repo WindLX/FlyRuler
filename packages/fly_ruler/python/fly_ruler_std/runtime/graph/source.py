@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 from fly_ruler_core import artifacts
-from fly_ruler_core.artifacts.manifest import LAYOUT_VERSION, SCHEMA_VERSION
+from fly_ruler_core.artifacts.manifest import _LAYOUT_VERSION, _SCHEMA_VERSION
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 
 
@@ -16,13 +16,15 @@ class InspectableModel(Protocol):
     """编译模型和批量模型已有的只读检查入口。"""
 
     @property
-    def program(self) -> ModelProgram: ...
+    def program(self) -> ModelProgram:
+        """提供用于只读拓扑投影的后端无关模型程序，不触发重新编译。"""
+        ...
 
 
 type GraphSource = InspectableModel | ModelProgram | TargetProgram | str | Path
 
 
-def snapshot(source: GraphSource) -> bytes:
+def _snapshot(source: GraphSource) -> bytes:
     """解析明确输入并序列化一次；不持有原模型或监视源文件。"""
     if isinstance(source, ModelProgram):
         return json.dumps(dict(source.system_ir), ensure_ascii=False).encode()
@@ -40,8 +42,8 @@ def snapshot(source: GraphSource) -> bytes:
                 continue
             if (
                 isinstance(raw, dict)
-                and raw.get("schema_version") == SCHEMA_VERSION
-                and raw.get("layout_version") == LAYOUT_VERSION
+                and raw.get("schema_version") == _SCHEMA_VERSION
+                and raw.get("layout_version") == _LAYOUT_VERSION
             ):
                 candidates.append(path)
         if not candidates:

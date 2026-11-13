@@ -39,7 +39,7 @@ store: Path | None = None
 
 可写缓存根；None表示由操作持有临时工作目录。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:271`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:276`
 
 <a id="operationcontext-cache"></a>
 
@@ -51,7 +51,7 @@ cache: Literal['reuse', 'refresh', 'readonly'] = 'reuse'
 
 复用、重建或只读；只读必须给出显式store。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:273`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:278`
 
 <a id="operationcontext-verbosity"></a>
 
@@ -63,7 +63,7 @@ verbosity: CompilationVerbosity = 'quiet'
 
 编译事件的终端报告详细程度。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:275`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:280`
 
 <a id="operationcontext-color"></a>
 
@@ -75,7 +75,7 @@ color: bool = True
 
 是否启用终端报告颜色。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:277`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:282`
 
 <a id="operationcontext-parallel_jobs"></a>
 
@@ -87,7 +87,7 @@ parallel_jobs: int | None = None
 
 CMake构建并发；不改变目标内容身份。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:280`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:285`
 
 <a id="operationcontext-build_verbose"></a>
 
@@ -99,7 +99,7 @@ build_verbose: bool = False
 
 是否记录实际编译与链接命令。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:282`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:287`
 
 <a id="operationcontext-stream_output"></a>
 
@@ -111,7 +111,7 @@ stream_output: bool = True
 
 是否同步CMake输出；完整日志仍保存。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:284`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:289`
 
 <a id="operationcontext-__init__"></a>
 
@@ -123,7 +123,7 @@ def __init__(store: Path | None = None, cache: Literal['reuse', 'refresh', 'read
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:267`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:272`
 
 <a id="compilationevent"></a>
 
@@ -143,7 +143,7 @@ class CompilationEvent
 | <code>status</code> | <code>CompilationEventStatus</code> | <code>—</code> | 事件状态。 |
 | <code>elapsed_seconds</code> | <code>float \| None</code> | <code>None</code> | 该阶段耗时（秒），未知时为 None。 |
 | <code>message</code> | <code>str</code> | <code>''</code> | 可读说明，默认空字符串。 |
-| <code>details</code> | <code>dict[str, str \| int \| float \| bool]</code> | <code>dict()</code> | 附加的标量细节，默认空字典。 |
+| <code>details</code> | <code>Mapping[str, str \| int \| float \| bool]</code> | <code>dict()</code> | 附加的标量细节，默认空字典。 |
 
 <a id="compilationevent-stage"></a>
 
@@ -155,7 +155,7 @@ stage: str
 
 事件所属阶段。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:77`
 
 <a id="compilationevent-status"></a>
 
@@ -167,7 +167,7 @@ status: CompilationEventStatus
 
 事件状态。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:79`
 
 <a id="compilationevent-elapsed_seconds"></a>
 
@@ -179,7 +179,7 @@ elapsed_seconds: float | None = None
 
 该阶段耗时（秒），未知时为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:81`
 
 <a id="compilationevent-message"></a>
 
@@ -191,21 +191,21 @@ message: str = ''
 
 可读说明。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:83`
 
 <a id="compilationevent-details"></a>
 
 #### `details`
 
 ```python
-details: dict[str, str | int | float | bool] = field(default_factory=dict)
+details: Mapping[str, str | int | float | bool] = field(default_factory=dict)
 ```
 
 附加的标量细节。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:85`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:65`
 
 <a id="compilationreport"></a>
 
@@ -237,7 +237,7 @@ operation: Literal['compile', 'codegen']
 
 操作种类。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:83`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:105`
 
 <a id="compilationreport-name"></a>
 
@@ -249,7 +249,7 @@ name: str
 
 模型名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:85`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:107`
 
 <a id="compilationreport-target"></a>
 
@@ -261,7 +261,7 @@ target: str
 
 目标后端或工程位置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:87`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:109`
 
 <a id="compilationreport-total_seconds"></a>
 
@@ -273,7 +273,7 @@ total_seconds: float
 
 操作总耗时（秒）。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:89`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:111`
 
 <a id="compilationreport-events"></a>
 
@@ -285,9 +285,9 @@ events: tuple[CompilationEvent, ...]
 
 按发生顺序记录的事件元组。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:91`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:113`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:93`
 
 <a id="compilationverbosity"></a>
 
@@ -299,4 +299,4 @@ type CompilationVerbosity = Literal['quiet', 'summary', 'detailed', 'debug']
 
 编译输出详细程度，决定哪些事件被打印。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:24`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operation.py:33`

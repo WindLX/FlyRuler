@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Generic, cast
 
 from typing_extensions import TypeVar
 
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 
 from .description import ModelDescription
 from .settings import ModelSettings

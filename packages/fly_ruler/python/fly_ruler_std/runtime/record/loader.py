@@ -14,14 +14,15 @@ from typing import cast
 
 import numpy as np
 import polars as pl
-from fly_ruler_core.runtime.batch import BatchModel
-from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime import BatchModel, RuntimeInstance
 
 from .types import JsonObject
 
 
 @dataclass(frozen=True)
 class _ColumnInfo:
+    """一个逻辑变量对应的 Parquet 列索引与原始张量形状。"""
+
     col_indices: list[int]
     shape: list[int]
 
@@ -49,7 +50,7 @@ class Loader:
         filename: str = "simulation_data",
         *,
         model: RuntimeInstance | BatchModel | None = None,
-    ):
+    ) -> None:
         """从输出目录加载 parquet 与元数据并建立路径索引。
 
         Args:

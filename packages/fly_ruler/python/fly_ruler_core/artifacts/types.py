@@ -1,4 +1,4 @@
-"""Artifact file roles and verified closure handles."""
+"""产物文件角色及已校验文件闭包的类型化句柄。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from fly_ruler_core.operation import CompilationReport
+
 
 type ArtifactKind = Literal[
     "system",
@@ -130,6 +131,7 @@ class Artifact:
     )
 
     def __post_init__(self) -> None:
+        """复制文件、依赖及元数据顶层映射并提供只读视图，固定闭包成员所有权。"""
         object.__setattr__(self, "files", MappingProxyType(dict(self.files)))
         object.__setattr__(
             self, "dependencies", MappingProxyType(dict(self.dependencies))
@@ -214,8 +216,6 @@ class ArtifactDraft:
     """生成这些文件时收集的可选诊断。"""
 
     def __post_init__(self) -> None:
+        """快照草稿文件角色与元数据顶层映射；不持有或序列化执行资源。"""
         object.__setattr__(self, "files", MappingProxyType(dict(self.files)))
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
-
-
-__all__: list[str] = []

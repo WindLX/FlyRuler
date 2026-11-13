@@ -13,6 +13,7 @@ import argparse
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import cast
 
 import numpy as np
 from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
@@ -193,7 +194,7 @@ def run(output: Path) -> None:
 
     async def update_context(ctx: SimulationContext) -> None:
         await asyncio.sleep(0)
-        ctx.state["updates"] = int(ctx.state.get("updates", 0)) + 1
+        ctx.state["updates"] = cast(int, ctx.state.get("updates", 0)) + 1
         ctx.data["last_wall_time"] = ctx.wall_time
 
     # 200 Hz、stage="io" 的单个异步任务；仍用 BLOCKING 模式提交给事件循环调度。
@@ -232,7 +233,7 @@ def run(output: Path) -> None:
 
     async def count_tick(ctx: SimulationContext) -> None:
         # 累加计数后让出事件循环，避免协程长时间独占。
-        ctx.data["ticks"] = int(ctx.data.get("ticks", 0)) + 1
+        ctx.data["ticks"] = cast(int, ctx.data.get("ticks", 0)) + 1
         await asyncio.sleep(0)
 
     helper_async_stats = asyncio.run(

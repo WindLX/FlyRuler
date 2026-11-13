@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -32,14 +36,10 @@ def prepare(
         ValueError: 模型检查、积分方法或资源准备失败。
         FileNotFoundError: 只读准备缓存未命中。
     """
-    import json
-    from dataclasses import replace
-    from pathlib import Path
-    from tempfile import TemporaryDirectory
 
     from fly_ruler_core._core import PyCompiledPlan
-    from fly_ruler_core.artifacts._assets import read_assets, write_assets
-    from fly_ruler_core.artifacts.publication import staged_output
+    from fly_ruler_core.artifacts._assets import _read_assets, _write_assets
+    from fly_ruler_core.artifacts.publication import _staged_output
     from fly_ruler_core.artifacts.store import _ArtifactStore
     from fly_ruler_core.artifacts.types import Artifact, ArtifactFile
     from fly_ruler_core.integrator._catalog import _get_tableau
@@ -75,6 +75,7 @@ def prepare(
         destination = store.locate(definition.name, "plan", cache_key)
 
         def _cached() -> Artifact | None:
+            """按本次准备策略读取完整缓存；刷新不复用、只读缺失失败，损坏条目不静默修补。"""
             if context.cache == "refresh":
                 return None
             try:
@@ -97,7 +98,7 @@ def prepare(
                 if artifact is None:
                     plan = _compile_plan(definition)
                     resources, assets = _prepare_resources(plan, definition.assets)
-                    with staged_output(destination, overwrite=True) as stage:
+                    with _staged_output(destination, overwrite=True) as stage:
                         files = {
                             ArtifactFile.COMPILED_PLAN: stage / "compiled_plan.bin.zst",
                             ArtifactFile.SYSTEM_IR: stage / "system_ir.json",
@@ -116,7 +117,7 @@ def prepare(
                         )
                         if assets:
                             files[ArtifactFile.ASSETS] = stage / "assets.npz"
-                            write_assets(files[ArtifactFile.ASSETS], assets)
+                            _write_assets(files[ArtifactFile.ASSETS], assets)
                         store.publish(
                             stage,
                             kind="plan",
@@ -138,7 +139,7 @@ def prepare(
             )
         )
         assets = (
-            SourceAssets(read_assets(artifact.file(ArtifactFile.ASSETS)))
+            SourceAssets(_read_assets(artifact.file(ArtifactFile.ASSETS)))
             if ArtifactFile.ASSETS in artifact.files
             else SourceAssets({})
         )

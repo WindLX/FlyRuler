@@ -30,11 +30,11 @@ class PreparedResources
 
 **运算符**
 
-| 运算符             | 方法                                     | 说明 |
-| ------------------ | ---------------------------------------- | ---- |
-| <code>[]</code>    | <code>&#95;&#95;getitem&#95;&#95;</code> | —    |
-| <code>迭代</code>  | <code>&#95;&#95;iter&#95;&#95;</code>    | —    |
-| <code>len()</code> | <code>&#95;&#95;len&#95;&#95;</code>     | —    |
+| 运算符 | 方法 | 说明 |
+| --- | --- | --- |
+| <code>[]</code> | <code>&#95;&#95;getitem&#95;&#95;</code> | 解码指定路径的独立资源投影，调用方修改嵌套容器不会改变保存事实。 |
+| <code>迭代</code> | <code>&#95;&#95;iter&#95;&#95;</code> | 按固定的排序路径遍历，不批量反序列化全部资源。 |
+| <code>len()</code> | <code>&#95;&#95;len&#95;&#95;</code> | 返回完整准备资源的路径数，不按目标活根裁剪。 |
 
 <a id="preparedresources-to_dict"></a>
 
@@ -52,6 +52,6 @@ def to_dict() -> dict[str, dict[str, object]]
 | --- | --- |
 | <code>dict[str, dict[str, object]]</code> | 按完整路径索引的 JSON 安全字典；修改不影响模型资源。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/resources/_prepared.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/resources/_prepared.py:56`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/model/resources/_prepared.py:25`

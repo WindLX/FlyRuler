@@ -24,7 +24,7 @@
 
 内部按 `_VariableItem` 组织，每个变量的 `start`/`size` 来自计划里的布局（`layout.rs` 的产物），所以视图不需要自己算偏移。**视图只读计划，不读声明**——这是缓存命中时行为一致的前提。
 
-`runtime/backend.py` 里的 `NumPyRuntime`、CasADi 的数值/符号运行时与 `JAXRuntime` 把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载连续、离散、约束与物理流函数，不携带编译分析。
+`runtime/backend.py` 里的 `_NumPyRuntime`、CasADi 的数值/符号运行时与 `_JAXRuntime` 把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载连续、离散、约束与物理流函数，不携带编译分析。
 
 ## 执行函数与结果
 
@@ -39,7 +39,7 @@
 
 ## native 与批量模型
 
-- `runtime/native.py` 的 `load_native_functions` 把编译好的扩展加载成运行时函数；`normalize_native_output` 与 `shared_time_buffer` 负责形状与缓冲区约束，`_NativeModule` 是扩展必须满足的接口。
+- `runtime/native.py` 的 `_load_native_functions` 把编译好的扩展加载成运行时函数；`_normalize_native_output` 与 `_shared_time_buffer` 负责形状与缓冲区约束，`_NativeModule` 是扩展必须满足的接口。
 - `runtime/batch.py` 的 `BatchModel` 与 `BatchVariableView` 是批量版本：每次调用的向量多一个批维（`(batch, dim)`）；时间序列另由调用方累积，`_BatchStep`、`_BatchDiscrete`、`_BatchConstrain`、`_BatchFlow` 分别包装连续、离散、约束和物理流入口。native 路径的批量大小由 `NativeBatchTarget` 固定进产物，运行期不能改。
 
 ## 积分器

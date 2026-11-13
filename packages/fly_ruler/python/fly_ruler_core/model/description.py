@@ -89,6 +89,7 @@ class VariableInfo:
 
 
 def _variable_infos(refs: list[PyVariableRefPlan]) -> tuple[VariableInfo, ...]:
+    """按规范计划顺序投影变量维数与偏移，重名短名称由完整路径区分。"""
     raw_names = [ref.name for ref in refs]
     duplicate_names = {name for name in raw_names if raw_names.count(name) > 1}
     infos: list[VariableInfo] = []
@@ -156,6 +157,7 @@ class ModelDescription:
     """按完整路径匹配的状态存储与切空间配对。"""
 
     def __post_init__(self) -> None:
+        """快照变量空间映射并提供只读视图，防止外部改写规范布局集合。"""
         object.__setattr__(self, "spaces", MappingProxyType(dict(self.spaces)))
 
     @classmethod
@@ -245,6 +247,7 @@ class OptimizationReport:
 
 
 def _optimization_report(plan: PyCompiledPlan, *, enabled: bool) -> OptimizationReport:
+    """按实际执行根汇总依赖裁切结果，区分保留计算与被移除的声明。"""
     roots: set[tuple[str, str, str]] = set()
     for path, program in plan.block_programs.items():
         for kind, names in (

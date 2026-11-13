@@ -8,16 +8,16 @@ import numpy as np
 import pytest
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.codegen.casadi.native_resources import (
-    NativeResourcePlan,
-    add_interpolation,
-    build_interpolation,
-    emit_resource_adapter,
+    _add_interpolation,
+    _build_interpolation,
+    _emit_resource_adapter,
+    _NativeResourcePlan,
 )
 from fly_ruler_core.codegen.casadi.resources import (
     build_cubic_interpolant,
     build_linear_interpolant,
 )
-from fly_ruler_core.codegen.python.analysis import analyze_plan
+from fly_ruler_core.codegen.python.analysis import _analyze_plan
 from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 
 
@@ -26,22 +26,22 @@ from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 def test_resource_input_value_and_mixed_ad(method, shape, tmp_path):
     grids = [np.linspace(-1, 2, n) ** 3 for n in shape]
     values = np.random.default_rng(215).normal(size=(*shape, 3))
-    plan = NativeResourcePlan()
+    plan = _NativeResourcePlan()
     if method == "cubic":
         cubic = _prepare_cubic(grids, values)
-        layout = add_interpolation(
+        layout = _add_interpolation(
             plan, "Root::table", cubic.breaks, cubic.coefficients, basis=cubic.basis
         )
         reference = build_cubic_interpolant(
             "reference", cubic.breaks, cubic.basis, cubic.coefficients, shape, 3
         )
     else:
-        layout = add_interpolation(plan, "Root::table", grids, values)
+        layout = _add_interpolation(plan, "Root::table", grids, values)
         reference = build_linear_interpolant(
             "reference", grids, values.reshape((-1, 3), order="F").T
         )
     plan.seal()
-    native = build_interpolation("native_table", plan, layout)
+    native = _build_interpolation("native_table", plan, layout)
     q = ca.MX.sym("q", len(shape))
     direction = ca.DM(np.arange(1, len(shape) + 1))
     expected = reference(q)
@@ -86,7 +86,7 @@ def test_resource_input_value_and_mixed_ad(method, shape, tmp_path):
 
 
 def test_layout_alignment_and_payload(tmp_path):
-    plan = NativeResourcePlan()
+    plan = _NativeResourcePlan()
     a = plan.add("Root::table", "grid", [1, 2, 3])
     b = plan.add("Root::table", "values", np.arange(12).reshape(3, 4))
     assert a.offset == 0 and b.offset == 8
@@ -109,11 +109,11 @@ def test_layout_alignment_and_payload(tmp_path):
 def test_cpp_adapter_loads_in_new_process_after_move(mode, tmp_path):
     import shutil
 
-    plan = NativeResourcePlan()
+    plan = _NativeResourcePlan()
     plan.add("Root::table", "values", [2, 3, 5])
     plan.seal()
     root = tmp_path / "source"
-    resources = emit_resource_adapter(plan, root, identity="model_215", mode=mode)
+    resources = _emit_resource_adapter(plan, root, identity="model_215", mode=mode)
     (root / "main.cpp").write_text(
         '#include "native_resources.hpp"\n'
         "int main(int argc, char** argv) {\n"
@@ -465,8 +465,8 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
 
     import fly_ruler_core as core
     from fly_ruler_core import api as fr
-    from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
-    from fly_ruler_core.codegen.casadi.units import emit_c_units
+    from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
+    from fly_ruler_core.codegen.casadi.units import _emit_c_units
 
     rng = np.random.default_rng(215)
     size, per_row = 680, 62
@@ -499,12 +499,12 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
             target=targets.casadi,
         )
     )
-    lowered, resource_plan = lower_native_program(
+    lowered, resource_plan = _lower_native_program(
         reference.program.plan,
         reference.description,
         reference.settings,
         reference.function_set.graph,
-        analysis=analyze_plan(
+        analysis=_analyze_plan(
             reference.program.plan,
             "casadi",
             prune_unused=reference.options.prune_unused,
@@ -526,7 +526,7 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
     np.testing.assert_allclose(
         np.asarray(actual).reshape(-1), oracle, atol=1e-12, rtol=1e-12
     )
-    emitted = emit_c_units(
+    emitted = _emit_c_units(
         [lowered.continuous, lowered.constrain, lowered.discrete, lowered.flow],
         tmp_path,
         resource_abi_version=1,

@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import numpy as np
-from fly_ruler_core.runtime.backend import CasadiArray, JaxArray, NumpyArray
+from fly_ruler_core.runtime import CasadiArray, JaxArray, NumpyArray
 
 type RecordKind = Literal["x", "xd", "y", "u", "p", "effect"]
 

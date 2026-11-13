@@ -35,7 +35,7 @@ density: Signal
 
 空气密度 (kg/m³)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:24`
 
 <a id="atmresult-pressure"></a>
 
@@ -47,7 +47,7 @@ pressure: Signal
 
 静压 (Pa)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:26`
 
 <a id="atmresult-temperature"></a>
 
@@ -59,7 +59,7 @@ temperature: Signal
 
 温度 (K)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:23`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:28`
 
 <a id="atmresult-speed_of_sound"></a>
 
@@ -71,7 +71,7 @@ speed_of_sound: Signal
 
 声速 (m/s)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:25`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:30`
 
 <a id="atmresult-pressure_ratio"></a>
 
@@ -83,7 +83,7 @@ pressure_ratio: Signal
 
 压力比 `p / p0`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:27`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:32`
 
 <a id="atmresult-density_ratio"></a>
 
@@ -95,7 +95,7 @@ density_ratio: Signal
 
 密度比 `rho / rho0`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:29`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:34`
 
 <a id="atmresult-sqrt_density_ratio"></a>
 
@@ -107,7 +107,7 @@ sqrt_density_ratio: Signal
 
 密度比的平方根 `sqrt(rho / rho0)`，用于当量空速换算。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:36`
 
 <a id="atmresult-temp_ratio"></a>
 
@@ -119,9 +119,9 @@ temp_ratio: Signal
 
 温度比 `T / T0`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:38`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:16`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:21`
 
 <a id="atmos76"></a>
 
@@ -159,4 +159,4 @@ def AirData():
     fr.output("density", atmosphere.density, dim=(1,), unit="kg/m^3")
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/atmosphere.py:42`

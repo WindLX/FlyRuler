@@ -687,7 +687,7 @@ def python() -> str
 ### `start`
 
 ```python
-def start(view: View, *, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) -> WebServer
+def start(view: View, *, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) -> _WebServer
 ```
 
 后台启动固定快照，服务就绪后返回url/close/上下文句柄。
@@ -703,11 +703,11 @@ def start(view: View, *, host: str = '127.0.0.1', port: int = 0, open_browser: b
 
 **返回**
 
-| 类型                   | 说明                                           |
-| ---------------------- | ---------------------------------------------- |
-| <code>WebServer</code> | 具有url、close与上下文管理能力的就绪服务句柄。 |
+| 类型                    | 说明                                           |
+| ----------------------- | ---------------------------------------------- |
+| <code>_WebServer</code> | 具有url、close与上下文管理能力的就绪服务句柄。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:8`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:9`
 
 <a id="serve"></a>
 
@@ -728,4 +728,4 @@ def serve(view: View, *, host: str = '127.0.0.1', port: int = 18000, open_browse
 | <code>port</code> | <code>int</code> | <code>18000</code> | 监听端口，0由系统分配，固定端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 就绪后是否打开浏览器。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:32`

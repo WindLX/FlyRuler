@@ -53,14 +53,16 @@ sys.meta_path.insert(0, NoPreparation())
 """
 
 
-def test_declaration_does_not_import_codegen_or_scipy(tmp_path):
+def test_declaration_does_not_import_lowering_or_scipy(tmp_path):
     code = (
         _BLOCK_MATH
         + """
 class NoCodegen(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if (fullname == "fly_ruler_core.codegen"
-            or fullname.startswith("fly_ruler_core.codegen.")):
+        if fullname.startswith("fly_ruler_core.codegen") and fullname not in {
+            "fly_ruler_core.codegen", "fly_ruler_core.codegen.options",
+            "fly_ruler_core.codegen.errors", "fly_ruler_core.codegen._types",
+        }:
             raise AssertionError("declaration imported codegen: " + fullname)
 sys.meta_path.insert(0, NoCodegen())
 from fly_ruler_core import api as fr

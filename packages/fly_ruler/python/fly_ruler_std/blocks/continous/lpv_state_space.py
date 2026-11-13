@@ -59,17 +59,20 @@ class LPVStateSpaceConfig(BaseModel, arbitrary_types_allowed=True, extra="forbid
     @field_validator("A", "B", "C", "D", mode="before")
     @classmethod
     def _arrays(cls, value: object) -> NDArray[np.float64]:
+        """把配置矩阵表解析为有限实数数组，统一后续维数验证所用表示。"""
         return _real_array(value)
 
     @field_validator("grids", mode="before")
     @classmethod
     def _axes(cls, value: object) -> tuple[NDArray[np.float64], ...]:
+        """逐轴解析网格序列为实数数组，拒绝非序列网格容器。"""
         if not isinstance(value, tuple | list):
             raise ValueError("grids must be a tuple or list of grid axes")
         return tuple(_real_array(axis) for axis in value)
 
     @model_validator(mode="after")
     def _validate_tables(self) -> Self:
+        """校验网格长度、单调性与四个矩阵表的网格维及状态空间维数。"""
         if not self.grids:
             raise ValueError("LPVStateSpace requires at least one grid axis")
         minimum = 2 if self.method == "linear" else 4

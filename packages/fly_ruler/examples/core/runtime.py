@@ -32,16 +32,19 @@ from fly_ruler_core.model.description import (
 from fly_ruler_core.model.target import TargetDescription, TargetKind
 
 # 具体运行类型来自 runtime，而 DSL 声明单独从 api 导入。
-from fly_ruler_core.runtime import CasadiFunctionSet, CasadiFunctionView, ObserveFn
-from fly_ruler_core.runtime.backend import (
+from fly_ruler_core.runtime import (
     BuildValue,
     CasadiArray,
     CasadiDMArray,
+    CasadiFunctionSet,
+    CasadiFunctionView,
     CasadiMXArray,
     CasadiSXArray,
+    ContinuousResult,
+    DiscreteResult,
+    ObserveFn,
     RuntimeInput,
 )
-from fly_ruler_core.runtime.functions import ContinuousResult, DiscreteResult
 
 
 # #region 04-run-1

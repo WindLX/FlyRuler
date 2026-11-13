@@ -44,7 +44,7 @@ metadata: Mapping[str, object]
 
 返回清单元数据，不读取执行文件。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:34`
 
 <a id="artifactreader-kind"></a>
 
@@ -56,7 +56,7 @@ kind: str
 
 返回外部产物或内部阶段种类。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:38`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:39`
 
 <a id="artifactreader-has_file"></a>
 
@@ -80,7 +80,7 @@ def has_file(role: str) -> bool
 | ----------------- | ---------------------- |
 | <code>bool</code> | 是否存在该角色的声明。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:76`
 
 <a id="artifactreader-file"></a>
 
@@ -111,7 +111,7 @@ def file(role: str) -> Path
 | <code>ValueError</code>        | 文件角色缺失、重复或内容校验失败。 |
 | <code>FileNotFoundError</code> | 声明文件在磁盘上缺失。             |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:84`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:87`
 
 <a id="artifactreader-topology"></a>
 
@@ -129,7 +129,7 @@ def topology() -> Mapping[str, object]
 | --------------------------------- | ---------------- |
 | <code>Mapping[str, object]</code> | 规范系统IR映射。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:116`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:120`
 
 <a id="artifactreader-describe"></a>
 
@@ -147,6 +147,6 @@ def describe() -> Mapping[str, object]
 | --- | --- |
 | <code>Mapping[str, object]</code> | 包含settings、spaces、initial_values与实际functions能力的映射。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:124`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:128`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:19`

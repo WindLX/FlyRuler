@@ -10,6 +10,11 @@ from __future__ import annotations
 from fly_ruler_core import api as fr
 from fly_ruler_core.api.types import Signal
 
+__all__ = [
+    "Quaternion",
+    "RotationMatrix",
+]
+
 
 class Quaternion:
     """四元数运算的静态方法集合，供 `@fr.block` 声明使用。"""
@@ -690,9 +695,3 @@ class RotationMatrix:
             ```
         """
         return Quaternion.from_matrix(rotation_matrix)
-
-
-__all__ = [
-    "Quaternion",
-    "RotationMatrix",
-]

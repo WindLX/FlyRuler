@@ -1,13 +1,14 @@
 """Python View的阻塞与后台网页入口。"""
 
-from .._web.server import WebServer, start_app
-from .app import create_app
+from fly_ruler_std.runtime._web.server import _start_app, _WebServer
+
+from .app import _create_app
 from .model import View
 
 
 def start(
     view: View, *, host: str = "127.0.0.1", port: int = 0, open_browser: bool = True
-) -> WebServer:
+) -> _WebServer:
     """后台启动固定快照，服务就绪后返回url/close/上下文句柄。
 
     Args:
@@ -19,12 +20,12 @@ def start(
     Returns:
         具有url、close与上下文管理能力的就绪服务句柄。
     """
-    return start_app(
-        create_app(view),
+    return _start_app(
+        _create_app(view),
         host=host,
         port=port,
         open_browser=open_browser,
-        server_type=WebServer,
+        server_type=_WebServer,
     )
 
 

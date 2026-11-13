@@ -11,7 +11,7 @@ from numpy.typing import NDArray
 from .model import CurveData
 
 
-def indices(
+def _indices(
     curve: CurveData, width: int, xmin: float | None, xmax: float | None
 ) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
     """按像素宽度生成概览索引，放大到少量点时原样返回。"""
@@ -60,11 +60,11 @@ def indices(
     return np.unique(np.concatenate((np.asarray(keep, dtype=np.int64), edges))), gaps
 
 
-def display(
+def _display(
     curve: CurveData, width: int, xmin: float | None = None, xmax: float | None = None
 ) -> bytes:
     """返回小端float64交错(x,y)；断点统一编码为NaN对。"""
-    chosen, gaps = indices(curve, width, xmin, xmax)
+    chosen, gaps = _indices(curve, width, xmin, xmax)
     result = np.column_stack((curve.x[chosen], curve.y[chosen])).astype("<f8")
     invalid = ~np.isfinite(result).all(axis=1)
     result[invalid] = np.nan
@@ -72,7 +72,7 @@ def display(
     return result.tobytes()
 
 
-def nearest(
+def _nearest(
     curve: CurveData, x: float, y: float | None = None
 ) -> dict[str, int | float]:
     """查询原始样本；给出y时使用当前XY坐标中的欧氏距离。"""

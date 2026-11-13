@@ -2,35 +2,47 @@
 
 from __future__ import annotations
 
-from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
 from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
 from fly_ruler_core.model.program import TargetProgram
-from fly_ruler_core.runtime.backend import CasadiDMArray, JaxArray, NumpyArray
-from fly_ruler_core.runtime.bound import BoundProgram
-from fly_ruler_core.runtime.python import bind_source
+
+from .backend import (
+    CasadiDMArray,
+    JaxArray,
+    NumpyArray,
+    _CasADiDMRuntime,
+    _JAXRuntime,
+    _NumPyRuntime,
+)
+from .bound import BoundProgram
+from .protocols import BackendRuntime, RuntimeOps
+from .python import _bind_source
+
+__all__ = ["numpy", "jax", "casadi"]
 
 
 def _numpy_ops() -> type[RuntimeOps[NumpyArray]]:
-    from fly_ruler_core.runtime.backend import NumPyRuntime
+    """按需加载 NumPy 的数组打包操作，不创建运行模型。"""
 
-    return NumPyRuntime
+    return _NumPyRuntime
 
 
 def _jax_ops() -> type[RuntimeOps[JaxArray]]:
-    from fly_ruler_core.runtime.backend import JAXRuntime
+    """选择 JAX 数组打包操作；具体可选依赖在首次数组操作时加载。"""
 
-    return JAXRuntime
+    return _JAXRuntime
 
 
 def _casadi_ops() -> type[RuntimeOps[CasadiDMArray]]:
-    from fly_ruler_core.runtime.backend import CasADiDMRuntime
+    """选择数值 DM 数组操作，不把符号类型当作原生数值结果。"""
 
-    return CasADiDMRuntime
+    return _CasADiDMRuntime
 
 
 def _bind_casadi(target: TargetProgram[object]) -> BoundProgram[CasadiDMArray]:
-    from fly_ruler_core.artifacts.casadi import read_graph
-    from fly_ruler_core.runtime.casadi import bind_graph
+    """读取已保存图及默认值并绑定数值和符号入口，不请求原提供者重新构图。"""
+    from fly_ruler_core.artifacts.casadi import _read_graph
+
+    from .casadi import _bind_graph
 
     program = target.program
     defaults = _pack_initial(
@@ -39,17 +51,18 @@ def _bind_casadi(target: TargetProgram[object]) -> BoundProgram[CasadiDMArray]:
     )
 
     def default_p() -> CasadiDMArray:
+        """按参数空间维数创建新的 DM 默认向量，不复用可写调用状态。"""
         return _casadi_ops().array(
             defaults, (program.description.spaces["p"].total_size,)
         )
 
-    functions = bind_graph(read_graph(target.artifact.files), default_p)
+    functions = _bind_graph(_read_graph(target.artifact.files), default_p)
     return BoundProgram(functions.numeric, functions)
 
 
-numpy: BackendRuntime[NumpyArray] = BackendRuntime("numpy", _numpy_ops, bind_source)
+numpy: BackendRuntime[NumpyArray] = BackendRuntime("numpy", _numpy_ops, _bind_source)
 """绑定已保存 NumPy 目标的内置执行提供者。"""
-jax: BackendRuntime[JaxArray] = BackendRuntime("jax", _jax_ops, bind_source)
+jax: BackendRuntime[JaxArray] = BackendRuntime("jax", _jax_ops, _bind_source)
 """绑定已保存 JAX 目标的内置执行提供者。"""
 casadi: BackendRuntime[CasadiDMArray] = BackendRuntime(
     "casadi",
@@ -57,5 +70,3 @@ casadi: BackendRuntime[CasadiDMArray] = BackendRuntime(
     _bind_casadi,
 )
 """绑定已保存 CasADi 目标的内置执行提供者。"""
-
-__all__ = ["numpy", "jax", "casadi"]

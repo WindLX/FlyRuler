@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass
 
-from fly_ruler_core.runtime.functions import CasadiFunctionSet, RuntimeFunctions
+from .functions import CasadiFunctionSet, RuntimeFunctions
+
+__all__ = ["BoundProgram"]
 
 
 @dataclass(frozen=True)
@@ -13,6 +15,3 @@ class BoundProgram[ArrayT]:
     """绑定后的连续、离散、约束、流与观测函数。"""
     casadi: CasadiFunctionSet | None = None
     """保存图的数值及符号适配；非 CasADi 目标为 None。"""
-
-
-__all__ = ["BoundProgram"]

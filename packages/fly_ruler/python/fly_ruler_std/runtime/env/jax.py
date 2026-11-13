@@ -2,23 +2,21 @@
 
 from __future__ import annotations
 
-from fly_ruler_core.runtime import providers
-from fly_ruler_core.runtime.backend import JaxArray
-from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime import JaxArray, RuntimeInstance, providers
 
 from .base import (
     EnvironmentRuntime,
     FlyRulerEnv,
     FlyRulerVectorizedEnv,
     _register_state_pytree,
-    scalar_runtime,
+    _scalar_runtime,
 )
 
 
 class JaxEnv(FlyRulerEnv[JaxArray]):
     """在 JAX backend 上执行单个模型环境，并注册 State PyTree。"""
 
-    def __init__(self, model: RuntimeInstance[JaxArray]):
+    def __init__(self, model: RuntimeInstance[JaxArray]) -> None:
         """封装 JAX 编译模型。
 
         Args:
@@ -39,7 +37,7 @@ class JaxEnv(FlyRulerEnv[JaxArray]):
             raise TypeError(f"JaxEnv requires jax backend, got {model.backend.name}")
         _register_state_pytree()
         super().__init__(
-            scalar_runtime(model, lambda value: jnp.asarray(value)),
+            _scalar_runtime(model, lambda value: jnp.asarray(value)),
             array_type=jax.Array,
         )
 
@@ -47,7 +45,7 @@ class JaxEnv(FlyRulerEnv[JaxArray]):
 class JaxVectorizedEnv(FlyRulerVectorizedEnv[JaxArray]):
     """使用 `jax.vmap` 并行执行固定数量的 JAX 环境。"""
 
-    def __init__(self, model: RuntimeInstance[JaxArray], num_envs: int):
+    def __init__(self, model: RuntimeInstance[JaxArray], num_envs: int) -> None:
         """封装 JAX 模型并按 `num_envs` 向量化函数。
 
         Args:

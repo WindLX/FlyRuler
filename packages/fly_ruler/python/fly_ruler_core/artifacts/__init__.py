@@ -12,7 +12,7 @@ from typing import (
     TYPE_CHECKING,
 )
 
-from fly_ruler_core.artifacts.reader import ArtifactReader
+from .reader import ArtifactReader
 
 if TYPE_CHECKING:
     from fly_ruler_core.model.program import ModelProgram, TargetProgram
@@ -24,6 +24,18 @@ from .types import (
     ArtifactFile,
     ArtifactKind,
 )
+
+__all__ = [
+    "Artifact",
+    "ArtifactKind",
+    "ArtifactCachePolicy",
+    "open",
+    "read_program",
+    "read_target",
+    "save",
+    "ArtifactReader",
+    "ArtifactFile",
+]
 
 
 def open(path: str | Path) -> ArtifactReader:
@@ -47,7 +59,7 @@ def read_program(path: str | Path) -> ModelProgram:
     Returns:
         不依赖原始Python模型构造函数的ModelProgram。
     """
-    from .codec import read_program as decode
+    from .codec import _read_program as decode
 
     return decode(path)
 
@@ -65,7 +77,7 @@ def read_target(path: str | Path) -> TargetProgram:
         ValueError: 产物不是受支持的目标，或声明的文件损坏。
         FileNotFoundError: 闭包中声明的文件缺失。
     """
-    from .codec import read_target as decode
+    from .codec import _read_target as decode
 
     return decode(path)
 
@@ -86,19 +98,6 @@ def save(
     Returns:
         保存目录的绝对路径。
     """
-    from fly_ruler_core.artifacts.publication import save as write
+    from .publication import _save as write
 
     return write(value, output_dir=output_dir, overwrite=overwrite)
-
-
-__all__ = [
-    "Artifact",
-    "ArtifactKind",
-    "ArtifactCachePolicy",
-    "open",
-    "read_program",
-    "read_target",
-    "save",
-    "ArtifactReader",
-    "ArtifactFile",
-]

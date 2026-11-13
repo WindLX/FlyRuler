@@ -21,12 +21,12 @@ from numpy.typing import ArrayLike, NDArray
 
 from fly_ruler_core.model.assets import _PAYLOADS
 
-RESOURCE_ABI_VERSION = 1
-RESOURCE_LAYOUT_VERSION = 1
+_RESOURCE_ABI_VERSION = 1
+_RESOURCE_LAYOUT_VERSION = 1
 
 
 @dataclass(frozen=True)
-class NativeResourceEntry:
+class _NativeResourceEntry:
     """一个连续消费视图；offset/count 的单位为 float64 元素。"""
 
     path: str
@@ -37,6 +37,7 @@ class NativeResourceEntry:
     source_assets: tuple[str, ...] = ()
 
     def metadata(self) -> dict[str, object]:
+        """投影资源来源、角色、逻辑形状及连续存储偏移，供部署描述和加载核对。"""
         return {
             "path": self.path,
             "source_assets": self.source_assets,
@@ -50,11 +51,12 @@ class NativeResourceEntry:
         }
 
 
-class NativeResourcePlan:
+class _NativeResourcePlan:
     """构图时收集消费布局；冻结后交给两种部署 adapter。"""
 
     def __init__(self) -> None:
-        self.entries: list[NativeResourceEntry] = []
+        """建立本次目标独有的资源登记表；封口前不允许消费最终符号布局。"""
+        self.entries: list[_NativeResourceEntry] = []
         self._arrays: list[NDArray[np.float64]] = []
         self._size = 0
         self._symbol = ca.MX.sym("native_resources", 0)
@@ -62,7 +64,7 @@ class NativeResourcePlan:
 
     def add(
         self, path: str, role: str, values: ArrayLike, *, source: object = None
-    ) -> NativeResourceEntry:
+    ) -> _NativeResourceEntry:
         """收集已准备的数值布局，不执行拟合或运行期结构提取。"""
         if self._sealed:
             raise RuntimeError("Native resource layout is already sealed")
@@ -70,7 +72,7 @@ class NativeResourcePlan:
             raise ValueError(f"Duplicate native resource view: {path}/{role}")
         array = np.asarray(values, dtype="<f8")
         offset = (self._size + 7) // 8 * 8
-        entry = NativeResourceEntry(
+        entry = _NativeResourceEntry(
             path,
             role,
             array.shape,
@@ -91,13 +93,15 @@ class NativeResourcePlan:
 
     @property
     def symbol(self) -> ca.MX:
+        """只在布局封口后返回完整资源符号输入，防止生成器引用尚会改变的维数。"""
         if not self._sealed:
             raise RuntimeError(
                 "Seal native resource layout before constructing kernels"
             )
         return self._symbol
 
-    def view(self, entry: NativeResourceEntry) -> ca.MX:
+    def view(self, entry: _NativeResourceEntry) -> ca.MX:
+        """按已登记元素偏移取得共享资源符号切片，不复制资源数值。"""
         return self.symbol[entry.offset : entry.offset + entry.count]
 
     def array(self) -> NDArray[np.float64]:
@@ -108,9 +112,10 @@ class NativeResourcePlan:
         return result
 
     def metadata(self) -> dict[str, object]:
+        """交付资源协议版本、排列规则与条目描述，不包含运行工作区。"""
         return {
-            "abi_version": RESOURCE_ABI_VERSION,
-            "layout_version": RESOURCE_LAYOUT_VERSION,
+            "abi_version": _RESOURCE_ABI_VERSION,
+            "layout_version": _RESOURCE_LAYOUT_VERSION,
             "adapter_version": 1,
             "node_order": "first_grid_axis_fastest_contiguous_channels",
             "dtype": "<f8",
@@ -151,18 +156,18 @@ class NativeResourcePlan:
 
 
 @dataclass(frozen=True)
-class NativeInterpolationLayout:
+class _NativeInterpolationLayout:
     """一个表的视图；linear 为节点，cubic 为已拟合系数。"""
 
-    grids: tuple[NativeResourceEntry, ...]
-    values: NativeResourceEntry
+    grids: tuple[_NativeResourceEntry, ...]
+    values: _NativeResourceEntry
     shape: tuple[int, ...]
     n_out: int
-    basis: tuple[NativeResourceEntry, ...] = ()
+    basis: tuple[_NativeResourceEntry, ...] = ()
 
 
-def add_interpolation(
-    plan: NativeResourcePlan,
+def _add_interpolation(
+    plan: _NativeResourcePlan,
     path: str,
     grids: Sequence[ArrayLike],
     values: ArrayLike,
@@ -171,7 +176,7 @@ def add_interpolation(
     grid_sources: Sequence[object] = (),
     value_source: object = None,
     basis_sources: Sequence[object] = (),
-) -> NativeInterpolationLayout:
+) -> _NativeInterpolationLayout:
     """准备函数输入布局；cubic 的 grids 传 breaks，basis 传原基函数系数。"""
     arrays = tuple(np.asarray(g, dtype=np.float64).reshape(-1) for g in grids)
     table = np.asarray(values, dtype=np.float64)
@@ -193,7 +198,7 @@ def add_interpolation(
         )
         for i, b in enumerate(basis)
     )
-    return NativeInterpolationLayout(
+    return _NativeInterpolationLayout(
         grid_entries,
         value_entry,
         shape,
@@ -202,10 +207,10 @@ def add_interpolation(
     )
 
 
-def build_interpolation(
+def _build_interpolation(
     name: str,
-    plan: NativeResourcePlan,
-    layout: NativeInterpolationLayout,
+    plan: _NativeResourcePlan,
+    layout: _NativeInterpolationLayout,
 ) -> ca.Function:
     """同一数值内核显式接收 q 和只读资源；不捕获表值常量。"""
     q = ca.MX.sym("q", len(layout.grids))
@@ -274,8 +279,8 @@ def build_interpolation(
     )
 
 
-def emit_resource_adapter(
-    plan: NativeResourcePlan,
+def _emit_resource_adapter(
+    plan: _NativeResourcePlan,
     directory: Path,
     *,
     identity: str,
@@ -343,15 +348,15 @@ def emit_resource_adapter(
     return output
 
 
-def build_linear_matrix_product(
+def _build_linear_matrix_product(
     name: str,
-    plan: NativeResourcePlan,
-    layout: NativeInterpolationLayout,
+    plan: _NativeResourcePlan,
+    layout: _NativeInterpolationLayout,
     shape: tuple[int, int],
-    row_offsets: NativeResourceEntry,
+    row_offsets: _NativeResourceEntry,
     *,
     pointers: NDArray[np.int64] | None = None,
-    columns: NativeResourceEntry | None = None,
+    columns: _NativeResourceEntry | None = None,
     strategy: Literal["node_products", "row_interpolation"] = "node_products",
 ) -> ca.Function:
     """将一维 linear 表与向量消费组合成逐行核，不物化整张查询矩阵。

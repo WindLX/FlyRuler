@@ -27,9 +27,9 @@ from fly_ruler_core import (
 )
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.codegen.casadi.cubic_kernel import (
-    KernelLoad,
-    cubic_kernel_body,
-    lower_cubic_program,
+    _cubic_kernel_body,
+    _KernelLoad,
+    _lower_cubic_program,
 )
 from fly_ruler_core.compiler._prepare._interpolation import _prepare_cubic
 from fly_ruler_core.runtime.backend import CasadiDMArray
@@ -66,13 +66,13 @@ def phase_probe(output: Path, iterations: int) -> dict[str, object]:
         started = perf_counter()
         evaluator = ca.Function.jit(
             "phase_" + load,
-            cubic_kernel_body(
+            _cubic_kernel_body(
                 [a.tolist() for a in data.breaks],
                 data.basis,
                 data.coefficients,
                 sizes,
                 3,
-                cast(KernelLoad, load),
+                cast(_KernelLoad, load),
             ),
             names,
             ["value", "gain"] if load == "jet" else ["out"],
@@ -108,13 +108,13 @@ def phase_probe(output: Path, iterations: int) -> dict[str, object]:
             started = perf_counter()
             evaluators[key] = ca.Function.jit(
                 "phase_" + key,
-                cubic_kernel_body(
+                _cubic_kernel_body(
                     [a.tolist() for a in data.breaks],
                     data.basis,
                     data.coefficients,
                     sizes,
                     3,
-                    cast(KernelLoad, load),
+                    cast(_KernelLoad, load),
                     derivative_order=order,
                 ),
                 names,
@@ -216,7 +216,7 @@ def main() -> None:
         lowered_functions = (
             model.function_set.graph
             if version == "symbolic"
-            else lower_cubic_program(
+            else _lower_cubic_program(
                 model.program.plan,
                 model.description,
                 model.settings,

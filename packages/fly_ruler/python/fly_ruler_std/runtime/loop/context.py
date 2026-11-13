@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import time as time_module
 from dataclasses import dataclass, field
-from typing import Any
 
 
 @dataclass
@@ -26,10 +25,10 @@ class SimulationContext:
     wall_time: float = field(default_factory=time_module.monotonic)
     """最近一次推进时的墙上时钟时间，单位秒，取自 `time.monotonic`。"""
 
-    state: dict[str, Any] = field(default_factory=dict)
+    state: dict[str, object] = field(default_factory=dict)
     """任务间共享的模型状态，按用户约定的键存取。"""
 
-    data: dict[str, Any] = field(default_factory=dict)
+    data: dict[str, object] = field(default_factory=dict)
     """任务间共享的临时消息与诊断数据。"""
 
     running: bool = True
@@ -39,6 +38,7 @@ class SimulationContext:
     """请求停止时记录的原因；未请求停止为 `None`。"""
 
     def __post_init__(self) -> None:
+        """拒绝非正仿真步长；运行状态与共享消息由任务自行维护。"""
         if self.dt <= 0.0:
             msg = "SimulationContext.dt must be positive"
             raise ValueError(msg)

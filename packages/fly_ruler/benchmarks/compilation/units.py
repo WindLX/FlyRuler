@@ -26,7 +26,7 @@ from fly_ruler_core import (
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.artifacts import ArtifactFile
-from fly_ruler_core.compiler.options import CasadiOptions
+from fly_ruler_core.codegen.options import CasadiOptions
 
 
 def main() -> None:

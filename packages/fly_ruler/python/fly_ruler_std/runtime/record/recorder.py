@@ -9,17 +9,16 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Generic, TypeVar, cast, overload
+from typing import Generic, TypeVar, overload
 
 import numpy as np
 import polars as pl
-from fly_ruler_core.runtime.batch import BatchModel
-from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime import BatchModel, RuntimeInstance
 
 from .layout import (
     RecordSample,
-    columnar_data,
-    normalize_record_value,
+    _columnar_data,
+    _normalize_record_value,
 )
 from .types import (
     ArrayLike,
@@ -188,7 +187,7 @@ class Recorder(Generic[ArrayT]):
             return
 
         print(f"Saving {len(self._samples)} records to {self.output_dir}...")
-        data_dict = columnar_data(
+        data_dict = _columnar_data(
             self.model,
             self._samples,
             self._active_kinds,
@@ -219,7 +218,7 @@ class Recorder(Generic[ArrayT]):
             与保存Parquet相同布局的Polars数据表。
         """
         frame = pl.DataFrame(
-            columnar_data(
+            _columnar_data(
                 self.model, self.samples, self._active_kinds, self._column_cache
             )
         )
@@ -244,6 +243,7 @@ class Recorder(Generic[ArrayT]):
         p: RecordValue,
         effect: RecordValue,
     ) -> dict[RecordKind, RecordArray]:
+        """通过模型空间把六类可选记录值统一为宿主数组，保留规范路径与布局。"""
         values: dict[RecordKind, RecordArray] = {}
         items: tuple[tuple[RecordKind, RecordValue], ...] = (
             ("x", x),
@@ -254,7 +254,7 @@ class Recorder(Generic[ArrayT]):
             ("effect", effect),
         )
         for kind, value in items:
-            flat = normalize_record_value(self.model, kind, value)
+            flat = _normalize_record_value(self.model, kind, value)
             if flat is not None:
                 values[kind] = flat
         return values
@@ -268,6 +268,7 @@ class Recorder(Generic[ArrayT]):
         u: np.ndarray | None,
         effect: np.ndarray | None,
     ) -> tuple[int, int]:
+        """从首个给出的动态量取得批大小和时间步数；没有任何动态量时报告错误。"""
         for value in (x, xd, y, u, effect):
             if value is not None:
                 return int(value.shape[0]), int(value.shape[1])
@@ -279,16 +280,18 @@ def _batch_row(
     batch_idx: int,
     step: int,
 ) -> np.ndarray | None:
+    """取得指定批样本与时间步的行；未提供的量保持 None。"""
     if value is None:
         return None
     return value[batch_idx, step]
 
 
 def _json_value(value: object) -> JsonValue:
+    """递归投影 JSON 标量、列表和字典；拒绝未声明的对象而不使用字符串降级。"""
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     if isinstance(value, (list, tuple)):
         return [_json_value(item) for item in value]
     if isinstance(value, dict):
         return {str(key): _json_value(item) for key, item in value.items()}
-    return cast(JsonValue, str(value))
+    raise TypeError(f"Unsupported record metadata value: {type(value).__name__}")

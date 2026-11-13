@@ -25,7 +25,7 @@ graph.serve(model)
 ### `GraphServer`
 
 ```python
-class GraphServer(WebServer)
+class GraphServer(_WebServer)
 ```
 
 已启动的Graph服务，公开url、close与上下文管理。
@@ -40,9 +40,9 @@ name = 'Graph'
 
 服务日志与错误信息中的领域名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:11`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:12`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:8`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:9`
 
 <a id="serve"></a>
 
@@ -63,7 +63,7 @@ def serve(source: GraphSource, *, host: str = '127.0.0.1', port: int = 18001, op
 | <code>port</code> | <code>int</code> | <code>18001</code> | 监听端口，0由系统分配，固定端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 就绪后是否打开浏览器。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:43`
 
 <a id="start"></a>
 
@@ -90,7 +90,7 @@ def start(source: GraphSource, *, host: str = '127.0.0.1', port: int = 0, open_b
 | ------------------------ | ---------------------------------------------- |
 | <code>GraphServer</code> | 具有url、close与上下文管理能力的就绪服务句柄。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:15`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:16`
 
 ## 签名类型说明
 

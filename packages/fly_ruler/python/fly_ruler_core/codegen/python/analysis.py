@@ -6,75 +6,75 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from fly_ruler_core._core import PyCompiledPlan, PyExprNode, PyJacobianPlan
-from fly_ruler_core.codegen.assets import AssetManifest
+from fly_ruler_core.codegen.assets import _AssetManifest
 from fly_ruler_core.codegen.capabilities import (
-    PythonBackendName,
-    validate_backend_capabilities,
+    _PythonBackendName,
+    _validate_backend_capabilities,
 )
-from fly_ruler_core.codegen.casadi.blocks import BlockCompilation
+from fly_ruler_core.codegen.casadi.blocks import _BlockCompilation
 from fly_ruler_core.codegen.errors import BackendCapabilityError
-from fly_ruler_core.codegen.expressions import PlanExpressions
-from fly_ruler_core.codegen.matrices import MatrixAnalysis
-from fly_ruler_core.codegen.python.expression_program import (
-    ExpressionProgram,
-    build_expression_program,
-)
+from fly_ruler_core.codegen.expressions import _PlanExpressions
+from fly_ruler_core.codegen.matrices import _MatrixAnalysis
 from fly_ruler_core.codegen.resources import (
-    ResourceCatalog,
     ResourceMap,
-    resource_map_from_plan,
+    _resource_map_from_plan,
+    _ResourceCatalog,
 )
 from fly_ruler_core.model.assets import AssetArrays
-from fly_ruler_core.model.operators import _CallRequirement, _requirements
+from fly_ruler_core.operators._requirements import _CallRequirement, _requirements
+
+from .expression_program import _build_expression_program, _ExpressionProgram
 
 
 @dataclass
 class _PythonPlanAnalysis:
+    """一次目标生成共享的活根、能力、资源、资产、矩阵与 SSA 分析，不属于运行实例。"""
+
     plan: PyCompiledPlan
-    backend: PythonBackendName
+    backend: _PythonBackendName
     prune_unused: bool
-    expressions: PlanExpressions
+    expressions: _PlanExpressions
     operations: frozenset[str]
-    resources: ResourceCatalog
-    assets: AssetManifest
-    matrices: MatrixAnalysis
+    resources: _ResourceCatalog
+    assets: _AssetManifest
+    matrices: _MatrixAnalysis
     jacobian_plans: list[PyJacobianPlan]
     operator_requirements: tuple[_CallRequirement, ...] = ()
-    casadi: BlockCompilation | None = None
-    programs: dict[tuple[str, str, str], ExpressionProgram] = field(
+    casadi: _BlockCompilation | None = None
+    programs: dict[tuple[str, str, str], _ExpressionProgram] = field(
         default_factory=dict
     )
 
     def expression_program(
         self, key: tuple[str, str, str], roots: Sequence[tuple[str, PyExprNode]]
-    ) -> ExpressionProgram:
+    ) -> _ExpressionProgram:
+        """按 Block、阶段与变体键复用本次生成的表达式程序，不建立跨模型全局缓存。"""
         program = self.programs.get(key)
         if program is None:
-            program = build_expression_program(roots)
+            program = _build_expression_program(roots)
             self.programs[key] = program
         return program
 
 
-def analyze_plan(
+def _analyze_plan(
     plan: PyCompiledPlan,
-    backend: PythonBackendName,
+    backend: _PythonBackendName,
     resource_map: ResourceMap | None = None,
     *,
     prune_unused: bool = True,
     operator_requirements: tuple[_CallRequirement, ...] | None = None,
     assets: AssetArrays | None = None,
 ) -> _PythonPlanAnalysis:
-    """Analyze plan structure, optionally using already-bound operator declarations.
+    """分析计划结构；复用已有图时可显式传入保存的算子要求。
 
-    None resolves the current generation providers as usual. A supplied tuple is
-    for consumers of an existing lowered graph; generation callers still validate
-    providers if they rebuild that graph.
+    None 表示按正常生成流程解析当前提供者。显式元组用于消费已有闭合图；
+    实际重建该图的生成调用者仍须验证提供者，不借保存快照跳过检查。
     """
-    expressions = PlanExpressions(plan, prune_unused=prune_unused)
+    expressions = _PlanExpressions(plan, prune_unused=prune_unused)
     jacobian_plans = list(expressions.jacobian_plans)
 
     resource_map = (
-        resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
+        _resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
     )
     if prune_unused:
         resource_map = {
@@ -83,9 +83,9 @@ def analyze_plan(
             if path in expressions.resource_paths
         }
 
-    resources = ResourceCatalog(resource_map, assets=assets)
-    matrices = MatrixAnalysis(resources, expressions)
-    operations = validate_backend_capabilities(
+    resources = _ResourceCatalog(resource_map, assets=assets)
+    matrices = _MatrixAnalysis(resources, expressions)
+    operations = _validate_backend_capabilities(
         plan, backend, expressions=expressions, matrices=matrices
     )
 
@@ -108,7 +108,7 @@ def analyze_plan(
         expressions,
         operations,
         resources,
-        AssetManifest.from_plan(
+        _AssetManifest.from_plan(
             plan, expressions=expressions, resources=resource_map, assets=assets
         ),
         matrices,

@@ -106,7 +106,7 @@ target = compiler.compile(
     options=CompileOptions(prune_unused=True),
     context=context,
 )
-artifacts.save(target, output_dir=target_dir)
+artifacts._save(target, output_dir=target_dir)
 ```
 
 `prepare` 负责组织现有计划、settings 与描述；后端专属活根分析继续由现有 codegen 承担。不得为实现这个分步 interface 重写 Rust 规划器或生成器数学实现。一次 prepare 不代表所有后端已经生成或运行依赖已经满足。
@@ -121,14 +121,14 @@ from fly_ruler_core import runtime
 reader = artifacts.open(path)
 description = reader.describe()
 topology = reader.topology()
-program = artifacts.read_program(reader.path)
+program = artifacts._read_program(reader.path)
 model = runtime.bind(target_path)
 ```
 
 - `open/describe/topology` 只读取清单及所请求的描述，校验实际消费的文件；不加载 DLL、生成 Python、数值库或 provider。
-- `read_program` 才解码计划与所需资产，可依赖 `_core`；不能把这一要求传播给 Graph。
+- `_read_program` 才解码计划与所需资产，可依赖 `_core`；不能把这一要求传播给 Graph。
 - `bind` 消费一个确定目标，不接受更换编译目标的参数，不冷编译、不静默 fallback。
-- 从路径生成新目标：`artifacts.read_program(reader.path)` 后显式 `compiler.compile`；缺少生成要求时给出阶段化错误。
+- 从路径生成新目标：`artifacts._read_program(reader.path)` 后显式 `compiler.compile`；缺少生成要求时给出阶段化错误。
 - 所有权由返回对象持有；临时文件或运行资源不能在 reader 离开作用域后失效。
 
 Python 顶层命名空间不再为了导入只读产物功能而加载整个 DSL/Rust/后端。用显式子模块和类型检查导入拆开依赖，不使用动态属性、monkey patch 或双轨命名空间。
@@ -180,7 +180,7 @@ Python 顶层命名空间不再为了导入只读产物功能而加载整个 DSL
 ```python
 reader = artifacts.open(model_path)
 project = projects.export(
-    artifacts.read_program(reader.path),
+    artifacts._read_program(reader.path),
     target=targets.CppTarget(project_name="plant"),
     output_dir=project_dir,
     context=context,
@@ -210,9 +210,9 @@ project = projects.export(
 | `runtime/loading.py`、`python.py`、`casadi.py`、`native.py` | 绑定已有目标源码、函数图或二进制，不调用生成器 |
 | `runtime/instance.py`、`batch.py`、`variable.py` | 持有目标和执行资源，提供标量/批量调用及变量视图 |
 | `projects.py` | 独立工程导出，不借助数值 RuntimeInstance |
-| `targets.py`、`backend_spec.py`、`backends.py` | 目标配置、后端扩展契约与内置生成/执行配对 |
+| `targets.py`、`backends.py` | 目标配置、后端扩展契约与内置生成/执行配对 |
 | `operation.py`、`runtime/jax_config.py` | 本次操作的报告和调度，以及进程级 JAX 设置；不重述模型设置 |
-| `model/operators.py`、`payloads.py` | 算子定义/提供者及源资产管理；分别按生成和运行需求消费 |
+| `model/operators.py`、`operators/`、`model/assets.py` | 算子数学契约、独立提供者生命周期及源资产管理；分别按生成和运行需求消费 |
 | `_filesystem.py` | 共享路径与文件事务原语，不包含模型或后端策略 |
 | `__init__.py`、`api/types.py`、`py.typed`、`_core.pyi` | 规范命名空间与类型边界；不保留旧公共入口转发 |
 

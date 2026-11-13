@@ -12,10 +12,11 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
-from fly_ruler_core.codegen.casadi.blocks import initialize_block_functions
-from fly_ruler_core.compiler import options as casadi_options
+from fly_ruler_core.codegen import options as casadi_options
+from fly_ruler_core.codegen.casadi.blocks import _initialize_block_functions
 from fly_ruler_core.model.assets import _PAYLOADS
-from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
+from fly_ruler_core.operators._binding import _bind_calls
+from fly_ruler_core.operators._requirements import _restore_requirements
 
 
 def _system(size=1, *, matrix=False, duplicate=False, prune=False):
@@ -80,7 +81,7 @@ def _kernels(model):
     namespace["_CALLS"] = _bind_calls(
         _restore_requirements(namespace["_OPERATOR_REQUIREMENTS"])
     )
-    return initialize_block_functions(namespace)
+    return _initialize_block_functions(namespace)
 
 
 def test_immutable_options():
@@ -228,9 +229,9 @@ def test_configuration_cache_identity_and_saved_report(tmp_path):
 
 
 def test_forced_sx_unknown_callback_reports_block_and_operation():
-    from fly_ruler_core.codegen.casadi.blocks import choose_block
+    from fly_ruler_core.codegen.casadi.blocks import _choose_block
     from fly_ruler_core.codegen.python.expression_program import (
-        build_expression_program,
+        _build_expression_program,
     )
 
     # 动态 get_at 没有声明 SX 展开能力，不能通过捕获异常偷偷退回 MX。
@@ -261,9 +262,9 @@ def test_forced_sx_unknown_callback_reports_block_and_operation():
         )
     ).program.plan
     block = plan.block_program("Root.calc")
-    program = build_expression_program(list(block.input_outputs.items()))
+    program = _build_expression_program(list(block.input_outputs.items()))
     assert (
-        choose_block("Root.calc", [program], casadi_options.CasadiOptions()).mode
+        _choose_block("Root.calc", [program], casadi_options.CasadiOptions()).mode
         == "mx"
     )
 

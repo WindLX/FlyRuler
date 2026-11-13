@@ -27,7 +27,7 @@ type JaxPlatform = Literal['cpu', 'gpu', 'tpu']
 
 JAX 平台字面量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:15`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:22`
 
 <a id="jaxallocator"></a>
 
@@ -39,7 +39,7 @@ type JaxAllocator = Literal['default', 'platform', 'bfc', 'cuda_async']
 
 JAX 显存分配器字面量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:24`
 
 <a id="jaxruntimepolicy"></a>
 
@@ -75,7 +75,7 @@ platforms: tuple[JaxPlatform, ...] | None = None
 
 允许的 JAX 平台。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:46`
 
 <a id="jaxruntimepolicy-preallocate"></a>
 
@@ -87,7 +87,7 @@ preallocate: bool | None = None
 
 是否预分配 GPU 显存。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:48`
 
 <a id="jaxruntimepolicy-memory_fraction"></a>
 
@@ -99,7 +99,7 @@ memory_fraction: float | None = None
 
 可用的显存比例。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:50`
 
 <a id="jaxruntimepolicy-allocator"></a>
 
@@ -111,7 +111,7 @@ allocator: JaxAllocator | None = None
 
 显存分配器。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:52`
 
 <a id="jaxruntimepolicy-enable_x64"></a>
 
@@ -123,7 +123,7 @@ enable_x64: bool | None = None
 
 显式双精度开关；None 不修改进程配置，JAX 默认使用 float32。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:54`
 
 <a id="jaxruntimepolicy-__init__"></a>
 
@@ -135,7 +135,7 @@ def __init__(platforms: tuple[JaxPlatform, ...] | None = None, preallocate: bool
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:28`
 
 <a id="configure_jax_runtime"></a>
 
@@ -164,4 +164,4 @@ def configure_jax_runtime(policy: JaxRuntimePolicy) -> None
 >
 > JAX 导入之后再修改设备或分配器不会生效，因此本函数在导入后直接报错，而不是假装配置成功。只有显式设置的字段会写入环境变量，其余由启动器掌控的设置保持不变。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/jax_config.py:58`

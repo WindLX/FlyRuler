@@ -16,18 +16,20 @@ from typing import cast
 import numpy as np
 
 from fly_ruler_core._core import PyExprNode, get_op_spec
-from fly_ruler_core.codegen.matrices import MatrixView, matrix_view
-from fly_ruler_core.codegen.python.expression_program import (
-    ExpressionProgram,
-    LoweredAssignment,
-    LoweredExpressionProgram,
-    LoweredResult,
-    build_expression_program,
-)
+from fly_ruler_core.codegen.matrices import _matrix_view, _MatrixView
 from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays, _PayloadRef
+from fly_ruler_core.model.operators import _call_key
+
+from .expression_program import (
+    _build_expression_program,
+    _ExpressionProgram,
+    _LoweredAssignment,
+    _LoweredExpressionProgram,
+    _LoweredResult,
+)
 
 
-class NumPyLikeExpressionLowerer:
+class _NumPyLikeExpressionLowerer:
     """把类型化表达式节点降低为 NumPy 或 JAX 源码。"""
 
     assets: AssetArrays | None = None
@@ -82,7 +84,7 @@ class NumPyLikeExpressionLowerer:
         self.literal_keys: frozenset[str] = frozenset()
         self.matrix_shapes: dict[str, tuple[int, int]] = {}
         self.sparse_shapes: dict[str, tuple[int, int]] = {}
-        self.matrix_views: dict[str, MatrixView | None] = {}
+        self.matrix_views: dict[str, _MatrixView | None] = {}
         self._alias = alias
         self.alias = alias
         if alias == "jnp":
@@ -252,8 +254,8 @@ class NumPyLikeExpressionLowerer:
         roots: Sequence[tuple[str, PyExprNode]],
         var_env: dict[str, str],
         *,
-        program: ExpressionProgram | None = None,
-    ) -> LoweredExpressionProgram:
+        program: _ExpressionProgram | None = None,
+    ) -> _LoweredExpressionProgram:
         """把一个 Block phase 的全部根表达式降低为共享 SSA 程序。
 
         Args:
@@ -264,9 +266,9 @@ class NumPyLikeExpressionLowerer:
             含赋值序列与结果序列的降低后程序。
         """
         if program is None:
-            program = build_expression_program(roots)
+            program = _build_expression_program(roots)
         assignments = tuple(
-            LoweredAssignment(
+            _LoweredAssignment(
                 name=binding.name,
                 operation=binding.operation,
                 shape=binding.shape,
@@ -279,18 +281,20 @@ class NumPyLikeExpressionLowerer:
             )
             for binding in program.bindings
         )
-        results: list[LoweredResult] = []
+        results: list[_LoweredResult] = []
         for result in program.results:
             code = (
                 result.reference
                 if result.reference is not None
                 else self.lower_expr(result.node, var_env, program.references)
             )
-            view = matrix_view(result.node, self.sparse_shapes, self.matrix_views)
+            view = _matrix_view(result.node, self.sparse_shapes, self.matrix_views)
             if view is not None:
                 code = f"_MATRICES[{view.path!r}].dense({code}, {view.transposed!r})"
-            results.append(LoweredResult(result.target, code))
-        return LoweredExpressionProgram(assignments=assignments, results=tuple(results))
+            results.append(_LoweredResult(result.target, code))
+        return _LoweredExpressionProgram(
+            assignments=assignments, results=tuple(results)
+        )
 
     def lower_expr(
         self,
@@ -328,6 +332,7 @@ class NumPyLikeExpressionLowerer:
             return references[node.expr_id]
 
         def lower(child: PyExprNode) -> str:
+            """在本次 NumPy/JAX 变量和 SSA 引用环境中递归降低子节点。"""
             return self.lower_expr(child, var_env, references)
 
         if node.kind == "signal":
@@ -386,7 +391,7 @@ class NumPyLikeExpressionLowerer:
         # 且不影响普通的标量乘法。
         if op == "matmul":
             node_args = node.args or []
-            view = matrix_view(node_args[0], self.sparse_shapes, self.matrix_views)
+            view = _matrix_view(node_args[0], self.sparse_shapes, self.matrix_views)
             if view is not None:
                 return (
                     f"_MATRICES[{view.path!r}].multiply("
@@ -464,7 +469,7 @@ class NumPyLikeExpressionLowerer:
         # --- transpose（转置）---
         if (
             op == "transpose"
-            and matrix_view(node, self.sparse_shapes, self.matrix_views) is not None
+            and _matrix_view(node, self.sparse_shapes, self.matrix_views) is not None
         ):
             return lower((node.args or [])[0])
         if op == "transpose":
@@ -472,8 +477,6 @@ class NumPyLikeExpressionLowerer:
             return f"{args_lowered[0]}.T"
 
         if op == "call":
-            from fly_ruler_core.model.operators import _call_key
-
             if node.call_json is None:
                 raise ValueError("User call is missing its specification")
             specification = cast(dict[str, object], json.loads(node.call_json))

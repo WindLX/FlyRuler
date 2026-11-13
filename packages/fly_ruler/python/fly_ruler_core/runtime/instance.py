@@ -11,8 +11,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, Self, TypeVar, cast
 
 from fly_ruler_core.artifacts import Artifact
-from fly_ruler_core.backend_spec import BackendRuntime, RuntimeOps
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model._initial import _resolve_defaults
 from fly_ruler_core.model.description import (
     ModelDescription,
@@ -24,17 +23,18 @@ from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.model.target import TargetKind
 from fly_ruler_core.operation import CompilationReport
-from fly_ruler_core.runtime.backend import (
+
+from .backend import (
     BuildValue,
     CasadiDMArray,
     CasadiMXArray,
-    CasADiMXRuntime,
     CasadiSXArray,
-    CasADiSXRuntime,
     NumpyArray,
+    _CasADiMXRuntime,
+    _CasADiSXRuntime,
 )
-from fly_ruler_core.runtime.bound import BoundProgram
-from fly_ruler_core.runtime.functions import (
+from .bound import BoundProgram
+from .functions import (
     CasadiFunctionSet,
     ConstrainFn,
     DiscreteFn,
@@ -43,10 +43,12 @@ from fly_ruler_core.runtime.functions import (
     RuntimeFunctions,
     StepFn,
 )
-from fly_ruler_core.runtime.variable import VariableView
+from .protocols import BackendRuntime, RuntimeOps
+from .variable import VariableView
 
 if TYPE_CHECKING:
     pass
+
 
 ArrayT = TypeVar("ArrayT")
 """任意后端数组类型。"""
@@ -139,10 +141,11 @@ class RuntimeInstance(Generic[ArrayT]):
     """效应空间视图，只读，汇总非状态、非输出的副作用量。"""
 
     def __post_init__(self) -> None:
+        """核对执行提供者并按保存的规范模型空间建立本实例的向量视图。"""
         if not isinstance(self.backend, BackendRuntime):
             raise TypeError(
-                "RuntimeInstance.backend must be a Backend instance "
-                "such as fr.backends.numpy, fr.backends.casadi, or fr.backends.jax."
+                "RuntimeInstance.backend must be a BackendRuntime provider "
+                "such as runtime.providers.numpy, casadi, or jax."
             )
         object.__setattr__(self, "xdot", self._view("xdot"))
         state_defaults = _resolve_defaults(
@@ -403,6 +406,7 @@ class NativeModel(RuntimeInstance[NumpyArray]):
     """
 
     def __post_init__(self) -> None:
+        """在通用初始化后核对本机标量目标与 NumPy 执行提供者。"""
         super().__post_init__()
         if (
             self.target_program.description.kind is not TargetKind.NATIVE
@@ -443,6 +447,7 @@ class CasadiFunctionView[ArrayT]:
     """只读效应空间的路径与切片视图。"""
 
     def __post_init__(self) -> None:
+        """按所选 SX/MX/DM 数组操作构造参数默认视图，保留对应符号类型。"""
         parameter_defaults: dict[str, BuildValue[ArrayT]] = {}
         default_fn = self.functions.default_p_fn
         if default_fn is not None:
@@ -537,6 +542,7 @@ class CasadiModel(RuntimeInstance[CasadiDMArray]):
         return self.bound.casadi
 
     def __post_init__(self) -> None:
+        """核对 CasADi 目标及数值函数所有权，再建立共享保存图的独立数值和符号视图。"""
         super().__post_init__()
         if (
             self.backend.name != "casadi"
@@ -554,7 +560,7 @@ class CasadiModel(RuntimeInstance[CasadiDMArray]):
         return CasadiFunctionView(
             functions=self.function_set.sx,
             description=self.description,
-            runtime=CasADiSXRuntime,
+            runtime=_CasADiSXRuntime,
             _state_defaults=_resolve_defaults(
                 self.program.plan.state_defaults, self.program.assets
             ),
@@ -569,7 +575,7 @@ class CasadiModel(RuntimeInstance[CasadiDMArray]):
         return CasadiFunctionView(
             functions=self.function_set.mx,
             description=self.description,
-            runtime=CasADiMXRuntime,
+            runtime=_CasADiMXRuntime,
             _state_defaults=_resolve_defaults(
                 self.program.plan.state_defaults, self.program.assets
             ),

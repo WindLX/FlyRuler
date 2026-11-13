@@ -1,10 +1,10 @@
 # 用户算子与自定义导数
 
-需要把专门的求解器或自定义导数接入模型时，用 `ops.register` 注册提供者，再用 `fr.math.call` 连接输入。数学定义独立于后端：FlyRuler 管理类型、编译、缓存与加载，提供者负责原始值和导数。本章从一个平方算子开始，走完定义、三后端实现、JAX 四方向微分和新进程恢复。
+需要把专门的求解器或自定义导数接入模型时，用 `fr.math.call` 连接数学契约与输入，在生成目标前用 `operator_providers.register` 注册实现。数学定义独立于后端：FlyRuler 管理类型、编译、缓存与加载，提供者负责原始值和导数。本章从一个平方算子开始，走完定义、三后端实现、JAX 四方向微分和新进程恢复。
 
 如果计算只是已有数学操作的组合，直接写普通 Block 更简单。需要封装算法边界、专用导数或不同后端实现时，再使用用户算子；无需修改 Rust 内建操作表。
 
-## 最小可运行：注册后调用
+## 最小可运行：定义、实现与调用
 
 完整教学源是 `packages/fly_ruler/examples/core/operators.py`。在仓库根执行：
 
@@ -17,7 +17,7 @@ uv run \
 
 ### 1. 定义数学与端口
 
-先给纯函数一个稳定 ID、语义版本、输入/输出规格及静态属性：
+数学类型从 `fly_ruler_core.model.operators` 导入，示例将其命名为 `ops`；提供者接口从 `fly_ruler_core.operators` 导入，命名为 `operator_providers`。先给纯函数一个稳定 ID、语义版本、输入/输出规格及静态属性：
 
 <<< @/../packages/fly_ruler/examples/core/operators.py#operator-definition
 
@@ -35,7 +35,7 @@ uv run \
 
 <<< @/../packages/fly_ruler/examples/core/operators.py#operator-registration
 
-声明或再次生成目标前先调用 `register_provider()`；从 Python 生成模块恢复执行时，按产物的运行需求注册对应提供者。注册不会扫描插件，也不会导入尚未使用的可选后端。相同定义和相同实现对象的重复注册可复用；相同 ID/版本下更换定义、工厂或修订会报冲突。升级实现时在新的应用进程注册新修订，不通过全局覆盖修改正在执行的模型。
+声明和 `compiler.prepare` 不要求注册提供者，可以单独保存、恢复与检查模型。首次或再次 lowering 目标前调用 `register_provider()`；从 Python 生成模块恢复执行时，按产物的运行需求注册对应提供者。注册不会扫描插件，也不会导入尚未使用的可选后端。相同定义和相同实现对象的重复注册可复用；相同 ID/版本下更换定义、工厂或修订会报冲突。升级实现时在新的应用进程注册新修订，不通过全局覆盖修改正在执行的模型。
 
 ### 3. 在模型中连接输入
 

@@ -1,14 +1,16 @@
-"""Bind an already generated numerical Python module without lowering a plan."""
+"""绑定已有数值 Python 模块，不重新降低模型计划。"""
 
 from __future__ import annotations
 
 from typing import cast
 
 from fly_ruler_core.artifacts.types import ArtifactFile
-from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
 from fly_ruler_core.model.program import TargetProgram
-from fly_ruler_core.runtime.bound import BoundProgram
-from fly_ruler_core.runtime.functions import (
+from fly_ruler_core.operators._binding import _bind_calls
+from fly_ruler_core.operators._requirements import _restore_requirements
+
+from .bound import BoundProgram
+from .functions import (
     ConstrainFn,
     DefaultPFn,
     DiscreteFn,
@@ -19,7 +21,8 @@ from fly_ruler_core.runtime.functions import (
 )
 
 
-def bind_source[ArrayT](target: TargetProgram[object]) -> BoundProgram[ArrayT]:
+def _bind_source[ArrayT](target: TargetProgram[object]) -> BoundProgram[ArrayT]:
+    """执行已有生成源码并为本次命名空间绑定算子函数；不调用 lowering 或发布流程。"""
     namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": dict(target.program.assets)}
     source = target.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
         encoding="utf-8"
@@ -49,6 +52,3 @@ def bind_source[ArrayT](target: TargetProgram[object]) -> BoundProgram[ArrayT]:
             ),
         )
     )
-
-
-__all__: list[str] = []

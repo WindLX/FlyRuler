@@ -6,16 +6,25 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.program import ModelProgram, TargetProgram
 from fly_ruler_core.model.target import TargetKind
-from fly_ruler_core.operation import OperationContext
+from fly_ruler_core.operators._requirements import (
+    _requirements,
+    _restore_requirements,
+    _validate_requirements,
+)
+
+from .operation import OperationContext
 
 if TYPE_CHECKING:
-    from fly_ruler_core.artifacts import Artifact
     from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
-    from fly_ruler_core.operation import CompilationReport
-    from fly_ruler_core.targets import CppTarget, Px4Target
+
+    from .artifacts import Artifact
+    from .operation import CompilationReport
+    from .targets import CppTarget, Px4Target
+
+__all__ = ["SourceProject", "export"]
 
 
 @dataclass(frozen=True)
@@ -61,20 +70,16 @@ def export(
         RuntimeError: 工程lowering或生成失败。
         ValueError: 复用的目标函数图与模型的effects布局身份不一致。
     """
-    from fly_ruler_core import targets
-    from fly_ruler_core.artifacts.casadi import read_graph
+    import fly_ruler_core.targets as targets
+    from fly_ruler_core.artifacts.casadi import _read_graph
     from fly_ruler_core.artifacts.description import _validate_effects_layout
-    from fly_ruler_core.artifacts.publication import publish_project
+    from fly_ruler_core.artifacts.publication import _publish_project
     from fly_ruler_core.artifacts.types import ArtifactDraft
-    from fly_ruler_core.codegen.casadi.blocks import restore_block_decisions
-    from fly_ruler_core.codegen.casadi.project import emit_project
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
-    from fly_ruler_core.model.operators import (
-        _requirements,
-        _restore_requirements,
-        _validate_requirements,
-    )
-    from fly_ruler_core.operation import _CompilationReporter
+    from fly_ruler_core.codegen.casadi.blocks import _restore_block_decisions
+    from fly_ruler_core.codegen.casadi.project import _emit_project
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
+
+    from .operation import _CompilationReporter
 
     context = context or OperationContext()
     program = source.program if isinstance(source, TargetProgram) else source
@@ -105,14 +110,15 @@ def export(
     def emit(
         stage: Path, identity: str, reporter: _CompilationReporter
     ) -> ArtifactDraft:
+        """为本次导出准备或复用符号图，交付工程文件草稿而不执行工程构建。"""
         analysis: _PythonPlanAnalysis | None
         if reusable:
             assert isinstance(source, TargetProgram)
-            graph = read_graph(source.artifact.files)
-            decisions = restore_block_decisions(
+            graph = _read_graph(source.artifact.files)
+            decisions = _restore_block_decisions(
                 source.artifact.metadata.get("casadi_blocks", [])
             )
-            analysis = analyze_plan(
+            analysis = _analyze_plan(
                 program.plan,
                 "casadi",
                 prune_unused=options.prune_unused,
@@ -127,7 +133,7 @@ def export(
         else:
             from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 
-            analysis = analyze_plan(
+            analysis = _analyze_plan(
                 program.plan,
                 "casadi",
                 prune_unused=options.prune_unused,
@@ -158,7 +164,7 @@ def export(
                 )
             )
             _validate_requirements(requirements, codegen=True)
-        return emit_project(
+        return _emit_project(
             program,
             graph,
             target,
@@ -170,7 +176,7 @@ def export(
             reporter=reporter,
         )
 
-    artifact, report = publish_project(
+    artifact, report = _publish_project(
         program,
         target,
         options,
@@ -189,6 +195,3 @@ def export(
     return SourceProject(
         artifact.path, str(artifact.metadata["target"]), artifact, hint, report
     )
-
-
-__all__ = ["SourceProject", "export"]

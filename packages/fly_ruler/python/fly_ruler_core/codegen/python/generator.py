@@ -27,32 +27,24 @@ from fly_ruler_core._core import (
 )
 from fly_ruler_core.artifacts.casadi import CasadiGraph
 from fly_ruler_core.artifacts.types import ArtifactDraft
-from fly_ruler_core.codegen.assets import AssetManifest
-from fly_ruler_core.codegen.capabilities import PythonBackendName
+from fly_ruler_core.codegen.assets import _AssetManifest
+from fly_ruler_core.codegen.capabilities import _PythonBackendName
 from fly_ruler_core.codegen.casadi.blocks import (
-    BlockCompilation,
-    initialize_block_functions,
+    _BlockCompilation,
+    _initialize_block_functions,
 )
-from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis, analyze_plan
-from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
-from fly_ruler_core.codegen.python.expression_program import BlockPhase, BlockVariant
-from fly_ruler_core.codegen.python.numpy_lowering import NumPyLikeExpressionLowerer
-from fly_ruler_core.codegen.python.resources import (
-    render_resources,
-    sanitize_identifier,
-)
-from fly_ruler_core.codegen.python.templates import render
+from fly_ruler_core.codegen.options import CasadiOptions, CompileOptions
 from fly_ruler_core.codegen.resources import (
-    ResourceCatalog,
     ResourceMap,
-    resource_map_from_plan,
+    _resource_map_from_plan,
+    _ResourceCatalog,
 )
-from fly_ruler_core.compiler.options import CasadiOptions, CompileOptions
 from fly_ruler_core.integrator._catalog import _available_methods, _get_tableau
 from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays
-from fly_ruler_core.model.operators import _bind_calls, _restore_requirements
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.types import SO3Integrator
+from fly_ruler_core.operators._binding import _bind_calls
+from fly_ruler_core.operators._requirements import _restore_requirements
 from fly_ruler_core.runtime.backend import CasadiArray, CasadiDMArray
 from fly_ruler_core.runtime.functions import (
     ConstrainFn,
@@ -65,12 +57,19 @@ from fly_ruler_core.runtime.functions import (
     StepFn,
 )
 
+from .analysis import _analyze_plan, _PythonPlanAnalysis
+from .casadi_lowering import _CasADiExpressionLowerer
+from .expression_program import _BlockPhase, _BlockVariant
+from .numpy_lowering import _NumPyLikeExpressionLowerer
+from .resources import _render_resources, _sanitize_identifier
+from .templates import _render
+
 # _emit_* 方法所用的行输出回调的类型别名。
 _Emitter = Callable[[str], None]
 _TemplateItem = dict[str, object]
 _LayoutItem = tuple[str, int, int, list[int]]
 if TYPE_CHECKING:
-    from fly_ruler_core.codegen.casadi.native_lowering import NativeBindings
+    from fly_ruler_core.codegen.casadi.native_lowering import _NativeBindings
     from fly_ruler_core.model.description import ModelDescription
 
 
@@ -100,7 +99,7 @@ class _PythonModuleGenerator:
         cubic_implementation: Literal["symbolic", "fused"] = "symbolic",
         casadi: CasadiOptions | None = None,
         block_paths: tuple[str, ...] | None = None,
-        native_bindings: NativeBindings | None = None,
+        native_bindings: _NativeBindings | None = None,
     ) -> None:
         """按所选方言配置生成器。
 
@@ -120,23 +119,23 @@ class _PythonModuleGenerator:
         self.native_bindings = native_bindings
         self.casadi = CasadiOptions() if casadi is None else casadi
         if block_paths is not None:
-            BlockCompilation(self.casadi).validate_paths(block_paths)
-        self.lowering: CasADiExpressionLowerer | NumPyLikeExpressionLowerer
+            _BlockCompilation(self.casadi).validate_paths(block_paths)
+        self.lowering: _CasADiExpressionLowerer | _NumPyLikeExpressionLowerer
         """与所选方言匹配的表达式降低器。"""
         if self.backend is _PythonBackend.CASADI:
             if native_bindings is None:
-                self.lowering = CasADiExpressionLowerer()
+                self.lowering = _CasADiExpressionLowerer()
             else:
                 from fly_ruler_core.codegen.casadi.native_lowering import (
-                    NativeExpressionLowerer,
+                    _NativeExpressionLowerer,
                 )
 
-                native_lowerer = NativeExpressionLowerer()
+                native_lowerer = _NativeExpressionLowerer()
                 native_lowerer.configure(native_bindings)
                 self.lowering = native_lowerer
         else:
             alias = "np" if self.backend is _PythonBackend.NUMPY else "jnp"
-            self.lowering = NumPyLikeExpressionLowerer(alias)
+            self.lowering = _NumPyLikeExpressionLowerer(alias)
 
     @property
     def name(self) -> str:
@@ -192,9 +191,9 @@ class _PythonModuleGenerator:
             )
 
         if analysis is None:
-            analysis = analyze_plan(
+            analysis = _analyze_plan(
                 plan,
-                cast(PythonBackendName, self.name),
+                cast(_PythonBackendName, self.name),
                 resource_map,
                 prune_unused=prune_unused,
                 assets=assets,
@@ -208,7 +207,7 @@ class _PythonModuleGenerator:
         block_compilation = None
         if self.backend is _PythonBackend.CASADI:
             if analysis.casadi is None:
-                analysis.casadi = BlockCompilation(
+                analysis.casadi = _BlockCompilation(
                     self.casadi, native_resources=self.native_bindings is not None
                 )
             analysis.casadi.begin_render(self.casadi)
@@ -221,7 +220,7 @@ class _PythonModuleGenerator:
         self.lowering.matrix_shapes = analysis.matrices.shapes
         self.lowering.sparse_shapes = analysis.matrices.sparse_shapes
         self.lowering.matrix_views = analysis.matrices.views
-        if isinstance(self.lowering, CasADiExpressionLowerer):
+        if isinstance(self.lowering, _CasADiExpressionLowerer):
             self.lowering.linear_solvers.clear()
 
         contexts: list[PyBlockContext] = plan.contexts
@@ -242,12 +241,12 @@ class _PythonModuleGenerator:
         # 所需的导入。generator 只判断某个结构特性是否存在，
         # 并把带类型的上下文传给模板。
         index_helpers = (
-            render("numpy_index_helpers.jinja2").rstrip()
+            _render("numpy_index_helpers.jinja2").rstrip()
             if self.name == "numpy" and operations & {"update_at", "add_at"}
             else ""
         )
         payload_loader = (
-            render("payload_loader.jinja2").rstrip() if payload_arrays else ""
+            _render("payload_loader.jinja2").rstrip() if payload_arrays else ""
         )
 
         spaces = description.spaces
@@ -276,14 +275,14 @@ class _PythonModuleGenerator:
                 "_RESOURCES = _NATIVE_BINDINGS.resources\n"
             )
         else:
-            resource_code = render_resources(
+            resource_code = _render_resources(
                 analysis.resources,
                 backend_name=self.name,
                 lowering=self.lowering,
                 cubic_implementation=self.cubic_implementation,
             )
             resources = resource_code.source
-            if isinstance(self.lowering, CasADiExpressionLowerer):
+            if isinstance(self.lowering, _CasADiExpressionLowerer):
                 self.lowering.cubic_axes = resource_code.cubic_axes
 
         # 每个结构性 emitter 负责计划中一个完整的阶段。
@@ -356,7 +355,7 @@ class _PythonModuleGenerator:
             so3_integrator=so3_integrator,
         )
 
-        return render(
+        return _render(
             "module.py.jinja2",
             backend=self.name,
             operator_requirements=repr(
@@ -366,7 +365,7 @@ class _PythonModuleGenerator:
             imports=self.lowering.imports,
             module_initialization=(
                 self.lowering.initialization_source()
-                if isinstance(self.lowering, CasADiExpressionLowerer)
+                if isinstance(self.lowering, _CasADiExpressionLowerer)
                 else ""
             ),
             block_initializers=block_initializers,
@@ -414,18 +413,18 @@ class _PythonModuleGenerator:
         *,
         options: CompileOptions,
     ) -> ArtifactDraft:
-        """Render files only; NumPy/JAX source is never executed here."""
-        from fly_ruler_core.artifacts.casadi import persist_graph
+        """只发射目标文件，不在此执行 NumPy/JAX 生成源码。"""
+        from fly_ruler_core.artifacts.casadi import _persist_graph
         from fly_ruler_core.artifacts.types import ArtifactDraft, ArtifactFile
 
         if self.backend is _PythonBackend.CASADI:
             self.casadi = options.casadi
-            BlockCompilation(self.casadi).validate_paths(
+            _BlockCompilation(self.casadi).validate_paths(
                 tuple(program.plan.block_programs)
             )
-        analysis = analyze_plan(
+        analysis = _analyze_plan(
             program.plan,
-            cast(PythonBackendName, self.name),
+            cast(_PythonBackendName, self.name),
             prune_unused=options.prune_unused,
             resource_map=program.resources,
             assets=program.assets,
@@ -459,7 +458,7 @@ class _PythonModuleGenerator:
                 resource_map=program.resources,
                 assets=program.assets,
             )
-            files.update(persist_graph(graph, path.parent))
+            files.update(_persist_graph(graph, path.parent))
         return ArtifactDraft(
             files,
             {
@@ -485,11 +484,11 @@ class _PythonModuleGenerator:
         analysis: _PythonPlanAnalysis | None = None,
         assets: AssetArrays | None = None,
     ) -> CasadiGraph:
-        """Execute symbolic construction only, without numeric runtime adapters."""
+        """只执行符号构图，不创建数值运行适配器。"""
         if self.backend is not _PythonBackend.CASADI:
             raise ValueError("build_graph requires the CasADi generation dialect")
         if analysis is None:
-            analysis = analyze_plan(
+            analysis = _analyze_plan(
                 plan, "casadi", resource_map, prune_unused=prune_unused, assets=assets
             )
         if source_code is None:
@@ -506,12 +505,14 @@ class _PythonModuleGenerator:
             )
         # 执行生成的代码以取出可调用对象。
         resource_map = (
-            resource_map_from_plan(plan) if resource_map is None else dict(resource_map)
+            _resource_map_from_plan(plan)
+            if resource_map is None
+            else dict(resource_map)
         )
         payload_arrays = (
             analysis.assets
             if analysis is not None
-            else AssetManifest.from_plan(plan, resources=resource_map, assets=assets)
+            else _AssetManifest.from_plan(plan, resources=resource_map, assets=assets)
         ).arrays()
         namespace: dict[str, object] = {"_EXTERNAL_PAYLOADS": payload_arrays}
         if self.native_bindings is not None:
@@ -523,7 +524,7 @@ class _PythonModuleGenerator:
         )
         namespace["_CALLS"] = _bind_calls(requirements)
         if self.backend is _PythonBackend.CASADI:
-            initialize_block_functions(namespace)
+            _initialize_block_functions(namespace)
         continuous_fn = namespace.get("continuous_fn")
         if continuous_fn is None:
             raise RuntimeError("Generated code did not define continuous_fn")
@@ -542,14 +543,14 @@ class _PythonModuleGenerator:
             ),
         )
         from fly_ruler_core.codegen.casadi.functions import (
-            CasadiTraceFunctions,
-            build_graph,
+            _build_graph,
+            _CasadiTraceFunctions,
         )
 
-        graph = build_graph(
+        graph = _build_graph(
             symbolic_functions,
             description,
-            trace=CasadiTraceFunctions(
+            trace=_CasadiTraceFunctions(
                 dynamics=cast(ConstrainFn[CasadiArray], namespace["_dynamics_fn"]),
                 integrate=cast(Callable[..., CasadiArray], namespace["_flow_nonzero"]),
                 discrete=cast(
@@ -560,7 +561,7 @@ class _PythonModuleGenerator:
             share_cubic_axes=(
                 analysis.resources
                 if analysis is not None
-                else ResourceCatalog(resource_map, assets=assets)
+                else _ResourceCatalog(resource_map, assets=assets)
             ).has_cubic,
             resource_input=(
                 None
@@ -667,7 +668,7 @@ class _PythonModuleGenerator:
         _eff = sorted(effect_layout, key=lambda x: x[1]) if effect_layout else []
         effect_items = _build_pack_items(_eff) if _eff else []
 
-        src = render(
+        src = _render(
             "unpack_pack.jinja2",
             unpack_categories=unpack_categories,
             pack_categories=pack_categories,
@@ -698,7 +699,7 @@ class _PythonModuleGenerator:
             ctx: 该 block 的上下文，含路径、phase 与执行切片。
         """
         block_path = ctx.block_path
-        safe_name = sanitize_identifier(block_path)
+        safe_name = _sanitize_identifier(block_path)
 
         if block_path not in analysis.expressions.blocks:
             return ()
@@ -745,7 +746,7 @@ class _PythonModuleGenerator:
         # 内部变体只保留 Rust 依赖分析选中的根。
         # 把变体构造放在这里，使模板成为透明的渲染层，
         # 而不是执行语义的第二个来源。
-        rendered_variants: list[BlockVariant] = []
+        rendered_variants: list[_BlockVariant] = []
         for suffix, selected in analysis.expressions.variants(block_path):
             if not (selected.phase1 or selected.phase2):
                 continue
@@ -766,16 +767,16 @@ class _PythonModuleGenerator:
                 ),
             )
             rendered_variants.append(
-                BlockVariant(
+                _BlockVariant(
                     suffix,
-                    BlockPhase(
+                    _BlockPhase(
                         tuple(phase1_roots),
                         analysis.expression_program(
                             (block_path, suffix, "phase1"), phase1_roots
                         ),
                         phase1_program,
                     ),
-                    BlockPhase(
+                    _BlockPhase(
                         tuple(phase2_roots),
                         analysis.expression_program(
                             (block_path, suffix, "phase2"), phase2_roots
@@ -792,7 +793,7 @@ class _PythonModuleGenerator:
             src, initializers = rendered.source, rendered.initializers
         else:
             initializers = ()
-            src = render(
+            src = _render(
                 "block_functions.jinja2",
                 block_path=block_path,
                 safe_name=safe_name,
@@ -904,10 +905,10 @@ class _PythonModuleGenerator:
             var_env,
             program=analysis.expression_program((query.block_path, "", "query"), roots),
         )
-        src = render(
+        src = _render(
             "jacobian_functions.jinja2",
             backend=self.name,
-            safe_name=sanitize_identifier(query.block_path),
+            safe_name=_sanitize_identifier(query.block_path),
             block_path=query.block_path,
             suffixes=selected_suffixes,
             assignments=program.assignments,
@@ -1077,7 +1078,7 @@ class _PythonModuleGenerator:
             if state_output_items:
                 phase1_blocks.append(
                     {
-                        "safe_name": sanitize_identifier(ctx.block_path),
+                        "safe_name": _sanitize_identifier(ctx.block_path),
                         "state_outputs": state_output_items,
                     }
                 )
@@ -1128,7 +1129,7 @@ class _PythonModuleGenerator:
                     continue
                 target.append(
                     {
-                        "safe_name": sanitize_identifier(ctx.block_path),
+                        "safe_name": _sanitize_identifier(ctx.block_path),
                         "state_outputs": [
                             {"port": repr(name), "output_path": repr(path)}
                             for name, path in ctx.output_ports
@@ -1153,7 +1154,7 @@ class _PythonModuleGenerator:
             selected_continuous = continuous_by_path.get(block_path)
             if prune_unused and block_path not in active_block_paths:
                 continue
-            safe_name = sanitize_identifier(block_path)
+            safe_name = _sanitize_identifier(block_path)
             all_input_route_items: list[_TemplateItem] = []
             for port_name, source_path in ctx.input_routes:
                 src_info = input_layout_map.get(source_path)
@@ -1184,6 +1185,7 @@ class _PythonModuleGenerator:
                 input_routes: list[tuple[str, str]] = ctx.input_routes,
                 route_items: list[_TemplateItem] = all_input_route_items,
             ) -> list[_TemplateItem]:
+                """按选定阶段的执行切片合并 Block 输入路由，避免回退到完整求值闭包。"""
                 selected_names = {
                     name
                     for selected in selected_blocks
@@ -1454,7 +1456,7 @@ class _PythonModuleGenerator:
             else self.lowering.zeros("(0,)")
         )
 
-        src = render(
+        src = _render(
             "system_functions.jinja2",
             backend=self.name,
             system_inputs=system_inputs,
@@ -1543,7 +1545,7 @@ class _PythonModuleGenerator:
         # 构建模板上下文：active_b
         active_b = list(tableau.active_b)
 
-        src = render(
+        src = _render(
             "discrete_fn.jinja2",
             integrator_name=tableau.name,
             stages=stages,
@@ -1651,7 +1653,7 @@ class _PythonModuleGenerator:
             + "]",
             axis=1,
         )
-        src = render(
+        src = _render(
             "so3_helpers.jinja2",
             alias=self.lowering.alias,
             norm_fn=self.lowering.norm_function,
@@ -1744,14 +1746,14 @@ class _PythonModuleGenerator:
                     }
                 )
             if so3_integrator == "projected":
-                projected_src = render(
+                projected_src = _render(
                     "so3_projected_sum.jinja2",
                     segments=segments,
                     concat_fn=self.lowering.concatenate("parts"),
                 )
                 w(projected_src)
             else:
-                rkmk_src = render(
+                rkmk_src = _render(
                     "so3_rkmk_sum.jinja2",
                     segments=segments,
                     concat_fn=self.lowering.concatenate("parts"),

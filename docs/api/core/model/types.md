@@ -24,7 +24,7 @@
 type DType = Literal['Float', 'Bool']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:13`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:14`
 
 <a id="dimension"></a>
 
@@ -34,7 +34,7 @@ type DType = Literal['Float', 'Bool']
 type Dimension = int | tuple[int, ...] | list[int]
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:15`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:16`
 
 <a id="manifoldtype"></a>
 
@@ -44,7 +44,7 @@ type Dimension = int | tuple[int, ...] | list[int]
 type ManifoldType = Literal['Euclidean', 'SO3']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:18`
 
 <a id="so3representation"></a>
 
@@ -54,7 +54,7 @@ type ManifoldType = Literal['Euclidean', 'SO3']
 type SO3Representation = Literal['Quaternion', 'RotationMatrix']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:18`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:19`
 
 <a id="so3integrator"></a>
 
@@ -64,4 +64,4 @@ type SO3Representation = Literal['Quaternion', 'RotationMatrix']
 type SO3Integrator = Literal['rkmk', 'projected']
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/types.py:20`

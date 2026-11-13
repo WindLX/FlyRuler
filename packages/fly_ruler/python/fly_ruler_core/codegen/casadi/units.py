@@ -23,11 +23,13 @@ import tree_sitter_c
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
-from fly_ruler_core._filesystem import copy_file, filesystem_path
+from fly_ruler_core._filesystem import _copy_file, _filesystem_path
 
 
 @dataclass(frozen=True)
 class _Definition:
+    """解析后的一个 C 函数或数据定义，携带原始字节、声明、符号依赖与内联选择。"""
+
     name: str
     kind: Literal["function", "data"]
     declaration: bytes
@@ -48,7 +50,7 @@ _UNIT_TEMPLATES = Environment(
 
 
 @dataclass(frozen=True)
-class CSourceFile:
+class _CSourceFile:
     """符号归属完成后的单个物理源文件。"""
 
     source: str
@@ -57,11 +59,13 @@ class CSourceFile:
 
     @property
     def functions(self) -> tuple[str, ...]:
+        """按定义顺序返回本源文件的逻辑函数名，不把静态数据符号混入入口列表。"""
         return tuple(
             d.logical_name or d.name for d in self.definitions if d.kind == "function"
         )
 
     def metadata(self) -> dict[str, object]:
+        """投影源文件、符号、公开函数和依赖信息，供独立构建及恢复共用。"""
         return {
             "source": self.source,
             "symbols": [d.name for d in self.definitions],
@@ -75,17 +79,19 @@ class CSourceFile:
 
 
 @dataclass(frozen=True)
-class CompilationUnitPlan:
+class _CompilationUnitPlan:
     """已发射的物理文件清单，不承载构建工具链或 IPO 策略。"""
 
     sources: tuple[str, ...]
     archive: Path
-    units: tuple[CSourceFile, ...]
+    units: tuple[_CSourceFile, ...]
     workspaces: dict[str, tuple[int, int, int, int]]
 
 
 @dataclass(frozen=True)
 class _CProgram:
+    """规范 C 定义、公开函数、工作区维数与资源 ABI 的整体发射输入。"""
+
     preamble: tuple[bytes, ...]
     definitions: tuple[_Definition, ...]
     public_functions: tuple[str, ...]
@@ -94,13 +100,14 @@ class _CProgram:
 
 
 @dataclass(frozen=True)
-class CSourcePlan:
+class _CSourcePlan:
     """完整符号计划与唯一物理归属；写盘前不依赖输出目录。"""
 
     program: _CProgram
-    units: tuple[CSourceFile, ...]
+    units: tuple[_CSourceFile, ...]
 
-    def write(self, directory: Path) -> CompilationUnitPlan:
+    def write(self, directory: Path) -> _CompilationUnitPlan:
+        """按既定分单元计划写入 C 源码和头文件，交付编译单元描述。"""
         output = directory / "units"
         output.mkdir(exist_ok=True)
         records = self.program.definitions
@@ -151,19 +158,19 @@ class CSourcePlan:
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
             for name in sorted(["units/model_internal.h", "units/plan.json", *sources]):
                 bundle.write(directory / name, name)
-        return CompilationUnitPlan(
+        return _CompilationUnitPlan(
             sources, archive, self.units, self.program.workspaces
         )
 
 
-def emit_c_units(
+def _emit_c_units(
     functions: Sequence[ca.Function],
     directory: Path,
     *,
     resource_abi_version: Literal[0, 1] = 0,
-) -> CompilationUnitPlan:
+) -> _CompilationUnitPlan:
     """默认保留 canonical/with_mem；资源ABI v1用紧凑描述和显式工作区。"""
-    directory = filesystem_path(directory)
+    directory = _filesystem_path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     generator = ca.CodeGenerator(
         "combined.c",
@@ -181,7 +188,7 @@ def emit_c_units(
         with TemporaryDirectory(prefix="fr-cgen-") as temporary:
             generator.generate(temporary.replace("\\", "/") + "/")
             for name in ("combined.c", "combined.h"):
-                copy_file(
+                _copy_file(
                     Path(temporary) / name,
                     directory / name,
                     stage="publish_casadi_source",
@@ -474,7 +481,7 @@ def _analyze_c_program(
     )
 
 
-def _plan_c_sources(program: _CProgram) -> CSourcePlan:
+def _plan_c_sources(program: _CProgram) -> _CSourcePlan:
     """按真实依赖确定物理源归属；此阶段不写文件。"""
     groups: dict[str, list[_Definition]] = {}
     for record in program.definitions:
@@ -506,7 +513,7 @@ def _plan_c_sources(program: _CProgram) -> CSourcePlan:
         }
     )
     units = tuple(
-        CSourceFile(
+        _CSourceFile(
             "units/" + filename,
             tuple(members),
             tuple(
@@ -522,10 +529,10 @@ def _plan_c_sources(program: _CProgram) -> CSourcePlan:
         )
         for filename, members in sorted(groups.items())
     )
-    return CSourcePlan(program, units)
+    return _CSourcePlan(program, units)
 
 
-def restore_c_units(archive: Path, directory: Path) -> None:
+def _restore_c_units(archive: Path, directory: Path) -> None:
     """从既有 artifact 文件角色恢复完整源码清单，不重新构造数学图。"""
     with zipfile.ZipFile(archive) as bundle:
         for name in bundle.namelist():
@@ -587,6 +594,7 @@ def _opaque_parse_view(source: bytes) -> tuple[bytes, dict[tuple[int, int], int]
 
 
 def _declarator_name(node: Node, source: bytes) -> str:
+    """从已解析 C 声明节点取得定义名；只识别声明器，不扫描函数体猜测符号。"""
     while node.type != "identifier":
         child = node.child_by_field_name("declarator")
         if child is None:
@@ -616,6 +624,7 @@ def _external_text(
 def _rewrite(
     source: bytes, start: int, end: int, edits: Sequence[tuple[int, int, bytes]]
 ) -> bytes:
+    """按不重叠字节区间应用编辑；越界或冲突修改立即失败，不重排未编辑源码。"""
     chunks: list[bytes] = []
     for left, right, replacement in sorted(edits):
         if left < start or right > end:

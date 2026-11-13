@@ -16,7 +16,7 @@
 
 `record` 将各类别数组展平成宿主向量，追加一条 `RecordSample(batch_idx, step, time, values)`。路径映射通过模型变量空间组装；`y` 与 `effect` 映射中未给出的变量补零。整个类别传 `None` 表示该样本不记录该类别。后端数组（CasADi `DM`、JAX 设备数组 张量）由记录边界经 `model.to_numpy(...)` 转成宿主数组，调用方不需要先转换。
 
-`save` 一次性构造整张表并调用 Polars 的 `write_parquet`。这是内存累积后的整体写入，不是按采样追加 Parquet，也不是流式分区存储。长运行的内存开销随样本数与记录维度增长，异步队列不会消除底层样本的内存占用。
+`_save` 一次性构造整张表并调用 Polars 的 `write_parquet`。这是内存累积后的整体写入，不是按采样追加 Parquet，也不是流式分区存储。长运行的内存开销随样本数与记录维度增长，异步队列不会消除底层样本的内存占用。
 
 `Recorder`、`AsyncRecorder` 和 `Loader` 接受标量 `RuntimeInstance` 或固定批大小 `BatchModel`。批量模型直接提供摘要、NumPy 转换和路径索引；记录器按相同单实例布局生成列名。对 `record` 的状态/输入/参数路径映射，`layout.py` 使用单行变量视图组装并保留默认值，不将单条样本解释成整个 `(B,D)` 调用。`record_batch` 仍接收时间堆叠后的 `(B,T,D)` 数组。
 
@@ -28,12 +28,12 @@ results/takeoff/
 └── takeoff_metadata.json
 ```
 
-`Recorder(model, output_dir="results/takeoff").save("takeoff")` 使用不带扩展名的 stem；默认 stem 是 `simulation_data`。两个文件位于同一目录。JSON 是独立的旁置文件，不是嵌入 Parquet 的 FlyRuler 元数据。
+`Recorder(model, output_dir="results/takeoff")._save("takeoff")` 使用不带扩展名的 stem；默认 stem 是 `simulation_data`。两个文件位于同一目录。JSON 是独立的旁置文件，不是嵌入 Parquet 的 FlyRuler 元数据。
 
 - 构造时创建输出目录，`record` 只追加内存样本。
-- `save` 写出全部现存样本，同名文件覆盖；保存后不清空样本。
+- `_save` 写出全部现存样本，同名文件覆盖；保存后不清空样本。
 - `clear` 清空样本和活跃类别，不删除文件，也不重新设置构造时间戳。
-- 没有样本时，`save` 打印提示并返回，不生成文件。
+- 没有样本时，`_save` 打印提示并返回，不生成文件。
 - Parquet 先写、JSON 后写，两次写入没有事务封装；中途失败可能留下不成对的文件。
 
 ## Parquet 的行布局
@@ -90,7 +90,7 @@ results/takeoff/
 
 ## JSON 元数据布局
 
-顶层字段由 `Recorder` 构造与 `save` 填写：
+顶层字段由 `Recorder` 构造与 `_save` 填写：
 
 | 字段 | 内容 |
 | --- | --- |

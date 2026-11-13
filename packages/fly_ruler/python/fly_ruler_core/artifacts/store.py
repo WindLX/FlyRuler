@@ -28,23 +28,20 @@ from typing import TypeVar, cast
 from filelock import FileLock
 
 from fly_ruler_core import _core
-from fly_ruler_core._filesystem import filesystem_path, normalized_path, path_failure
+from fly_ruler_core._filesystem import _filesystem_path, _normalized_path, _path_failure
 from fly_ruler_core.artifacts import Artifact, ArtifactFile, ArtifactKind
-from fly_ruler_core.artifacts.manifest import (
-    LAYOUT_VERSION,
-    SCHEMA_VERSION,
-    read_manifest,
-)
 from fly_ruler_core.model.declaration import ModelDeclaration
 
-PLAN_SCHEMA_VERSION = 9
+from .manifest import _LAYOUT_VERSION, _SCHEMA_VERSION, _read_manifest
+
+_PLAN_SCHEMA_VERSION = 9
 """编译计划 artifact 的 schema 版本。"""
 ArrayT = TypeVar("ArrayT")
 """后端数组类型变量。"""
 
 
 @dataclass(frozen=True)
-class PlanArtifactLocation:
+class _PlanArtifactLocation:
     """不依赖后端注册的系统与 Rust plan 内容位置。"""
 
     root: Path
@@ -56,6 +53,7 @@ class PlanArtifactLocation:
 
     @property
     def lock_path(self) -> Path:
+        """返回与该计划内容身份对应的同目录锁路径，不创建或持有锁。"""
         return self.plan_dir.parent / f".{self.plan_key}.lock"
 
 
@@ -72,7 +70,7 @@ class _ArtifactStore:
         Args:
             root: 缓存根目录。
         """
-        self.root = normalized_path(root)
+        self.root = _normalized_path(root)
         """解析后的绝对缓存根目录。"""
 
     def locate(
@@ -87,14 +85,14 @@ class _ArtifactStore:
         group = re.sub(r"[^a-zA-Z0-9_.-]+", "_", model_name).strip("_") or "model"
         if group in (".", ".."):
             group = "model"
-        return self.root / f"v{LAYOUT_VERSION}" / group / kind / key
+        return self.root / f"v{_LAYOUT_VERSION}" / group / kind / key
 
     @contextmanager
     def building(self, destination: Path) -> Generator[Path, None, None]:
-        """Use the artifact publication transaction, retaining failed build logs."""
-        from .publication import staged_output
+        """开启产物发布事务；失败时保留构建日志，不覆盖已发布闭包。"""
+        from .publication import _staged_output
 
-        with staged_output(
+        with _staged_output(
             destination, overwrite=True, require_manifest=True, retain_failed=True
         ) as stage:
             yield stage
@@ -135,7 +133,7 @@ class _ArtifactStore:
     def closure_key(
         self, metadata: Mapping[str, object], files: Mapping[ArtifactFile, Path]
     ) -> str:
-        """Hash declared content and the compiler's canonical semantic plan identity.
+        """计算声明内容与编译器规范计划身份所需的内容键。
 
         The Rust CBOR encoder does not order maps. Its raw bytes remain checked by
         the file manifest, while the canonical declaration and compiler fingerprint
@@ -164,11 +162,11 @@ class _ArtifactStore:
         Returns:
             尚未获取的文件锁对象。
         """
-        path = filesystem_path(path)
+        path = _filesystem_path(path)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as error:
-            path_failure(error, stage="artifact_lock", destination=path)
+            _path_failure(error, stage="artifact_lock", destination=path)
             raise
         return FileLock(str(path))
 
@@ -179,14 +177,14 @@ class _ArtifactStore:
             path: 目标文件路径。
             data: 写入的字节内容。
         """
-        path = filesystem_path(path)
+        path = _filesystem_path(path)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             staging = path.with_name(f".{path.name}.{os.getpid()}.tmp")
             staging.write_bytes(data)
             staging.replace(path)
         except OSError as error:
-            path_failure(error, stage="write_artifact", destination=path)
+            _path_failure(error, stage="write_artifact", destination=path)
             raise
 
     def write_json(self, path: Path, value: object) -> None:
@@ -252,12 +250,12 @@ class _ArtifactStore:
             FileNotFoundError: 声明的文件不存在。
             ValueError: 文件不在发布目录内。
         """
-        path = normalized_path(path)
-        filesystem_path(path).mkdir(parents=True, exist_ok=True)
+        path = _normalized_path(path)
+        _filesystem_path(path).mkdir(parents=True, exist_ok=True)
         file_entries: dict[str, dict[str, object]] = {}
         for role, file_path in files.items():
-            resolved = normalized_path(file_path)
-            if not filesystem_path(resolved).is_file():
+            resolved = _normalized_path(file_path)
+            if not _filesystem_path(resolved).is_file():
                 raise FileNotFoundError(
                     f"Cannot publish missing artifact file {role.value!r}: {resolved}"
                 )
@@ -267,7 +265,7 @@ class _ArtifactStore:
                 raise ValueError(
                     f"Artifact file {resolved} must be inside {path}"
                 ) from error
-            data = filesystem_path(resolved).read_bytes()
+            data = _filesystem_path(resolved).read_bytes()
             file_entries[role.value] = {
                 "path": relative.as_posix(),
                 "size": len(data),
@@ -275,8 +273,8 @@ class _ArtifactStore:
             }
 
         manifest = {
-            "schema_version": SCHEMA_VERSION,
-            "layout_version": LAYOUT_VERSION,
+            "schema_version": _SCHEMA_VERSION,
+            "layout_version": _LAYOUT_VERSION,
             "kind": kind,
             "key": key,
             "metadata": dict(metadata),
@@ -311,7 +309,7 @@ class _ArtifactStore:
                 重复或校验和不匹配。
             FileNotFoundError: 清单文件不存在。
         """
-        resolved = normalized_path(path)
+        resolved = _normalized_path(path)
         manifest_path = (
             resolved if resolved.name == "manifest.json" else resolved / "manifest.json"
         )
@@ -319,18 +317,19 @@ class _ArtifactStore:
         active: list[Path] = []
 
         def load_manifest(current: Path) -> Artifact:
-            current = normalized_path(current)
+            """递归验证清单依赖，缓存已读取对象并拒绝活动递归路径形成的依赖环。"""
+            current = _normalized_path(current)
             if current in loaded:
                 return loaded[current]
             if current in active:
                 cycle = " -> ".join(path.as_posix() for path in (*active, current))
                 raise ValueError(f"Artifact dependency cycle detected: {cycle}")
-            if not filesystem_path(current).is_file():
+            if not _filesystem_path(current).is_file():
                 raise FileNotFoundError(
                     f"FlyRuler artifact manifest not found: {current}"
                 )
 
-            raw = read_manifest(current)
+            raw = _read_manifest(current)
             kind = cast(ArtifactKind, raw["kind"])
             key = cast(str, raw["key"])
             metadata = cast(dict[str, object], raw["metadata"])
@@ -343,7 +342,7 @@ class _ArtifactStore:
                 if not isinstance(name, str) or not isinstance(relative, str):
                     raise ValueError(f"Invalid artifact dependency in {current}")
                 dependencies[name] = load_manifest(
-                    normalized_path(current.parent / relative)
+                    _normalized_path(current.parent / relative)
                 )
             active.pop()
 
@@ -382,10 +381,10 @@ class _ArtifactStore:
                     raise ValueError(
                         f"Incomplete artifact file entry {raw_role!r}: {current}"
                     )
-                target = normalized_path(current.parent / relative)
-                if not filesystem_path(target).is_file():
+                target = _normalized_path(current.parent / relative)
+                if not _filesystem_path(target).is_file():
                     raise ValueError(f"Artifact file is missing: {target}")
-                data = filesystem_path(target).read_bytes()
+                data = _filesystem_path(target).read_bytes()
                 if len(data) != size or hashlib.sha256(data).hexdigest() != checksum:
                     raise ValueError(f"Artifact checksum mismatch: {target}")
                 existing = files.get(role)
@@ -416,7 +415,7 @@ class _ArtifactStore:
                         raise ValueError(
                             f"Invalid project file record: {inventory_path}"
                         )
-                    project_file = normalized_path(current.parent / record["path"])
+                    project_file = _normalized_path(current.parent / record["path"])
                     project_file.relative_to(current.parent)
                     data = project_file.read_bytes()
                     if len(data) != record.get("size") or hashlib.sha256(
@@ -446,17 +445,17 @@ class _ArtifactStore:
             )
         return artifact
 
-    def locate_plan(self, source: ModelDeclaration) -> PlanArtifactLocation:
+    def locate_plan(self, source: ModelDeclaration) -> _PlanArtifactLocation:
         """规范化一次声明，定位与注册表无关的系统及计划。"""
         canonical_ir = self.system_schema(source, include_exprs=True)
         system_key = self.content_key(
-            {"schema": SCHEMA_VERSION, "system_ir": canonical_ir}
+            {"schema": _SCHEMA_VERSION, "system_ir": canonical_ir}
         )
 
         plan_key = self.plan_key(system_key)
 
         system_dir = self.locate(source.name, "system", system_key)
-        return PlanArtifactLocation(
+        return _PlanArtifactLocation(
             self.root,
             system_key,
             plan_key,
@@ -466,18 +465,15 @@ class _ArtifactStore:
         )
 
     def plan_key(self, system_key: str) -> str:
-        """Semantic plan identity, independent of unordered CBOR map serialization."""
+        """计算计划语义身份，不依赖无序 CBOR 映射的编码次序。"""
         extension = Path(_core.__file__)
         compiler_digest = hashlib.sha256(extension.read_bytes())
-        compiler_digest.update(f"plan-schema:{PLAN_SCHEMA_VERSION}".encode())
+        compiler_digest.update(f"plan-schema:{_PLAN_SCHEMA_VERSION}".encode())
         compiler_fingerprint = compiler_digest.hexdigest()
         return self.content_key(
             {
-                "schema": PLAN_SCHEMA_VERSION,
+                "schema": _PLAN_SCHEMA_VERSION,
                 "system": system_key,
                 "compiler": compiler_fingerprint,
             }
         )
-
-
-__all__: list[str] = []

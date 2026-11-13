@@ -8,13 +8,21 @@ import sysconfig
 from pathlib import Path
 from typing import TypeVar, overload
 
-from fly_ruler_core.backend_spec import BackendRuntime
 from fly_ruler_core.model.program import TargetProgram
 from fly_ruler_core.model.target import TargetKind
-from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
-from fly_ruler_core.runtime.batch import BatchModel
-from fly_ruler_core.runtime.bound import BoundProgram
-from fly_ruler_core.runtime.instance import CasadiModel, NativeModel, RuntimeInstance
+from fly_ruler_core.operators._requirements import (
+    _requirements,
+    _restore_requirements,
+    _validate_requirements,
+)
+
+from .backend import JaxArray, NumpyArray
+from .batch import BatchModel
+from .bound import BoundProgram
+from .instance import CasadiModel, NativeModel, RuntimeInstance
+from .protocols import BackendRuntime
+
+__all__ = ["bind", "LoadedRuntime"]
 
 ArrayT = TypeVar("ArrayT")
 type LoadedRuntime = (
@@ -52,11 +60,11 @@ def bind[ArrayT](
         ValueError: 目标文件、提供者、依赖或 ABI 不匹配。
         FileNotFoundError: 所需生成文件缺失。
     """
-    from fly_ruler_core.artifacts.codec import read_target
+    from fly_ruler_core.artifacts.codec import _read_target
     from fly_ruler_core.artifacts.description import _validate_effects_layout
     from fly_ruler_core.runtime import providers
 
-    target = value if isinstance(value, TargetProgram) else read_target(value)
+    target = value if isinstance(value, TargetProgram) else _read_target(value)
     _validate_effects_layout(target.program, target.artifact.metadata)
     _validate_calls(target)
     if backend is not None:
@@ -82,6 +90,7 @@ def bind[ArrayT](
 def _python_model[ArrayT](
     target: TargetProgram[object], backend: BackendRuntime[ArrayT]
 ) -> RuntimeInstance[ArrayT]:
+    """核对目标与执行提供者的名称及数值选项，创建拥有独立绑定函数的实例。"""
     if target.description.backend != backend.name or dict(
         target.description.backend_options
     ) != dict(backend.options):
@@ -94,12 +103,8 @@ def _python_model[ArrayT](
 
 
 def _validate_calls(target: TargetProgram[object]) -> None:
+    """核对保存调用与计划活调用一致，仅在源码运行仍需提供者时验证能力与修订。"""
     from fly_ruler_core.artifacts.types import ArtifactFile
-    from fly_ruler_core.model.operators import (
-        _requirements,
-        _restore_requirements,
-        _validate_requirements,
-    )
 
     requirements = _restore_requirements(target.artifact.metadata.get("operators", []))
     expected_backend = (
@@ -143,10 +148,12 @@ def _validate_calls(target: TargetProgram[object]) -> None:
 def _native_model(
     target: TargetProgram[object],
 ) -> NativeModel | BatchModel[NumpyArray]:
+    """验证本机 ABI 与资源协议，加载已编译模块并选择标量或固定批量运行视图。"""
     from fly_ruler_core.artifacts.types import ArtifactFile
     from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
     from fly_ruler_core.runtime import providers
-    from fly_ruler_core.runtime.native import load_native_functions
+
+    from .native import _load_native_functions
 
     for name, actual in {
         "platform": platform.system(),
@@ -175,9 +182,10 @@ def _native_model(
     )
 
     def default_p() -> NumpyArray:
+        """返回独立的宿主参数默认值副本，不把保存默认数组作为可写状态共享。"""
         return defaults.copy()
 
-    functions = load_native_functions(
+    functions = _load_native_functions(
         target.artifact.file(ArtifactFile.NATIVE_MODULE),
         program.description,
         batch_size=target.description.batch_size,
@@ -190,6 +198,3 @@ def _native_model(
     if target.description.kind is TargetKind.NATIVE_BATCH:
         return BatchModel(_target_program=target, bound=bound, backend=providers.numpy)
     return NativeModel(_target_program=target, bound=bound, backend=providers.numpy)
-
-
-__all__ = ["bind", "LoadedRuntime"]

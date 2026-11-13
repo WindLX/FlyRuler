@@ -12,14 +12,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar, overload
+from typing import Literal, TypeVar, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
-from fly_ruler_core.backend_spec import RuntimeOps
 from fly_ruler_core.model.description import VariableInfo
-from fly_ruler_core.runtime.backend import BuildValue
+
+from .backend import BuildValue
+from .protocols import RuntimeOps
 
 ArrayT = TypeVar("ArrayT")
 """任意后端数组类型。"""
@@ -55,7 +56,7 @@ class VariableView[ArrayT]:
         defaults: Mapping[str, BuildValue[ArrayT]] | None = None,
         buildable: bool = True,
         readable: bool = True,
-    ):
+    ) -> None:
         """按变量空间布局与后端构造视图。
 
         Args:
@@ -217,10 +218,10 @@ class VariableView[ArrayT]:
 
     def read(
         self,
-        flat: ArrayT | NDArray[Any],
+        flat: ArrayT | NDArray[NumpyDTypeT],
         *,
         by: Literal["name", "path"] = "name",
-    ) -> dict[str, ArrayT] | dict[str, NDArray[Any]]:
+    ) -> dict[str, ArrayT] | dict[str, NDArray[NumpyDTypeT]]:
         """把扁平向量切分为变量字典，并恢复声明的维度。
 
         Args:
@@ -246,7 +247,7 @@ class VariableView[ArrayT]:
                     f"expected flat {self.kind} vector with {self.total_size} values, "
                     f"got {flat.size}"
                 )
-            host_result: dict[str, NDArray[Any]] = {}
+            host_result: dict[str, NDArray[NumpyDTypeT]] = {}
             for item in self._items:
                 host_sliced = flat[item.start : item.start + item.size]
                 if len(item.info.dim) > 1:

@@ -337,3 +337,21 @@ def test_async_overrun_queue_latest_counts_requests() -> None:
         assert stats["slow"].queued_latest >= 1
 
     asyncio.run(scenario())
+
+
+def test_task_dependency_snapshot_survives_caller_list_mutation() -> None:
+    order: list[str] = []
+    dependencies = ["input"]
+    step = LoopTask(
+        "step",
+        lambda ctx: order.append("step"),
+        rate_hz=10.0,
+        wait_for=dependencies,
+    )
+    dependencies.append("unknown-after-construction")
+    tasks = [
+        LoopTask("input", lambda ctx: order.append("input"), rate_hz=10.0),
+        step,
+    ]
+    run_sync(SimulationContext(dt=0.1), tasks, max_steps=1)
+    assert order == ["input", "step"]

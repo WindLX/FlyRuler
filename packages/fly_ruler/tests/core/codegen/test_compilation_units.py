@@ -15,9 +15,9 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core.codegen.casadi.units import (
+    _emit_c_units,
     _opaque_parse_view,
-    emit_c_units,
-    restore_c_units,
+    _restore_c_units,
 )
 
 from ..scenarios import (
@@ -53,7 +53,7 @@ def test_resource_abi_does_not_emit_arena_sized_default_zeros(
         [q, resources, parameters],
         [value, ca.jacobian(value, q), ca.jacobian(ca.jacobian(value, q), q)],
     )
-    plan = emit_c_units([evaluate], tmp_path, resource_abi_version=1)
+    plan = _emit_c_units([evaluate], tmp_path, resource_abi_version=1)
     data = [d for unit in plan.units for d in unit.definitions if d.kind == "data"]
     zeros = [d for d in data if d.name == "casadi_zeros"]
     assert not zeros or f"[{parameter_count}]".encode() in zeros[0].declaration
@@ -106,7 +106,7 @@ def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
         ca.Function(f"evaluate_{i}", [z], [out])
         for i, out in enumerate(derivatives(value))
     ]
-    plan = emit_c_units(functions, tmp_path)
+    plan = _emit_c_units(functions, tmp_path)
     assert len(plan.sources) >= 4
     metadata = json.loads((tmp_path / "units" / "plan.json").read_text())
     definitions = [d for unit in metadata["units"] for d in unit["definitions"]]
@@ -201,15 +201,17 @@ def test_native_unit_inventory_build_flags_and_thread_workspaces(tmp_path):
 
 def test_archive_recovery_and_path_contract(tmp_path):
     x = ca.MX.sym("x")
-    plan = emit_c_units([ca.Function("evaluate", [x], [x * x])], tmp_path / "generated")
+    plan = _emit_c_units(
+        [ca.Function("evaluate", [x], [x * x])], tmp_path / "generated"
+    )
     destination = tmp_path / "restored"
-    restore_c_units(plan.archive, destination)
+    _restore_c_units(plan.archive, destination)
     assert all((destination / source).is_file() for source in plan.sources)
     invalid = tmp_path / "invalid.zip"
     with zipfile.ZipFile(invalid, "w") as archive:
         archive.writestr("units/../../outside.c", "int bad;")
     with pytest.raises(ValueError, match="archive path"):
-        restore_c_units(invalid, destination)
+        _restore_c_units(invalid, destination)
 
 
 def test_explicit_shared_readonly_binding_preserves_other_local_objects(tmp_path):
@@ -230,7 +232,7 @@ y[0] = coefficients[(int)x[0]] + private_values[0];
                 {"jit": False, "buffered": False, "enable_fd": False},
             )
         )
-    plan = emit_c_units(functions, tmp_path)
+    plan = _emit_c_units(functions, tmp_path)
     contents = "\n".join((tmp_path / path).read_text() for path in plan.sources)
     assert contents.count("fr_shared_coefficients_0[3] =") == 1
     assert contents.count("static const casadi_real private_values[]") == 2
@@ -269,7 +271,7 @@ def test_large_numeric_payload_is_opaque_and_shared_without_changing_values(tmp_
         )
         for index in range(2)
     ]
-    plan = emit_c_units(functions, tmp_path)
+    plan = _emit_c_units(functions, tmp_path)
     data = list((tmp_path / "units").glob("data_fr_shared_*.c"))
     assert len(data) == 1
     assert literal in data[0].read_text()
@@ -369,7 +371,7 @@ def test_shared_dynamics_remains_single_after_cache_and_bundle_load(tmp_path):
     loaded = runtime.bind(bundle)
     assert cached.artifact.cache_hit
     for index, model in enumerate((fresh, cached, loaded)):
-        plan = emit_c_units(
+        plan = _emit_c_units(
             [
                 model.function_set.continuous,
                 model.function_set.constrain,

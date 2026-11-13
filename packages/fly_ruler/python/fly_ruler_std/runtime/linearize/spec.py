@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -22,7 +22,7 @@ class LinearizationSpec(BaseModel):
     )
     """输入操作点 `{完整输入路径: 值}`。"""
 
-    p_override: dict[str, Any] = Field(
+    p_override: dict[str, object] = Field(
         default_factory=dict,
         description=(
             "参数覆盖值 {完整参数路径: value}（支持 scalar, list, 嵌套 list 等）。"
@@ -53,7 +53,7 @@ class LinearizationSpec(BaseModel):
     """状态变换 `{完整状态路径: 完整输出路径}`。"""
 
     @model_validator(mode="after")
-    def _validate_mapping_rules(self):
+    def _validate_mapping_rules(self) -> Self:
         """验证状态变换规则。"""
         if self.state_mapping:
             for x_key, y_key in self.state_mapping.items():

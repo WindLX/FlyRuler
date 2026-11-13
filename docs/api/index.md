@@ -31,17 +31,17 @@ cd docs && just api
 
 ## 用户算子接口
 
-[用户算子 API](./core/model/operators.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec`、`BackendImplementation`、能力、错误及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](../guide/components/core/08-operators.md)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
+[算子数学契约](./core/model/operators.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec` 和错误；[提供者 API](./core/operators/index.md) 给出 `BackendImplementation`、能力及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](../guide/components/core/08-operators.md)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
 
 ## 编译、求值与资源接口
 
 | 任务 | 精确接口 |
 | --- | --- |
 | 声明预算与规模诊断 | [编译资源](./core/api/index.md#build_options)：`BuildOptions`、`build_options`、`BuildBudgetError` |
-| 准备模型与生成目标 | [编译](./core/compiler/index.md)：`prepare`、`compile`；[模型设置](./core/model/settings.md)：`ModelSettings`；[生成选项](./core/compiler/options.md)：`CompileOptions`；[操作环境](./core/operation.md)：`OperationContext` |
+| 准备模型与生成目标 | [编译](./core/compiler/index.md)：`prepare`、`compile`；[模型设置](./core/model/settings.md)：`ModelSettings`；[生成选项](./core/codegen/options.md)：`CompileOptions`；[操作环境](./core/operation.md)：`OperationContext` |
 | 保存、只读检查与恢复 | [产物](./core/artifacts/index.md)：`save`、`open`、`read_program`、`read_target`；执行绑定用 [runtime.bind](./core/runtime/loading.md#bind) |
 | 导出源码工程 | [工程](./core/projects.md)：`export`、`SourceProject` |
-| 选择 Block 表示 | [CasADi 配置](./core/compiler/options.md)：`CasadiOptions` |
+| 选择 Block 表示 | [CasADi 配置](./core/codegen/options.md)：`CasadiOptions` |
 | 控制 native 构建 | [目标与构建选项](./core/targets.md)：`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget` |
 | 可变时长流、批量与符号视图 | [运行时](./core/runtime/index.md)：`FlowFn`、`RuntimeInstance`、`BatchModel`、`CasadiModel` |
 | 步初/步末离散更新 | [`next_step`](./core/api/index.md#next_step)：每条规则的 `sample_at` |

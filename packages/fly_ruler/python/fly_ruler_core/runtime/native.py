@@ -1,3 +1,5 @@
+"""绑定已编译的原生扩展，检查缓冲区 ABI 并维护每次绑定的独立工作区。"""
+
 from __future__ import annotations
 
 import importlib.machinery
@@ -8,10 +10,11 @@ from typing import Protocol, cast
 
 import numpy as np
 
-from fly_ruler_core._filesystem import filesystem_path, path_failure
+from fly_ruler_core._filesystem import _filesystem_path, _path_failure
 from fly_ruler_core.model.description import ModelDescription
-from fly_ruler_core.runtime.backend import CasadiDMArray, NumpyArray
-from fly_ruler_core.runtime.functions import (
+
+from .backend import CasadiDMArray, NumpyArray
+from .functions import (
     ConstrainFn,
     ContinuousResult,
     DefaultPFn,
@@ -24,22 +27,40 @@ from fly_ruler_core.runtime.functions import (
 )
 
 
+def _native_array(value: object, expected: tuple[int, ...], label: str) -> NumpyArray:
+    """把输入转成 C 连续 float64 数组，形状必须精确匹配 expected。"""
+    result = np.ascontiguousarray(np.asarray(value, dtype=np.float64))
+    if result.shape != expected:
+        raise ValueError(f"expected {label} with shape {expected}, got {result.shape}")
+    return result
+
+
 class _NativeFunctions(Protocol):
+    """编译模块或实例工作区的五类原生数值入口，输入为连续 float64 缓冲区。"""
+
     def continuous_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
-    ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]: ...
+    ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]:
+        """按扁平 ABI 返回 xdot、xd_next、y、effects 四个数值缓冲区。"""
+        ...
 
     def discrete_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
-    ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]: ...
+    ) -> tuple[NumpyArray, NumpyArray, NumpyArray, NumpyArray]:
+        """按固定模型步长返回 x_next、xd_next、y、effects 四个数值缓冲区。"""
+        ...
 
     def observe_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
-    ) -> NumpyArray: ...
+    ) -> NumpyArray:
+        """只返回当前输出缓冲区，不执行无关动力学或状态更新。"""
+        ...
 
     def constrain_fn(
         self, t: NumpyArray, x: NumpyArray, xd: NumpyArray, u: NumpyArray, p: NumpyArray
-    ) -> NumpyArray: ...
+    ) -> NumpyArray:
+        """返回约束后的连续状态缓冲区，输入布局与模型描述一致。"""
+        ...
 
     def flow_fn(
         self,
@@ -49,18 +70,28 @@ class _NativeFunctions(Protocol):
         u: NumpyArray,
         p: NumpyArray,
         duration: NumpyArray,
-    ) -> NumpyArray: ...
+    ) -> NumpyArray:
+        """按 duration 秒推进连续状态；离散状态及输入参数保持不变。"""
+        ...
 
 
 class _NativeModule(_NativeFunctions, Protocol):
-    def _initialize_resources(self, path: str) -> None: ...
+    """持有共享只读资源初始化入口的原生扩展模块，不代表一个运行工作区。"""
+
+    def _initialize_resources(self, path: str) -> None:
+        """从指定资源文件初始化模块只读资源，随后创建实例工作区。"""
+        ...
 
 
 class _NativeRuntimeFactory(Protocol):
-    def _create_runtime(self) -> _NativeFunctions: ...
+    """可创建独立原生工作区的扩展工厂，每次绑定获得独立可写存储。"""
+
+    def _create_runtime(self) -> _NativeFunctions:
+        """创建一个由当前绑定持有、不会与其他实例共享可写缓冲区的原生执行对象。"""
+        ...
 
 
-def load_native_functions(
+def _load_native_functions(
     path: Path,
     description: ModelDescription,
     *,
@@ -70,6 +101,22 @@ def load_native_functions(
     resource_abi: int = 0,
     resource_path: Path | None = None,
 ) -> RuntimeFunctions[NumpyArray]:
+    """加载已编译扩展，建立 ABI 校验及输出拷贝适配，不生成或重新构建代码。
+
+    Args:
+        path: 已编译扩展模块的绝对或可解析文件路径。
+        description: 规范变量空间、维数及布局，用于检查实际输入和输出。
+        batch_size: None 表示标量目标，否则是固定批大小。
+        default_p_fn: 已有的参数默认值构造器；None 表示不提供默认入口。
+        observe_available: 保存目标是否声明纯观测入口。
+        resource_abi: 原生资源协议版本；None 表示无外置资源协议。
+        resource_path: 资源文件路径，由声明的 resource_abi 决定是否需要。
+
+    Returns:
+        持有本次原生工作区的运行函数集合。
+
+    Raises:
+        ValueError: 资源协议、输入形状或输出 ABI 不符合保存契约。"""
     suffix = next(
         (
             suffix
@@ -83,7 +130,7 @@ def load_native_functions(
             f"native module path has no recognized extension suffix: {path}"
         )
     module_name = path.name[: -len(suffix)]
-    module_path = str(filesystem_path(path))
+    module_path = str(_filesystem_path(path))
     module_spec = importlib.util.spec_from_file_location(module_name, module_path)
     if module_spec is None or module_spec.loader is None:
         raise RuntimeError(f"Failed to load native module from {path}")
@@ -97,7 +144,7 @@ def load_native_functions(
             module_spec.loader.exec_module(module)
         except (ImportError, RuntimeError, ValueError, OSError) as error:
             sys.modules.pop(module_name, None)
-            path_failure(error, stage="load_native_module", destination=path)
+            _path_failure(error, stage="load_native_module", destination=path)
             raise
         extension = cast(_NativeModule, module)
         if resource_abi == 1:
@@ -107,7 +154,7 @@ def load_native_functions(
                 )
             except (RuntimeError, ValueError, OSError) as error:
                 del sys.modules[module_name]
-                path_failure(
+                _path_failure(
                     error,
                     stage="load_native_resources",
                     destination=resource_path if resource_path is not None else path,
@@ -135,29 +182,24 @@ def load_native_functions(
     if batch_size is not None and batch_size < 1:
         raise ValueError("native batch_size must be at least 1")
 
-    def host(value: object, expected: tuple[int, ...], label: str) -> NumpyArray:
-        result = np.ascontiguousarray(np.asarray(value, dtype=np.float64))
-        if result.shape != expected:
-            raise ValueError(
-                f"expected {label} with shape {expected}, got {result.shape}"
-            )
-        return result
-
     def shape(size: int) -> tuple[int, ...]:
+        """为当前固定批大小生成变量 shape；标量目标不添加批轴。"""
         return (size,) if batch_size is None else (batch_size, size)
 
     def result_array(value: NumpyArray, size: int, label: str) -> NumpyArray:
-        return normalize_native_output(value, size, batch_size, label)
+        """按本次变量维数核对原生输出，并规范为 C 连续数组。"""
+        return _normalize_native_output(value, size, batch_size, label)
 
     def continuous(
         t: object, x: object, xd: object, u: object, p: object
     ) -> ContinuousResult[NumpyArray]:
-        x_values = host(x, shape(n_x), "x0")
-        xd_values = host(xd, shape(n_xd), "xd0")
-        u_values = host(u, shape(n_u), "u")
-        p_values = host(p, shape(n_p), "p")
+        """规范化输入缓冲区并求值连续入口，把原生输出拷贝为独立结果。"""
+        x_values = _native_array(x, shape(n_x), "x0")
+        xd_values = _native_array(xd, shape(n_xd), "xd0")
+        u_values = _native_array(u, shape(n_u), "u")
+        p_values = _native_array(p, shape(n_p), "p")
         values = native.continuous_fn(
-            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
+            _native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
         )
         return ContinuousResult(
             result_array(values[0], n_xdot, "xdot"),
@@ -169,12 +211,13 @@ def load_native_functions(
     def discrete(
         t: object, x: object, xd: object, u: object, p: object
     ) -> DiscreteResult[NumpyArray]:
-        x_values = host(x, shape(n_x), "x0")
-        xd_values = host(xd, shape(n_xd), "xd0")
-        u_values = host(u, shape(n_u), "u")
-        p_values = host(p, shape(n_p), "p")
+        """规范化输入并推进固定一步，返回不随下一次原生调用覆写的结果。"""
+        x_values = _native_array(x, shape(n_x), "x0")
+        xd_values = _native_array(xd, shape(n_xd), "xd0")
+        u_values = _native_array(u, shape(n_u), "u")
+        p_values = _native_array(p, shape(n_p), "p")
         values = native.discrete_fn(
-            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
+            _native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
         )
         return DiscreteResult(
             result_array(values[0], n_x, "x_next"),
@@ -184,22 +227,24 @@ def load_native_functions(
         )
 
     def constrain(t: object, x: object, xd: object, u: object, p: object) -> NumpyArray:
-        x_values = host(x, shape(n_x), "x0")
-        xd_values = host(xd, shape(n_xd), "xd0")
-        u_values = host(u, shape(n_u), "u")
-        p_values = host(p, shape(n_p), "p")
+        """规范化当前状态与输入，返回已检查布局的约束后状态。"""
+        x_values = _native_array(x, shape(n_x), "x0")
+        xd_values = _native_array(xd, shape(n_xd), "xd0")
+        u_values = _native_array(u, shape(n_u), "u")
+        p_values = _native_array(p, shape(n_p), "p")
         values = native.constrain_fn(
-            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
+            _native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
         )
         return result_array(values, n_x, "constrain result")
 
     def observe(t: object, x: object, xd: object, u: object, p: object) -> NumpyArray:
-        x_values = host(x, shape(n_x), "x0")
-        xd_values = host(xd, shape(n_xd), "xd0")
-        u_values = host(u, shape(n_u), "u")
-        p_values = host(p, shape(n_p), "p")
+        """检查保存能力与输入布局后只求当前输出，返回独立数值数组。"""
+        x_values = _native_array(x, shape(n_x), "x0")
+        xd_values = _native_array(xd, shape(n_xd), "xd0")
+        u_values = _native_array(u, shape(n_u), "u")
+        p_values = _native_array(p, shape(n_p), "p")
         values = native.observe_fn(
-            native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
+            _native_time_buffer(t, batch_size), x_values, xd_values, u_values, p_values
         )
         return result_array(values, n_y, "observe result")
 
@@ -211,17 +256,18 @@ def load_native_functions(
         p: object,
         duration_s: object,
     ) -> NumpyArray:
-        x_values = host(x, shape(n_x), "x0")
-        xd_values = host(xd, shape(n_xd), "xd0")
-        u_values = host(u, shape(n_u), "u")
-        p_values = host(p, shape(n_p), "p")
+        """按原生时间与时长 ABI 推进连续状态，检查结果维数并稳定输出所有权。"""
+        x_values = _native_array(x, shape(n_x), "x0")
+        xd_values = _native_array(xd, shape(n_xd), "xd0")
+        u_values = _native_array(u, shape(n_u), "u")
+        p_values = _native_array(p, shape(n_p), "p")
         values = native.flow_fn(
-            flow_start_buffer(t0, batch_size),
+            _flow_start_buffer(t0, batch_size),
             x_values,
             xd_values,
             u_values,
             p_values,
-            flow_duration_buffer(duration_s, batch_size),
+            _flow_duration_buffer(duration_s, batch_size),
         )
         return result_array(values, n_x, "flow result")
 
@@ -229,6 +275,7 @@ def load_native_functions(
     if default_p_fn is not None:
 
         def build_default_p() -> NumpyArray:
+            """每次调用从默认值构造器取得数组，并按原生参数布局规范化。"""
             return np.ascontiguousarray(
                 np.asarray(default_p_fn(), dtype=np.float64).reshape(-1)
             )
@@ -245,14 +292,15 @@ def load_native_functions(
     )
 
 
-def shared_time_buffer(value: object) -> NumpyArray:
+def _shared_time_buffer(value: object) -> NumpyArray:
+    """只接受标量共享时间，并构造原生入口要求的一个 float64 元素缓冲区。"""
     scalar = np.asarray(value, dtype=np.float64)
     if scalar.ndim != 0:
         raise ValueError("native runtime time t0 must be a shared scalar")
     return np.ascontiguousarray(scalar.reshape(1))
 
 
-def native_time_buffer(value: object, batch_size: int | None) -> NumpyArray:
+def _native_time_buffer(value: object, batch_size: int | None) -> NumpyArray:
     """把一步函数的时间规范化为 native 调用缓冲。
 
     标量目标只接受共享标量；批量目标接受共享标量（形状 `(1,)`）或逐行
@@ -269,11 +317,11 @@ def native_time_buffer(value: object, batch_size: int | None) -> NumpyArray:
         ValueError: 标量目标收到非标量，或批量目标形状不是共享标量或 `(B, 1)` 时抛出。
     """
     if batch_size is None:
-        return shared_time_buffer(value)
-    return batch_time_buffer(value, batch_size)
+        return _shared_time_buffer(value)
+    return _batch_time_buffer(value, batch_size)
 
 
-def batch_time_buffer(value: object, batch_size: int) -> NumpyArray:
+def _batch_time_buffer(value: object, batch_size: int) -> NumpyArray:
     """把批量一步函数的时间规范化为共享标量或逐行 `(B, 1)` 缓冲。
 
     Args:
@@ -298,7 +346,7 @@ def batch_time_buffer(value: object, batch_size: int) -> NumpyArray:
     return array
 
 
-def flow_start_buffer(value: object, batch_size: int | None) -> NumpyArray:
+def _flow_start_buffer(value: object, batch_size: int | None) -> NumpyArray:
     """把可变时长流的起点时间规范化为 native 调用缓冲。
 
     标量目标只接受共享标量，与固定步长连续函数一致。批量目标接受共享标量或
@@ -328,7 +376,7 @@ def flow_start_buffer(value: object, batch_size: int | None) -> NumpyArray:
     return array
 
 
-def flow_duration_buffer(value: object, batch_size: int | None) -> NumpyArray:
+def _flow_duration_buffer(value: object, batch_size: int | None) -> NumpyArray:
     """把可变时长流的时长规范化为 native 调用缓冲。
 
     标量目标接受标量并整理为形状 `(1,)`；批量目标的时长严格为 `(B, 1)`，
@@ -363,9 +411,10 @@ def flow_duration_buffer(value: object, batch_size: int | None) -> NumpyArray:
     return array
 
 
-def normalize_native_output(
+def _normalize_native_output(
     value: object, size: int, batch_size: int | None, label: str
 ) -> NumpyArray:
+    """核对标量或固定批量输出形状，交付 C 连续 float64 数组。"""
     result = np.asarray(value, dtype=np.float64)
     expected = (size,) if batch_size is None else (batch_size, size)
     if result.shape != expected:

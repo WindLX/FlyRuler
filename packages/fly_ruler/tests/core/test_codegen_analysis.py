@@ -11,12 +11,12 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler, runtime, targets
 from fly_ruler_core._core import PyCompiler
-from fly_ruler_core.codegen.capabilities import validate_backend_capabilities
-from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
+from fly_ruler_core.codegen.capabilities import _validate_backend_capabilities
+from fly_ruler_core.codegen.casadi.cubic_kernel import _lower_cubic_program
 from fly_ruler_core.codegen.errors import BackendCapabilityError
-from fly_ruler_core.codegen.python.analysis import analyze_plan
+from fly_ruler_core.codegen.python.analysis import _analyze_plan
 from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
-from fly_ruler_core.codegen.resources import CubicResource
+from fly_ruler_core.codegen.resources import _CubicResource
 from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.description import ModelDescription
 
@@ -54,7 +54,7 @@ def test_capability_walk_is_linear_in_shared_expression_nodes() -> None:
     plan = PyCompiler.compile_from_ir((RepeatedSystem.build("Root")).ir)
     profile = cProfile.Profile()
     with profile:
-        operations = validate_backend_capabilities(plan, "numpy")
+        operations = _validate_backend_capabilities(plan, "numpy")
     assert {"add", "mul", "resource_call"} <= operations
     # Ten doublings have a small DAG but thousands of copied tree nodes.
     # Count traversal calls instead of enforcing a machine-dependent time limit.
@@ -103,7 +103,7 @@ def test_signal_wrapper_does_not_hide_unsupported_inner_operation() -> None:
 
     plan = PyCompiler.compile_from_ir((Root.build("Root")).ir)
     with pytest.raises(BackendCapabilityError) as caught:
-        validate_backend_capabilities(plan, "casadi")
+        _validate_backend_capabilities(plan, "casadi")
     assert caught.value.operation == "argmax"
     assert caught.value.path == "Root.unsupported::index"
 
@@ -131,7 +131,7 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
     prepared = compiler.prepare(_cubic_builder())
     plan = prepared.plan
     description = ModelDescription.from_plan(plan, name="Root")
-    analysis = analyze_plan(
+    analysis = _analyze_plan(
         plan,
         "casadi",
         prepared.resources,
@@ -145,7 +145,7 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
     assert analysis.programs
     catalog = analysis.resources
     assert catalog.has_cubic
-    assert isinstance(catalog.specs[0], CubicResource)
+    assert isinstance(catalog.specs[0], _CubicResource)
     profile = cProfile.Profile()
     with profile:
         shared = _PythonModuleGenerator(
@@ -182,7 +182,7 @@ def test_symbolic_generation_reuses_explicit_analysis() -> None:
     prepared = compiler.prepare(_cubic_builder())
     plan = prepared.plan
     description = ModelDescription.from_plan(plan, name="Root")
-    analysis = analyze_plan(plan, "casadi", prepared.resources, assets=prepared.assets)
+    analysis = _analyze_plan(plan, "casadi", prepared.resources, assets=prepared.assets)
     program = _PythonModuleGenerator("casadi").build_graph(
         plan, description, analysis=analysis
     )
@@ -221,7 +221,7 @@ def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
     model = runtime.bind(
         core.compiler.compile(core.compiler.prepare(Root.build("Root")))
     )
-    analysis = analyze_plan(
+    analysis = _analyze_plan(
         model.program.plan,
         "casadi",
         prune_unused=model.target_program.options.prune_unused,
@@ -229,7 +229,7 @@ def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
     assert not analysis.resources.has_cubic
     assert not analysis.resources.specs
     assert (
-        lower_cubic_program(
+        _lower_cubic_program(
             analysis.plan,
             model.description,
             model.settings,

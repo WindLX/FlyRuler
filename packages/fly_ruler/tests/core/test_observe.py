@@ -12,8 +12,8 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts.casadi import (
-    persist_graph,
-    read_graph,
+    _persist_graph,
+    _read_graph,
 )
 
 
@@ -116,10 +116,10 @@ def test_observe_symbolic_high_order_and_legacy_archive(tmp_path):
     from dataclasses import replace
 
     old = replace(model.function_set.graph, observe=None)
-    files = persist_graph(old, tmp_path)
-    from fly_ruler_core.runtime.casadi import bind_graph
+    files = _persist_graph(old, tmp_path)
+    from fly_ruler_core.runtime.casadi import _bind_graph
 
-    restored = bind_graph(read_graph(files), None)
+    restored = _bind_graph(_read_graph(files), None)
     assert restored.observe is None and restored.numeric.observe_fn is None
     assert restored.continuous.name() == "continuous_fn"
 

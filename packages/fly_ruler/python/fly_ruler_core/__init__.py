@@ -4,10 +4,11 @@
 纯读产物可独立于数值执行层使用。
 """
 
-from fly_ruler_core import artifacts, compiler, projects
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.settings import ModelSettings
-from fly_ruler_core.operation import OperationContext
+
+from . import artifacts, compiler, projects
+from .operation import OperationContext
 
 __all__ = [
     "compiler",

@@ -59,7 +59,7 @@ step_count: ArrayT
 
 已完成的离散步数；向量环境共享该标量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:67`
 
 <a id="state-t"></a>
 
@@ -71,7 +71,7 @@ t: ArrayT
 
 当前仿真时间；向量环境共享该标量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:69`
 
 <a id="state-x"></a>
 
@@ -83,7 +83,7 @@ x: ArrayT
 
 连续状态向量，首轴仅在向量环境中表示环境批次。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:71`
 
 <a id="state-xd"></a>
 
@@ -95,7 +95,7 @@ xd: ArrayT
 
 离散状态向量，首轴仅在向量环境中表示环境批次。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:69`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:73`
 
 <a id="state-p"></a>
 
@@ -107,7 +107,7 @@ p: ArrayT
 
 模型参数向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:75`
 
 <a id="state-u"></a>
 
@@ -119,7 +119,7 @@ u: ArrayT
 
 最近一次传入的控制向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:77`
 
 <a id="state-y"></a>
 
@@ -131,7 +131,7 @@ y: ArrayT
 
 最近一次模型计算的输出向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:75`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:79`
 
 <a id="state-effects"></a>
 
@@ -143,7 +143,7 @@ effects: ArrayT
 
 最近一次模型计算的效应向量。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:77`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:81`
 
 <a id="state-custom_data"></a>
 
@@ -155,7 +155,7 @@ custom_data: dict[str, ArrayT] | None = None
 
 可选的用户自定义数组状态；保留调用方提供的字典与数组对象。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:79`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:83`
 
 <a id="state-tree_flatten"></a>
 
@@ -176,7 +176,7 @@ def tree_flatten() -> tuple[tuple[ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT
 | <code>tuple[tuple[ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, dict[str, ArrayT]], bool]</code> | <code>custom_data</code> 为 <code>None</code> 时，相应子树用空字典占位并将静态标记设为 |
 | <code>tuple[tuple[ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, ArrayT, dict[str, ArrayT]], bool]</code> | <code>False</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:86`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:91`
 
 <a id="state-tree_unflatten"></a>
 
@@ -201,7 +201,7 @@ def tree_unflatten(has_custom_data: bool, children: tuple[ArrayT, ArrayT, ArrayT
 | -------------------------- | -------------------------------------------- |
 | <code>State[ArrayT]</code> | 具有原字段布局及自定义数据存在状态的 State。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:123`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:128`
 
 <a id="state-__init__"></a>
 
@@ -213,7 +213,7 @@ def __init__(step_count: ArrayT, t: ArrayT, x: ArrayT, xd: ArrayT, p: ArrayT, u:
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:46`
 
 <a id="flyrulerenv"></a>
 
@@ -237,14 +237,14 @@ array_type: type[ArrayT] = array_type
 
 该环境公开状态字段所使用的数组类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:257`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:265`
 
 <a id="flyrulerenv-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(runtime: EnvironmentRuntime[ArrayT], array_type: type[ArrayT])
+def __init__(runtime: EnvironmentRuntime[ArrayT], array_type: type[ArrayT]) -> None
 ```
 
 创建标量环境。
@@ -262,7 +262,7 @@ def __init__(runtime: EnvironmentRuntime[ArrayT], array_type: type[ArrayT])
 | ----------------------- | --------------------------------------- |
 | <code>ValueError</code> | <code>runtime</code> 是批量模型时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:244`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:250`
 
 <a id="flyrulerenv-reset"></a>
 
@@ -290,7 +290,7 @@ def reset(*, x: ArrayT | None = None, xd: ArrayT | None = None, p: ArrayT | None
 | --- | --- |
 | <code>State[ArrayT]</code> | <code>step_count=0</code>、<code>t=0</code> 且含初始输出/效应的 State。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:259`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:267`
 
 <a id="flyrulerenv-step"></a>
 
@@ -316,9 +316,9 @@ def step(state: State[ArrayT], u: ArrayT) -> tuple[State[ArrayT], dict[str, Arra
 | <code>State[ArrayT]</code> | 新 State 与包含 <code>effects</code> 的信息字典。输出和效应遵循模型 |
 | <code>dict[str, ArrayT]</code> | <code>discrete_fn</code> 的一步时序。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:307`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:315`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:234`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:240`
 
 <a id="flyrulervectorizedenv"></a>
 
@@ -340,14 +340,14 @@ array_type: type[ArrayT] = array_type
 
 该环境公开状态字段所使用的数组类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:367`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:375`
 
 <a id="flyrulervectorizedenv-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(runtime: EnvironmentRuntime[ArrayT], num_envs: int, array_type: type[ArrayT])
+def __init__(runtime: EnvironmentRuntime[ArrayT], num_envs: int, array_type: type[ArrayT]) -> None
 ```
 
 创建具有固定环境数量的向量环境。
@@ -366,7 +366,7 @@ def __init__(runtime: EnvironmentRuntime[ArrayT], num_envs: int, array_type: typ
 | ----------------------- | ---------------------------------------- |
 | <code>ValueError</code> | 环境数量无效或与运行时批次不一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:342`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:350`
 
 <a id="flyrulervectorizedenv-reset"></a>
 
@@ -394,7 +394,7 @@ def reset(*, x: ArrayT | None = None, xd: ArrayT | None = None, p: ArrayT | None
 | --- | --- |
 | <code>State[ArrayT]</code> | 共享标量时间/步数、批量模型向量和初始输出组成的 State。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:369`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:377`
 
 <a id="flyrulervectorizedenv-step"></a>
 
@@ -420,9 +420,9 @@ def step(state: State[ArrayT], u: ArrayT) -> tuple[State[ArrayT], dict[str, Arra
 | <code>State[ArrayT]</code> | 新 State 与包含批量 <code>effects</code> 的信息字典；<code>t</code> 和 <code>step_count</code> |
 | <code>dict[str, ArrayT]</code> | 仍是共享标量。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:418`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:426`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:336`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/base.py:344`
 
 <a id="numpyenv"></a>
 
@@ -441,7 +441,7 @@ class NumpyEnv(model: RuntimeInstance[NumpyArray])
 #### `__init__`
 
 ```python
-def __init__(model: RuntimeInstance[NumpyArray])
+def __init__(model: RuntimeInstance[NumpyArray]) -> None
 ```
 
 封装 NumPy 编译模型。
@@ -458,9 +458,9 @@ def __init__(model: RuntimeInstance[NumpyArray])
 | ---------------------- | -------------------------------------------- |
 | <code>TypeError</code> | 模型 backend 不是标准 NumPy backend 时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/numpy.py:20`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/numpy.py:18`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/numpy.py:13`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/numpy.py:11`
 
 <a id="jaxenv"></a>
 
@@ -477,7 +477,7 @@ class JaxEnv(model: RuntimeInstance[JaxArray])
 #### `__init__`
 
 ```python
-def __init__(model: RuntimeInstance[JaxArray])
+def __init__(model: RuntimeInstance[JaxArray]) -> None
 ```
 
 封装 JAX 编译模型。
@@ -495,9 +495,9 @@ def __init__(model: RuntimeInstance[JaxArray])
 | <code>ImportError</code> | 未安装 JAX 时提示安装 <code>fly-ruler[jax]</code>。 |
 | <code>TypeError</code> | 模型 backend 不是 JAX backend 时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:19`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:18`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:16`
 
 <a id="jaxvectorizedenv"></a>
 
@@ -514,7 +514,7 @@ class JaxVectorizedEnv(model: RuntimeInstance[JaxArray], num_envs: int)
 #### `__init__`
 
 ```python
-def __init__(model: RuntimeInstance[JaxArray], num_envs: int)
+def __init__(model: RuntimeInstance[JaxArray], num_envs: int) -> None
 ```
 
 封装 JAX 模型并按 `num_envs` 向量化函数。
@@ -534,9 +534,9 @@ def __init__(model: RuntimeInstance[JaxArray], num_envs: int)
 | <code>TypeError</code> | 模型 backend 不是 JAX backend 时抛出。 |
 | <code>ValueError</code> | <code>num_envs</code> 无效时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:50`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:48`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/jax.py:45`
 
 <a id="casadienv"></a>
 
@@ -553,7 +553,7 @@ class CasADiEnv(model: CasadiModel, target: NativeTarget | None = None, context:
 #### `__init__`
 
 ```python
-def __init__(model: CasadiModel, target: NativeTarget | None = None, context: OperationContext | None = None)
+def __init__(model: CasadiModel, target: NativeTarget | None = None, context: OperationContext | None = None) -> None
 ```
 
 转换 CasADi 模型并创建 native 环境。
@@ -573,9 +573,9 @@ def __init__(model: CasadiModel, target: NativeTarget | None = None, context: Op
 | <code>TypeError</code>    | 模型 backend 不是 CasADi backend 时抛出。 |
 | <code>RuntimeError</code> | native 构建失败时由 core 编译器抛出。     |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:19`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:22`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:16`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:19`
 
 <a id="casadivectorizedenv"></a>
 
@@ -592,7 +592,7 @@ class CasADiVectorizedEnv(model: CasadiModel, num_envs: int, target: NativeBatch
 #### `__init__`
 
 ```python
-def __init__(model: CasadiModel, num_envs: int, target: NativeBatchTarget | None = None, context: OperationContext | None = None)
+def __init__(model: CasadiModel, num_envs: int, target: NativeBatchTarget | None = None, context: OperationContext | None = None) -> None
 ```
 
 转换 CasADi 模型并创建固定批次的 native 环境。
@@ -614,6 +614,6 @@ def __init__(model: CasadiModel, num_envs: int, target: NativeBatchTarget | None
 | <code>ValueError</code>   | 目标批次与 <code>num_envs</code> 不一致时抛出。 |
 | <code>RuntimeError</code> | native batch 构建失败时由 core 编译器抛出。     |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:54`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:57`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/env/casadi.py:54`

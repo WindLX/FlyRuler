@@ -44,7 +44,7 @@ FT_TO_M: float = 0.3048
 
 英尺到米的换算因子，精确值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:49`
 
 <a id="length-in_to_m"></a>
 
@@ -56,7 +56,7 @@ IN_TO_M: float = 0.0254
 
 英寸到米的换算因子，精确值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:51`
 
 <a id="length-nmi_to_m"></a>
 
@@ -68,7 +68,7 @@ NMI_TO_M: float = 1852.0
 
 国际海里到米的换算因子，精确值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:53`
 
 <a id="length-mile_to_m"></a>
 
@@ -80,7 +80,7 @@ MILE_TO_M: float = 1609.344
 
 法定英里到米的换算因子，精确值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:55`
 
 <a id="length-km_to_m"></a>
 
@@ -92,7 +92,7 @@ KM_TO_M: float = 1000.0
 
 千米到米的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:57`
 
 <a id="length-ft_to_m"></a>
 
@@ -120,7 +120,7 @@ KM_TO_M: float = 1000.0
 | ------------------------------------- | -------- |
 | <code>float \| NumpyArray \| R</code> | 米数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:60`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:72`
 
 <a id="length-m_to_ft"></a>
 
@@ -148,7 +148,7 @@ KM_TO_M: float = 1000.0
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | 英尺数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:86`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:98`
 
 <a id="length-in_to_m"></a>
 
@@ -176,7 +176,7 @@ KM_TO_M: float = 1000.0
 | ------------------------------------- | -------- |
 | <code>float \| NumpyArray \| R</code> | 米数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:112`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:124`
 
 <a id="length-nmi_to_m"></a>
 
@@ -204,7 +204,7 @@ KM_TO_M: float = 1000.0
 | ------------------------------------- | -------- |
 | <code>float \| NumpyArray \| R</code> | 米数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:138`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:150`
 
 <a id="length-m_to_nmi"></a>
 
@@ -232,9 +232,9 @@ KM_TO_M: float = 1000.0
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | 海里数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:164`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:176`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:45`
 
 <a id="speed"></a>
 
@@ -256,7 +256,7 @@ KTS_TO_MPS: float = 1852.0 / 3600.0
 
 节到 m/s 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:183`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:195`
 
 <a id="speed-fps_to_mps"></a>
 
@@ -268,7 +268,7 @@ FPS_TO_MPS: float = 0.3048
 
 ft/s 到 m/s 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:185`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:197`
 
 <a id="speed-kmh_to_mps"></a>
 
@@ -280,7 +280,7 @@ KMH_TO_MPS: float = 1000.0 / 3600.0
 
 km/h 到 m/s 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:187`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:199`
 
 <a id="speed-mph_to_mps"></a>
 
@@ -292,7 +292,7 @@ MPH_TO_MPS: float = 1609.344 / 3600.0
 
 mph 到 m/s 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:189`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:201`
 
 <a id="speed-kts_to_mps"></a>
 
@@ -320,7 +320,7 @@ mph 到 m/s 的换算因子。
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | m/s 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:204`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:216`
 
 <a id="speed-mps_to_kts"></a>
 
@@ -348,7 +348,7 @@ m/s 换算为节。
 | ------------------------------------- | -------- |
 | <code>float \| NumpyArray \| R</code> | 节数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:230`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:242`
 
 <a id="speed-fps_to_mps"></a>
 
@@ -376,7 +376,7 @@ ft/s 换算为 m/s。
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | m/s 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:256`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:268`
 
 <a id="speed-mps_to_fps"></a>
 
@@ -404,7 +404,7 @@ m/s 换算为 ft/s。
 | ------------------------------------- | ----------- |
 | <code>float \| NumpyArray \| R</code> | ft/s 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:282`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:294`
 
 <a id="speed-kmh_to_mps"></a>
 
@@ -432,9 +432,9 @@ km/h 换算为 m/s。
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | m/s 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:308`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:320`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:179`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:191`
 
 <a id="mass"></a>
 
@@ -456,7 +456,7 @@ SLUG_TO_KG: float = 14.5939029
 
 斯勒格到 kg 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:327`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:339`
 
 <a id="mass-lb_to_kg"></a>
 
@@ -468,7 +468,7 @@ LB_TO_KG: float = 0.45359237
 
 磅质量 (lbm) 到 kg 的换算因子，精确值。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:329`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:341`
 
 <a id="mass-slug_to_kg"></a>
 
@@ -496,7 +496,7 @@ LB_TO_KG: float = 0.45359237
 | ------------------------------------- | --------- |
 | <code>float \| NumpyArray \| R</code> | kg 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:344`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:356`
 
 <a id="mass-kg_to_slug"></a>
 
@@ -524,7 +524,7 @@ kg 换算为斯勒格。
 | ------------------------------------- | ------------ |
 | <code>float \| NumpyArray \| R</code> | 斯勒格数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:370`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:382`
 
 <a id="mass-lbm_to_kg"></a>
 
@@ -552,7 +552,7 @@ kg 换算为斯勒格。
 | ------------------------------------- | --------- |
 | <code>float \| NumpyArray \| R</code> | kg 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:396`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:408`
 
 <a id="mass-kg_to_lbm"></a>
 
@@ -580,7 +580,7 @@ kg 换算为磅质量 (lbm)。
 | ------------------------------------- | ------------ |
 | <code>float \| NumpyArray \| R</code> | 磅质量数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:422`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:434`
 
 <a id="mass-weight_lbs_to_mass_slugs"></a>
 
@@ -610,7 +610,7 @@ kg 换算为磅质量 (lbm)。
 | ------------------------------------- | ----------------- |
 | <code>float \| NumpyArray \| R</code> | 质量数值 (slug)。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:448`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:460`
 
 <a id="mass-weight_lbs_to_mass_kg"></a>
 
@@ -640,9 +640,9 @@ kg 换算为磅质量 (lbm)。
 | ------------------------------------- | --------------- |
 | <code>float \| NumpyArray \| R</code> | 质量数值 (kg)。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:476`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:488`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:323`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:335`
 
 <a id="force"></a>
 
@@ -664,7 +664,7 @@ LBF_TO_N: float = 4.4482216152605
 
 磅力 (lbf) 到 N 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:497`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:509`
 
 <a id="force-lbf_to_n"></a>
 
@@ -692,7 +692,7 @@ LBF_TO_N: float = 4.4482216152605
 | ------------------------------------- | -------- |
 | <code>float \| NumpyArray \| R</code> | N 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:512`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:524`
 
 <a id="force-n_to_lbf"></a>
 
@@ -720,9 +720,9 @@ N 换算为磅力 (lbf)。
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | 磅力数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:538`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:550`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:493`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:505`
 
 <a id="moment"></a>
 
@@ -744,7 +744,7 @@ LBF_FT_TO_NM: float = 1.3558179483314
 
 磅力英尺 (lbf·ft) 到 N·m 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:557`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:569`
 
 <a id="moment-lbf_ft_to_nm"></a>
 
@@ -772,7 +772,7 @@ LBF_FT_TO_NM: float = 1.3558179483314
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | N·m 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:572`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:584`
 
 <a id="moment-nm_to_lbf_ft"></a>
 
@@ -800,9 +800,9 @@ N·m 换算为磅力英尺 (lbf·ft)。
 | ------------------------------------- | -------------- |
 | <code>float \| NumpyArray \| R</code> | 磅力英尺数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:598`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:610`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:553`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:565`
 
 <a id="inertia"></a>
 
@@ -824,7 +824,7 @@ SLUG_FT2_TO_KG_M2: float = 1.3558179483314
 
 slug·ft² 到 kg·m² 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:617`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:629`
 
 <a id="inertia-slug_ft2_to_kg_m2"></a>
 
@@ -852,7 +852,7 @@ slug·ft² 换算为 kg·m²。
 | ------------------------------------- | --------------------------- |
 | <code>float \| NumpyArray \| R</code> | 以 kg·m² 计的转动惯量数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:632`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:644`
 
 <a id="inertia-kg_m2_to_slug_ft2"></a>
 
@@ -880,9 +880,9 @@ kg·m² 换算为 slug·ft²。
 | ------------------------------------- | ------------------------------ |
 | <code>float \| NumpyArray \| R</code> | 以 slug·ft² 计的转动惯量数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:658`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:670`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:613`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:625`
 
 <a id="pressure"></a>
 
@@ -904,7 +904,7 @@ PSF_TO_PA: float = 47.8802589
 
 psf 到 Pa 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:677`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:689`
 
 <a id="pressure-psi_to_pa"></a>
 
@@ -916,7 +916,7 @@ PSI_TO_PA: float = 6894.75729
 
 psi 到 Pa 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:679`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:691`
 
 <a id="pressure-inhg_to_pa"></a>
 
@@ -928,7 +928,7 @@ INHG_TO_PA: float = 3386.38867
 
 英寸汞柱 (inHg) 到 Pa 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:681`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:693`
 
 <a id="pressure-hpa_to_pa"></a>
 
@@ -940,7 +940,7 @@ HPA_TO_PA: float = 100.0
 
 百帕 (hPa) 到 Pa 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:683`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:695`
 
 <a id="pressure-atm_to_pa"></a>
 
@@ -952,7 +952,7 @@ ATM_TO_PA: float = 101325.0
 
 标准大气压到 Pa 的换算因子。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:685`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:697`
 
 <a id="pressure-psf_to_pa"></a>
 
@@ -980,7 +980,7 @@ psf 换算为 Pa。
 | ------------------------------------- | --------- |
 | <code>float \| NumpyArray \| R</code> | Pa 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:700`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:712`
 
 <a id="pressure-pa_to_psf"></a>
 
@@ -1008,7 +1008,7 @@ Pa 换算为 psf。
 | ------------------------------------- | ------------------------ |
 | <code>float \| NumpyArray \| R</code> | 以 lb/ft² 计的压力数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:726`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:738`
 
 <a id="pressure-inhg_to_pa"></a>
 
@@ -1036,7 +1036,7 @@ Pa 换算为 psf。
 | ------------------------------------- | --------- |
 | <code>float \| NumpyArray \| R</code> | Pa 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:752`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:764`
 
 <a id="pressure-pa_to_inhg"></a>
 
@@ -1064,7 +1064,7 @@ Pa 换算为英寸汞柱 (inHg)。
 | ------------------------------------- | ---------------------- |
 | <code>float \| NumpyArray \| R</code> | 以 inHg 计的压力数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:778`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:790`
 
 <a id="pressure-psi_to_pa"></a>
 
@@ -1092,7 +1092,7 @@ psi 换算为 Pa。
 | ------------------------------------- | --------- |
 | <code>float \| NumpyArray \| R</code> | Pa 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:804`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:816`
 
 <a id="pressure-pa_to_psi"></a>
 
@@ -1120,7 +1120,7 @@ Pa 换算为 psi。
 | ------------------------------------- | ------------------------ |
 | <code>float \| NumpyArray \| R</code> | 以 lb/in² 计的压力数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:830`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:842`
 
 <a id="pressure-atm_to_pa"></a>
 
@@ -1148,7 +1148,7 @@ Pa 换算为 psi。
 | ------------------------------------- | --------- |
 | <code>float \| NumpyArray \| R</code> | Pa 数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:856`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:868`
 
 <a id="pressure-pa_to_atm"></a>
 
@@ -1176,9 +1176,9 @@ Pa 换算为标准大气压。
 | ------------------------------------- | ---------------------- |
 | <code>float \| NumpyArray \| R</code> | 以标准大气压计的数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:882`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:894`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:673`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:685`
 
 <a id="temperature"></a>
 
@@ -1216,7 +1216,7 @@ class Temperature
 | ------------------------------------- | ------------ |
 | <code>float \| NumpyArray \| R</code> | 开尔文数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:912`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:924`
 
 <a id="temperature-kelvin_to_celsius"></a>
 
@@ -1244,7 +1244,7 @@ class Temperature
 | ------------------------------------- | ------------ |
 | <code>float \| NumpyArray \| R</code> | 摄氏度数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:938`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:950`
 
 <a id="temperature-fahrenheit_to_kelvin"></a>
 
@@ -1272,7 +1272,7 @@ class Temperature
 | ------------------------------------- | ------------ |
 | <code>float \| NumpyArray \| R</code> | 开尔文数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:966`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:978`
 
 <a id="temperature-kelvin_to_fahrenheit"></a>
 
@@ -1300,7 +1300,7 @@ class Temperature
 | ------------------------------------- | ------------ |
 | <code>float \| NumpyArray \| R</code> | 华氏度数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:997`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1009`
 
 <a id="temperature-rankine_to_kelvin"></a>
 
@@ -1328,9 +1328,9 @@ class Temperature
 | ------------------------------------- | ------------ |
 | <code>float \| NumpyArray \| R</code> | 开尔文数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1026`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1038`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:897`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:909`
 
 <a id="angle"></a>
 
@@ -1356,7 +1356,7 @@ DEG_TO_RAD: float = pi / 180.0
 
 度到弧度的换算因子，即 π/180。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1049`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1061`
 
 <a id="angle-rad_to_deg"></a>
 
@@ -1368,7 +1368,7 @@ RAD_TO_DEG: float = 180.0 / pi
 
 弧度到度的换算因子，即 180/π。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1051`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1063`
 
 <a id="angle-deg_to_rad"></a>
 
@@ -1396,7 +1396,7 @@ RAD_TO_DEG: float = 180.0 / pi
 | ------------------------------------- | ---------- |
 | <code>float \| NumpyArray \| R</code> | 弧度数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1066`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1078`
 
 <a id="angle-rad_to_deg"></a>
 
@@ -1424,6 +1424,6 @@ RAD_TO_DEG: float = 180.0 / pi
 | ------------------------------------- | -------- |
 | <code>float \| NumpyArray \| R</code> | 度数值。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1092`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1104`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1041`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/libs/units.py:1053`

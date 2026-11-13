@@ -26,7 +26,7 @@
 ### `SimulationContext`
 
 ```python
-class SimulationContext(dt: float, time: float = 0.0, step: int = 0, wall_time: float = time_module.monotonic(), state: dict[str, Any] = dict(), data: dict[str, Any] = dict(), running: bool = True, stop_reason: str | None = None)
+class SimulationContext(dt: float, time: float = 0.0, step: int = 0, wall_time: float = time_module.monotonic(), state: dict[str, object] = dict(), data: dict[str, object] = dict(), running: bool = True, stop_reason: str | None = None)
 ```
 
 仿真循环任务间共享的可变上下文。
@@ -41,7 +41,7 @@ dt: float
 
 固定仿真步长，单位秒，必须为正。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:16`
 
 <a id="simulationcontext-time"></a>
 
@@ -53,7 +53,7 @@ time: float = 0.0
 
 当前仿真时间，单位秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:20`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:19`
 
 <a id="simulationcontext-step"></a>
 
@@ -65,7 +65,7 @@ step: int = 0
 
 已完成的仿真步数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:23`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:22`
 
 <a id="simulationcontext-wall_time"></a>
 
@@ -77,31 +77,31 @@ wall_time: float = field(default_factory=time_module.monotonic)
 
 最近一次推进时的墙上时钟时间，单位秒，取自 `time.monotonic`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:25`
 
 <a id="simulationcontext-state"></a>
 
 #### `state`
 
 ```python
-state: dict[str, Any] = field(default_factory=dict)
+state: dict[str, object] = field(default_factory=dict)
 ```
 
 任务间共享的模型状态，按用户约定的键存取。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:29`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:28`
 
 <a id="simulationcontext-data"></a>
 
 #### `data`
 
 ```python
-data: dict[str, Any] = field(default_factory=dict)
+data: dict[str, object] = field(default_factory=dict)
 ```
 
 任务间共享的临时消息与诊断数据。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:32`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:31`
 
 <a id="simulationcontext-running"></a>
 
@@ -113,7 +113,7 @@ running: bool = True
 
 循环是否继续运行；`request_stop` 会将其置为 `False`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:34`
 
 <a id="simulationcontext-stop_reason"></a>
 
@@ -125,7 +125,7 @@ stop_reason: str | None = None
 
 请求停止时记录的原因；未请求停止为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:38`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:37`
 
 <a id="simulationcontext-request_stop"></a>
 
@@ -162,19 +162,19 @@ def advance() -> None
 #### `__init__`
 
 ```python
-def __init__(dt: float, time: float = 0.0, step: int = 0, wall_time: float = time_module.monotonic(), state: dict[str, Any] = dict(), data: dict[str, Any] = dict(), running: bool = True, stop_reason: str | None = None) -> None
+def __init__(dt: float, time: float = 0.0, step: int = 0, wall_time: float = time_module.monotonic(), state: dict[str, object] = dict(), data: dict[str, object] = dict(), running: bool = True, stop_reason: str | None = None) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:13`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/context.py:12`
 
 <a id="looptask"></a>
 
 ### `LoopTask`
 
 ```python
-class LoopTask(name: str, fn: TaskFn, rate_hz: float, stage: str = 'dynamics', order: int = 0, wait_for: Sequence[str] = tuple(), mode: TaskMode = TaskMode.BLOCKING, overrun: OverrunPolicy = OverrunPolicy.BLOCK, enabled: bool = True)
+class LoopTask(name: str, fn: Callable[[SimulationContext], object], rate_hz: float, stage: str = 'dynamics', order: int = 0, wait_for: Sequence[str] = tuple(), mode: TaskMode = TaskMode.BLOCKING, overrun: OverrunPolicy = OverrunPolicy.BLOCK, enabled: bool = True)
 ```
 
 由运行时循环调度的用户任务。
@@ -189,19 +189,19 @@ name: str
 
 任务唯一名称，同一循环内不可重复。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:114`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:111`
 
 <a id="looptask-fn"></a>
 
 #### `fn`
 
 ```python
-fn: TaskFn
+fn: Callable[[SimulationContext], object]
 ```
 
 任务回调，接收 `SimulationContext`，可为同步或异步函数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:117`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:114`
 
 <a id="looptask-rate_hz"></a>
 
@@ -213,7 +213,7 @@ rate_hz: float
 
 任务执行速率，单位赫兹，必须为正。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:120`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:117`
 
 <a id="looptask-stage"></a>
 
@@ -225,7 +225,7 @@ stage: str = 'dynamics'
 
 任务所属阶段，用于阶段顺序排序，默认 `dynamics`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:123`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:120`
 
 <a id="looptask-order"></a>
 
@@ -237,7 +237,7 @@ order: int = 0
 
 同阶段内的排序键，默认 0。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:126`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:123`
 
 <a id="looptask-wait_for"></a>
 
@@ -249,7 +249,7 @@ wait_for: Sequence[str] = field(default_factory=tuple)
 
 需要先完成的任务名序列，默认空。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:129`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:126`
 
 <a id="looptask-mode"></a>
 
@@ -261,7 +261,7 @@ mode: TaskMode = TaskMode.BLOCKING
 
 执行模式，默认 `TaskMode.BLOCKING`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:132`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:129`
 
 <a id="looptask-overrun"></a>
 
@@ -273,7 +273,7 @@ overrun: OverrunPolicy = OverrunPolicy.BLOCK
 
 任务溢出策略，默认 `OverrunPolicy.BLOCK`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:135`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:132`
 
 <a id="looptask-enabled"></a>
 
@@ -285,19 +285,19 @@ enabled: bool = True
 
 是否参与调度，默认 `True`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:138`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:135`
 
 <a id="looptask-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(name: str, fn: TaskFn, rate_hz: float, stage: str = 'dynamics', order: int = 0, wait_for: Sequence[str] = tuple(), mode: TaskMode = TaskMode.BLOCKING, overrun: OverrunPolicy = OverrunPolicy.BLOCK, enabled: bool = True) -> None
+def __init__(name: str, fn: Callable[[SimulationContext], object], rate_hz: float, stage: str = 'dynamics', order: int = 0, wait_for: Sequence[str] = tuple(), mode: TaskMode = TaskMode.BLOCKING, overrun: OverrunPolicy = OverrunPolicy.BLOCK, enabled: bool = True) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:110`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:107`
 
 <a id="syncloop"></a>
 
@@ -333,7 +333,7 @@ def __init__(ctx: SimulationContext, tasks: Sequence[LoopTask], *, stage_order: 
 | --- | --- |
 | <code>ValueError</code> | 任务名重复，或 <code>wait_for</code> 引用了未知任务。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:77`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:82`
 
 <a id="syncloop-ctx"></a>
 
@@ -345,7 +345,7 @@ ctx = ctx
 
 循环共享的仿真上下文。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:96`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:101`
 
 <a id="syncloop-tasks"></a>
 
@@ -357,7 +357,7 @@ tasks = ordered
 
 按阶段、顺序与名称排序后的任务列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:98`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:103`
 
 <a id="syncloop-stats"></a>
 
@@ -369,7 +369,7 @@ stats = {task.name: LoopStats() for task in ordered}
 
 任务名到运行统计 `LoopStats` 的映射。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:100`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:105`
 
 <a id="syncloop-run"></a>
 
@@ -405,9 +405,9 @@ def run(*, duration: float | None = None, max_steps: int | None = None, stop_whe
 | <code>RuntimeError</code> | 同步依赖在同一步内尚未完成。       |
 | <code>TypeError</code>    | 任务为异步函数，或返回可等待对象。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:103`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:108`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:79`
 
 <a id="asyncrealtimeloop"></a>
 
@@ -443,7 +443,7 @@ def __init__(ctx: SimulationContext, tasks: Sequence[LoopTask], *, stage_order: 
 | --- | --- |
 | <code>ValueError</code> | 任务名重复，或 <code>wait_for</code> 引用了未知任务。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:178`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:183`
 
 <a id="asyncrealtimeloop-ctx"></a>
 
@@ -455,7 +455,7 @@ ctx = ctx
 
 循环共享的仿真上下文。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:197`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:202`
 
 <a id="asyncrealtimeloop-tasks"></a>
 
@@ -467,7 +467,7 @@ tasks = ordered
 
 按阶段、顺序与名称排序后的任务列表。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:199`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:204`
 
 <a id="asyncrealtimeloop-stats"></a>
 
@@ -479,7 +479,7 @@ stats: dict[str, LoopStats]
 
 任务名到运行统计 `LoopStats` 的映射。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:210`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:215`
 
 <a id="asyncrealtimeloop-run"></a>
 
@@ -507,9 +507,9 @@ def run(*, duration: float | None = None, max_steps: int | None = None, stop_whe
 | --------------------------------- | ---------------------------------------- |
 | <code>dict[str, LoopStats]</code> | 任务名到 <code>LoopStats</code> 的映射。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:214`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:219`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:175`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:180`
 
 <a id="taskmode"></a>
 
@@ -531,7 +531,7 @@ BLOCKING = 'blocking'
 
 阻塞执行：循环等待任务完成后再推进。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:20`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:19`
 
 <a id="taskmode-background"></a>
 
@@ -543,7 +543,7 @@ BACKGROUND = 'background'
 
 后台执行：任务交给后台调度，按溢出策略决定等待、跳过或并发。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:23`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:22`
 
 <a id="taskmode-detached"></a>
 
@@ -555,9 +555,9 @@ DETACHED = 'detached'
 
 分离执行：同样交给后台调度路径处理。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:25`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:16`
 
 <a id="overrunpolicy"></a>
 
@@ -579,7 +579,7 @@ BLOCK = 'block'
 
 阻塞等待上一次运行完成后再启动。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:32`
 
 <a id="overrunpolicy-skip"></a>
 
@@ -591,7 +591,7 @@ SKIP = 'skip'
 
 跳过本次调度并计入跳过次数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:36`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:35`
 
 <a id="overrunpolicy-cancel_previous"></a>
 
@@ -603,7 +603,7 @@ CANCEL_PREVIOUS = 'cancel_previous'
 
 取消上一次仍在运行的任务再启动。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:38`
 
 <a id="overrunpolicy-queue_latest"></a>
 
@@ -615,7 +615,7 @@ QUEUE_LATEST = 'queue_latest'
 
 只保留最新一次待执行请求，合并中间请求。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:41`
 
 <a id="overrunpolicy-allow_overlap"></a>
 
@@ -627,9 +627,9 @@ ALLOW_OVERLAP = 'allow_overlap'
 
 允许上一次运行继续并并发启动新实例。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:44`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:29`
 
 <a id="loopstats"></a>
 
@@ -651,7 +651,7 @@ runs: int = 0
 
 已完成运行的次数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:66`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:63`
 
 <a id="loopstats-skipped"></a>
 
@@ -663,7 +663,7 @@ skipped: int = 0
 
 因 `skip` 策略被跳过的调度次数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:69`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:66`
 
 <a id="loopstats-cancelled"></a>
 
@@ -675,7 +675,7 @@ cancelled: int = 0
 
 因 `cancel_previous` 策略被取消的运行次数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:72`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:69`
 
 <a id="loopstats-queued_latest"></a>
 
@@ -687,7 +687,7 @@ queued_latest: int = 0
 
 因 `queue_latest` 策略被合并为最新一次的次数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:75`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:72`
 
 <a id="loopstats-overlaps"></a>
 
@@ -699,7 +699,7 @@ overlaps: int = 0
 
 因 `allow_overlap` 策略产生的并发运行次数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:78`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:75`
 
 <a id="loopstats-missed_deadlines"></a>
 
@@ -711,7 +711,7 @@ missed_deadlines: int = 0
 
 调度滞后超过 `dt` 的累计次数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:78`
 
 <a id="loopstats-last_runtime_s"></a>
 
@@ -723,7 +723,7 @@ last_runtime_s: float = 0.0
 
 最近一次运行耗时，单位秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:84`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:81`
 
 <a id="loopstats-max_runtime_s"></a>
 
@@ -735,7 +735,7 @@ max_runtime_s: float = 0.0
 
 单次运行的最大耗时，单位秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:87`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:84`
 
 <a id="loopstats-max_lag_s"></a>
 
@@ -747,7 +747,7 @@ max_lag_s: float = 0.0
 
 观察到的最大的调度滞后，单位秒。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:90`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:87`
 
 <a id="loopstats-last_started_time"></a>
 
@@ -759,7 +759,7 @@ last_started_time: float | None = None
 
 最近一次运行的墙上时钟开始时间，单位秒；未运行为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:93`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:90`
 
 <a id="loopstats-last_finished_time"></a>
 
@@ -771,7 +771,7 @@ last_finished_time: float | None = None
 
 最近一次运行的墙上时钟结束时间，单位秒；未运行为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:96`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:93`
 
 <a id="loopstats-__init__"></a>
 
@@ -783,14 +783,14 @@ def __init__(runs: int = 0, skipped: int = 0, cancelled: int = 0, queued_latest:
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:62`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/task.py:59`
 
 <a id="make_discrete_model_task"></a>
 
 ### `make_discrete_model_task`
 
 ```python
-def make_discrete_model_task(model: Any, *, name: str = 'model', rate_hz: float, x_key: str = 'x', xd_key: str = 'xd', u_key: str = 'u', p_key: str = 'p', y_key: str = 'y', effects_key: str = 'effects', stage: str = 'dynamics', order: int = 0, wait_for: tuple[str, ...] = ()) -> LoopTask
+def make_discrete_model_task(model: _DiscreteModel[ValueT], *, name: str = 'model', rate_hz: float, x_key: str = 'x', xd_key: str = 'xd', u_key: str = 'u', p_key: str = 'p', y_key: str = 'y', effects_key: str = 'effects', stage: str = 'dynamics', order: int = 0, wait_for: tuple[str, ...] = ()) -> LoopTask
 ```
 
 构造每次调用推进一次离散模型的循环任务。
@@ -801,7 +801,7 @@ def make_discrete_model_task(model: Any, *, name: str = 'model', rate_hz: float,
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>model</code> | <code>Any</code> | <code>—</code> | 提供 <code>discrete_fn</code> 的已编译模型。 |
+| <code>model</code> | <code>_DiscreteModel[ValueT]</code> | <code>—</code> | 提供 <code>discrete_fn</code> 的已编译模型。 |
 | <code>name</code> | <code>str</code> | <code>'model'</code> | 任务名称，默认 <code>model</code>。 |
 | <code>rate_hz</code> | <code>float</code> | <code>—</code> | 任务执行速率，单位赫兹。 |
 | <code>x_key</code> | <code>str</code> | <code>'x'</code> | <code>ctx.state</code> 中连续状态的键，默认 <code>x</code>。 |
@@ -820,7 +820,7 @@ def make_discrete_model_task(model: Any, *, name: str = 'model', rate_hz: float,
 | --- | --- |
 | <code>LoopTask</code> | 可用于 <code>SyncLoop</code> 或 <code>AsyncRealtimeLoop</code> 的 <code>LoopTask</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/helpers.py:11`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/helpers.py:21`
 
 <a id="run_async_realtime"></a>
 
@@ -849,7 +849,7 @@ def run_async_realtime(ctx: SimulationContext, tasks: Sequence[LoopTask], *, dur
 | --------------------------------- | ---------------------------------------- |
 | <code>dict[str, LoopStats]</code> | 任务名到 <code>LoopStats</code> 的映射。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:408`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:420`
 
 <a id="run_sync"></a>
 
@@ -879,7 +879,7 @@ def run_sync(ctx: SimulationContext, tasks: Sequence[LoopTask], *, duration: flo
 | --------------------------------- | ---------------------------------------- |
 | <code>dict[str, LoopStats]</code> | 任务名到 <code>LoopStats</code> 的映射。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:376`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/loop/runner.py:388`
 
 ## 签名类型说明
 
@@ -888,4 +888,3 @@ def run_sync(ctx: SimulationContext, tasks: Sequence[LoopTask], *, duration: flo
 | 内部别名 | 类型定义 |
 | --- | --- |
 | <code>StopWhen</code> | <code>type StopWhen = Callable[[SimulationContext], bool]</code> |
-| <code>TaskFn</code> | <code>type TaskFn = Callable[[SimulationContext], Any \| Awaitable[Any]]</code> |

@@ -15,10 +15,10 @@ from numpy.typing import NDArray
 from fly_ruler_core._core import PyCompiledPlan
 from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays
 
-type ResourceMap = Mapping[str, Mapping[str, object]]
+from ._types import ResourceMap as ResourceMap
 
 
-def resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
+def _resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
     """读取编译计划中原有的资源数据，不引入后端专属表示。
 
     Args:
@@ -34,7 +34,7 @@ def resource_map_from_plan(plan: PyCompiledPlan) -> ResourceMap:
 
 
 @dataclass(frozen=True)
-class MatrixSparsity:
+class _MatrixSparsity:
     """矩阵资源内部的行索引布局，不是独立资源或用户句柄。"""
 
     row_ptr: object
@@ -42,7 +42,7 @@ class MatrixSparsity:
 
 
 @dataclass(frozen=True)
-class InterpolationResource:
+class _InterpolationResource:
     """已解析布局的插值表；保留 payload 引用，避免把大数组展开进源码。"""
 
     path: str
@@ -54,7 +54,7 @@ class InterpolationResource:
 
 
 @dataclass(frozen=True)
-class CubicResource(InterpolationResource):
+class _CubicResource(_InterpolationResource):
     """同一数学表的 cubic 系数与可共享轴几何，不承载后端构图对象。"""
 
     breaks: tuple[object, ...]
@@ -70,33 +70,34 @@ class CubicResource(InterpolationResource):
 
 
 @dataclass(frozen=True)
-class MatrixResource:
+class _MatrixResource:
     """逻辑二维矩阵与紧凑系数，插值仍使用同一资源表示。"""
 
     path: str
     shape: tuple[int, int]
-    sparsity: MatrixSparsity | None
+    sparsity: _MatrixSparsity | None
     values: object
-    table: InterpolationResource | None
+    table: _InterpolationResource | None
 
 
-class ResourceCatalog:
+class _ResourceCatalog:
     """一次解码活资源；canonical 与 fused 编译复用同一份布局和几何身份。"""
 
-    specs: tuple[InterpolationResource | MatrixResource, ...]
+    specs: tuple[_InterpolationResource | _MatrixResource, ...]
 
     def __init__(
         self, payloads: ResourceMap, *, assets: AssetArrays | None = None
     ) -> None:
+        """解码所选资源及资产；cubic 必须已有准备结果，不在生成时拟合。"""
         self.payloads = payloads
-        specs: list[InterpolationResource | MatrixResource] = []
+        specs: list[_InterpolationResource | _MatrixResource] = []
         for path, data in payloads.items():
             if data.get("kind") == "matrix":
                 shape = tuple(cast(Sequence[int], data["shape"]))
                 if len(shape) != 2:
                     raise ValueError(f"Matrix resource {path!r} requires two axes")
                 sparsity = (
-                    MatrixSparsity(data["row_ptr"], data["columns"])
+                    _MatrixSparsity(data["row_ptr"], data["columns"])
                     if data["sparse"]
                     else None
                 )
@@ -104,7 +105,7 @@ class ResourceCatalog:
                 if data.get("grid_points"):
                     table = _decode_interpolation(path, data, assets=assets)
                 specs.append(
-                    MatrixResource(
+                    _MatrixResource(
                         path, (shape[0], shape[1]), sparsity, data["values"], table
                     )
                 )
@@ -112,16 +113,16 @@ class ResourceCatalog:
             specs.append(_decode_interpolation(path, data, assets=assets))
         self.specs = tuple(specs)
         self.has_cubic = any(
-            isinstance(spec, CubicResource)
-            or isinstance(spec, MatrixResource)
-            and isinstance(spec.table, CubicResource)
+            isinstance(spec, _CubicResource)
+            or isinstance(spec, _MatrixResource)
+            and isinstance(spec.table, _CubicResource)
             for spec in specs
         )
 
 
 def _decode_interpolation(
     path: str, data: Mapping[str, object], *, assets: AssetArrays | None = None
-) -> InterpolationResource:
+) -> _InterpolationResource:
     """共用固定表的形状/样条解码，矩阵与普通通道使用相同数学。"""
     grids = tuple(cast(Sequence[object], data.get("grid_points", ())))
     grid_shape = tuple(
@@ -137,7 +138,7 @@ def _decode_interpolation(
     n_out = int(values_grid.shape[-1])
     method = data.get("method", "linear")
     if method == "linear":
-        return InterpolationResource(
+        return _InterpolationResource(
             path, grids, grid_shape, values, values_grid, n_out
         )
     elif method == "cubic":
@@ -160,7 +161,7 @@ def _decode_interpolation(
             for n, b in zip(nodes, polynomials, strict=True)
         )
         coefficients = prepared["coefficients"]
-        return CubicResource(
+        return _CubicResource(
             path,
             grids,
             grid_shape,

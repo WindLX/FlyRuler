@@ -88,14 +88,14 @@ def test_fused_probe_exact_nested_ad_and_standalone_c(dimension, symbol, tmp_pat
 
 def test_hvp_template_differentiates_coordinate_and_direction(tmp_path):
     """检验第三阶方向递推，包括 direction 本身变化产生的 H·dv。"""
-    from fly_ruler_core.codegen.casadi.cubic_kernel import cubic_kernel_body
+    from fly_ruler_core.codegen.casadi.cubic_kernel import _cubic_kernel_body
 
     grids = [np.linspace(-1.0, 1.2, n) for n in (5, 6, 4, 7)]
     mesh = np.stack(np.meshgrid(*grids, indexing="ij"), axis=-1)
     data = _prepare_cubic(grids, np.prod(mesh, axis=-1) + np.sum(mesh**3, axis=-1))
     kernel = ca.Function.jit(
         "third_order",
-        cubic_kernel_body(
+        _cubic_kernel_body(
             data.breaks, data.basis, data.coefficients, [5, 6, 4, 7], 1, "hvp_forward"
         ),
         ["q", "v", "q_dot", "v_dot"],

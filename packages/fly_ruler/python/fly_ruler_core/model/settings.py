@@ -22,6 +22,7 @@ class ModelSettings:
     """SO(3)状态推进方式。"""
 
     def __post_init__(self) -> None:
+        """验证有限正步长、积分方法标识与 SO3 推进选择；方法目录解析由准备阶段完成。"""
         if (
             not isinstance(self.dt, int | float)
             or isinstance(self.dt, bool)

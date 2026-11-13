@@ -7,12 +7,12 @@
 | 目标 | 需要改 | 首先验证 |
 | --- | --- | --- |
 | 新增一个块（组合已有算子） | 只要 Python：写在 `fly_ruler_std` 或你自己的包里，用 `@fr.block` | `just test-python-one tests/std/blocks` 或对应包的测试 |
-| 定义用户纯函数算子 | 应用中的 `OperatorDefinition`、`BackendImplementation` 与显式 `ops.register` | 跨后端值、导数、保存/新进程加载与修订失效 |
+| 定义用户纯函数算子 | 应用中的 `OperatorDefinition`、`BackendImplementation` 与显式 `operators.register` | 跨后端值、导数、保存/新进程加载与修订失效 |
 | 新增一个内建符号操作 | Rust IR 与编译器 + 每个后端的 lowering + 能力声明 + `_core.pyi` | `just _test-rust`、`just test-python-one tests/core/codegen` |
 | 新增一个后端 | `BackendGenerator.emit` 与 `BackendRuntime.bind`/`RuntimeOps` 实现，注册成 `Backend` | `just test` |
 | 新增一个编译目标（如新的 native 变体） | `targets.py` + `compiler/generation.py` 的分派与产物草稿 | `just test`、`just test-python-one tests/core/codegen` |
 | 新增显式 RK 方法 | `integrator/_catalog.py` 中的系数、身份与别名；数学约束见[固定步长积分](18-integrator.md) | `just test-python-one tests/core/test_integrator.py` |
-| 新增资源类型 | 既有 payload 编码 + `ResourceCatalog` 的类型化布局 + 资源 adapter/模板 | `just test`、`just test-python-one tests/core/codegen` |
+| 新增资源类型 | 既有 payload 编码 + `_ResourceCatalog` 的类型化布局 + 资源 adapter/模板 | `just test`、`just test-python-one tests/core/codegen` |
 
 ## 用户算子的通用接入
 
@@ -39,7 +39,8 @@
 from fly_ruler_core import runtime
 
 from fly_ruler_core import ModelSettings, artifacts, compiler, targets
-from fly_ruler_core.backend_spec import Backend, BackendRuntime
+from fly_ruler_core.backends import Backend
+from fly_ruler_core.runtime.protocols import BackendRuntime
 
 backend = Backend(
     name="my-backend",

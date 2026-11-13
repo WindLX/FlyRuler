@@ -22,7 +22,7 @@ import numpy as np
 from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime import NumpyArray
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.runtime.env import (
     CasADiEnv,

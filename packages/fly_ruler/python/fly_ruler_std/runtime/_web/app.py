@@ -10,7 +10,17 @@ from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 
 
-def create_app(package: str, routes: list[BaseRoute]) -> Starlette:
+async def _missing(request: Request) -> Response:
+    """以 JSON 404 响应未知接口，而不返回单页应用入口。"""
+    return JSONResponse({"detail": "Not found"}, status_code=404)
+
+
+async def _health(request: Request) -> Response:
+    """返回服务存活状态，不触发模型读取或数值执行。"""
+    return JSONResponse({"status": "ok"})
+
+
+def _create_app(package: str, routes: list[BaseRoute]) -> Starlette:
     """挂载领域路由与已构建静态资源；不把缺失JS/CSS回退为HTML。"""
     static = Path(str(files(package).joinpath("_static")))
     if not (static / "index.html").is_file():
@@ -19,20 +29,15 @@ def create_app(package: str, routes: list[BaseRoute]) -> Starlette:
             "run just build in the frontend directory"
         )
 
-    async def health(request: Request) -> Response:
-        return JSONResponse({"status": "ok"})
-
-    async def missing(request: Request) -> Response:
-        return JSONResponse({"detail": "Not found"}, status_code=404)
-
     async def homepage(request: Request) -> Response:
+        """返回当前应用静态目录中的入口页面。"""
         return FileResponse(static / "index.html")
 
     return Starlette(
         routes=[
-            Route("/api/health", health),
+            Route("/api/health", _health),
             *routes,
-            Route("/api/{path:path}", missing),
+            Route("/api/{path:path}", _missing),
             Route("/", homepage),
             Mount("/", app=StaticFiles(directory=static)),
         ]

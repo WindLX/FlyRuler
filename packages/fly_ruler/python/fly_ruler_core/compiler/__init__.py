@@ -6,7 +6,7 @@ import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload
 
-from fly_ruler_core.compiler.options import CompileOptions
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.operation import OperationContext, _CompilationReporter
 
 from ._prepare import prepare
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
         PythonTarget,
         _BuiltinTarget,
     )
+
+__all__ = ["prepare", "compile"]
 
 
 @overload
@@ -100,11 +102,11 @@ def compile(
         FileNotFoundError: 只读缓存没有所需生成阶段。
     """
     from fly_ruler_core import targets
-    from fly_ruler_core.artifacts.publication import publish_target
+    from fly_ruler_core.artifacts.publication import _publish_target
     from fly_ruler_core.artifacts.types import ArtifactDraft
     from fly_ruler_core.model.program import ModelProgram, TargetProgram
 
-    from .generation import emit_target
+    from .generation import _emit_target
 
     if not isinstance(program, ModelProgram):
         raise TypeError(
@@ -119,9 +121,10 @@ def compile(
     def emit(
         stage: Path, identity: str, reporter: _CompilationReporter
     ) -> ArtifactDraft:
+        """使用本次已固定的生成输入发射草稿，并附加与裁切选择一致的优化诊断。"""
         from fly_ruler_core.model.description import _optimization_report
 
-        draft = emit_target(
+        draft = _emit_target(
             program, selected, options, context, stage, identity, reporter
         )
         if options.prune_unused:
@@ -136,16 +139,13 @@ def compile(
                 )
         return draft
 
-    artifact, report = publish_target(program, selected, options, emit, context)
-    from fly_ruler_core.artifacts.codec import target_description
+    artifact, report = _publish_target(program, selected, options, emit, context)
+    from fly_ruler_core.artifacts.codec import _target_description
 
     return TargetProgram(
         program,
         artifact,
-        target_description(artifact.metadata, key=artifact.key),
+        _target_description(artifact.metadata, key=artifact.key),
         options,
         report,
     )
-
-
-__all__ = ["prepare", "compile"]

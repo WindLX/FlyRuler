@@ -24,7 +24,7 @@
 
 ## Python 侧的编排
 
-公共入口位于 `fly_ruler_core.compiler`，模型设置位于 `model/settings.py`，生成设置位于 `compiler/options.py`，数据对象位于 `model/program.py`：
+公共入口位于 `fly_ruler_core.compiler`，模型设置位于 `model/settings.py`，生成设置位于 `codegen/options.py`，数据对象位于 `model/program.py`：
 
 | 入口 | 说明 |
 | --- | --- |
@@ -34,7 +34,7 @@
 | `compiler.prepare(declaration, settings=..., context=...)` | 解析积分方法、调用 Rust 检查与规划、完成资源数学准备，形成 `ModelProgram` |
 | `compiler.compile(program, target=..., options=..., context=...)` | 消费模型程序，为明确目标生成 `TargetProgram` |
 | `runtime.bind(target_or_path)` | 按已保存目标绑定运行依赖，创建 `RuntimeInstance`、CasADi 或 native 实例 |
-| `artifacts.save` / `open` / `read_program` | 保存依赖闭包、分层读取描述与恢复模型程序 |
+| `artifacts.save` / `open` / `_read_program` | 保存依赖闭包、分层读取描述与恢复模型程序 |
 | `projects.export(program_or_target, target=..., output_dir=...)` | 生成 C++ 或 PX4 源码工程，不返回运行实例 |
 
 NumPy、JAX 与自定义 Python 后端共用既有生成协议；CasADi 与 native 继续消费现有函数集。Block 编译规则归 `codegen/casadi/blocks.py`，运行恢复归产物与 runtime 边界，不由 Compiler 对象保存会话。结构诊断格式化为带完整路径的清单。
@@ -124,7 +124,7 @@ NumPy/JAX 的目标生成只写源码，模块执行发生在绑定阶段。CasA
 
 能力校验和活资源扫描按 `(kind, expr_id)` 跳过同一 Block 内共享子树的副本，每个 Block 与 Jacobian 查询都有独立访问集合。包装 signal 与内层 expr 可以共享 ID，因此不能只按 ID 跳过。裁切范围和首次错误路径保持原有遍历顺序。
 
-native 的 cubic 冷转换保留可持久化的标准符号图，再从 plan 生成用于 C 的融合图；同一 plan 的两条路径复用能力校验、活资源集合和各 Block / phase 的原始 SSA。固定资源布局和共享轴几何身份由 `ResourceCatalog` 复用；后端初始化源码、CasADi Function 与临时内核仍分别构建；共享分析不包含坐标、RHS 或 RK4 stage 的运行期值。分析仅由当前生成操作的局部变量显式持有，运行函数集不携带它，也不写入 artifact；从缓存恢复后需要构建融合图时会新建分析。分析、函数构建和临时内核编译都发生在 CMake 之前。native batch 另增加批量包装与 OpenMP 设置。C++ / PX4 导出生成工程，其最终编译由导出的工程工具链负责。
+native 的 cubic 冷转换保留可持久化的标准符号图，再从 plan 生成用于 C 的融合图；同一 plan 的两条路径复用能力校验、活资源集合和各 Block / phase 的原始 SSA。固定资源布局和共享轴几何身份由 `_ResourceCatalog` 复用；后端初始化源码、CasADi Function 与临时内核仍分别构建；共享分析不包含坐标、RHS 或 RK4 stage 的运行期值。分析仅由当前生成操作的局部变量显式持有，运行函数集不携带它，也不写入 artifact；从缓存恢复后需要构建融合图时会新建分析。分析、函数构建和临时内核编译都发生在 CMake 之前。native batch 另增加批量包装与 OpenMP 设置。C++ / PX4 导出生成工程，其最终编译由导出的工程工具链负责。
 
 native 的生成器和 CMake defines 由 `targets.NativeBuildOptions` 保存，标量与批量 target 通过 `build` 字段共享；并发数、构建详细输出和流式日志归 `OperationContext`。`codegen/casadi/builder.py` 将内容配置传给 configure，将操作配置用于 build 调度与输出。缓存键与 manifest 使用同一份工具链输入快照，包含显式配置、环境 flags、C/C++ 工具身份与 toolchain 文件内容摘要；调度和日志设置不参与内容键。具体入口见[构建设置](/guide/components/core/05-codegen#cmake-构建设置)。
 

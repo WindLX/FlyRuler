@@ -8,12 +8,16 @@ from dataclasses import dataclass
 from typing import Generic, TypeVar
 
 from fly_ruler_core.artifacts import Artifact
-from fly_ruler_core.backend_spec import BackendRuntime
 from fly_ruler_core.model.description import ModelDescription
-from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
-from fly_ruler_core.runtime.batch import BatchModel
-from fly_ruler_core.runtime.functions import DiscreteFn, StepFn
-from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime import (
+    BatchModel,
+    DiscreteFn,
+    JaxArray,
+    NumpyArray,
+    RuntimeInstance,
+    StepFn,
+)
+from fly_ruler_core.runtime.protocols import BackendRuntime
 
 ArrayT = TypeVar("ArrayT", NumpyArray, JaxArray)
 """环境所用的具体数组类型。"""
@@ -80,6 +84,7 @@ class State(Generic[ArrayT]):
     """可选的用户自定义数组状态；保留调用方提供的字典与数组对象。"""
 
     def __post_init__(self) -> None:
+        """仅在 JAX 已加载时注册状态 PyTree，普通 NumPy 构造不引入可选后端。"""
         if "jax" in sys.modules:
             _register_state_pytree()
 
@@ -189,11 +194,12 @@ class EnvironmentRuntime(Generic[ArrayT]):
     """保持 native 临时模块目录存活的所有者。"""
 
     def __post_init__(self) -> None:
+        """拒绝非正批大小；None 表示标量环境，不额外创建批维度。"""
         if self.batch_size is not None and self.batch_size < 1:
             raise ValueError("EnvironmentRuntime.batch_size must be at least 1")
 
 
-def scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
+def _scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
     model: RuntimeInstance[ArrayT],
     scalar: ScalarFactory[ArrayT],
 ) -> EnvironmentRuntime[ArrayT]:
@@ -212,7 +218,7 @@ def scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
     )
 
 
-def batch_runtime[ArrayT: (NumpyArray, JaxArray)](
+def _batch_runtime[ArrayT: (NumpyArray, JaxArray)](
     model: BatchModel[ArrayT], scalar: ScalarFactory[ArrayT]
 ) -> EnvironmentRuntime[ArrayT]:
     """从 BatchModel 构造定长向量环境运行时。"""
@@ -241,7 +247,9 @@ class FlyRulerEnv(Generic[ArrayT]):
     array_type: type[ArrayT]
     """该环境公开状态字段所使用的数组类型。"""
 
-    def __init__(self, runtime: EnvironmentRuntime[ArrayT], array_type: type[ArrayT]):
+    def __init__(
+        self, runtime: EnvironmentRuntime[ArrayT], array_type: type[ArrayT]
+    ) -> None:
         """创建标量环境。
 
         Args:
@@ -344,7 +352,7 @@ class FlyRulerVectorizedEnv(Generic[ArrayT]):
         runtime: EnvironmentRuntime[ArrayT],
         num_envs: int,
         array_type: type[ArrayT],
-    ):
+    ) -> None:
         """创建具有固定环境数量的向量环境。
 
         Args:

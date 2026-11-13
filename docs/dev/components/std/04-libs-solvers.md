@@ -25,7 +25,7 @@
 
 `libs.units` 保留九个单位类、全部常量和静态方法。每个方法用三个 overload 描述输入输出：Python `int/float → float`、`RealSequence → NumpyArray`，以及相应算术 `Protocol[R] → R`。调用方传入 Signal、JAX 数组或 CasADi 符号时可推断其原生返回类型，不会获得所有后端组成的联合类型。
 
-输入适配与算术协议集中在 core 的 `model/numeric.py`。它只把纯数值 Sequence 物化为规则嵌套列表，验证实数元素后复用 `NumPyRuntime.to_numpy(..., copy=False)` 转为 `float64` 数组。原生数组和 Signal 不经过这条路径，也不需要导入可选后端。std 不自行判断后端类型，不调用 `np.asarray` 或构造 CasADi/JAX 对象。
+输入适配与算术协议集中在 core 的 `model/numeric.py`。它只把纯数值 Sequence 物化为规则嵌套列表，验证实数元素后复用 `_NumPyRuntime.to_numpy(..., copy=False)` 转为 `float64` 数组。原生数组和 Signal 不经过这条路径，也不需要导入可选后端。std 不自行判断后端类型，不调用 `np.asarray` 或构造 CasADi/JAX 对象。
 
 `SupportsMultiply[R]`、`SupportsDivide[R]`、`SupportsAdd[R]`、`SupportsSubtract[R]` 只要求与一个浮点常量运算并返回 `R`，不要求返回 `Self`。例如 Python 整数换算后成为浮点数，NumPy 整数数组可以提升为浮点数组。对 NumPy 返回 dtype 的静态精度沿用第三方类型声明，不用强制转换注解伪造更精确的类型。
 

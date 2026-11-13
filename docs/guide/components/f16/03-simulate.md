@@ -64,7 +64,7 @@ for step in range(100):
         p=p,
         effect=effects,
     )
-recorder.save("nominal")
+recorder._save("nominal")
 
 loader = Loader(output_dir, filename="nominal", model=model)
 pos_ned = loader.get_y("Root::pos_ned")

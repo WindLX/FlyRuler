@@ -1,3 +1,5 @@
+"""从生成的符号追踪入口装配规范 CasADi 图，不执行本机构建。"""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -20,11 +22,12 @@ from fly_ruler_core.runtime.functions import (
 if TYPE_CHECKING:
     from fly_ruler_core.model.description import ModelDescription
 
-type CasadiCallValue = bool | int | float | CasadiArray
+
+type _CasadiCallValue = bool | int | float | CasadiArray
 
 
 @dataclass(frozen=True)
-class CasadiTraceFunctions:
+class _CasadiTraceFunctions:
     """生成模块的窄追踪入口；积分与离散装配接受符号内核依赖。"""
 
     dynamics: ConstrainFn[CasadiArray]
@@ -32,14 +35,15 @@ class CasadiTraceFunctions:
     discrete: Callable[..., DiscreteResult[CasadiArray]]
 
 
-def build_graph(
+def _build_graph(
     functions: RuntimeFunctions[CasadiDMArray],
     description: ModelDescription,
     *,
-    trace: CasadiTraceFunctions,
+    trace: _CasadiTraceFunctions,
     share_cubic_axes: bool = False,
     resource_input: ca.MX | None = None,
 ) -> CasadiGraph:
+    """装配规范符号入口；固定资源不作为微分变量。"""
     sizes = description.spaces
     inputs = [ca.MX.sym("t", 1)] + [
         ca.MX.sym(name, sizes[name].total_size) for name in ("x", "xd", "u", "p")

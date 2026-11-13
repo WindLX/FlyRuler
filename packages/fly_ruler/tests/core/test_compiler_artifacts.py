@@ -13,8 +13,8 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.artifacts.store import (
-    LAYOUT_VERSION,
-    SCHEMA_VERSION,
+    _LAYOUT_VERSION,
+    _SCHEMA_VERSION,
     _ArtifactStore,
 )
 from fly_ruler_core.model.declaration import ModelDeclaration
@@ -428,8 +428,8 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         first / "manifest.json",
         {
-            "schema_version": SCHEMA_VERSION,
-            "layout_version": LAYOUT_VERSION,
+            "schema_version": _SCHEMA_VERSION,
+            "layout_version": _LAYOUT_VERSION,
             "kind": "system",
             "key": "first",
             "metadata": {},
@@ -440,8 +440,8 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         second / "manifest.json",
         {
-            "schema_version": SCHEMA_VERSION,
-            "layout_version": LAYOUT_VERSION,
+            "schema_version": _SCHEMA_VERSION,
+            "layout_version": _LAYOUT_VERSION,
             "kind": "plan",
             "key": "second",
             "metadata": {},
@@ -459,8 +459,8 @@ def test_missing_artifact_dependency_is_rejected(tmp_path: Path) -> None:
     store.write_json(
         artifact_path / "manifest.json",
         {
-            "schema_version": SCHEMA_VERSION,
-            "layout_version": LAYOUT_VERSION,
+            "schema_version": _SCHEMA_VERSION,
+            "layout_version": _LAYOUT_VERSION,
             "kind": "program",
             "key": "program",
             "metadata": {},

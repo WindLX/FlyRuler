@@ -11,10 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Literal, TypeVar, cast, overload
 
-from fly_ruler_core.runtime.batch import BatchModel
-from fly_ruler_core.runtime.instance import RuntimeInstance
+from fly_ruler_core.runtime import BatchModel, RuntimeInstance
 
-from .layout import normalize_record_value
+from .layout import _normalize_record_value
 from .recorder import Recorder
 from .types import RecordArray, RecordKind, RecordValue
 
@@ -25,6 +24,8 @@ ArrayT = TypeVar("ArrayT")
 
 @dataclass(frozen=True)
 class _RecordItem:
+    """队列中的独立样本快照，携带步数、秒时间、宿主数组与批样本编号。"""
+
     step: int
     time: float
     values: dict[RecordKind, RecordArray]
@@ -33,6 +34,8 @@ class _RecordItem:
 
 @dataclass(frozen=True)
 class _StopItem:
+    """仅用于终止记录工作者的身份哨兵，不表示一个空样本。"""
+
     pass
 
 
@@ -256,10 +259,12 @@ class AsyncRecorder(Generic[ArrayT]):
             self._worker = None
 
     async def __aenter__(self) -> AsyncRecorder[ArrayT]:
+        """启动本记录器的后台工作者并返回当前实例。"""
         await self.start()
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
+        """等待已接收样本完成并关闭工作者，向调用方传播关闭错误。"""
         await self.close()
 
     def _make_item(
@@ -275,6 +280,7 @@ class AsyncRecorder(Generic[ArrayT]):
         effect: RecordValue,
         batch_idx: int,
     ) -> _RecordItem:
+        """规范化并快照一次入队样本，避免调用方后续修改数组改变待写数据。"""
         values: dict[RecordKind, RecordArray] = {}
         items: tuple[tuple[RecordKind, RecordValue], ...] = (
             ("x", x),
@@ -285,7 +291,7 @@ class AsyncRecorder(Generic[ArrayT]):
             ("effect", effect),
         )
         for kind, value in items:
-            flat = normalize_record_value(
+            flat = _normalize_record_value(
                 self.recorder.model,
                 kind,
                 value,
@@ -295,6 +301,7 @@ class AsyncRecorder(Generic[ArrayT]):
         return _RecordItem(step=step, time=time, values=values, batch_idx=batch_idx)
 
     def _drop_oldest(self) -> None:
+        """移除一个尚未写入的最旧样本并结清队列计数；队列已空时不操作。"""
         try:
             self._queue.get_nowait()
             self._queue.task_done()
@@ -302,6 +309,7 @@ class AsyncRecorder(Generic[ArrayT]):
             pass
 
     async def _run_worker(self) -> None:
+        """串行写入队列样本，遇身份终止哨兵退出，并为取出的每项结清队列计数。"""
         while True:
             item = await self._queue.get()
             try:

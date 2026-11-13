@@ -12,24 +12,26 @@ import inspect
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
 
 from .context import SimulationContext
-from .task import DEFAULT_STAGE_ORDER, LoopStats, LoopTask
+from .task import _DEFAULT_STAGE_ORDER, LoopStats, LoopTask
 
 type StopWhen = Callable[[SimulationContext], bool]
 
 
 @dataclass
 class _TaskRuntime:
+    """单个任务的调度状态；活动协程、排队标记和统计只归本循环实例所有。"""
+
     task: LoopTask
     interval_steps: int
     stats: LoopStats = field(default_factory=LoopStats)
-    active: asyncio.Task[Any] | None = None
-    active_tasks: set[asyncio.Task[Any]] = field(default_factory=set)
+    active: asyncio.Task[None] | None = None
+    active_tasks: set[asyncio.Task[None]] = field(default_factory=set)
     queued_latest: bool = False
 
     def due(self, step: int) -> bool:
+        """仅在任务启用且步数落在其整数调度周期时触发。"""
         return self.task.enabled and step % self.interval_steps == 0
 
 
@@ -38,7 +40,8 @@ def _sort_tasks(
     *,
     stage_order: Sequence[str] | None = None,
 ) -> list[LoopTask]:
-    stages = tuple(stage_order or DEFAULT_STAGE_ORDER)
+    """按阶段、显式 order 与原始任务顺序稳定排列，未知阶段排在已声明阶段之后。"""
+    stages = tuple(stage_order or _DEFAULT_STAGE_ORDER)
     stage_index = {stage: index for index, stage in enumerate(stages)}
     known_count = len(stage_index)
     return sorted(
@@ -53,11 +56,13 @@ def _sort_tasks(
 
 
 def _interval_steps(ctx: SimulationContext, task: LoopTask) -> int:
+    """把任务速率折算成最接近的整数仿真步周期，周期下限为一步。"""
     interval = max(1, round(1.0 / (task.rate_hz * ctx.dt)))
     return int(interval)
 
 
 def _validate_tasks(tasks: Sequence[LoopTask]) -> None:
+    """拒绝重复任务名及不存在的前置任务，避免调度时丢失依赖。"""
     names: set[str] = set()
     for task in tasks:
         if task.name in names:
@@ -278,6 +283,7 @@ class AsyncRealtimeLoop:
         due: set[str],
         completed: set[str],
     ) -> None:
+        """等待本轮到期且尚未完成的前置任务，不等待本轮未调度的任务。"""
         for dependency in task.wait_for:
             if dependency not in due or dependency in completed:
                 continue
@@ -290,6 +296,7 @@ class AsyncRealtimeLoop:
         runtime: _TaskRuntime,
         completed: set[str],
     ) -> None:
+        """按阻塞或后台模式调度一次到期任务，并登记依赖完成状态。"""
         task = runtime.task
         if task.mode == "blocking":
             await self._handle_blocking(runtime)
@@ -299,6 +306,7 @@ class AsyncRealtimeLoop:
         await self._handle_background(runtime)
 
     async def _handle_blocking(self, runtime: _TaskRuntime) -> None:
+        """处理未完成任务的跳过策略，否则等待旧任务后阻塞执行本次任务。"""
         if runtime.active is not None and not runtime.active.done():
             if runtime.task.overrun == "skip":
                 runtime.stats.skipped += 1
@@ -312,6 +320,7 @@ class AsyncRealtimeLoop:
         await self._wait_runtime(runtime)
 
     async def _handle_background(self, runtime: _TaskRuntime) -> None:
+        """按溢出策略等待、跳过、取消、合并或重叠执行后台任务，维护活动任务所有权。"""
         active = runtime.active
         if active is not None and not active.done():
             policy = runtime.task.overrun
@@ -337,6 +346,7 @@ class AsyncRealtimeLoop:
         runtime.active = asyncio.create_task(self._run_task(runtime))
 
     async def _run_task(self, runtime: _TaskRuntime) -> None:
+        """调用同步或异步回调并记录耗时；完成后接续被合并的最新请求。"""
         start = time.monotonic()
         runtime.stats.last_started_time = start
         result = runtime.task.fn(self.ctx)
@@ -350,6 +360,7 @@ class AsyncRealtimeLoop:
             runtime.active = asyncio.create_task(self._run_task(runtime))
 
     async def _wait_runtime(self, runtime: _TaskRuntime) -> None:
+        """等待当前活动任务，并仅在仍拥有该句柄时清空它。"""
         active = runtime.active
         if active is None:
             return
@@ -360,7 +371,8 @@ class AsyncRealtimeLoop:
                 runtime.active = None
 
     async def _cleanup(self) -> None:
-        pending: list[asyncio.Task[Any]] = []
+        """取消并等待本循环仍持有的后台任务，回收协程而不结束调用方事件循环。"""
+        pending: list[asyncio.Task[None]] = []
         for runtime in self._runtime.values():
             if runtime.active is not None and not runtime.active.done():
                 runtime.active.cancel()

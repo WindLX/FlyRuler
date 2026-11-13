@@ -1,42 +1,25 @@
-"""定义相互独立的生成协议与执行提供者协议。"""
+"""执行提供者及其数组操作协议，不持有生成器。"""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 if TYPE_CHECKING:
-    from fly_ruler_core.artifacts.types import ArtifactDraft
-    from fly_ruler_core.compiler.options import CompileOptions
-    from fly_ruler_core.model.program import ModelProgram, TargetProgram
-    from fly_ruler_core.runtime.backend import BuildValue, NumpyArray
-    from fly_ruler_core.runtime.bound import BoundProgram
+    from fly_ruler_core.model.program import TargetProgram
 
-ArrayT = TypeVar("ArrayT")
+    from .backend import BuildValue, NumpyArray
+    from .bound import BoundProgram
 
-
-class BackendGenerator(Protocol):
-    """从模型事实生成尚未提交的文件草稿。"""
-
-    def emit(
-        self, program: ModelProgram, stage: Path, *, options: CompileOptions
-    ) -> ArtifactDraft:
-        """在指定暂存目录中生成目标文件。
-
-        Args:
-            program: 已准备的模型事实、program.resources及其统一只读资产。
-            stage: 由产物发布层提供的暂存目录。
-            options: 生成选项，包含依赖裁切策略。
-
-        Returns:
-            文件角色、生成元数据和可选诊断组成的草稿。
-        """
-        ...
+__all__ = ["BackendRuntime", "RuntimeOps"]
 
 
-class RuntimeOps(Protocol[ArrayT]):
+_ArrayT = TypeVar("_ArrayT")
+
+
+class RuntimeOps(Protocol[_ArrayT]):
     """编译模型运行时边界所需的数组操作。
 
     Note:
@@ -46,7 +29,7 @@ class RuntimeOps(Protocol[ArrayT]):
     """
 
     @staticmethod
-    def array(data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT:
+    def array(data: BuildValue[_ArrayT], shape: tuple[int, ...]) -> _ArrayT:
         """按给定形状构造后端数组。
 
         Args:
@@ -59,7 +42,7 @@ class RuntimeOps(Protocol[ArrayT]):
         ...
 
     @staticmethod
-    def zeros(shape: tuple[int, ...]) -> ArrayT:
+    def zeros(shape: tuple[int, ...]) -> _ArrayT:
         """构造全零后端数组。
 
         Args:
@@ -71,7 +54,7 @@ class RuntimeOps(Protocol[ArrayT]):
         ...
 
     @staticmethod
-    def flatten(x: ArrayT) -> ArrayT:
+    def flatten(x: _ArrayT) -> _ArrayT:
         """把数组展平成一维。
 
         Args:
@@ -83,7 +66,7 @@ class RuntimeOps(Protocol[ArrayT]):
         ...
 
     @staticmethod
-    def reshape(x: ArrayT, shape: tuple[int, ...]) -> ArrayT:
+    def reshape(x: _ArrayT, shape: tuple[int, ...]) -> _ArrayT:
         """在不复制数据的前提下重排数组形状。
 
         Args:
@@ -96,7 +79,7 @@ class RuntimeOps(Protocol[ArrayT]):
         ...
 
     @staticmethod
-    def slice(x: ArrayT, start: int, stop: int) -> ArrayT:
+    def slice(x: _ArrayT, start: int, stop: int) -> _ArrayT:
         """取数组的半开区间切片。
 
         Args:
@@ -110,7 +93,7 @@ class RuntimeOps(Protocol[ArrayT]):
         ...
 
     @staticmethod
-    def size(x: ArrayT) -> int:
+    def size(x: _ArrayT) -> int:
         """返回数组的元素总数。
 
         Args:
@@ -122,7 +105,7 @@ class RuntimeOps(Protocol[ArrayT]):
         ...
 
     @staticmethod
-    def concatenate(arrays: list[ArrayT], axis: int = 0) -> ArrayT:
+    def concatenate(arrays: list[_ArrayT], axis: int = 0) -> _ArrayT:
         """沿指定轴拼接多个数组。
 
         Args:
@@ -135,7 +118,7 @@ class RuntimeOps(Protocol[ArrayT]):
         ...
 
     @staticmethod
-    def to_numpy(data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
+    def to_numpy(data: BuildValue[_ArrayT], *, copy: bool = True) -> NumpyArray:
         """把后端数组转换成宿主侧 NumPy 数组。
 
         Args:
@@ -149,21 +132,25 @@ class RuntimeOps(Protocol[ArrayT]):
 
 
 @dataclass(frozen=True)
-class BackendRuntime(Generic[ArrayT]):
+class BackendRuntime(Generic[_ArrayT]):
     """绑定已有目标文件并提供运行期数组操作。"""
 
     name: str
     """参与目标身份的稳定后端名称。"""
-    runtime_factory: Callable[[], type[RuntimeOps[ArrayT]]]
+    runtime_factory: Callable[[], type[RuntimeOps[_ArrayT]]]
     """取得用于数组构造与转换的操作类。"""
-    bind: Callable[[TargetProgram[object]], BoundProgram[ArrayT]]
+    bind: Callable[[TargetProgram[object]], BoundProgram[_ArrayT]]
     """将保存文件绑定为本实例拥有的执行函数。"""
     options: Mapping[str, str] = field(default_factory=dict)
     """后端数值选项；绑定时须与保存目标一致。"""
-    _runtime: RuntimeOps[ArrayT] | None = field(default=None, init=False, repr=False)
+    _runtime: RuntimeOps[_ArrayT] | None = field(default=None, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """快照执行选项，防止外部修改目标绑定时核对的数值身份。"""
+        object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
 
     @property
-    def runtime(self) -> RuntimeOps[ArrayT]:
+    def runtime(self) -> RuntimeOps[_ArrayT]:
         """返回运行时操作实例，首次访问时构造并缓存。
 
         Returns:
@@ -175,7 +162,7 @@ class BackendRuntime(Generic[ArrayT]):
             object.__setattr__(self, "_runtime", runtime)
         return runtime
 
-    def array(self, data: BuildValue[ArrayT], shape: tuple[int, ...]) -> ArrayT:
+    def array(self, data: BuildValue[_ArrayT], shape: tuple[int, ...]) -> _ArrayT:
         """按给定形状构造后端数组。
 
         Args:
@@ -187,7 +174,7 @@ class BackendRuntime(Generic[ArrayT]):
         """
         return self.runtime.array(data, shape)
 
-    def zeros(self, shape: tuple[int, ...]) -> ArrayT:
+    def zeros(self, shape: tuple[int, ...]) -> _ArrayT:
         """构造全零后端数组。
 
         Args:
@@ -198,7 +185,7 @@ class BackendRuntime(Generic[ArrayT]):
         """
         return self.runtime.zeros(shape)
 
-    def flatten(self, x: ArrayT) -> ArrayT:
+    def flatten(self, x: _ArrayT) -> _ArrayT:
         """把数组展平成一维。
 
         Args:
@@ -209,7 +196,7 @@ class BackendRuntime(Generic[ArrayT]):
         """
         return self.runtime.flatten(x)
 
-    def reshape(self, x: ArrayT, shape: tuple[int, ...]) -> ArrayT:
+    def reshape(self, x: _ArrayT, shape: tuple[int, ...]) -> _ArrayT:
         """在不复制数据的前提下重排数组形状。
 
         Args:
@@ -221,7 +208,7 @@ class BackendRuntime(Generic[ArrayT]):
         """
         return self.runtime.reshape(x, shape)
 
-    def slice(self, x: ArrayT, start: int, stop: int) -> ArrayT:
+    def slice(self, x: _ArrayT, start: int, stop: int) -> _ArrayT:
         """取数组的半开区间切片。
 
         Args:
@@ -234,7 +221,7 @@ class BackendRuntime(Generic[ArrayT]):
         """
         return self.runtime.slice(x, start, stop)
 
-    def size(self, x: ArrayT) -> int:
+    def size(self, x: _ArrayT) -> int:
         """返回数组的元素总数。
 
         Args:
@@ -245,7 +232,7 @@ class BackendRuntime(Generic[ArrayT]):
         """
         return self.runtime.size(x)
 
-    def concatenate(self, arrays: list[ArrayT], axis: int = 0) -> ArrayT:
+    def concatenate(self, arrays: list[_ArrayT], axis: int = 0) -> _ArrayT:
         """沿指定轴拼接多个数组。
 
         Args:
@@ -257,7 +244,7 @@ class BackendRuntime(Generic[ArrayT]):
         """
         return self.runtime.concatenate(arrays, axis=axis)
 
-    def to_numpy(self, data: BuildValue[ArrayT], *, copy: bool = True) -> NumpyArray:
+    def to_numpy(self, data: BuildValue[_ArrayT], *, copy: bool = True) -> NumpyArray:
         """把后端数组转换成宿主侧 NumPy 数组。
 
         Args:
@@ -268,28 +255,3 @@ class BackendRuntime(Generic[ArrayT]):
             NumPy 数组。
         """
         return self.runtime.to_numpy(data, copy=copy)
-
-
-@dataclass(frozen=True)
-class Backend(Generic[ArrayT]):
-    """将生成器工厂与同名的执行提供者工厂配对。"""
-
-    name: str
-    """参与目标身份的稳定后端名称。"""
-    codegen_factory: Callable[[], BackendGenerator]
-    """创建只写生成文件的新生成器。"""
-    runtime_factory: Callable[[], BackendRuntime[ArrayT]]
-    """取得可独立使用的执行提供者。"""
-    options: Mapping[str, str] = field(default_factory=dict)
-    """后端数值选项；绑定时须与保存目标一致。"""
-
-    def create_codegen(self) -> BackendGenerator:
-        """创建新的文件生成器。
-
-        Returns:
-            实现文件生成协议的后端生成器。
-        """
-        return self.codegen_factory()
-
-
-__all__ = ["Backend", "BackendGenerator", "BackendRuntime", "RuntimeOps"]

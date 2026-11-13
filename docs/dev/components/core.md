@@ -76,7 +76,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 - **JAX 执行策略是进程级状态**：JAX 默认使用 float32，FlyRuler 不会自动启用 x64。平台、预分配与 64 位开关都是进程级设置；需要 float64 时，用 `configure_jax_runtime` 在首次导入 JAX 前显式确定。`model.to_numpy` 即使将结果转成 NumPy float64，也不能恢复先前 float32 运算已经舍入的精度；NumPy 与 CasADi 没有这层状态。
 - **资源载荷留在 Python 侧**：`fr.resource` 注册的表数据由 Python 侧的 lowering 处理，Rust 只接收编译元数据，FFI 不传输大数组。
 
-编译期职责在三处闭合：`PlanExpressions` 统一活根与阶段选择；`model/operators.py` 保存类型化活调用绑定并投影 program 身份；`ResourceCatalog` 解析固定资源布局，资源 adapter 决定后端初始化与共享轴。生成分析仅在本次生成操作中局部复用；`ArtifactDraft` 只交付文件，`TargetProgram` 持有已发布闭包，`runtime.bind` 另建 `BoundProgram` 与实例工作区。CasADi 图编解码归产物层，数值适配归运行层；三个 C 目标共用稳定 C 符号/文件计划。详细数据流见[后端 lowering](core/09-backend-lowering.md)与[产物生命周期](core/11-artifact-lifecycle.md)。
+编译期职责在三处闭合：`_PlanExpressions` 统一活根与阶段选择；`model/operators.py` 保存数学契约，`operators` 解析活调用的目标要求并建立实现快照；`_ResourceCatalog` 解析固定资源布局，资源 adapter 决定后端初始化与共享轴。生成分析仅在本次生成操作中局部复用；`ArtifactDraft` 只交付文件，`TargetProgram` 持有已发布闭包，`runtime.bind` 另建 `BoundProgram` 与实例工作区。CasADi 图编解码归产物层，数值适配归运行层；三个 C 目标共用稳定 C 符号/文件计划。详细数据流见[后端 lowering](core/09-backend-lowering.md)与[产物生命周期](core/11-artifact-lifecycle.md)。
 
 ## 公开接口
 
@@ -119,7 +119,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 | **NumPy、JAX lowering 与模板**：`python/fly_ruler_core/codegen/python/` | `just test-python-one tests/core/codegen` |
 | **CasADi、native 与 C++ codegen**：`python/fly_ruler_core/codegen/casadi/` | `just test-python-one tests/core/codegen` |
 | **编译产物存储与变量视图**：`python/fly_ruler_core/artifacts/store.py`、`artifacts/publication.py`、`model/assets.py`、`runtime/` | `just test` |
-| **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`backend_spec.py` | `just test` |
+| **后端选择与运行时 ABI**：`python/fly_ruler_core/backends.py`、`backends.py` | `just test` |
 | **JAX 进程级配置**：`python/fly_ruler_core/runtime/jax_config.py` | `just test` |
 
 FFI 只暴露入口，不承载并行算法；Python 的 resource payload 留在 Python 侧，Rust 只接收编译元数据。PyO3 的改动必须同步 `_core.pyi`、wrapper 与回归测试。Rust 侧的公开条目用中文 `///` 注释，随 `cargo doc` 发布。

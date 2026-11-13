@@ -29,6 +29,18 @@ from fly_ruler_core.model.numeric import (
 )
 from fly_ruler_core.runtime import NumpyArray
 
+__all__ = [
+    "Length",
+    "Speed",
+    "Mass",
+    "Force",
+    "Moment",
+    "Inertia",
+    "Pressure",
+    "Temperature",
+    "Angle",
+]
+
 
 class Length:
     """长度单位换算。"""
@@ -1102,16 +1114,3 @@ class Angle:
             度数值。
         """
         return multiply(rad, Angle.RAD_TO_DEG)
-
-
-__all__ = [
-    "Length",
-    "Speed",
-    "Mass",
-    "Force",
-    "Moment",
-    "Inertia",
-    "Pressure",
-    "Temperature",
-    "Angle",
-]

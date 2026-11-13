@@ -327,9 +327,9 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
         pytest.skip("CasADi is not installed")
     import casadi as ca
     from fly_ruler_core.artifacts.casadi import (
-        graph_serializations,
-        persist_graph,
-        read_graph,
+        _graph_serializations,
+        _persist_graph,
+        _read_graph,
     )
 
     spec_settings, spec_options, spec_context = (
@@ -374,12 +374,12 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
         automatic, finite_difference.reshape(-1), rtol=1e-9, atol=1e-9
     )
 
-    serializations = graph_serializations(model.function_set.graph)
+    serializations = _graph_serializations(model.function_set.graph)
     assert len(serializations) == 5
-    files = persist_graph(model.function_set.graph, tmp_path)
-    from fly_ruler_core.runtime.casadi import bind_graph
+    files = _persist_graph(model.function_set.graph, tmp_path)
+    from fly_ruler_core.runtime.casadi import _bind_graph
 
-    restored = bind_graph(read_graph(files), model.functions.default_p_fn)
+    restored = _bind_graph(_read_graph(files), model.functions.default_p_fn)
     assert restored.numeric.observe_fn is not None
     np.testing.assert_allclose(
         model.to_numpy(restored.numeric.observe_fn(0.2, x0, xd0, u0, p0)),

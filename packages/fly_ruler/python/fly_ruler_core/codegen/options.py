@@ -5,6 +5,9 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal, cast
 
+__all__ = ["CasadiOptions", "CompileOptions"]
+
+
 _POLICY_VERSION = 1
 
 
@@ -25,6 +28,7 @@ class CasadiOptions:
     """精确、大小写敏感的 Block 路径覆盖，构造时复制为不可变映射。"""
 
     def __post_init__(self) -> None:
+        """验证默认表示和完整 Block 路径覆盖，并复制为只读映射。"""
         if self.block_mode not in ("auto", "mx", "sx"):
             raise ValueError("CasadiOptions.block_mode must be 'auto', 'mx' or 'sx'")
         copied = dict(self.overrides)
@@ -38,6 +42,7 @@ class CasadiOptions:
         object.__setattr__(self, "overrides", MappingProxyType(copied))
 
     def _metadata(self) -> dict[str, object]:
+        """按稳定路径顺序投影表示请求和策略版本，不把默认 auto 当作实际决策。"""
         return {
             "block_mode": self.block_mode,
             "overrides": dict(sorted(self.overrides.items())),
@@ -46,6 +51,7 @@ class CasadiOptions:
 
 
 def _restore_options(metadata: Mapping[str, object]) -> CasadiOptions:
+    """从保存元数据恢复受支持的 CasADi 表示请求；字段缺失使用明确的默认策略。"""
     raw = metadata.get("casadi_options")
     if raw is None:
         return CasadiOptions()
@@ -71,10 +77,8 @@ class CompileOptions:
     """CasADi目标的Block表示选择。"""
 
     def __post_init__(self) -> None:
+        """要求显式布尔裁切选择和 CasadiOptions 对象，不隐式解释字符串或字典。"""
         if not isinstance(self.prune_unused, bool):
             raise TypeError("CompileOptions.prune_unused must be bool")
         if not isinstance(self.casadi, CasadiOptions):
             raise TypeError("CompileOptions.casadi must be CasadiOptions")
-
-
-__all__ = ["CasadiOptions", "CompileOptions"]

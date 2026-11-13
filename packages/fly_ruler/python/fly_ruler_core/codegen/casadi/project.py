@@ -1,4 +1,4 @@
-"""Emit independent C++ and PX4 source files; publication is owned by artifacts."""
+"""生成独立 C++ 与 PX4 工程内容，文件发布归产物层。"""
 
 from __future__ import annotations
 
@@ -14,20 +14,21 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.artifacts.casadi import CasadiGraph
 from fly_ruler_core.artifacts.types import ArtifactDraft
-from fly_ruler_core.codegen.casadi.blocks import BlockDecision
-from fly_ruler_core.codegen.casadi.native_lowering import lower_native_program
-from fly_ruler_core.codegen.casadi.native_resources import emit_resource_adapter
-from fly_ruler_core.codegen.casadi.units import emit_c_units
+from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
-from fly_ruler_core.compiler.options import CompileOptions
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operation import _CompilationReporter
 from fly_ruler_core.targets import CppTarget, Px4Target
 
+from .blocks import _BlockDecision
+from .native_lowering import _lower_native_program
+from .native_resources import _emit_resource_adapter
+from .units import _emit_c_units
+
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 
-def emit_project(
+def _emit_project(
     program: ModelProgram,
     function_set: CasadiGraph,
     target: CppTarget | Px4Target,
@@ -36,10 +37,10 @@ def emit_project(
     *,
     options: CompileOptions,
     analysis: _PythonPlanAnalysis | None,
-    casadi_block_plan: tuple[BlockDecision, ...],
+    casadi_block_plan: tuple[_BlockDecision, ...],
     reporter: _CompilationReporter,
 ) -> ArtifactDraft:
-    """Generate a source tree and ABI facts without cache, locks or delivery copies."""
+    """发射工程目录及 ABI 事实，不管理缓存、锁或交付复制。"""
     description, settings, plan = program.description, program.settings, program.plan
     spaces = description.spaces
     project_target = "cpp_project" if isinstance(target, CppTarget) else "px4_module"
@@ -72,7 +73,7 @@ def emit_project(
     cached_project.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
 
-    lowered, resource_plan = lower_native_program(
+    lowered, resource_plan = _lower_native_program(
         plan,
         description,
         settings,
@@ -96,7 +97,7 @@ def emit_project(
     )
     started = perf_counter()
 
-    unit_plan = emit_c_units(
+    unit_plan = _emit_c_units(
         [
             continuous,
             constrain,
@@ -276,7 +277,7 @@ def emit_project(
 
     resource_root = cached_project if project_target == "cpp_project" else module_dir
     if resource_plan is not None:
-        emit_resource_adapter(
+        _emit_resource_adapter(
             resource_plan,
             resource_root,
             identity=project_key,
@@ -361,6 +362,3 @@ def emit_project(
             ],
         },
     )
-
-
-__all__: list[str] = []

@@ -8,7 +8,7 @@ import numpy as np
 from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field
 
-from ...libs.linear_system import controllable_canonical_form
+from fly_ruler_std.libs.linear_system import controllable_canonical_form
 
 
 class TransferFunctionConfig(BaseModel):

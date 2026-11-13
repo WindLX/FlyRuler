@@ -10,14 +10,13 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import TypedDict
+from typing import TypedDict, cast
 
 import numpy as np
 from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.runtime.backend import CasadiArray, CasadiDMArray, NumpyArray
-from fly_ruler_core.runtime.instance import CasadiModel
+from fly_ruler_core.runtime import CasadiArray, CasadiDMArray, CasadiModel, NumpyArray
 from fly_ruler_std.blocks.continous import StateSpace
 from fly_ruler_std.libs.atmosphere import atmos76
 from fly_ruler_std.runtime.loop import (
@@ -157,10 +156,10 @@ def run_loop(
         recorder.record(
             step=ctx.step + 1,
             time=ctx.time + ctx.dt,
-            x=ctx.state["x"],
-            xd=ctx.state["xd"],
-            y=ctx.state["y"],
-            u=ctx.state["u"],
+            x=cast(CasadiDMArray | NumpyArray, ctx.state["x"]),
+            xd=cast(CasadiDMArray | NumpyArray, ctx.state["xd"]),
+            y=cast(CasadiDMArray | NumpyArray, ctx.state["y"]),
+            u=cast(CasadiDMArray | NumpyArray, ctx.state["u"]),
         )
 
     # record 任务 wait_for=("model",) 保证先推进再记录；两者都按 1/DT 触发。
@@ -176,8 +175,12 @@ def run_loop(
 
     # #endregion
     return (
-        model.to_numpy(context.state["x"]).reshape(-1),
-        model.to_numpy(context.state["y"]).reshape(-1),
+        model.to_numpy(cast(CasadiDMArray | NumpyArray, context.state["x"])).reshape(
+            -1
+        ),
+        model.to_numpy(cast(CasadiDMArray | NumpyArray, context.state["y"])).reshape(
+            -1
+        ),
         recorder,
     )
 

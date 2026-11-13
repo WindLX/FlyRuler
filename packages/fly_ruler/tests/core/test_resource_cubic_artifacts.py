@@ -274,14 +274,14 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
             lambda x: jax.jvp(step, (jnp.reshape(x, (1,)),), (jnp.ones(1),))[1][0]
         )
     else:
-        from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
+        from fly_ruler_core.codegen.casadi.cubic_kernel import _lower_cubic_program
 
         x = ca.SX.sym("x")
         next_state = model.discrete_fn(0.0, x, [], [], [])[0]
         differentiate = ca.Function(
             "flow_jvp", [x], [ca.jtimes(next_state, x, ca.SX(1.0))]
         )
-        lowered = lower_cubic_program(
+        lowered = _lower_cubic_program(
             model.program.plan,
             model.description,
             model.settings,
@@ -360,7 +360,7 @@ def test_native_cache_fingerprint_includes_actual_codegen_files(tmp_path):
 
 def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
     """持久图继续 AD；独立旧模板与 native 资源输入分别数值对拍。"""
-    from fly_ruler_core.codegen.casadi.cubic_kernel import lower_cubic_program
+    from fly_ruler_core.codegen.casadi.cubic_kernel import _lower_cubic_program
 
     grids = [g[[0, 1, -2, -1]] for g in grids_for(4)]
     compiler_settings, compiler_options, compiler_context = (
@@ -388,7 +388,7 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
     )
     shutil.move(str(saved), tmp_path / "moved_symbolic")
     loaded = runtime.bind(tmp_path / "moved_symbolic")
-    lowered = lower_cubic_program(
+    lowered = _lower_cubic_program(
         loaded.program.plan,
         loaded.description,
         loaded.settings,

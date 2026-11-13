@@ -37,7 +37,7 @@ wind_speed_low: float | None = None
 
 低空风速，单位 m/s，为 `None` 时取 15.0。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:13`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:19`
 
 <a id="drydenconfig-scale_length_high"></a>
 
@@ -49,7 +49,7 @@ scale_length_high: float | None = None
 
 高空尺度长度，单位 m，为 `None` 时取 533.4。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:17`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:23`
 
 <a id="drydenconfig-wing_span"></a>
 
@@ -61,7 +61,7 @@ wing_span: float | None = None
 
 翼展，单位 m，为 `None` 时取 10.0。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:21`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:27`
 
 <a id="drydenconfig-expose_wind_speed_low"></a>
 
@@ -73,7 +73,7 @@ expose_wind_speed_low: bool = True
 
 是否把低空风速声明为运行时参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:23`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:29`
 
 <a id="drydenconfig-expose_scale_length_high"></a>
 
@@ -85,7 +85,7 @@ expose_scale_length_high: bool = True
 
 是否把高空尺度长度声明为运行时参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:34`
 
 <a id="drydenconfig-expose_wing_span"></a>
 
@@ -97,7 +97,7 @@ expose_wing_span: bool = True
 
 是否把翼展声明为运行时参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:39`
 
 <a id="drydenconfig-minimum_airspeed"></a>
 
@@ -109,7 +109,7 @@ minimum_airspeed: float = 0.1
 
 空速正则化下限，必须为正数，单位 m/s，默认 0.1。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:43`
 
 <a id="drydenconfig-minimum_scale_length"></a>
 
@@ -121,9 +121,9 @@ minimum_scale_length: float = 0.1
 
 尺度长度正则化下限，必须为正数，单位 m，默认 0.1。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:47`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:10`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:16`
 
 <a id="drydenturbulence"></a>
 
@@ -145,7 +145,7 @@ def DrydenTurbulence(cfg: DrydenConfig = _DEFAULT_DRYDEN) -> None
 >
 > 输入为带限白噪声 `noise`、真空速 `airspeed`、海拔 `altitude`、风向 `wind_direction`、湍流强度 `turb_prob` 与体到 NED 的 `DCM`。状态 `u_gw`、`v_gw`、`w_gw`、`p_gw`、`q_gw`、`r_gw` 为成形滤波器状态。低空按高度计算尺度长度与强度，高空经 `sigma_interp` 插值表取值，两者在 1000 至 2000 ft 之间按混合因子加权。输出 `gust_vel_body` 与 `gust_omega_body` 为机体系阵风速度与角速度，单位 m/s 与 rad/s。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:92`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/wind/dryden.py:98`
 
 <a id="steadywind"></a>
 

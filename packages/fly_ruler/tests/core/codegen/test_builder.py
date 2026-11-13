@@ -26,7 +26,7 @@ def test_msvc_version_probe_uses_help_not_gnu_flag(monkeypatch):
         )
 
     monkeypatch.setattr(builder.subprocess, "run", run)
-    builder.native_toolchain_info(
+    builder._native_toolchain_info(
         NativeBuildOptions(
             cmake_defines={
                 "CMAKE_C_COMPILER": "cl.exe",
@@ -66,7 +66,7 @@ def test_build_native_module_uses_current_python(
         "fly_ruler_core.codegen.casadi.builder.platform.system", lambda: "Linux"
     )
 
-    result = builder.build_native_module(
+    result = builder._build_native_module(
         source_dir,
         build_dir,
         NativeTarget(build=NativeBuildOptions()),
@@ -106,7 +106,7 @@ def test_build_failure_reports_log_tail(
     )
 
     with pytest.raises(subprocess.CalledProcessError):
-        builder.build_native_module(
+        builder._build_native_module(
             source_dir,
             build_dir,
             NativeTarget(build=NativeBuildOptions()),
@@ -159,7 +159,7 @@ def test_build_options_forward_cmake_arguments(
     config = (
         NativeBatchTarget(4, build=options) if batch else NativeTarget(build=options)
     )
-    builder.build_native_module(
+    builder._build_native_module(
         source,
         tmp_path / "build",
         config,
@@ -225,7 +225,7 @@ def test_windows_stages_long_artifact_path_and_keeps_logs(monkeypatch, tmp_path)
     monkeypatch.setattr(builder.shutil, "which", lambda name: "cmake")
     monkeypatch.setattr(builder.platform, "system", lambda: "Windows")
     monkeypatch.setattr(builder.subprocess, "run", run)
-    result = builder.build_native_module(
+    result = builder._build_native_module(
         source,
         source.parent / "build",
         NativeTarget(build=NativeBuildOptions()),
@@ -261,9 +261,9 @@ def test_native_environment_changes_build_identity(
         ),
     )
     options = NativeBuildOptions()
-    original = builder.native_toolchain_info(options)
+    original = builder._native_toolchain_info(options)
     monkeypatch.setenv(variable, "different-value")
-    assert builder.native_toolchain_info(options) != original
+    assert builder._native_toolchain_info(options) != original
 
 
 def test_native_identity_excludes_scheduling_and_tracks_toolchain_content(
@@ -282,20 +282,20 @@ def test_native_identity_excludes_scheduling_and_tracks_toolchain_content(
     toolchain = tmp_path / "toolchain.cmake"
     toolchain.write_text("# first\n")
     options = NativeBuildOptions(cmake_defines={"CMAKE_TOOLCHAIN_FILE": str(toolchain)})
-    original = builder.native_toolchain_info(options)
+    original = builder._native_toolchain_info(options)
     monkeypatch.setenv("CMAKE_BUILD_PARALLEL_LEVEL", "8")
     assert (
-        builder.native_toolchain_info(
+        builder._native_toolchain_info(
             NativeBuildOptions(cmake_defines=options.cmake_defines)
         )
         == original
     )
     toolchain.write_text("# second\n")
-    assert builder.native_toolchain_info(options) != original
+    assert builder._native_toolchain_info(options) != original
     monkeypatch.setenv("CMAKE_TOOLCHAIN_FILE", str(toolchain))
-    env_original = builder.native_toolchain_info(NativeBuildOptions())
+    env_original = builder._native_toolchain_info(NativeBuildOptions())
     toolchain.write_text("# third\n")
-    assert builder.native_toolchain_info(NativeBuildOptions()) != env_original
+    assert builder._native_toolchain_info(NativeBuildOptions()) != env_original
 
 
 @pytest.fixture
@@ -337,7 +337,7 @@ def test_real_cmake_output_streaming(
     cmake_output_source, tmp_path, capsys, stream_output, verbosity
 ):
     options = NativeBuildOptions()
-    builder.build_native_module(
+    builder._build_native_module(
         cmake_output_source,
         tmp_path / "build",
         NativeTarget(build=options),
@@ -364,7 +364,7 @@ def test_streamed_cmake_failure_keeps_log_and_error(
 ):
     options = NativeBuildOptions(cmake_defines={f"FAIL_{stage.upper()}": "ON"})
     with pytest.raises(subprocess.CalledProcessError) as error:
-        builder.build_native_module(
+        builder._build_native_module(
             cmake_output_source,
             tmp_path / "build",
             NativeTarget(build=options),

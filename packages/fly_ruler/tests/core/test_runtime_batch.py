@@ -3,8 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from fly_ruler_core.model.description import VariableInfo
-from fly_ruler_core.runtime.batch import BatchVariableView, shared_time_scalar
-from fly_ruler_core.runtime.native import normalize_native_output, shared_time_buffer
+from fly_ruler_core.runtime.batch import BatchVariableView, _shared_time_scalar
+from fly_ruler_core.runtime.native import _normalize_native_output, _shared_time_buffer
 
 
 def _info(
@@ -113,17 +113,17 @@ def test_batch_size_four_uses_one_row_per_sample() -> None:
 
 def test_native_and_batch_time_accept_shared_zero_dimensional_scalars() -> None:
     for value in (0.5, np.asarray(0.5)):
-        np.testing.assert_array_equal(shared_time_buffer(value), np.array([0.5]))
-        assert shared_time_scalar(value) is None
+        np.testing.assert_array_equal(_shared_time_buffer(value), np.array([0.5]))
+        assert _shared_time_scalar(value) is None
     with pytest.raises(ValueError, match="shared scalar"):
-        shared_time_buffer(np.array([0.5]))
+        _shared_time_buffer(np.array([0.5]))
     with pytest.raises(ValueError, match="shared scalar"):
-        shared_time_scalar(np.array([0.5, 1.0]))
+        _shared_time_scalar(np.array([0.5, 1.0]))
 
 
 def test_native_batch_size_one_preserves_rank_two_outputs() -> None:
-    output = normalize_native_output(np.array([[2.0, 3.0]]), 2, 1, "y")
+    output = _normalize_native_output(np.array([[2.0, 3.0]]), 2, 1, "y")
     np.testing.assert_array_equal(output, np.array([[2.0, 3.0]]))
     assert output.shape == (1, 2)
     with pytest.raises(ValueError, match="expected native y"):
-        normalize_native_output(np.array([2.0, 3.0]), 2, 1, "y")
+        _normalize_native_output(np.array([2.0, 3.0]), 2, 1, "y")

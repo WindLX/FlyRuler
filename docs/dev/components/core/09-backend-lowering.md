@@ -8,13 +8,13 @@
 
 准备资源保存控制系数、原始 knots、局部跨度及基函数多项式，原样保留已有数学算法。线性边界延拓的局部系数投影和原控制点具有明确数学含义。CasADi/native 所需的边界模式标志与 knots 拼装归生成实现；CSC 通道排列、紧凑资源打包、共享函数布局仍由原后端处理，不写回模型数学资源。
 
-低层生成器若直接接收 Rust 源计划，必须显式传入已准备的资源映射与资产；缺少 cubic 准备结果明确失败，不在生成阶段隐式补算。`AssetManifest` 仅选择目标活资产，模型保存不经过该筛选。
+低层生成器若直接接收 Rust 源计划，必须显式传入已准备的资源映射与资产；缺少 cubic 准备结果明确失败，不在生成阶段隐式补算。`_AssetManifest` 仅选择目标活资产，模型保存不经过该筛选。
 
 ## 源码阅读表
 
 | 源码（相对 `packages/fly_ruler`） | 阅读重点 |
 | --- | --- |
-| `python/fly_ruler_core/backend_spec.py`、`backends.py`、`targets.py` | `BackendGenerator`、`RuntimeOps`、`Backend` 的配对关系与 target 类型 |
+| `python/fly_ruler_core/codegen/protocols.py`、`runtime/protocols.py`、`backends.py`、`targets.py` | `BackendGenerator`、`RuntimeOps`、`Backend` 的配对关系与 target 类型 |
 | `python/fly_ruler_core/compiler/generation.py` | 目标生成与既有后端协议分派 |
 | `python/fly_ruler_core/codegen/expressions.py`、`codegen/python/analysis.py`、`codegen/capabilities.py` | 共同活根、阶段变体、一次编译内的分析复用与能力验证 |
 | `python/fly_ruler_core/codegen/resources.py`、`codegen/python/resources.py` | 类型化资源布局与后端资源初始化 |
@@ -45,45 +45,45 @@ flowchart LR
 
 Native 路径以现有 CasADi 函数集为中间层，随后导出 C 并构建扩展。公开编译返回 `TargetProgram`，运行调用需显式 `runtime.bind`；目标类型与执行策略从保存目标恢复。`CppTarget` 与 `Px4Target` 属于 `projects.export`，返回源码工程而不是运行实例。生成新目标直接消费已有 `ModelProgram`，无需重新声明系统。
 
-已有 CasADi TargetProgram 的派生目标接缝可复用保存函数图与算子需求快照。内部 `analyze_plan` 在明确收到保存快照时不重新解析提供者；缺省路径保持原 resolver。资源集合非空或任一固定 literal 载荷元素数大于零时，native 资源降低仍需重建表达式，按原生成规则检查提供者。该接缝不改变 lowering 算法、数值函数、资源数学或模板。
+已有 CasADi TargetProgram 的派生目标接缝可复用保存函数图与算子需求快照。内部 `_analyze_plan` 在明确收到保存快照时不重新解析提供者；缺省路径保持原 resolver。资源集合非空或任一固定 literal 载荷元素数大于零时，native 资源降低仍需重建表达式，按原生成规则检查提供者。该接缝不改变 lowering 算法、数值函数、资源数学或模板。
 
 ## Lowering 前的能力契约
 
-`validate_backend_capabilities` 在渲染前确认操作在所选方言中有经过声明的语义。它维护显式 operation 集合及按 backend 列出的不支持原因；遇到 Rust 新增而尚未登记能力语义的 operation 同样失败，避免误把缺少语义当作漏写某个 NumPy/CasADi 调用。错误带 backend、operation、模型路径和原因，便于从表达式根定位。
+`_validate_backend_capabilities` 在渲染前确认操作在所选方言中有经过声明的语义。它维护显式 operation 集合及按 backend 列出的不支持原因；遇到 Rust 新增而尚未登记能力语义的 operation 同样失败，避免误把缺少语义当作漏写某个 NumPy/CasADi 调用。错误带 backend、operation、模型路径和原因，便于从表达式根定位。
 
-`PlanExpressions` 一次读取 Block 程序，以 Rust 执行切片选择连续、约束、动力学、start 与 final 阶段根，同时保留 Jacobian 查询的展开表达式。启用 `prune_unused` 时只选择活根；关闭时保留完整计划。能力检查、资源定位与阶段 SSA 消费同一视图，故死分支上不支持的算子不会阻断裁切构建，活分支仍会失败。遍历按 Block/查询作用域内的 `(kind, expr_id)` 去重，Signal 包装和内部 Expr 分别访问，不跨作用域误合并。NumPy 没有系统级 Jacobian 自动微分支持；CasADi 的 SX 对若干索引、round、stop-gradient 等操作也有明确限制，详见 `capabilities.py`，不要依据 API 名称猜测语义。
+`_PlanExpressions` 一次读取 Block 程序，以 Rust 执行切片选择连续、约束、动力学、start 与 final 阶段根，同时保留 Jacobian 查询的展开表达式。启用 `prune_unused` 时只选择活根；关闭时保留完整计划。能力检查、资源定位与阶段 SSA 消费同一视图，故死分支上不支持的算子不会阻断裁切构建，活分支仍会失败。遍历按 Block/查询作用域内的 `(kind, expr_id)` 去重，Signal 包装和内部 Expr 分别访问，不跨作用域误合并。NumPy 没有系统级 Jacobian 自动微分支持；CasADi 的 SX 对若干索引、round、stop-gradient 等操作也有明确限制，详见 `capabilities.py`，不要依据 API 名称猜测语义。
 
 ## 方言 lowering 与结构生成
 
 Python generator 负责变量解包、block phase 调度、系统函数、积分入口及模板上下文；表达式 lowering 负责把单个计划节点拼为 `np`、`jnp` 或 `ca` 表达式。结构问题（块次序、布局、入口根）应查 generator 和模板；算子值及导数语义应查对应 lowering 和能力矩阵。模板生成的模块同时携带资源初始化、向量 pack/unpack 和连续/离散/约束函数。
 
-`codegen/casadi/functions.py` 从同一计划构造 continuous、constrain、discrete、flow 和 observe 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
+`codegen/casadi/functions.py` 从同一计划构造 continuous、constrain、discrete、flow 和 observe 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `_native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
 
 ## 编译分析与资源的生命周期
 
-`_PythonPlanAnalysis` 拥有共同表达式视图、能力集合、`ResourceCatalog`、`MatrixAnalysis`、阶段 SSA 程序和 CasADi Block 编译决策。本次生成操作通过局部变量显式传递这份分析，以便从 canonical 图生成 fused C 图时复用；`RuntimeFunctions` 和 `CasadiFunctionSet` 只承载执行函数，不携带编译上下文。归档不保存这些分析对象，恢复后需要 C 冷构建时才按 plan 重建。
+`_PythonPlanAnalysis` 拥有共同表达式视图、能力集合、`_ResourceCatalog`、`_MatrixAnalysis`、阶段 SSA 程序和 CasADi Block 编译决策。本次生成操作通过局部变量显式传递这份分析，以便从 canonical 图生成 fused C 图时复用；`RuntimeFunctions` 和 `CasadiFunctionSet` 只承载执行函数，不携带编译上下文。归档不保存这些分析对象，恢复后需要 C 冷构建时才按 plan 重建。
 
 数值 intake 位于 `api/_assets.py` 和 `api/_values.py`：声明作用域收集器为数值数组创建含来源角色的 inline/external 引用，`_normalize_default` 统一参数、连续和离散状态的数值及 shape 校验。Python 声明直接写 Rust builder；FFI 的数值操作数转换调用 `_literal_payload`，只传递资产元数据；资产由本次声明收集器拥有，不维护平行建模图。静态 shape/axis 属性保持普通 IR 字面量，算法构造不物化成大表；作用域外表达式仍可在之后的模型中使用。
 
-`AssetManifest.from_plan` 统一收集默认值、资源 payload 和表达式字面量的资产引用；完整计划用于系统归档，执行切片与活资源映射用于目标选择。inline 与 external 编码均保留身份，只有 external 数组进入 `assets.npz`。普通 Python 目标将字面量数组放在模块初始化的 `_LITERAL_ASSETS` 中，不在每次计算时加载或重建。
+`_AssetManifest.from_plan` 统一收集默认值、资源 payload 和表达式字面量的资产引用；模型归档保存完整资产，目标生成才按执行切片与活资源映射筛选。inline 与 external 编码均保留身份，只有 external 数组进入 `assets.npz`。普通 Python 目标将字面量数组放在模块初始化的 `_LITERAL_ASSETS` 中，不在每次计算时加载或重建。
 
-native 专用 lowerer 将活字面量与既有固定表绑定到同一资源输入；`NativeResourceEntry.source_assets` 记录布局视图来自哪些声明资产。目标数据允许 dtype 规约、通道重排及对齐，不直接复制包含默认值的源 NPZ。数值准备、资产来源与两个部署 adapter 分工明确，默认值不进入只读区。可变矩阵的结构不能从初值推断。
+native 专用 lowerer 将活字面量与既有固定表绑定到同一资源输入；`_NativeResourceEntry.source_assets` 记录布局视图来自哪些声明资产。目标数据允许 dtype 规约、通道重排及对齐，不直接复制包含默认值的源 NPZ。数值准备、资产来源与两个部署 adapter 分工明确，默认值不进入只读区。可变矩阵的结构不能从初值推断。
 
-`ResourceCatalog` 只解析所选活资源，把持久化字段变成矩阵资源 `MatrixResource`、基础节点表 `InterpolationResource` 或带局部基函数的 `CubicResource`。网格形状、通道数、cubic 局部基函数和共享轴几何身份只准备一次，canonical 与 fused 渲染共用。大表仍保留 payload 引用，不先转成 Python 列表再丢弃。`codegen/python/resources.py::render_resources` 负责数组方言、共享轴函数及 symbolic/fused 构造器选择；渲染结果 `ResourceCode` 显式包含初始化源码和它声明的共享轴函数名，不修改 lowerer 状态；生成器绑定这些结果，不解释 cubic 字段或后端模块路径。声明与持久化格式不变，恢复不重新拟合。
+`_ResourceCatalog` 只解析所选活资源，把持久化字段变成矩阵资源 `_MatrixResource`、基础节点表 `_InterpolationResource` 或带局部基函数的 `_CubicResource`。网格形状、通道数、cubic 局部基函数和共享轴几何身份只准备一次，canonical 与 fused 渲染共用。大表仍保留 payload 引用，不先转成 Python 列表再丢弃。`codegen/python/resources.py::_render_resources` 负责数组方言、共享轴函数及 symbolic/fused 构造器选择；渲染结果 `_ResourceCode` 显式包含初始化源码和它声明的共享轴函数名，不修改 lowerer 状态；生成器绑定这些结果，不解释 cubic 字段或后端模块路径。声明与持久化格式不变，恢复不重新拟合。
 
 预算按实际 DAG 节点身份计数，SSA 按表达式语义消重，Block 策略按阶段执行成本决策；三者回答不同问题，不能用一个全局节点集合替代。
 
 ## 逻辑矩阵与紧凑存储
 
-`fr.math.matrix` 只转发到 `api/_matrices.py::declare_matrix`。这一层保留符号、Bool 和作用域外表达式的原有契约；作用域内实数常量与矩阵表共用 `_PreparedMatrix`：先确定逻辑 shape 与系数布局，再登记资源。`api/_interpolation.py::_prepare_interpolator` 统一校验网格并快照源数据，不在两个声明入口各写一套查表校验。静态资源登记为 `ResourceKind::Matrix`，Rust 的输出维度为 `Dimension::Matrix(m,n)`。资源持久化逻辑 shape、可选 CSR 结构和紧凑系数来源；`ResourceCatalog` 从 ModelProgram 的准备资源解码为 `MatrixResource`，其插值部分仍是既有 `InterpolationResource/CubicResource`。常量与表不新增平行查表算法，也不把长度 `nnz` 的 Signal 假装成二维矩阵。矩阵输入/端口维持原数组 ABI。
+`fr.math.matrix` 只转发到 `api/_matrices.py::declare_matrix`。这一层保留符号、Bool 和作用域外表达式的原有契约；作用域内实数常量与矩阵表共用 `_PreparedMatrix`：先确定逻辑 shape 与系数布局，再登记资源。`api/_interpolation.py::_prepare_interpolator` 统一校验网格并快照源数据，不在两个声明入口各写一套查表校验。静态资源登记为 `ResourceKind::Matrix`，Rust 的输出维度为 `Dimension::Matrix(m,n)`。资源持久化逻辑 shape、可选 CSR 结构和紧凑系数来源；`_ResourceCatalog` 从 ModelProgram 的准备资源解码为 `_MatrixResource`，其插值部分仍是既有 `_InterpolationResource/_CubicResource`。常量与表不新增平行查表算法，也不把长度 `nnz` 的 Signal 假装成二维矩阵。矩阵输入/端口维持原数组 ABI。
 
 对表值 $V$，静态结构为 $S_{ij}=\bigvee_{k\in\text{grid}}(V_{kij}\ne0)$；只归并网格轴，不归并矩阵轴，不做阈值近似。每个可能非零位置形成一个插值通道，查询、系数过零和状态链式项仍参与原生 AD。未知符号项和参数默认值不用于证明恒零；现有完整矩阵表达继续有效。
 
-`analyze_plan` 从一次解码的 `ResourceCatalog` 建立 `MatrixAnalysis`。`matrix_view` 迭代跟踪局部资源/转置链，并按表达式身份缓存结果，能力检查和 lowering 共同消费同一份 shape 与视图，不再分别扫描原始资源或重复递归展开。物理端口仍是普通数组边界，不从端口的编写期表达式推断稀疏存储。NumPy/JAX 的 SSA 降低使用紧凑系数表示，并在乘法处消费静态行列索引，结果/端口需要矩阵时才物化普通二维数组。转置只改变索引视图，不在每步重排系数。JAX 用 gather、乘法与 scatter-add，未引入实验性 sparse 类型；多右端项按整批列计算，不对 nnz 做 Python 标量循环。能力检查拒绝未覆盖的稀疏代数，而非在 lowering 中静默稠密化。
+`_analyze_plan` 从一次解码的 `_ResourceCatalog` 建立 `_MatrixAnalysis`。`_matrix_view` 迭代跟踪局部资源/转置链，并按表达式身份缓存结果，能力检查和 lowering 共同消费同一份 shape 与视图，不再分别扫描原始资源或重复递归展开。物理端口仍是普通数组边界，不从端口的编写期表达式推断稀疏存储。NumPy/JAX 的 SSA 降低使用紧凑系数表示，并在乘法处消费静态行列索引，结果/端口需要矩阵时才物化普通二维数组。转置只改变索引视图，不在每步重排系数。JAX 用 gather、乘法与 scatter-add，未引入实验性 sparse 类型；多右端项按整批列计算，不对 nnz 做 Python 标量循环。能力检查拒绝未覆盖的稀疏代数，而非在 lowering 中静默稠密化。
 
-CasADi 的资源初始化将全部静态节点/样条系数按 CSC 通道一次预排，直接构造原生稀疏 MX，乘法/转置使用后端矩阵运算。稀疏结构是矩阵资源内部的 `MatrixSparsity`，不另建独立资源种类、句柄或稀疏乘法算子。资源存储、实现指纹、源生成和恢复仍走同一 artifact 链，新进程从模型资源重建，不能依赖上一次编译进程的矩阵缓存。
+CasADi 的资源初始化将全部静态节点/样条系数按 CSC 通道一次预排，直接构造原生稀疏 MX，乘法/转置使用后端矩阵运算。稀疏结构是矩阵资源内部的 `_MatrixSparsity`，不另建独立资源种类、句柄或稀疏乘法算子。资源存储、实现指纹、源生成和恢复仍走同一 artifact 链，新进程从模型资源重建，不能依赖上一次编译进程的矩阵缓存。
 
-静态通道排列 $P$ 与插值交换：$P T(q)=(1-w)P t_i+wP t_{i+1}=T_P(q)$。`render_resources` 只在模块初始化时预排节点/样条系数；`CscMatrixLayout.construct` 直接接收 CSC 系数，不再执行动态 `values[order]`。原资源仍保留模型的逐行顺序，普通通道表、不同矩阵结构和直接观测不能被全局改序。JAX/NumPy 使用各自的静态索引，没有额外 CSC 转换。运行参数及符号矩阵不满足固定表预排条件，继续作为完整可变输入。
+静态通道排列 $P$ 与插值交换：$P T(q)=(1-w)P t_i+wP t_{i+1}=T_P(q)$。`_render_resources` 只在模块初始化时预排节点/样条系数；`_CscMatrixLayout.construct` 直接接收 CSC 系数，不再执行动态 `values[order]`。原资源仍保留模型的逐行顺序，普通通道表、不同矩阵结构和直接观测不能被全局改序。JAX/NumPy 使用各自的静态索引，没有额外 CSC 转换。运行参数及符号矩阵不满足固定表预排条件，继续作为完整可变输入。
 
 `PyResource` 的输入坐标数来自声明元数据，保存为确定的 `usize`；常量矩阵为零坐标。`resource_call` 的 Rust 元数据推断逐轴核对标量形状，因此从 Python 声明或持久化 IR 进入的非标量坐标都会在后端生成之前拒绝，NumPy/JAX 不再静默取第一项。
 
@@ -123,19 +123,19 @@ MX 的目的在于保留张量与可微函数边界，降低构图及 C 编译�
 
 ## Block 的确定性 SX/MX 策略
 
-`CompileOptions.casadi` 保存不可变 `CasadiOptions`，覆盖映射在构造时复制；`codegen/casadi/blocks.py` 的 `BlockCompilation` 先用原声明 IR 的 Block 集合验证精确路径，再消费实际依赖切片的局部 SSA。它拥有表示与内联策略、最小依赖绑定、阶段函数共享和初始化名称；通用 generator 只提供带类型的 `BlockVariant` / `BlockPhase`，不再组装 CasADi 专属上下文字典。`Analysis.casadi` 持有这一编译计划，`BlockDecision` 对同一 Block 只决策一次，canonical 构图复用决策；native 资源派生图独立使用 MX 保留参数化读取边界，不更改用户 canonical 的 SX/MX 配置；各 phase 仍独立计算，不能把观测重新带入 RK 动力学。
+`CompileOptions.casadi` 保存不可变 `CasadiOptions`，覆盖映射在构造时复制；`codegen/casadi/blocks.py` 的 `_BlockCompilation` 先用原声明 IR 的 Block 集合验证精确路径，再消费实际依赖切片的局部 SSA。它拥有表示与内联策略、最小依赖绑定、阶段函数共享和初始化名称；通用 generator 只提供带类型的 `_BlockVariant` / `_BlockPhase`，不再组装 CasADi 专属上下文字典。`Analysis.casadi` 持有这一编译计划，`_BlockDecision` 对同一 Block 只决策一次，canonical 构图复用决策；native 资源派生图独立使用 MX 保留参数化读取边界，不更改用户 canonical 的 SX/MX 配置；各 phase 仍独立计算，不能把观测重新带入 RK 动力学。
 
 策略顺序是精确覆盖、强制默认模式、auto 保护集合、已知 SX/成本能力、标量预算。保护集合包含全部 matmul、求解、稀疏乘积、插值和嵌套系统导数。auto 不识别运行参数默认值，也不做计时试编。当前策略版本为 1、内部预算为 1024。每个实际生成阶段内部按 SSA 的语义 CSE 去重，再累加阶段成本；同一表达式跨两个实际阶段执行时计两次。逐元素运算按输出元素数计，归约按参与元素的合并次数计（mean 另计除法）；静态索引、reshape、transpose 与拼接不计算术。未知成本或未声明 SX 能力使用 MX。自定义 `call` 没有独立 SX 生成声明，auto 为 MX、强制 SX 明确失败；原 provider 能力和最高 AD 阶数继续审核。
 
 Block 编译 module 为每个阶段建立 SXFunction 或 MXFunction，只传该阶段实际读取的状态、输入、参数和时间。同一 Block 内，若两个阶段的降低程序、结果顺序与实际依赖端口完全相同，则复用一个函数体；不跨 Block 合并。每次调用仍传入当前阶段参数，这不是运行结果缓存。矩阵依赖以行主序扁平参数传递，函数内部恢复逻辑 shape，调用端与 matmul 的转置相消。Block 函数的表示选择不等于强制保留调用：装配时内联 MX Block 和极小 SX Block 表达式，较大的 SX Block 保留默认调用（不强制 never_inline），避免 MX 依赖函数为输入保守分配整张大参数矩阵的中间工作区；MX 矩阵原语仍是矩阵原语，资源、求解器和共享 RHS/积分边界继续保留。小 SX 函数不被统一设为 never_inline，高阶 AD 可以删除未消费输出。
 
-每次渲染返回自己的 `RenderedBlock(source, initializers)`，初始化列表不存进可复用的 Block 分析；只保留表示和阶段程序的结构缓存。生成模块只暴露一个 `_initialize_casadi_blocks()` 初始化入口；运行适配器在绑定用户算子后调用它，统一构造函数映射，不再用跨模板的 initializer 列表约定。QR 求解叶的初始化源码由 lowerer 显式提供，`imports` 仅声明导入。
+每次渲染返回自己的 `_RenderedBlock(source, initializers)`，初始化列表不存进可复用的 Block 分析；只保留表示和阶段程序的结构缓存。生成模块只暴露一个 `_initialize_casadi_blocks()` 初始化入口；运行适配器在绑定用户算子后调用它，统一构造函数映射，不再用跨模板的 initializer 列表约定。QR 求解叶的初始化源码由 lowerer 显式提供，`imports` 仅声明导入。
 
-规范配置（覆盖键排序）与策略版本进入 CasADi program 内容键；内部用不可变 `BlockDecision` 元组传递最终决策，只在生成源码、manifest 和报告处转换为字段记录，读取时由 `restore_block_decisions` 统一还原。恢复不重新猜测模式。`model.sx/model.mx` 决定外部符号变量和打包，内部 MX 主图与局部表示是独立维度。
+规范配置（覆盖键排序）与策略版本进入 CasADi program 内容键；内部用不可变 `_BlockDecision` 元组传递最终决策，只在生成源码、manifest 和报告处转换为字段记录，读取时由 `_restore_block_decisions` 统一还原。恢复不重新猜测模式。`model.sx/model.mx` 决定外部符号变量和打包，内部 MX 主图与局部表示是独立维度。
 
 ## C 符号计划与独立编译单元
 
-`codegen/casadi/units.py` 是 native、C++ 和 PX4 的共同发射边界。CasADi `CodeGenerator` 先消费完整函数集合一次，保留其全图函数/常量去重；随后用 Tree-sitter C AST 建立文件作用域的定义、类型声明、函数调用与数据引用。大型数值初始化只保留不透明 payload：CodeGenerator 保留的数值/稀疏数据由其生产契约识别，其他常量逐 token 检查；解析视图保持字节偏移，实际输出仍使用原始值，不为数百万常量创建 AST 或正则回溯栈。分析结果先组成 `_CProgram`（声明、定义、引用及工作区），再由纯内存规划产生 `CSourcePlan` 与带类型的 `CSourceFile` 唯一归属；最后一次 `write(directory)` 写出头文件、源码、JSON 和归档。分析与物理分配不访问文件系统，native、C++ 和 PX4 仍只消费 `emit_c_units` 返回的 `CompilationUnitPlan`。共同头文件显式提供跨单元函数声明和只读数据的 `extern` 声明。函数体和浮点字面量按原 AST 范围保留，不按正则或行号截断函数，也不为每个顶层入口重新调用 CodeGenerator。
+`codegen/casadi/units.py` 是 native、C++ 和 PX4 的共同发射边界。CasADi `CodeGenerator` 先消费完整函数集合一次，保留其全图函数/常量去重；随后用 Tree-sitter C AST 建立文件作用域的定义、类型声明、函数调用与数据引用。大型数值初始化只保留不透明 payload：CodeGenerator 保留的数值/稀疏数据由其生产契约识别，其他常量逐 token 检查；解析视图保持字节偏移，实际输出仍使用原始值，不为数百万常量创建 AST 或正则回溯栈。分析结果先组成 `_CProgram`（声明、定义、引用及工作区），再由纯内存规划产生 `_CSourcePlan` 与带类型的 `_CSourceFile` 唯一归属；最后一次 `write(directory)` 写出头文件、源码、JSON 和归档。分析与物理分配不访问文件系统，native、C++ 和 PX4 仍只消费 `_emit_c_units` 返回的 `_CompilationUnitPlan`。共同头文件显式提供跨单元函数声明和只读数据的 `extern` 声明。函数体和浮点字面量按原 AST 范围保留，不按正则或行号截断函数，也不为每个顶层入口重新调用 CodeGenerator。
 
 物理清单包含 `model_api.c`、各 `kernel_N.c`，以及实际需要的数据/辅助文件。大于 64 KiB 源文本的单个常量数组独立放入 `data_<symbol>.c`，小型数据合并到 `data.c`；不把一个大数组重复到各计算单元。小型无局部静态状态的 CasADi 辅助函数放在内部头文件作 `static inline`，避免每次小矩阵/复制调用跨文件跳转。它们和表数据不是同一种共享策略。
 
@@ -161,7 +161,7 @@ Rust 的 `ExecutionSlices.output` 仅以公开输出为根；既有 `observation
 
 ### 一维 linear 矩阵表按消费者求乘积
 
-`MatrixAnalysis.products` 保存局部向量乘法的资源视图、原查询调用和右端项，物理端口仍是数组契约。native lowerer 只对一维 linear、非转置、单向量且无同查询多消费者或直接矩阵输出的情况选择融合；ND/cubic、转置、多右端和共享矩阵保留原计算。替换发生在表达式 lowering，随后按实际 Python SSA 引用删除不再使用的整矩阵赋值，不从生成 C 提取数据或反推数学。
+`_MatrixAnalysis.products` 保存局部向量乘法的资源视图、原查询调用和右端项，物理端口仍是数组契约。native lowerer 只对一维 linear、非转置、单向量且无同查询多消费者或直接矩阵输出的情况选择融合；ND/cubic、转置、多右端和共享矩阵保留原计算。替换发生在表达式 lowering，随后按实际 Python SSA 引用删除不再使用的整矩阵赋值，不从生成 C 提取数据或反推数学。
 
 对相邻节点和标量权重 $w(q)$，原式与候选为：
 
@@ -169,9 +169,9 @@ $$
 [(1-w)M_i+wM_{i+1}]z=(1-w)(M_i z)+w(M_{i+1}z).
 $$
 
-`build_linear_matrix_product` 共用右胞定位、端胞外推与现有资源区，比较整矩阵插值、两节点乘积加权、逐行插值再点积。选择的两节点方案按最多 32 行分块，块内复用行点积循环核；固定稀疏结构读取该行的列索引和 RHS，全零行直接为零。查询权重和 RHS 参与 AD，固定节点不作为用户微分变量，因此仍包含 $M(q)dz+M'(q)z\,dq$ 及内部 $q(x)$ 的高阶链式项。
+`_build_linear_matrix_product` 共用右胞定位、端胞外推与现有资源区，比较整矩阵插值、两节点乘积加权、逐行插值再点积。选择的两节点方案按最多 32 行分块，块内复用行点积循环核；固定稀疏结构读取该行的列索引和 RHS，全零行直接为零。查询权重和 RHS 参与 AD，固定节点不作为用户微分变量，因此仍包含 $M(q)dz+M'(q)z\,dq$ 及内部 $q(x)$ 的高阶链式项。
 
-块数据直接从资源输入做动态连续切片，只把短块视图传给块函数，最外层消费者装配内联到调用图；不先创建完整节点表的中间视图，也不使用会复制或预留整资源区 scratch 的共享输入 Map 包装。块函数按行长度结构共享，点积函数按行长度共享。C 中资源仍是指针，实际工作区由生成头文件及 `*_work()` 决定。`NativeResourcePlan` 只增加必要行偏移视图，两种部署 adapter 沿用同一布局和绑定。C 发射器仅对保留名称 `native_resources` 及不可微的 `native_resources_*` 子视图移除 nullable 默认零缓冲；同前缀的普通可微输入仍保留原空指针契约。
+块数据直接从资源输入做动态连续切片，只把短块视图传给块函数，最外层消费者装配内联到调用图；不先创建完整节点表的中间视图，也不使用会复制或预留整资源区 scratch 的共享输入 Map 包装。块函数按行长度结构共享，点积函数按行长度共享。C 中资源仍是指针，实际工作区由生成头文件及 `*_work()` 决定。`_NativeResourcePlan` 只增加必要行偏移视图，两种部署 adapter 沿用同一布局和绑定。C 发射器仅对保留名称 `native_resources` 及不可微的 `native_resources_*` 子视图移除 nullable 默认零缓冲；同前缀的普通可微输入仍保留原空指针契约。
 
 公开固定种子 221 的 `benchmarks/compilation/matrix_products.py` 使用 26 节点、680×699、float64；固定稀疏表每行 62 项。三个方案各三次独立进程、串行交错，GCC Release/O3、BLAS 单线程，100 次预热后采集 30 组、每组 100 次同步 ctypes 调用，输出均与独立 dense NumPy 对拍。进程不独占主机。中位数取各进程中位数的中位数：
 
@@ -327,7 +327,7 @@ $$
 F(q)=\sum_{S\subseteq\{1,\ldots,D\}}(\partial_S f)(\bar q)\prod_{i\in S}\delta_i.
 $$
 
-每个轴在 $\partial_S$ 中至多求一次导数；多轴越界时混合项不能省略，否则边界面上的一阶导数可能不连续。局部多项式表示只用 clip 定义数学参考，运行期仍用原查询和局部基函数求值，无裁切梯度分支。域内保持 C²，跨数据边界为 C¹。`CubicResource.coefficient_grid` 从准备后的跨度边界恢复实际系数形状，渲染不能再假定它等于原数据网格形状；原始节点、表值和默认策略的存储合同不变。
+每个轴在 $\partial_S$ 中至多求一次导数；多轴越界时混合项不能省略，否则边界面上的一阶导数可能不连续。局部多项式表示只用 clip 定义数学参考，运行期仍用原查询和局部基函数求值，无裁切梯度分支。域内保持 C²，跨数据边界为 C¹。`_CubicResource.coefficient_grid` 从准备后的跨度边界恢复实际系数形状，渲染不能再假定它等于原数据网格形状；原始节点、表值和默认策略的存储合同不变。
 
 ### CasADi/native 的共享 knot 精确实数图
 
@@ -404,7 +404,7 @@ CasADi 的输入复制消除会生成 `arg[i] ? arg[i] : casadi_zeros`，默认�
 
 ## 贯穿例子：同一模型的三个交付形态
 
-假设 plan 中有状态 `Root.airframe::position`、动力学导数和输出 `Root.airframe::speed`。以 `PythonTarget(fr.backends.jax)` 编译时，能力矩阵先审核活根，再由 NumPy-like lowerer 选择 `jnp` 拼算子，结构模板输出 Python 模块并由 JAX runtime 承载函数。以 `NativeBatchTarget(batch_size=8)` 编译时，CasADi 根据该 plan 建立函数，再生成 batch wrapper；运行调用接受 `(8, D)` 向量。以 `CppTarget(project_name="flight_model")` 导出时，CasADi project 渲染独立工程文件，工程名只影响导出项目的命名，不把它变成 Python Backend。
+假设 plan 中有状态 `Root.airframe::position`、动力学导数和输出 `Root.airframe::speed`。以 `targets.jax` 编译时，能力矩阵先审核活根，再由 NumPy-like lowerer 选择 `jnp` 拼算子，结构模板输出 Python 模块并由 JAX runtime 承载函数。以 `NativeBatchTarget(batch_size=8)` 编译时，CasADi 根据该 plan 建立函数，再生成 batch wrapper；运行调用接受 `(8, D)` 向量。以 `CppTarget(project_name="flight_model")` 导出时，CasADi project 渲染独立工程文件，工程名只影响导出项目的命名，不把它变成 Python Backend。
 
 ## 关键结构与不变量
 

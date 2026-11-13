@@ -2,7 +2,7 @@
 
 ROS 2 是实验性独立源码工程，不随 `fly-ruler` wheel 或当前正式发行附件分发。
 
-`packages/fly_ruler_ros2` 装配 core 导出的 native 工程，使用自己的 Python 环境、justfile 和测试分组。`generate_project` 消费 ModelProgram 或 TargetProgram，通过 core `projects.export` 与 CppTarget 生成 native 工程；CLI 通过公开 reader 识别产物：CasADi target-program 用 `runtime.bind(path).target_program` 保留已保存图并直接导出，其他输入调用 `artifacts.read_program(path)`。SDK 不维护另一套数值执行实现，图复用与重新 lowering 的条件由 core 决定。用法见 [用户入口](../../guide/components/ros2.md)。
+`packages/fly_ruler_ros2` 装配 core 导出的 native 工程，使用自己的 Python 环境、justfile 和测试分组。`generate_project` 消费 ModelProgram 或 TargetProgram，通过 core `projects.export` 与 CppTarget 生成 native 工程；CLI 通过公开 reader 识别产物：CasADi target-program 用 `runtime.bind(path).target_program` 保留已保存图并直接导出，其他输入调用 `artifacts._read_program(path)`。SDK 不维护另一套数值执行实现，图复用与重新 lowering 的条件由 core 决定。用法见 [用户入口](../../guide/components/ros2.md)。
 
 进入子仓执行 `just --list`，再按改动运行 `just check`、`just test-project`。真实 ROS 包识别/安装使用显式 `just test-ros2 fr-ros2-dev:jazzy`，其他验收组用 `just test-stage GROUP`。运行这些组需满足对应工具链/设备条件。
 

@@ -44,6 +44,7 @@ class TargetDescription:
     """该目标是否提供当前输出观测入口。"""
 
     def __post_init__(self) -> None:
+        """快照后端选项、原生有效设置和 ABI 顶层映射，固定恢复后的目标事实。"""
         object.__setattr__(
             self, "backend_options", MappingProxyType(dict(self.backend_options))
         )

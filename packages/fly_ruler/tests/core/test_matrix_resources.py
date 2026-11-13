@@ -15,9 +15,9 @@ from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen import BackendCapabilityError
-from fly_ruler_core.codegen.python.analysis import analyze_plan
-from fly_ruler_core.codegen.python.casadi_lowering import CasADiExpressionLowerer
-from fly_ruler_core.codegen.python.resources import render_resources
+from fly_ruler_core.codegen.python.analysis import _analyze_plan
+from fly_ruler_core.codegen.python.casadi_lowering import _CasADiExpressionLowerer
+from fly_ruler_core.codegen.python.resources import _render_resources
 from fly_ruler_core.compiler import options as casadi_options
 from fly_ruler_core.model.assets import _PAYLOADS
 
@@ -842,14 +842,14 @@ def test_resource_rendering_does_not_configure_lowerers():
             target=targets.casadi,
         )
     )
-    analysis = analyze_plan(model.program.plan, "casadi")
+    analysis = _analyze_plan(model.program.plan, "casadi")
     views = dict(analysis.matrices.views)
-    lowerer = CasADiExpressionLowerer()
+    lowerer = _CasADiExpressionLowerer()
     lowerer.matrix_shapes = {"untouched": (1, 1)}
     lowerer.sparse_shapes = {"untouched": (1, 1)}
     lowerer.cubic_axes = {"untouched": ("name", ())}
     lowerer.linear_solvers = {(1, 1)}
-    code = render_resources(
+    code = _render_resources(
         analysis.resources,
         backend_name="casadi",
         lowering=lowerer,

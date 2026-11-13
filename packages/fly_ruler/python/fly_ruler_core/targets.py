@@ -1,3 +1,5 @@
+"""目标请求：选择生成形态、资源部署和本机构建设置，不持有运行实例。"""
+
 from __future__ import annotations
 
 import re
@@ -6,13 +8,27 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal, TypeVar
 
-from fly_ruler_core.backend_spec import Backend
+from .backends import Backend
+
+__all__ = [
+    "numpy",
+    "jax",
+    "casadi",
+    "PythonTarget",
+    "NativeBuildOptions",
+    "DenormalMode",
+    "NativeTarget",
+    "NativeBatchTarget",
+    "CppTarget",
+    "Px4Target",
+]
 
 type DenormalMode = Literal["inherit", "flush_to_zero"]
 """subnormal执行策略：继承线程环境，或在支持的目标上作用域内清零。"""
 
 
 def _validate_denormal_mode(mode: DenormalMode) -> None:
+    """拒绝未声明的 subnormal 策略，避免生成与运行采用不同浮点约定。"""
     if mode not in ("inherit", "flush_to_zero"):
         raise ValueError(f"Unsupported denormal mode: {mode!r}")
 
@@ -25,6 +41,8 @@ NameT = TypeVar("NameT", Literal["numpy"], Literal["jax"], Literal["casadi"])
 
 @dataclass(frozen=True)
 class _BuiltinTarget[NameT]:
+    """仅以固定名称标识内置 Python 生成目标，不持有生成或执行实例。"""
+
     name: NameT
 
 
@@ -50,6 +68,7 @@ class NativeBuildOptions:
     """CMake 配置变量；编译器与 flags 等设置参与 native 缓存键。"""
 
     def __post_init__(self) -> None:
+        """检查生成器、CMake 变量名与库自有变量冲突，并快照配置映射。"""
         if self.generator is not None and not self.generator.strip():
             raise ValueError("NativeBuildOptions.generator must not be empty.")
         reserved = {"CMAKE_BUILD_TYPE", "CMAKE_GENERATOR", "Python_EXECUTABLE"}
@@ -63,6 +82,7 @@ class NativeBuildOptions:
         )
 
     def __hash__(self) -> int:
+        """按生成器和排序后的变量内容计算哈希，不依赖字典插入顺序。"""
         return hash(
             (
                 self.generator,
@@ -93,6 +113,7 @@ class NativeTarget:
     """subnormal算术策略；不改变模型表达式，不影响其他backend。"""
 
     def __post_init__(self) -> None:
+        """校验标量原生目标的浮点策略、资源部署方式与 CMake 构建类型。"""
         _validate_denormal_mode(self.denormal_mode)
         if self.resource_mode not in ("external_npz", "embedded"):
             raise ValueError(
@@ -130,6 +151,7 @@ class NativeBatchTarget:
     """subnormal算术策略；不改变模型表达式，不影响其他backend。"""
 
     def __post_init__(self) -> None:
+        """额外验证固定批大小和线程数，再校验原生资源、构建与浮点设置。"""
         _validate_denormal_mode(self.denormal_mode)
         if self.resource_mode not in ("external_npz", "embedded"):
             raise ValueError(
@@ -162,6 +184,7 @@ class CppTarget:
     """subnormal算术策略；不改变模型表达式，不影响其他backend。"""
 
     def __post_init__(self) -> None:
+        """验证源码工程的资源部署方式和线程浮点策略，不在构造时执行构建。"""
         _validate_denormal_mode(self.denormal_mode)
         if self.resource_mode not in ("external_npz", "embedded"):
             raise ValueError(f"Unsupported C++ resource mode: {self.resource_mode!r}")
@@ -189,6 +212,7 @@ class Px4Target:
     """PX4当前只接受inherit，不修改执行线程的浮点环境。"""
 
     def __post_init__(self) -> None:
+        """核对 PX4 资源部署方式；当前目标只接受继承浮点环境的策略。"""
         _validate_denormal_mode(self.denormal_mode)
         if self.denormal_mode != "inherit":
             raise ValueError("PX4 currently supports only denormal_mode='inherit'.")
@@ -202,17 +226,3 @@ jax: _BuiltinTarget[Literal["jax"]] = _BuiltinTarget("jax")
 """使用 JAX 后端编译 Python 模型的目标。"""
 casadi: _BuiltinTarget[Literal["casadi"]] = _BuiltinTarget("casadi")
 """使用 CasADi 后端编译 Python 模型的目标。"""
-
-
-__all__ = [
-    "numpy",
-    "jax",
-    "casadi",
-    "PythonTarget",
-    "NativeBuildOptions",
-    "DenormalMode",
-    "NativeTarget",
-    "NativeBatchTarget",
-    "CppTarget",
-    "Px4Target",
-]

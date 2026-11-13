@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from fly_ruler_core.runtime.backend import NumpyArray
+from fly_ruler_core.runtime import NumpyArray
 
 
 class TrimResult(NamedTuple):
@@ -38,6 +38,7 @@ class TrimResult(NamedTuple):
     """输出的完整路径列表。"""
 
     def __repr__(self) -> str:
+        """显示收敛状态、最优变量维数、代价与求解器状态摘要。"""
         status = "CONVERGED" if self.success else "FAILED"
         return (
             f"TrimResult(status={status}, "

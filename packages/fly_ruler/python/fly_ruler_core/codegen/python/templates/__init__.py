@@ -18,7 +18,7 @@ _env = Environment(
 )
 
 
-def render(template_name: str, **context: object) -> str:
+def _render(template_name: str, **context: object) -> str:
     """按文件名渲染模板。
 
     Args:

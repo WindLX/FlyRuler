@@ -12,7 +12,7 @@ from typing import Any, assert_type
 import fly_ruler_core as core
 import numpy as np
 from fly_ruler_core import runtime
-from fly_ruler_core.backend_spec import Backend
+from fly_ruler_core.backends import Backend
 from fly_ruler_core.runtime import CasadiArray, NumpyArray, RuntimeInstance
 from fly_ruler_core.targets import PythonTarget
 

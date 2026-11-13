@@ -12,10 +12,12 @@ import fly_ruler_core as core
 import numpy as np
 import pytest
 from fly_ruler_core import api as fr
+from fly_ruler_core import operators as operator_providers
 from fly_ruler_core import runtime, targets
 from fly_ruler_core._core import operator_call
 from fly_ruler_core.model import operators as ops
-from fly_ruler_core.model.operators import _restore_requirements
+from fly_ruler_core.operators import _registry as operator_registry
+from fly_ruler_core.operators._requirements import _restore_requirements
 
 
 def test_registered_numpy_call_round_trip(tmp_path: Path) -> None:
@@ -27,10 +29,10 @@ def test_registered_numpy_call_round_trip(tmp_path: Path) -> None:
         attributes={"scale": ops.AttributeSpec("float", default=2.0)},
         contract="y = scale * x**2",
     )
-    ops.register(
+    operator_providers.register(
         definition,
         {
-            "numpy": ops.BackendImplementation(
+            "numpy": operator_providers.BackendImplementation(
                 factory=lambda attributes: lambda x: float(attributes["scale"]) * x**2,
                 revision="1",
             )
@@ -80,7 +82,7 @@ import operators as provider  # noqa: E402
 @pytest.fixture(autouse=True)
 def isolated_operator_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     # Only test isolation changes the registry; applications register explicitly.
-    monkeypatch.setattr(ops, "_REGISTRY", {})
+    monkeypatch.setattr(operator_registry, "_REGISTRY", {})
 
 
 @pytest.mark.parametrize("backend", ["numpy", "jax", "casadi"])
@@ -242,7 +244,7 @@ def test_jax_jit_linearize_four_directions_vmap_scan_and_restore(
 def test_new_process_explicit_registration_and_revision_failure(
     tmp_path: Path, backend: str
 ) -> None:
-    from fly_ruler_core.compiler.options import CasadiOptions
+    from fly_ruler_core.codegen.options import CasadiOptions
 
     provider.register_provider()
     compiler_settings, compiler_options, compiler_context = (
@@ -277,6 +279,8 @@ def test_new_process_explicit_registration_and_revision_failure(
 from fly_ruler_core import runtime
 from fly_ruler_core import targets
 from fly_ruler_core.model import operators as ops
+from fly_ruler_core import operators as operator_providers
+from fly_ruler_core.operators import _registry as operator_registry
 
 import sys, json
 import fly_ruler_core as core
@@ -303,10 +307,14 @@ if mode == "version":
     from dataclasses import replace
 
     # Only a different semantic version is available in this process.
-    ops._REGISTRY.clear()
-    ops.register(
+    operator_registry._REGISTRY.clear()
+    operator_providers.register(
         replace(operators.DEFINITION, version="2"),
-        {"numpy": ops.BackendImplementation(operators.numpy_factory, "1")},
+        {
+            "numpy": operator_providers.BackendImplementation(
+                operators.numpy_factory, "1"
+            )
+        },
     )
 target = {
     "numpy": targets.numpy,
@@ -348,7 +356,7 @@ if backend == "casadi" and mode == "missing":
     import shutil
     import subprocess
     from pathlib import Path
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
     saved_target = model.target_program
     assert saved_target.options.prune_unused is False
@@ -357,18 +365,19 @@ if backend == "casadi" and mode == "missing":
         dt=0.037, integrator="rk4"
     )
     try:
-        analyze_plan(saved_target.program.plan, "casadi", prune_unused=False)
+        _analyze_plan(saved_target.program.plan, "casadi", prune_unused=False)
     except ops.OperatorError:
         pass
     else:
         raise AssertionError(
             "the default analysis resolver accepted an absent provider"
         )
-    requirements = ops._restore_requirements(
+    from fly_ruler_core.operators._requirements import _restore_requirements
+    requirements = _restore_requirements(
         model.artifact.metadata.get("operators", [])
     )
     assert requirements
-    analysis = analyze_plan(
+    analysis = _analyze_plan(
         saved_target.program.plan, "casadi", prune_unused=False,
         operator_requirements=requirements,
     )
@@ -469,8 +478,6 @@ def test_registration_conflicts_and_declaration_validation() -> None:
     provider.register_provider()  # An identical explicit registration is idempotent.
     with pytest.raises(ValueError, match="Conflicting"):
         provider.register_provider("2")
-    with pytest.raises(ops.OperatorError, match="declaration"):
-        fr.math.call(replace(provider.DEFINITION, id="missing"), np.ones(3))
     with pytest.raises(ValueError, match="input 0"):
         fr.math.call(provider.DEFINITION, np.ones(2))
     with pytest.raises(ValueError, match="expects 1 inputs"):
@@ -493,14 +500,19 @@ def test_registration_conflicts_and_declaration_validation() -> None:
     schema["attributes"]["scale"] = "not a number"
     with pytest.raises(ValueError, match="attribute scale"):
         operator_call(json.dumps(schema), np.ones(3))
-    with pytest.raises(TypeError, match="registered OperatorDefinition"):
+    with pytest.raises(TypeError, match="an OperatorDefinition"):
         fr.math.call(lambda x: x, np.ones(3))
 
 
 def test_missing_backend_jvp_and_codegen_capabilities(tmp_path: Path) -> None:
     definition = provider.DEFINITION
-    ops.register(
-        definition, {"numpy": ops.BackendImplementation(provider.numpy_factory, "1")}
+    operator_providers.register(
+        definition,
+        {
+            "numpy": operator_providers.BackendImplementation(
+                provider.numpy_factory, "1"
+            )
+        },
     )
     with pytest.raises(ops.OperatorError, match="backend=casadi capability=value"):
         runtime.bind(
@@ -509,11 +521,11 @@ def test_missing_backend_jvp_and_codegen_capabilities(tmp_path: Path) -> None:
                 target=targets.casadi,
             )
         )
-    ops._REGISTRY.clear()
-    ops.register(
+    operator_registry._REGISTRY.clear()
+    operator_providers.register(
         definition,
         {
-            "jax": ops.BackendImplementation(
+            "jax": operator_providers.BackendImplementation(
                 provider.jax_factory, "1", frozenset({"value", "jit", "vjp"})
             )
         },
@@ -525,11 +537,11 @@ def test_missing_backend_jvp_and_codegen_capabilities(tmp_path: Path) -> None:
                 target=targets.jax,
             )
         )
-    ops._REGISTRY.clear()
-    ops.register(
+    operator_registry._REGISTRY.clear()
+    operator_providers.register(
         definition,
         {
-            "casadi": ops.BackendImplementation(
+            "casadi": operator_providers.BackendImplementation(
                 provider.casadi_factory, "1", frozenset({"value", "symbolic_ad"})
             )
         },
@@ -568,8 +580,9 @@ def test_call_identity_preserved_in_synthetic_outputs_and_cse(tmp_path: Path) ->
 
         return evaluate
 
-    ops.register(
-        provider.DEFINITION, {"numpy": ops.BackendImplementation(factory, "1")}
+    operator_providers.register(
+        provider.DEFINITION,
+        {"numpy": operator_providers.BackendImplementation(factory, "1")},
     )
 
     @fr.system
@@ -613,18 +626,18 @@ def test_matrix_multi_input_row_major_values(tmp_path: Path, backend: str) -> No
         ops.TensorSpec((2,)),
         "y = A @ x + b; every input is differentiable",
     )
-    ops.register(
+    operator_providers.register(
         definition,
         {
-            "numpy": ops.BackendImplementation(
+            "numpy": operator_providers.BackendImplementation(
                 lambda _: lambda A, x, b: A @ x + b, "1"
             ),
-            "jax": ops.BackendImplementation(
+            "jax": operator_providers.BackendImplementation(
                 lambda _: lambda A, x, b: A @ x + b,
                 "1",
                 frozenset({"value", "jit", "jvp", "vjp", "vmap"}),
             ),
-            "casadi": ops.BackendImplementation(
+            "casadi": operator_providers.BackendImplementation(
                 lambda _: lambda A, x, b: A @ x + b,
                 "1",
                 frozenset({"value", "symbolic_ad", "codegen"}),
@@ -710,10 +723,10 @@ def test_four_direction_linearization_reuses_one_user_factorization(
 
         return solve
 
-    ops.register(
+    operator_providers.register(
         definition,
         {
-            "jax": ops.BackendImplementation(
+            "jax": operator_providers.BackendImplementation(
                 factory, "1", frozenset({"value", "jvp", "vjp", "jit", "vmap"})
             )
         },
@@ -837,7 +850,7 @@ def test_revision_invalidates_program_and_native_but_not_ir_or_plan(
     saved = core.artifacts.save(old.target_program, output_dir=tmp_path / "old")
     old_identity = old.artifact.key
     # Simulates the registry in a newly started process, without a public overwrite API.
-    ops._REGISTRY.clear()
+    operator_registry._REGISTRY.clear()
     provider.register_provider("2")
     new = runtime.bind(
         core.compiler.compile(
@@ -887,8 +900,13 @@ def test_revision_invalidates_program_and_native_but_not_ir_or_plan(
     again = core.artifacts.save(old.target_program, output_dir=tmp_path / "old-again")
     assert core.artifacts.open(again).metadata["operators"][0]["revision"] == "1"
     unrelated = replace(provider.DEFINITION, id="test.unrelated")
-    ops.register(
-        unrelated, {"numpy": ops.BackendImplementation(provider.numpy_factory, "5")}
+    operator_providers.register(
+        unrelated,
+        {
+            "numpy": operator_providers.BackendImplementation(
+                provider.numpy_factory, "5"
+            )
+        },
     )
     warm = runtime.bind(
         core.compiler.compile(
@@ -917,10 +935,10 @@ def test_output_shape_contract_is_checked(tmp_path: Path, backend: str) -> None:
         function = factory(attributes)
         return lambda x: function(x)[:2]
 
-    ops.register(
+    operator_providers.register(
         provider.DEFINITION,
         {
-            backend: ops.BackendImplementation(
+            backend: operator_providers.BackendImplementation(
                 bad_factory, "bad", frozenset({"value", "jit"})
             )
         },
@@ -1011,9 +1029,13 @@ def test_symbolic_provider_exports_projects_and_native_batch(tmp_path: Path) -> 
 
 
 def test_pruned_call_does_not_require_dead_backend(tmp_path: Path) -> None:
-    ops.register(
+    operator_providers.register(
         provider.DEFINITION,
-        {"numpy": ops.BackendImplementation(provider.numpy_factory, "1")},
+        {
+            "numpy": operator_providers.BackendImplementation(
+                provider.numpy_factory, "1"
+            )
+        },
     )
 
     @fr.block
@@ -1045,7 +1067,7 @@ def test_pruned_call_does_not_require_dead_backend(tmp_path: Path) -> None:
         )
     )
     bundle = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
-    ops._REGISTRY.clear()
+    operator_registry._REGISTRY.clear()
     restored = runtime.bind(bundle)
     np.testing.assert_allclose(
         restored.to_numpy(
@@ -1059,9 +1081,13 @@ def test_pruned_call_does_not_require_dead_backend(tmp_path: Path) -> None:
         ).reshape(-1),
         [2.0, 3.0, 4.0],
     )
-    ops.register(
+    operator_providers.register(
         provider.DEFINITION,
-        {"numpy": ops.BackendImplementation(provider.numpy_factory, "1")},
+        {
+            "numpy": operator_providers.BackendImplementation(
+                provider.numpy_factory, "1"
+            )
+        },
     )
     with pytest.raises(ops.OperatorError, match="Root.mixed::dead"):
         runtime.bind(
@@ -1089,10 +1115,10 @@ def test_jax_vjp_only_provider_is_not_forward_derivative_capability(
         square.defvjp(lambda x: (square(x), x), lambda x, dy: (2 * scale * x * dy,))
         return square
 
-    ops.register(
+    operator_providers.register(
         provider.DEFINITION,
         {
-            "jax": ops.BackendImplementation(
+            "jax": operator_providers.BackendImplementation(
                 factory, "1", frozenset({"value", "jit", "vjp", "vmap"})
             )
         },
@@ -1150,10 +1176,10 @@ def test_output_dtype_contract_and_boolean_outputs(
         ops.TensorSpec((3,), "Bool"),
         "elementwise x > 0",
     )
-    ops.register(
+    operator_providers.register(
         definition,
         {
-            backend: ops.BackendImplementation(
+            backend: operator_providers.BackendImplementation(
                 lambda _: lambda x: x > 0, "1", frozenset({"value", "jit"})
             )
         },
@@ -1184,11 +1210,11 @@ def test_output_dtype_contract_and_boolean_outputs(
     np.testing.assert_allclose(
         model.to_numpy(model.continuous_fn(*args).y), [0.0, 0.0, 1.0]
     )
-    ops._REGISTRY.clear()
-    ops.register(
+    operator_registry._REGISTRY.clear()
+    operator_providers.register(
         definition,
         {
-            backend: ops.BackendImplementation(
+            backend: operator_providers.BackendImplementation(
                 lambda _: lambda x: x, "wrong", frozenset({"value", "jit"})
             )
         },
@@ -1224,9 +1250,13 @@ def test_scalar_call_and_all_static_attribute_types(
         factor = int(attributes["count"]) * (-1 if attributes["negate"] else 1)
         return lambda x: factor * x
 
-    ops.register(
+    operator_providers.register(
         definition,
-        {backend: ops.BackendImplementation(factory, "1", frozenset({"value", "jit"}))},
+        {
+            backend: operator_providers.BackendImplementation(
+                factory, "1", frozenset({"value", "jit"})
+            )
+        },
     )
     with pytest.raises(ValueError, match="Missing attribute"):
         fr.math.call(definition, 2.0)
@@ -1263,10 +1293,10 @@ def test_scalar_call_and_all_static_attribute_types(
 
 
 def test_requested_derivative_order_is_checked(tmp_path: Path) -> None:
-    ops.register(
+    operator_providers.register(
         provider.DEFINITION,
         {
-            "casadi": ops.BackendImplementation(
+            "casadi": operator_providers.BackendImplementation(
                 provider.casadi_factory,
                 "1",
                 frozenset({"value", "symbolic_ad"}),
@@ -1298,10 +1328,10 @@ def test_call_restores_boolean_inputs_from_flat_abi(
         ops.TensorSpec((3,), "Bool"),
         "elementwise logical negation of a boolean input",
     )
-    ops.register(
+    operator_providers.register(
         definition,
         {
-            backend: ops.BackendImplementation(
+            backend: operator_providers.BackendImplementation(
                 lambda _: lambda mask: ~mask, "1", frozenset({"value", "jit"})
             )
         },
@@ -1343,10 +1373,10 @@ def test_scalar_literal_call_has_backend_float_input(
         ops.TensorSpec(()),
         "y=2*x, including numeric literal inputs",
     )
-    ops.register(
+    operator_providers.register(
         definition,
         {
-            backend: ops.BackendImplementation(
+            backend: operator_providers.BackendImplementation(
                 lambda _: lambda x: 2 * x, "1", frozenset({"value", "jit"})
             )
         },
@@ -1406,7 +1436,7 @@ def test_pruned_operator_revision_does_not_invalidate_program(
             context=compiler_context,
         )
     )
-    ops._REGISTRY.clear()
+    operator_registry._REGISTRY.clear()
     provider.register_provider("2")
     second = runtime.bind(
         core.compiler.compile(
@@ -1428,7 +1458,7 @@ def test_pruned_operator_revision_does_not_invalidate_program(
 def test_saved_operator_graph_requires_provider_when_project_must_lower_again(
     tmp_path: Path, kind: str
 ) -> None:
-    from fly_ruler_core.codegen.python.analysis import analyze_plan
+    from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
     provider.register_provider()
 
@@ -1450,7 +1480,7 @@ def test_saved_operator_graph_requires_provider_when_project_must_lower_again(
         fr.export(y=calculation.y)
 
     program = core.compiler.prepare(System.build("NeedsLowering"))
-    analysis = analyze_plan(program.plan, "casadi")
+    analysis = _analyze_plan(program.plan, "casadi")
     if kind == "resource":
         assert analysis.resources.specs
     else:
@@ -1458,7 +1488,7 @@ def test_saved_operator_graph_requires_provider_when_project_must_lower_again(
         assert any(value["size"] for value in analysis.assets.literals.values())
     generated = core.compiler.compile(program, target=targets.casadi)
     saved = core.artifacts.save(generated, output_dir=tmp_path / "saved")
-    ops._REGISTRY.clear()
+    operator_registry._REGISTRY.clear()
     closed = runtime.bind(saved).target_program
     with pytest.raises(ops.OperatorError, match="capability=definition"):
         core.projects.export(
@@ -1491,10 +1521,10 @@ def _state_equation_call_program(backend: str, phase: str):
         ops.TensorSpec(()),
         "unused output",
     )
-    ops.register(
+    operator_providers.register(
         definition,
         {
-            backend: ops.BackendImplementation(
+            backend: operator_providers.BackendImplementation(
                 lambda _: lambda x: 2 * x,
                 "1",
                 frozenset({"value", "symbolic_ad", "codegen"})
@@ -1507,7 +1537,10 @@ def _state_equation_call_program(backend: str, phase: str):
     )
     # The discarded output has no implementation for the selected backend.
     other = "casadi" if backend == "numpy" else "numpy"
-    ops.register(dead, {other: ops.BackendImplementation(lambda _: lambda x: x, "1")})
+    operator_providers.register(
+        dead,
+        {other: operator_providers.BackendImplementation(lambda _: lambda x: x, "1")},
+    )
 
     @fr.block
     def Plant() -> None:
@@ -1622,3 +1655,35 @@ int main() {
     np.testing.assert_allclose(
         [float(value) for value in result.stdout.split()], [0.75, 0.75]
     )
+
+
+def test_declaration_and_model_round_trip_without_provider(tmp_path: Path) -> None:
+    # A contract is enough to construct and persist the mathematical program.
+    declaration = provider.SquareSystem.build("Root")
+    context = core.OperationContext(store=tmp_path / "cache")
+    program = core.compiler.prepare(declaration, context=context)
+    saved = core.artifacts.save(program, output_dir=tmp_path / "model")
+    restored = core.artifacts.read_program(saved)
+    calls = json.loads(restored.plan._operator_calls_json(prune_unused=True))
+    assert calls[0]["specification"]["definition"] == provider.DEFINITION._schema()
+    assert calls[0]["specification"]["attributes"] == {"scale": 2.0, "bias": 0.5}
+    assert restored.program_key == program.program_key
+    with pytest.raises(ops.OperatorError, match="capability=definition"):
+        core.compiler.compile(restored, target=targets.numpy, context=context)
+    # Registration belongs to generation, and does not require rebuilding the model.
+    provider.register_provider()
+    target = core.compiler.compile(restored, target=targets.numpy, context=context)
+    first = runtime.bind(target)
+    second = runtime.bind(target)
+    first_u = first.u.build({"Root::x": [1.0, 2.0, 3.0]})
+    second_u = second.u.build({"Root::x": [2.0, 3.0, 4.0]})
+    first_u[0] = 5.0
+    operator_registry._REGISTRY.clear()
+    np.testing.assert_allclose(
+        first.continuous_fn(0.0, [], [], first_u, []).y, [50.5, 8.5, 18.5]
+    )
+    np.testing.assert_allclose(
+        second.continuous_fn(0.0, [], [], second_u, []).y, [8.5, 18.5, 32.5]
+    )
+    with pytest.raises(ops.OperatorError, match="capability=definition"):
+        runtime.bind(target)

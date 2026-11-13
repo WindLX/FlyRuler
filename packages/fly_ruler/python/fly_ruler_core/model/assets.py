@@ -242,12 +242,15 @@ class SourceAssets(Mapping[str, NDArray[np.generic]]):
         return result
 
     def __len__(self) -> int:
+        """返回声明的资产键数，不为计数触发延迟数组加载。"""
         return len(self._keys)
 
     def __iter__(self) -> Iterator[str]:
+        """按固定键顺序遍历资产身份，不读取数组载荷。"""
         return iter(self._keys)
 
     def __getitem__(self, key: str) -> NDArray[np.generic]:
+        """按键惰性读取并建立只读字节所有权，返回独立视图以隔离数组形状修改。"""
         if key not in self._keys:
             raise KeyError(key)
         if key not in self._arrays:

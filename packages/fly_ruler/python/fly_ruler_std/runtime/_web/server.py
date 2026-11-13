@@ -16,10 +16,10 @@ from typing import TypeVar
 import uvicorn
 from starlette.applications import Starlette
 
-ServerT = TypeVar("ServerT", bound="WebServer")
+ServerT = TypeVar("ServerT", bound="_WebServer")
 
 
-class WebServer(AbstractContextManager["WebServer"]):
+class _WebServer(AbstractContextManager["_WebServer"]):
     """已启动的 Web 服务；由 close 或上下文退出释放监听与后台线程。
 
     通过 start 创建，不直接构造。服务在当前 Python 进程退出时结束。
@@ -59,6 +59,7 @@ class WebServer(AbstractContextManager["WebServer"]):
         )
 
     def _run(self) -> None:
+        """在后台线程运行事件循环；保存异常供拥有者查询，并始终释放监听与就绪等待。"""
         try:
             asyncio.run(self._serve())
         except BaseException as error:
@@ -69,7 +70,10 @@ class WebServer(AbstractContextManager["WebServer"]):
             self._listener.close()
 
     async def _serve(self) -> None:
+        """运行 HTTP 服务并监视启动状态，退出时取消并等待就绪监视任务。"""
+
         async def readiness() -> None:
+            """等待 Uvicorn 真正进入启动状态后通知拥有者，避免提前返回服务句柄。"""
             while not self._server.started:
                 await asyncio.sleep(0.01)
             self._ready.set()
@@ -100,7 +104,7 @@ class WebServer(AbstractContextManager["WebServer"]):
         if self._error is not None:
             raise RuntimeError(f"{self.name} server failed") from self._error
 
-    def __enter__(self) -> WebServer:
+    def __enter__(self) -> _WebServer:
         """返回已启动服务，不重复启动线程。"""
         return self
 
@@ -114,7 +118,7 @@ class WebServer(AbstractContextManager["WebServer"]):
         self.close()
 
 
-def start_app(
+def _start_app(
     app: Starlette,
     *,
     host: str,

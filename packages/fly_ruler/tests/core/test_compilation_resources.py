@@ -8,6 +8,7 @@ import pytest
 from fly_ruler_core import _core, runtime, targets
 from fly_ruler_core import api as compilation
 from fly_ruler_core import api as fr
+from fly_ruler_core import operators as operator_providers
 from fly_ruler_core.model import operators as ops
 
 
@@ -117,9 +118,13 @@ def test_budget_applies_to_user_call_inputs() -> None:
         contract="y=x",
     )
 
-    ops.register(
+    operator_providers.register(
         definition,
-        {"numpy": ops.BackendImplementation(lambda attrs: lambda x: x, revision="1")},
+        {
+            "numpy": operator_providers.BackendImplementation(
+                lambda attrs: lambda x: x, revision="1"
+            )
+        },
     )
 
     @fr.block

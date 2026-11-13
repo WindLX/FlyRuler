@@ -16,18 +16,20 @@ from typing import cast
 import numpy as np
 
 from fly_ruler_core._core import PyExprNode, get_op_spec
-from fly_ruler_core.codegen.matrices import MatrixView, matrix_view
-from fly_ruler_core.codegen.python.expression_program import (
-    ExpressionProgram,
-    LoweredAssignment,
-    LoweredExpressionProgram,
-    LoweredResult,
-    build_expression_program,
-)
+from fly_ruler_core.codegen.matrices import _matrix_view, _MatrixView
 from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays, _PayloadRef
+from fly_ruler_core.model.operators import _call_key
+
+from .expression_program import (
+    _build_expression_program,
+    _ExpressionProgram,
+    _LoweredAssignment,
+    _LoweredExpressionProgram,
+    _LoweredResult,
+)
 
 
-class CasADiExpressionLowerer:
+class _CasADiExpressionLowerer:
     """按 CasADi 语义把表达式 IR 拼成可执行的 Python 源码片段。"""
 
     assets: AssetArrays | None = None
@@ -92,7 +94,7 @@ class CasADiExpressionLowerer:
         self.literal_keys: frozenset[str] = frozenset()
         self.matrix_shapes: dict[str, tuple[int, int]] = {}
         self.sparse_shapes: dict[str, tuple[int, int]] = {}
-        self.matrix_views: dict[str, MatrixView | None] = {}
+        self.matrix_views: dict[str, _MatrixView | None] = {}
         self.cubic_axes: dict[str, tuple[str, tuple[str, ...]]] = {}
         self.linear_solvers: set[tuple[int, int]] = set()
 
@@ -278,8 +280,8 @@ class CasADiExpressionLowerer:
         roots: Sequence[tuple[str, PyExprNode]],
         var_env: dict[str, str],
         *,
-        program: ExpressionProgram | None = None,
-    ) -> LoweredExpressionProgram:
+        program: _ExpressionProgram | None = None,
+    ) -> _LoweredExpressionProgram:
         """把一个 Block phase 的全部根表达式降低为共享 SSA 程序。
 
         Args:
@@ -290,8 +292,8 @@ class CasADiExpressionLowerer:
             含赋值序列与结果序列的降低后程序。
         """
         if program is None:
-            program = build_expression_program(roots)
-        assignments: list[LoweredAssignment] = []
+            program = _build_expression_program(roots)
+        assignments: list[_LoweredAssignment] = []
         # key 只在本 Block phase 内有效：几何身份与 SSA 坐标引用共同决定复用。
         # 每个 RHS/RK4 stage 仍调用自己的函数，不保存坐标或运行期数组。
         prepared: dict[tuple[str, str], str] = {}
@@ -309,7 +311,7 @@ class CasADiExpressionLowerer:
                         name = f"_cubic_axis_{len(prepared)}"
                         prepared[key] = name
                         assignments.append(
-                            LoweredAssignment(
+                            _LoweredAssignment(
                                 name=name,
                                 operation="cubic_axis",
                                 shape=(5,),
@@ -325,7 +327,7 @@ class CasADiExpressionLowerer:
                     node, var_env, program.references, expand_expr_id=node.expr_id
                 )
             assignments.append(
-                LoweredAssignment(
+                _LoweredAssignment(
                     name=binding.name,
                     operation=binding.operation,
                     shape=binding.shape,
@@ -333,7 +335,7 @@ class CasADiExpressionLowerer:
                 )
             )
         results = tuple(
-            LoweredResult(
+            _LoweredResult(
                 target=result.target,
                 code=(
                     result.reference
@@ -343,7 +345,9 @@ class CasADiExpressionLowerer:
             )
             for result in program.results
         )
-        return LoweredExpressionProgram(assignments=tuple(assignments), results=results)
+        return _LoweredExpressionProgram(
+            assignments=tuple(assignments), results=results
+        )
 
     def lower_expr(
         self,
@@ -381,6 +385,7 @@ class CasADiExpressionLowerer:
             return references[node.expr_id]
 
         def lower(child: PyExprNode) -> str:
+            """在本次变量和 SSA 引用环境中递归降低子节点。"""
             return self.lower_expr(child, var_env, references)
 
         if node.kind == "signal":
@@ -445,7 +450,7 @@ class CasADiExpressionLowerer:
             tmpl = self._BUILTIN_OPS[op]
             if op == "matmul":
                 if (
-                    matrix_view(
+                    _matrix_view(
                         (node.args or [])[0], self.sparse_shapes, self.matrix_views
                     )
                     is not None
@@ -535,8 +540,6 @@ class CasADiExpressionLowerer:
             )
 
         if op == "call":
-            from fly_ruler_core.model.operators import _call_key
-
             if node.call_json is None:
                 raise ValueError("User call is missing its specification")
             specification = cast(dict[str, object], json.loads(node.call_json))
@@ -767,6 +770,7 @@ class CasADiExpressionLowerer:
         """
 
         def lower(child: PyExprNode) -> str:
+            """沿用归约所在作用域的变量与引用，避免递归时丢失公共子表达式。"""
             return self.lower_expr(child, var_env, references)
 
         args_lowered = [lower(a) for a in (node.args or [])]

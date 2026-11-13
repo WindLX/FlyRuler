@@ -8,7 +8,10 @@ Python 路径相对 `packages/fly_ruler/python/fly_ruler_core/`：
 
 | 入口 | 职责 |
 | --- | --- |
-| `model/operators.py` | 公开定义/schema、注册、修订/能力校验、工厂绑定和三后端 adapter |
+| `model/operators.py` | 数学定义、shape/dtype、属性约束与契约编解码；不访问提供者 |
+| `operators/__init__.py` | 后端实现、显式注册表及能力/导数阶数查询 |
+| `operators/_requirements.py` | 生成需求解析、保存需求解码与提供者修订核对 |
+| `operators/_binding.py` | 每次生成构图或执行绑定独立创建工厂快照和 Tensor adapter |
 | `api/_math.py` | `fr.math.call` 的声明门面 |
 | `codegen/python/analysis.py` 与 `expression_program.py` | 后端需求解析、SSA/CSE 语义身份 |
 | `codegen/python/` 中的 `numpy_lowering.py`、`casadi_lowering.py`、`generator.py` | 调用表达式、生成源码与符号构建 |
@@ -40,7 +43,7 @@ flowchart TB
   artifact["TargetProgram<br/>文件、模型与算子要求"]
   binding["runtime.bind<br/>加载文件并绑定数值实例"]
   runtime["模型函数<br/>调用已绑定实现"]
-  provider --> declaration
+  contract["数学契约<br/>OperatorDefinition"] --> declaration
   declaration --> ir
   ir --> plan
   plan --> generation
@@ -49,7 +52,7 @@ flowchart TB
   provider --> binding
 ```
 
-应用先用 `ops.register` 保存定义与后端实现，再构建模型。`fr.math.call` 将规范化属性和数学定义编码为 JSON，通过 `operator_call` 连接已有 Signal；FFI 不传函数对象。后端分析从编译计划收集实际需要的调用，解析能力与实现修订。NumPy/JAX 生成源码，在 `runtime.bind` 时执行模块并绑定工厂；CasADi 在生成阶段绑定符号工厂，保存闭合函数图，数值绑定不再要求原提供者。执行函数只访问已绑定的 `_CALLS`，不逐步查询全局注册表。
+应用用 `model.operators` 描述数学契约，构建和准备不要求任何执行注册。`operators.register` 独立登记同契约的后端实现，供真正需要实现的阶段查询。`fr.math.call` 将规范化属性和数学定义编码为 JSON，通过 `operator_call` 连接已有 Signal；FFI 不传函数对象。后端分析从编译计划收集实际需要的调用，解析能力与实现修订。NumPy/JAX 生成源码，在 `runtime.bind` 时执行模块并绑定工厂；CasADi 在生成阶段绑定符号工厂，保存闭合函数图，数值绑定不再要求原提供者。执行函数只访问已绑定的 `_CALLS`，不逐步查询全局注册表。
 
 Python 生成模块恢复按保存的运行需求核对当前注册并绑定实现；完全降低的目标直接恢复已有函数或二进制。模型再生成另按计划调用核对生成需求；仅导出已有 CasADi 目标且无需重新 lowering 时可以复用保存图。artifact 不负责提供者发现和导入。
 
@@ -105,7 +108,7 @@ JVP 对方向必须线性。切换点没有唯一经典 Jacobian 时，提供者
 
 ## 分层缓存与恢复
 
-System 内容键包含数学定义、调用属性和输入表达式；plan 身份叠加 Rust 编译器指纹。取得计划后，Program 身份按裁切策略实际保留的调用加入后端修订、能力、最高阶数和 `model/operators.py` 绑定实现指纹，继续传播到 native 与工程项目；无关提供者与已裁切调用不参与当前目标身份。
+System 内容键包含数学定义、调用属性和输入表达式；plan 身份叠加 Rust 编译器指纹。模型程序身份只描述数学事实；目标身份按裁切策略实际保留的调用加入后端修订、能力、最高阶数和 `operators` 提供者指纹，继续传播到 native 与工程项目；无关提供者与已裁切调用不参与当前目标身份。
 
 生成模块保留 `_OPERATOR_REQUIREMENTS`。描述将两类需求分开：`requirements.generation.operators` 保存计划算子调用，用于模型再次生成目标；`requirements.runtime.operators` 只保存 Python 源码恢复需要绑定的提供者要求。每项包含调用路径、definition、attributes、derivative_order、backend、revision 与能力。`TargetProgram.artifact` 的保存声明保留生成时快照；保存旧目标只复制验证后的闭包，不从当前注册表重解释其修订。
 
@@ -128,6 +131,6 @@ Python 模块恢复核对保存需求并绑定匹配工厂；缺定义、能力�
 ## 相关参考
 
 - [用户算子教程](../../../guide/components/core/08-operators.md)：定义、注册、调用、导数和加载。
-- [API 参考](/api/core/model/operators)：公开数据结构、工厂与能力契约。
+- [数学契约 API](/api/core/model/operators)与[提供者 API](/api/core/operators/)：定义、工厂与能力分别归属模型和提供者。
 - [后端 lowering](09-backend-lowering.md)：结构生成与方言 lowering 的分工。
 - [Artifact 生命周期](11-artifact-lifecycle.md)：内容寻址、恢复和搬迁。

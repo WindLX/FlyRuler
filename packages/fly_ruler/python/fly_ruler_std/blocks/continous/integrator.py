@@ -11,6 +11,7 @@ _NO_LIMIT = 1.0e12
 
 
 def _filled(size: int, value: float) -> list[float]:
+    """按积分状态维数生成初值或上下界的逐元素列表。"""
     return [value] * size
 
 

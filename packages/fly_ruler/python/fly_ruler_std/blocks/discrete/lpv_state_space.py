@@ -2,7 +2,10 @@
 
 from fly_ruler_core import api as fr
 
-from ..continous.lpv_state_space import LPVStateSpaceConfig, _lpv_matrices
+from fly_ruler_std.blocks.continous.lpv_state_space import (
+    LPVStateSpaceConfig,
+    _lpv_matrices,
+)
 
 
 @fr.block(config=LPVStateSpaceConfig)

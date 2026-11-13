@@ -2,6 +2,10 @@
 
 import subprocess
 import sys
+from collections.abc import MutableMapping
+from typing import cast
+
+import pytest
 
 
 def test_jax_generation_and_inspection_work_without_jax_but_binding_requires_it() -> (
@@ -35,3 +39,19 @@ else:
     subprocess.run(
         [sys.executable, "-c", script], check=True, capture_output=True, text=True
     )
+
+
+def test_backend_options_snapshot_is_not_changed_by_the_callers_mapping() -> None:
+    from dataclasses import replace
+
+    from fly_ruler_core import backends
+    from fly_ruler_core.runtime import providers
+
+    options = {"precision": "float64"}
+    backend = replace(backends.numpy, options=options)
+    provider = replace(providers.numpy, options=options)
+    options["precision"] = "float32"
+    assert backend.options["precision"] == "float64"
+    assert provider.options["precision"] == "float64"
+    with pytest.raises(TypeError):
+        cast(MutableMapping[str, str], backend.options)["precision"] = "float32"

@@ -12,10 +12,13 @@ from typing import TypeVar, cast
 
 import numpy as np
 from fly_ruler_core.model.description import VariableInfo
-from fly_ruler_core.runtime.backend import BuildValue
-from fly_ruler_core.runtime.batch import BatchModel, BatchVariableView
-from fly_ruler_core.runtime.instance import RuntimeInstance
-from fly_ruler_core.runtime.variable import VariableView
+from fly_ruler_core.runtime import (
+    BatchModel,
+    BatchVariableView,
+    BuildValue,
+    RuntimeInstance,
+    VariableView,
+)
 
 from .types import ArrayLike, RecordArray, RecordKind, RecordValue
 
@@ -40,7 +43,7 @@ class RecordSample:
     """变量空间类别到扁平 `float64` 数组的映射，仅含本次提供的类别。"""
 
 
-def normalize_record_value(
+def _normalize_record_value(
     model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
     kind: RecordKind,
     value: RecordValue,
@@ -96,7 +99,7 @@ def normalize_record_value(
     return model.to_numpy(value).reshape(-1)
 
 
-def columnar_data(
+def _columnar_data(
     model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
     samples: Sequence[RecordSample],
     active_kinds: Iterable[RecordKind],
@@ -121,8 +124,8 @@ def columnar_data(
         "step": [sample.step for sample in samples],
         "time": [sample.time for sample in samples],
     }
-    for kind in ordered_kinds(active_kinds):
-        names = column_names(model, kind, cache)
+    for kind in _ordered_kinds(active_kinds):
+        names = _column_names(model, kind, cache)
         values_by_column: list[list[float | None]] = [[] for _ in names]
         for sample in samples:
             flat = sample.values.get(kind)
@@ -135,7 +138,7 @@ def columnar_data(
     return data
 
 
-def column_names(
+def _column_names(
     model: RuntimeInstance[ArrayT] | BatchModel[ArrayT],
     kind: RecordKind,
     cache: dict[RecordKind, list[str]],
@@ -179,7 +182,7 @@ def column_names(
     return cache[kind]
 
 
-def ordered_kinds(active_kinds: Iterable[RecordKind]) -> list[RecordKind]:
+def _ordered_kinds(active_kinds: Iterable[RecordKind]) -> list[RecordKind]:
     """按固定记录顺序筛选变量空间类别。
 
     Args:
@@ -200,6 +203,7 @@ def _build_with_space(
 ) -> RecordArray:
     # Core accepts VariableInfo keys too; record mappings intentionally expose
     # only string path/name keys.
+    """按变量空间解析键并构造后端向量，再在记录边界转换成宿主数组。"""
     if isinstance(space, BatchVariableView):
         # record() represents one trajectory row, not a full native batch call.
         # Use the same layout and per-instance defaults without broadcasting the row.
@@ -228,6 +232,7 @@ def _resolve_mapping_values(
     space: VariableView[ArrayT] | BatchVariableView[ArrayT],
     values: Mapping[str, ArrayLike],
 ) -> dict[str, ArrayLike]:
+    """把记录字典的短名或完整路径解析为唯一规范路径，拒绝未知或歧义键。"""
     path_values: dict[str, ArrayLike] = {}
     for key, value in values.items():
         try:
@@ -243,10 +248,12 @@ def _flatten_value(value: ArrayLike) -> RecordArray:
     # Record mappings follow the same row-major public ABI as RuntimeInstance.
     # CasADi's internal column-major storage is handled before this host-side
     # boundary and must not leak into parquet/live-plot column ordering.
+    """把宿主记录值按公开 ABI 的行主序展平；不沿用 CasADi 内部列主序。"""
     return np.array(value, dtype=np.float64, order="C", copy=True).reshape(-1)
 
 
 def _expand_name_by_shape(names: list[str], key: str, shape: tuple[int, ...]) -> None:
+    """按标量、向量或矩阵的行主序追加列名，索引与记录值展平顺序一致。"""
     if len(shape) == 0 or (len(shape) == 1 and shape[0] == 1):
         names.append(key)
         return
