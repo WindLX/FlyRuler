@@ -1,6 +1,6 @@
 # fr_f16.system
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 NED 导航、FRD 机体系下的顶层 SI F-16 植物装配。
 

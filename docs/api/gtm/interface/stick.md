@@ -1,6 +1,6 @@
 # fr_gtm.interface.stick
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 把 fly_stick 的设备快照转换为 GTM 四通道操纵命令。
 

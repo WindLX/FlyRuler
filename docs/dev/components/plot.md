@@ -1,6 +1,6 @@
 # Plot 实现：数组快照、按需显示与呈现往返
 
-Plot 的 Python 实现在 `fly_ruler_std.runtime.plot`，前端源码位于 `packages/fly_ruler/plot/src`，采用 Vue Composition API、Pinia 与 ECharts。使用方式见[用户手册](../../guide/components/plot.md)，架构取舍见[设计决策](../../adr/0001-plot-python-runtime.md)。
+Plot 的 Python 实现在 `fly_ruler_std.runtime.plot`，前端源码位于 `packages/fly_ruler/plot/src`，采用 Vue Composition API、Pinia 与 ECharts。使用方式见[用户手册](../../guide/components/plot.md)。
 
 ## 模块职责
 

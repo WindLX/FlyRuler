@@ -1,6 +1,6 @@
 # fly_ruler_core.model.program
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 定义后端无关的已准备模型程序。
 

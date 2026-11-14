@@ -1,6 +1,6 @@
 # fr_gtm.interface
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 可选外部接口；按需导入 stick 或 proto，不给模型核心增加设备与网络依赖。
 

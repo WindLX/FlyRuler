@@ -22,7 +22,7 @@ const docsRoot = fileURLToPath(new URL("..", import.meta.url));
 /**
  * 递归读取 `api/` 生成页目录，构造 VitePress 侧边栏条目。
  *
- * 参考页由 `uv run fr-docs gen-api` 生成，导航按目录结构自动登记，避免公开面
+ * 参考页由 `uv run fr-docs-dev gen-api` 生成，导航按目录结构自动登记，避免公开面
  * 变化时手工维护导航项。目录里的 `index.md` 是本组概览，会插到组内最前；子目录递归
  * 成可展开分组，空分组不生成条目。
  *
@@ -621,13 +621,7 @@ export default defineConfig({
             {
               text: "plot",
               collapsed: false,
-              items: [
-                { text: "架构与接口", link: "/dev/components/plot" },
-                {
-                  text: "Python 运行时设计决策",
-                  link: "/adr/0001-plot-python-runtime",
-                },
-              ],
+              items: [{ text: "架构与接口", link: "/dev/components/plot" }],
             },
             {
               text: "proto",

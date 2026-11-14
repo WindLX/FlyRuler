@@ -50,9 +50,9 @@ std 功能包在 `__init__.py` 声明公开面，独立模块在本文件声明�
 
 **一份原稿、一个教学源**：主仓组件的说明写在 `docs/` 里，教程、参考和 README 链接同一份内容而不复制长文。core/std 可运行教学代码统一放在 `packages/fly_ruler/examples/`，页面用 `<<< @/../packages/fly_ruler/examples/…` 引用其中的区域，示例测试和片段验证执行同一文件。独立子模块的文档事实源与转发规则由所属目录的 AGENTS 指向。历史材料归档到 `archive/legacy-docs/`，归档内容不进入导航、搜索、构建和示例执行。
 
-`docs/api/` 下各包目录的模块页由 `just api`（即 `uv run fr-docs gen-api`）从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或生成器 `docs/src/fly_ruler_docs/reference/generate.py` 入手。`docs/api/index.md` 是人工维护的导航入口，不属于生成器输出。新增页面必须在 `docs/.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
+`docs/api/` 下各包目录的模块页由 `just api`（即 `uv run fr-docs-dev gen-api`）从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或生成器 `docs/src/fly_ruler_docs_tools/reference/generate.py` 入手。`docs/api/index.md` 是人工维护的导航入口，不属于生成器输出。新增页面必须在 `docs/.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
 
-文档站是 `docs/` 下独立的 uv + deno + pnpm 项目：Python 工具装在 `docs/src/fly_ruler_docs/`（命令 `uv run fr-docs`），Deno 门禁脚本在 `docs/scripts/`，站点依赖用 `pnpm` 管理。验证入口：
+文档站是 `docs/` 下独立的 uv + deno + pnpm 项目：Python 工具装在 `docs/src/fly_ruler_docs_tools/`（命令 `uv run fr-docs-dev`），Deno 门禁脚本在 `docs/scripts/`，站点依赖用 `pnpm` 管理。验证入口：
 
 ```bash
 cd docs

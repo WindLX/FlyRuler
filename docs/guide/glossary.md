@@ -95,7 +95,7 @@
 | Itemark | — | 记录工作事项、事实与术语的工具，记录在 `itemark-records/`。 | [开发者手册](../dev/index.md) |
 | fr-graph | — | 随 Python 包安装的模型拓扑查看命令，读取编译模型的磁盘产物。 | [graph 组件](components/graph.md) |
 | Plot | runtime.plot | Python 定义数据与面板、浏览器编辑呈现的交互曲线比较器。 | [plot 组件](components/plot.md) |
-| Plot 呈现配置 | Presentation | 描述绘图面板布局、曲线归属与可见性、样式、标题、坐标轴设置及联动关系而不包含曲线数据的可复用配置。 | [Plot Python 运行时设计决策](../adr/0001-plot-python-runtime.md) |
+| Plot 呈现配置 | Presentation | 描述绘图面板布局、曲线归属与可见性、样式、标题、坐标轴设置及联动关系而不包含曲线数据的可复用配置。 | [Plot 实现](../dev/components/plot.md) |
 | 教学源 | source snippet | 被页面引用的可运行示例；core/std 教学源存放在 `packages/fly_ruler/examples/`。 | [文档站](components/docs.md) |
 
 ## 编译生命周期设计术语

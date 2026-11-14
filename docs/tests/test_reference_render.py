@@ -5,7 +5,7 @@ from pathlib import Path
 
 from griffe import Class, Module, TypeAlias
 
-from fly_ruler_docs.reference.generate import (
+from fly_ruler_docs_tools.reference.generate import (
     clean_field_value,
     escape_cell,
     render_internal_types,
@@ -13,8 +13,8 @@ from fly_ruler_docs.reference.generate import (
     render_operator_table,
     render_signature,
 )
-from fly_ruler_docs.reference.packages import load_package_roots
-from fly_ruler_docs.reference.public_surface import resolved
+from fly_ruler_docs_tools.reference.packages import load_package_roots
+from fly_ruler_docs_tools.reference.public_surface import resolved
 
 
 class ReferenceRenderTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 # fr_gtm.components
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 GTM 组件命名空间；定义及其配置从各自模块显式导入。
 

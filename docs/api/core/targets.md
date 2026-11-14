@@ -1,6 +1,6 @@
 # fly_ruler_core.targets
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 目标请求：选择生成形态、资源部署和本机构建设置，不持有运行实例。
 

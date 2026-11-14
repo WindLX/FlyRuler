@@ -1,6 +1,6 @@
 # fly_ruler_std.blocks.wind
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 风模型 Block：风切变、稳定风与 Dryden 湍流。
 

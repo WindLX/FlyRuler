@@ -7,7 +7,7 @@
 脚本用 `paths.runtime_python()` 解析出的解释器执行：默认是仓库根工作区的
 虚拟环境（示例依赖 core、std 与模型包），可用 `FR_RUNTIME_PYTHON` 覆盖。
 
-由 `fr-docs snippets [片段]` 调用。
+由 `fr-docs-dev snippets [片段]` 调用。
 """
 
 from __future__ import annotations

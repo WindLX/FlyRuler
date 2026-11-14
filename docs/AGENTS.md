@@ -1,11 +1,11 @@
-# fly_ruler_docs
+# FlyRuler 文档工程
 
 FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 API 文档。
 
 ## 事实源与入口
 
 - **约定**：命令以 `just --list` 为准；安装依赖 `just setup`，本地开发 `just dev`，格式化 `just fmt`，无浏览器门禁 `just check`，完整门禁 `just test`，交付 `just pre-commit`。
-- **约定**：本站是独立的 uv + deno + pnpm 项目：Python 工具用 `uv run fr-docs <子命令>`，Deno 门禁用 `deno task`，站点内容与 npm 依赖用 `pnpm`。
+- **约定**：本站是独立的 uv + deno + pnpm 项目：Python 工具用 `uv run fr-docs-dev <子命令>`，Deno 门禁用 `deno task`，站点内容与 npm 依赖用 `pnpm`。
 - **约定**：文档描述当前实现；代码和配置是实现事实源，历史过程不作为兼容说明。
 - **约定**：`graph`、`plot`、`docs` 等组件各两页：用户手册写用途、安装、使用范式、示例与排障，开发者手册写架构原理、公开接口、扩展点与验证，两页互链。`core`、`std`、`quad`、`gtm`、`f16`、`evtol`、`fly_stick`、`fly_ruler_proto` 用「概览页 + 分章」：用户侧是渐进式教程（最小可运行 → 常用选项 → 边界与常见坑 → 这一章用到的 API），开发侧是架构与实现剖析（这层做什么 → 关键数据结构与不变量 → 改这里的连带影响 → 怎么验证）；`gtm`、`fly_stick`、`fly_ruler_proto` 的章节正文事实源分别在 `../models/fr_gtm/docs/`、`../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/`，其余章节直接写在本站。
 - **约定**：侧边栏把基础设施（core、std、graph、plot、proto、fly_stick、docs）与飞行器模型（quad、gtm、f16、evtol）分成「组件」和「模型」两组，新增页按同一分组登记。
@@ -16,7 +16,7 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 - `api/` —— 模块参考由 `just api` 从源码 docstring 生成，入口 `index.md` 是人工导航；`just _drift`（或含它的 `just test`）临时生成并比较模块页，不修改本目录
 - `../packages/fly_ruler/examples/` —— core/std 教学与验证源，页面使用 `<<< @/../packages/fly_ruler/examples/…` 引用同一文件
 - `scripts/` —— Deno 门禁脚本：检查链接、正文与图示
-- `src/fly_ruler_docs/` —— Python 工具包，入口 `fr-docs`：`gen-api` 生成参考、`check-api` 检查参考覆盖面的 docstring、`check-docstrings` 检查全仓风格、`api-drift` 比较签入的生成结果、`snippets` 执行示例
+- `src/fly_ruler_docs_tools/` —— Python 工具包，入口 `fr-docs-dev`：`gen-api` 生成参考、`check-api` 检查参考覆盖面的 docstring、`check-docstrings` 检查全仓风格、`api-drift` 比较签入的生成结果、`snippets` 执行示例
 - `pyproject.toml` / `uv.lock` —— Python 工具的独立项目与锁文件，依赖用 `uv sync` 安装
 - `deno.jsonc` —— 门禁脚本的 Deno 配置：格式化、lint、类型检查与 task 定义
 - `README.md` —— 维护者说明：目录结构、8 个可见命令、门禁与退出码、写页流程与排障；与 `AGENTS.md` 一样不进站点

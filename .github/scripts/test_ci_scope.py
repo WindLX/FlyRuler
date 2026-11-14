@@ -85,7 +85,7 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual([key for key, value in checks.items() if value], ["docs"])
 
     def test_docs_python_is_also_linted(self) -> None:
-        checks = select_checks(["docs/src/fly_ruler_docs/cli.py"])
+        checks = select_checks(["docs/src/fly_ruler_docs_tools/cli.py"])
         self.assertTrue(checks["docs"])
         self.assertTrue(checks["python"])
 

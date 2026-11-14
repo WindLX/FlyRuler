@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fly_ruler_docs.reference.drift import compare_api_trees
+from fly_ruler_docs_tools.reference.drift import compare_api_trees
 
 
 class CompareApiTreesTests(unittest.TestCase):

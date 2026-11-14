@@ -1,6 +1,6 @@
 # fly_ruler_proto_python.client
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 基于 Rust `PyClient` 的面向飞机生命周期的 Python 封装。
 

@@ -1,6 +1,6 @@
 # fly_ruler_core.api.types
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 声明句柄、信号和输入值的公开类型。
 

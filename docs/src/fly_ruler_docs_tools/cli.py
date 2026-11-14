@@ -1,4 +1,4 @@
-"""`fr-docs` 命令行入口。
+"""`fr-docs-dev` 命令行入口。
 
 子命令：
 
@@ -28,8 +28,8 @@ from .site import prettier_write
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Return the `fr-docs` argument parser."""
-    parser = argparse.ArgumentParser(prog="fr-docs", description=__doc__)
+    """Return the `fr-docs-dev` argument parser."""
+    parser = argparse.ArgumentParser(prog="fr-docs-dev", description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     generate = subparsers.add_parser("gen-api", help="重新生成 docs/api")
@@ -69,7 +69,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run one `fr-docs` subcommand and return its exit code."""
+    """Run one `fr-docs-dev` subcommand and return its exit code."""
     arguments = build_parser().parse_args(argv)
     try:
         if arguments.command == "gen-api":

@@ -6,14 +6,9 @@ from pathlib import Path
 
 from griffe import Alias
 
-from fly_ruler_docs.cli import build_parser
-from fly_ruler_docs.reference.generate import generate_all
-from fly_ruler_docs.reference.packages import load_package_roots
-from fly_ruler_docs.reference.public_surface import (
-    collect_modules,
-    documented_modules,
-    public_names,
-)
+from fly_ruler_docs_tools.cli import build_parser
+from fly_ruler_docs_tools.reference.generate import generate_all
+from fly_ruler_docs_tools.reference.packages import load_package_roots
 
 
 class PackageSelectionTests(unittest.TestCase):
@@ -21,30 +16,6 @@ class PackageSelectionTests(unittest.TestCase):
         roots = load_package_roots(["fly_ruler_core"])
 
         self.assertEqual(set(roots), {"fly_ruler_core"})
-
-    def test_internal_modules_need_no_empty_export_declaration(self) -> None:
-        root = load_package_roots(["fly_ruler_core"])["fly_ruler_core"]
-        modules = {}
-        collect_modules(root, modules)
-        pages = documented_modules(root, modules)
-
-        for path in (
-            "fly_ruler_core.codegen.resources",
-            "fly_ruler_core.codegen.casadi.resources",
-            "fly_ruler_core.codegen.python",
-            "fly_ruler_core.codegen.python.templates",
-            "fly_ruler_core.integrator",
-        ):
-            with self.subTest(module=path):
-                module = modules[path]
-                self.assertIsNone(module.exports)
-                self.assertEqual(public_names(module), [])
-                self.assertNotIn(path, pages)
-
-        self.assertIn("fly_ruler_core.codegen", pages)
-        self.assertIn(
-            "BackendCapabilityError", public_names(pages["fly_ruler_core.codegen"])
-        )
 
     def test_model_subset_resolves_core_and_std_cross_package_aliases(self) -> None:
         roots = load_package_roots(["fr_gtm"])

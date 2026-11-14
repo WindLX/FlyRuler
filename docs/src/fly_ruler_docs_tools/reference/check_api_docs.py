@@ -8,7 +8,7 @@
   有非 `None` 返回标注就要有 `Returns:`；函数体里有 `raise` 就要有 `Raises:`。
 - `Examples:` 里的代码块必须带语言标注并能被 `ast.parse` 解析。
 
-由 `fr-docs check-api` 调用；`--report` 只打印缺口清单，始终返回 0。
+由 `fr-docs-dev check-api` 调用；`--report` 只打印缺口清单，始终返回 0。
 """
 
 from __future__ import annotations

@@ -3,7 +3,7 @@
 生成到临时目录，复用 `just api` 的同一套格式化入口，再逐字节比较两棵树；
 `api/index.md` 是人工导航页，不参与比较。
 
-由 `fr-docs api-drift` 调用。
+由 `fr-docs-dev api-drift` 调用。
 """
 
 from __future__ import annotations

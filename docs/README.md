@@ -7,7 +7,7 @@
 `docs/` 同时是三样东西：
 
 1. **站点**：VitePress 构建的用户手册（`guide/`）、开发者手册（`dev/`）与 API 参考（`api/`），数学公式走 KaTeX，图走 Mermaid。
-2. **生成器**：`fr-docs gen-api` 从八个 Python 包的源码 docstring 生成 `api/**`。
+2. **生成器**：`fr-docs-dev gen-api` 从八个 Python 包的源码 docstring 生成 `api/**`。
 3. **门禁集合**：链接与锚点、中文正文、Mermaid 渲染、示例脚本、API 参考覆盖面和全仓 docstring 风格。
 
 三件事都由 `just` 收口：日常只有 8 个命令，单项排障入口是 `_` 前缀的私有 recipe。
@@ -18,10 +18,10 @@
 | --- | --- | --- |
 | `guide/` | 用户手册正文 | 能 |
 | `dev/` | 开发者手册正文 | 能 |
-| `api/` | API 参考（`fr-docs gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
+| `api/` | API 参考（`fr-docs-dev gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
 | `../packages/fly_ruler/examples/` | core/std 教学脚本与页面片段来源 | 能 |
 | `scripts/` | Deno 文档门禁 | 能 |
-| `src/fly_ruler_docs/` | Python 工具包，入口 `fr-docs` | 能 |
+| `src/fly_ruler_docs_tools/` | Python 工具包，入口 `fr-docs-dev` | 能 |
 | `.vitepress/` | 站点配置、主题；`config.mts` 同时是页面导航登记处 | 能 |
 | `justfile` | 命令入口 | 能 |
 | `pyproject.toml`、`uv.lock` | Python 工具的独立 uv 项目与锁文件 | 能 |
@@ -35,7 +35,7 @@
 
 壳页与事实源的目录层级一一对应（`guide/components/proto/` ↔ `packages/fly_ruler_proto/docs/guide/`，`dev/components/proto/advanced/` ↔ `packages/fly_ruler_proto/docs/dev/advanced/`），所以 `config.mts` 关掉了 include 的 URL 重写（`markdown.include.rebaseRelativeUrls: false`）。这样正文里的 `../01-architecture.md`、`advanced/udp-session.md`、`assets/*.png` 都按壳页位置解析，既不会被指到 `docs/` 之外判成死链，也不会让截图变成站外资源；新增壳页时保持同一套层级即可，不要依赖 VitePress 的自动重写。
 
-`fr-docs` 有五个子命令：`gen-api`（生成参考）、`check-api`（公开面 docstring 覆盖）、`check-docstrings`（全仓 docstring 风格）、`api-drift`（比对签入的生成结果）、`snippets`（执行正式页面引用的包内教学脚本）。
+`fr-docs-dev` 有五个子命令：`gen-api`（生成参考）、`check-api`（公开面 docstring 覆盖）、`check-docstrings`（全仓 docstring 风格）、`api-drift`（比对签入的生成结果）、`snippets`（执行正式页面引用的包内教学脚本）。
 
 ## 快速开始
 
@@ -95,8 +95,8 @@ Markdown 格式化由 prettier 负责，`package.json` 的 `format`/`format:chec
 
 ## API 参考的修改流程
 
-1. 改 Python docstring（包括 std Plot）（Python 生成器的公开面判据在 `src/fly_ruler_docs/reference/`，覆盖面在 `packages.py` 的 `PACKAGES`）。
-2. `just api` 重新生成 Python 参考，看一遍 diff；Plot 属于 std，可使用 `uv run fr-docs gen-api --packages fly_ruler_std`。
+1. 改 Python docstring（包括 std Plot）（Python 生成器的公开面判据在 `src/fly_ruler_docs_tools/reference/`，覆盖面在 `packages.py` 的 `PACKAGES`）。
+2. `just api` 重新生成 Python 参考，看一遍 diff；Plot 属于 std，可使用 `uv run fr-docs-dev gen-api --packages fly_ruler_std`。
 3. `just check` 会跑 `check-api` 与 `check-docstrings`；`just test` 的 `_drift` 会拦住「改了源码却忘了重新生成」。
 
 `api/` 下的页面由生成器写，手工改动会在下一次生成或漂移比对时被发现（唯一例外是 `api/index.md`，它是人工导航页）。

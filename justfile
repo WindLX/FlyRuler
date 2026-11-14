@@ -104,7 +104,7 @@ test-toolkit:
 # 检查文档构建、内容、链接与 API 漂移。
 check-docs:
     cd docs && just check
-    cd docs && uv run fr-docs api-drift
+    cd docs && uv run fr-docs-dev api-drift
 
 # 文档工具单测与完整门禁：图示裁切、真实教学源执行和 API 内容漂移。
 # 需要 Chromium 和已安装 core/std 的共享解释器。

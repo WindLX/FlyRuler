@@ -1,6 +1,6 @@
 # fly_ruler_core.runtime.protocols
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 执行提供者及其数组操作协议，不持有生成器。
 

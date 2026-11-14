@@ -1,6 +1,6 @@
 # fr_gtm.init
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 从物理初值构造 GTM 向量、外部噪声与可读观测。
 

@@ -1,7 +1,7 @@
 set shell := ["bash", "-lc"]
 
 # 文档站是独立的 uv + deno + pnpm 项目：
-#   Python 工具在 src/fly_ruler_docs（入口 fr-docs），Deno 门禁在 scripts，
+#   Python 工具在 src/fly_ruler_docs_tools（入口 fr-docs-dev），Deno 门禁在 scripts，
 #   站点内容与 npm 依赖走 pnpm，Python 依赖走 uv。
 # 日常用下面 8 个命令；单项排障入口是文件末尾的 _ 前缀私有 recipe（不在 just --list 里）。
 # 目录结构与更多说明见 README.md（面向维护者）与 AGENTS.md（硬约束）。
@@ -10,7 +10,7 @@ default:
     @just --list
 
 # 一次性装齐两套依赖：pnpm 按 pnpm-lock.yaml 装站点依赖（CI 同款 --frozen-lockfile），
-# uv 按 uv.lock 建 .venv 并安装 fr-docs。克隆仓库后、或 package.json / pyproject.toml 变化后执行。
+# uv 按 uv.lock 建 .venv 并安装 fr-docs-dev。克隆仓库后、或 package.json / pyproject.toml 变化后执行。
 
 # 安装站点与工具依赖（pnpm + uv）
 setup:
@@ -32,7 +32,7 @@ fmt:
 
 # 重新生成 docs/api（会写文件）
 api:
-    uv run fr-docs gen-api
+    uv run fr-docs-dev gen-api
 
 # VitePress 热更新开发服务器：改 Markdown 立即生效，不需要重新构建或重启。
 
@@ -76,7 +76,7 @@ test: check _diagrams _snippets _drift
 pre-commit: test
 
 # ───────── 单项入口（私有，不在 just --list 里）─────────
-# 排障时单独跑某一项用这些；也可以直接调底层命令（deno task …／uv run fr-docs …）。
+# 排障时单独跑某一项用这些；也可以直接调底层命令（deno task …／uv run fr-docs-dev …）。
 
 # 子模块正文按相对路径引用 assets/ 下的截图，而这些目录不在本仓跟踪范围内：
 # 构建前从子模块正文同级的 docs/guide/assets/ 复制过来，事实源始终在子模块里。
@@ -101,21 +101,21 @@ _diagrams:
 
 # 执行正式页面引用的包内教学脚本
 _snippets:
-    uv run fr-docs snippets
+    uv run fr-docs-dev snippets
 
 # 公开面 docstring 完整度；有缺口返回 1
 _api:
-    uv run fr-docs check-api
+    uv run fr-docs-dev check-api
 
 # 全仓 docstring 风格；有问题返回 1
 _docstrings:
-    uv run fr-docs check-docstrings
+    uv run fr-docs-dev check-docstrings
 
 # 只报告 API 与 docstring 缺口，不当作失败
 _report:
-    uv run fr-docs check-api --report
-    uv run fr-docs check-docstrings --report
+    uv run fr-docs-dev check-api --report
+    uv run fr-docs-dev check-docstrings --report
 
 # 签入的 docs/api 与源码生成结果逐字节比对（不写盘）
 _drift:
-    uv run fr-docs api-drift
+    uv run fr-docs-dev api-drift

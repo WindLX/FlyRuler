@@ -1,6 +1,6 @@
 # fly_ruler_core.backends
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 提供内置生成后端和文件草稿扩展协议。
 

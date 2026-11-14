@@ -5,7 +5,7 @@
 类的运算符（`+`、`@`、`>>`…）汇总成一张运算符表。
 
 Graph/Plot 的公开 Python 接口与其他 std 工具使用同一生成流程。
-由 `fr-docs gen-api` 调用，生成结果经 prettier 格式化后提交。
+由 `fr-docs-dev gen-api` 调用，生成结果经 prettier 格式化后提交。
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ OPERATOR_SYMBOLS: Final[dict[str, str]] = {
     "__exit__": "with 退出",
 }
 NOTE: Final = (
-    "> 本页由 `fr-docs gen-api` 从源码 docstring 生成，"
+    "> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，"
     "请勿手工编辑；重新生成执行 `just api`。"
 )
 

@@ -8,9 +8,9 @@ from griffe import Module
 DOCS_SOURCE = Path(__file__).resolve().parents[4] / "docs" / "src"
 sys.path.insert(0, str(DOCS_SOURCE))
 
-from fly_ruler_docs.reference.generate import render_page  # noqa: E402
-from fly_ruler_docs.reference.packages import load_package_roots  # noqa: E402
-from fly_ruler_docs.reference.public_surface import (  # noqa: E402
+from fly_ruler_docs_tools.reference.generate import render_page  # noqa: E402
+from fly_ruler_docs_tools.reference.packages import load_package_roots  # noqa: E402
+from fly_ruler_docs_tools.reference.public_surface import (  # noqa: E402
     collect_modules,
     documented_modules,
     page_path,

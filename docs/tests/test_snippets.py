@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fly_ruler_docs.runtime import snippets
+from fly_ruler_docs_tools.runtime import snippets
 
 
 class SnippetSelectionTests(unittest.TestCase):

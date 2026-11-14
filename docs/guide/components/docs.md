@@ -1,6 +1,6 @@
 # docs：文档站与门禁
 
-`docs/` 是这个文档站的源码：用户手册在 `docs/guide/`，开发者手册在 `docs/dev/`，公共 API 参考由 `uv run fr-docs gen-api` 从源码 docstring 生成并写入 `docs/api/`，core/std 教学脚本保存在 `packages/fly_ruler/examples/` 并由页面直接引用，门禁脚本放在 `docs/scripts/`（Deno）与 `docs/src/fly_ruler_docs/`（Python）。站点用 VitePress 构建，数学公式走 KaTeX，图示走 Mermaid，一套 `just` 入口覆盖写作、构建、预览与门禁。读完这页你能在本地起站点、写一页并把它接进门禁，再按报错定位到具体环节。
+`docs/` 是这个文档站的源码：用户手册在 `docs/guide/`，开发者手册在 `docs/dev/`，公共 API 参考由 `uv run fr-docs-dev gen-api` 从源码 docstring 生成并写入 `docs/api/`，core/std 教学脚本保存在 `packages/fly_ruler/examples/` 并由页面直接引用，门禁脚本放在 `docs/scripts/`（Deno）与 `docs/src/fly_ruler_docs_tools/`（Python）。站点用 VitePress 构建，数学公式走 KaTeX，图示走 Mermaid，一套 `just` 入口覆盖写作、构建、预览与门禁。读完这页你能在本地起站点、写一页并把它接进门禁，再按报错定位到具体环节。
 
 ## 用途
 
@@ -31,7 +31,7 @@ cd docs
 just setup     # CI=true pnpm install --frozen-lockfile && uv sync
 ```
 
-`docs/package.json` 固定 VitePress `2.0.0-alpha.20`，并声明 Mermaid、KaTeX、`markdown-it-texmath`、Prettier 与 Vue 的版本；`docs/pyproject.toml` 声明 `fr-docs` 命令与 griffe 依赖；Deno 任务定义在 `docs/deno.jsonc`。
+`docs/package.json` 固定 VitePress `2.0.0-alpha.20`，并声明 Mermaid、KaTeX、`markdown-it-texmath`、Prettier 与 Vue 的版本；`docs/pyproject.toml` 声明 `fr-docs-dev` 命令与 griffe 依赖；Deno 任务定义在 `docs/deno.jsonc`。
 
 ## 使用范式
 

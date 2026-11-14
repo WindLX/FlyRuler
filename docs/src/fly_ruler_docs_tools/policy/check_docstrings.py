@@ -10,7 +10,7 @@
 扫描范围是 git 管理的 Python 文件（含各 submodule），并覆盖未跟踪的新文件；
 没有 git 时退回遍历工作树。
 
-由 `fr-docs check-docstrings` 调用；`--report` 只打印清单，始终返回 0。
+由 `fr-docs-dev check-docstrings` 调用；`--report` 只打印清单，始终返回 0。
 """
 
 from __future__ import annotations

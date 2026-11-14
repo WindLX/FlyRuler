@@ -1,6 +1,6 @@
 # fly_ruler_core.codegen.protocols
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 目标文件生成协议；不依赖编译器编排或执行提供者。
 

@@ -1,6 +1,6 @@
 # fly_ruler_core
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 FlyRuler 模型准备、目标生成、产物读取与工程导出入口。
 

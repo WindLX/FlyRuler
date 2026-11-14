@@ -1,6 +1,6 @@
 # docs 实现：站点结构、工具链与门禁
 
-`docs/` 既是独立的 VitePress 工程，也是文档门禁的所在地，整体按独立项目组织：Python 工具收在 `docs/src/fly_ruler_docs/`，对外只有 `fr-docs` 一个命令；Deno 与 TypeScript 门禁留在 `docs/scripts/`；站点内容、构建与内容格式化交给 pnpm。这页说明页面怎么组织、工具怎么分层、改一处要动哪些文件、跑哪些验证。使用方式见 [docs 组件](../../guide/components/docs.md)。
+`docs/` 既是独立的 VitePress 工程，也是文档门禁的所在地，整体按独立项目组织：Python 工具收在 `docs/src/fly_ruler_docs_tools/`，对外只有 `fr-docs-dev` 一个命令；Deno 与 TypeScript 门禁留在 `docs/scripts/`；站点内容、构建与内容格式化交给 pnpm。这页说明页面怎么组织、工具怎么分层、改一处要动哪些文件、跑哪些验证。使用方式见 [docs 组件](../../guide/components/docs.md)。
 
 ## 架构原理
 
@@ -9,7 +9,7 @@ flowchart LR
     sources["docs/guide/、docs/dev/、docs/api/<br/>packages/fly_ruler/examples/"] --> site["VitePress + config.mts<br/>KaTeX 与 Mermaid"]
     site --> dist["docs/.vitepress/dist"]
     dist --> tsgate["scripts/check_links.ts<br/>check_prose.ts、check_diagrams.ts"]
-    sources --> tools["fr-docs<br/>gen-api、check-api、api-drift<br/>check-docstrings、snippets"]
+    sources --> tools["fr-docs-dev<br/>gen-api、check-api、api-drift<br/>check-docstrings、snippets"]
     tsgate --> entry["cd docs && just check / just test"]
     tools --> entry
 ```
@@ -20,7 +20,7 @@ flowchart LR
 
 主题在 `docs/.vitepress/theme/`：`index.ts` 继承默认主题并全局注册 `Mermaid` 组件；`components/Mermaid.vue` 解出 base64 后的图源码，调用 `mermaid.render` 写入容器，渲染失败时输出 `<pre class="flyruler-mermaid-source">` 作为回退块；`style.css` 覆盖图内节点行高，让 Mermaid 的度量与 VitePress 的正文行高对齐，避免标签最后一行被节点边框裁掉。
 
-工具分成两半。Deno 一半读构建产物：`docs/scripts/check_links.ts` 校验链接、锚点、片段源、资源与页面登记，`check_prose.ts` 校验中文正文，`check_diagrams.ts` 用 Chromium 量 Mermaid 标签是否被裁剪。Python 一半读包源码与正式页面引用的包内教学脚本；core/std 页面片段与可运行示例统一来自 `packages/fly_ruler/examples/`，由包内 `test-examples` 负责回归。`fr-docs` 的检查子命令按职责分层：
+工具分成两半。Deno 一半读构建产物：`docs/scripts/check_links.ts` 校验链接、锚点、片段源、资源与页面登记，`check_prose.ts` 校验中文正文，`check_diagrams.ts` 用 Chromium 量 Mermaid 标签是否被裁剪。Python 一半读包源码与正式页面引用的包内教学脚本；core/std 页面片段与可运行示例统一来自 `packages/fly_ruler/examples/`，由包内 `test-examples` 负责回归。`fr-docs-dev` 的检查子命令按职责分层：
 
 - `cli.py` 只解析参数、调用对应入口、把 `ToolUnavailableError` 转成退出码 2；`errors.py` 定义该异常。
 - `paths.py` 集中所有相对路径与 runtime 解释器定位，`site.py` 是唯一的 prettier 调用点，两者被其余模块共用。
@@ -37,31 +37,31 @@ flowchart LR
 | `cd docs && just dev` | 起本地开发服务器 | `pnpm docs:dev` |
 | `cd docs && just _build` | 生成生产构建 | `pnpm docs:build`，产物在 `docs/.vitepress/dist` |
 | `cd docs && just preview` | 预览构建结果 | `pnpm docs:preview` |
-| `cd docs && just api` | 从 Python 签名与 docstring 生成 API 参考 | `fr-docs gen-api`，生成器内部用同一 prettier 入口格式化 |
-| `cd docs && just _drift` | 校验生成页与源码同步 | `fr-docs api-drift`，临时目录内重新生成后逐字节比较，不改 `docs/api/` |
+| `cd docs && just api` | 从 Python 签名与 docstring 生成 API 参考 | `fr-docs-dev gen-api`，生成器内部用同一 prettier 入口格式化 |
+| `cd docs && just _drift` | 校验生成页与源码同步 | `fr-docs-dev api-drift`，临时目录内重新生成后逐字节比较，不改 `docs/api/` |
 | `cd docs && just check` | 无浏览器门禁 | `_build`、`pnpm run format:check`、`deno fmt --check`、`deno task lint`、`deno task check`、`ruff check`、`ruff format --check`、`mypy`、`_links`、`_prose`、`_api`、`_docstrings` |
 | `cd docs && just test` | 完整文档门禁 | `check`、`_diagrams`、`_snippets`、`_drift`；core/std 示例另由包内 `test-examples` 覆盖 |
 | `cd docs && just pre-commit` | 交付前入口 | `check`、`test` |
 | `cd docs && just _links` | 查链接、锚点、片段源与页面登记 | `deno task test-links`，需先 `just _build` |
 | `cd docs && just _prose` | 查中文正文 | `deno task test-prose` |
 | `cd docs && just _diagrams` | 查 Mermaid 渲染 | `deno task test-diagrams`，需先 `just _build`，需要 Chromium |
-| `cd docs && just _snippets` | 执行正式页面引用的包内教学脚本 | `fr-docs snippets` |
-| `cd docs && just _api` | 查 API 参考的 docstring 完整度 | `fr-docs check-api` |
-| `cd docs && just _docstrings` | 查全仓 docstring 风格 | `fr-docs check-docstrings` |
+| `cd docs && just _snippets` | 执行正式页面引用的包内教学脚本 | `fr-docs-dev snippets` |
+| `cd docs && just _api` | 查 API 参考的 docstring 完整度 | `fr-docs-dev check-api` |
+| `cd docs && just _docstrings` | 查全仓 docstring 风格 | `fr-docs-dev check-docstrings` |
 | `cd docs && just _report` | 只报告不失败 | 对应子命令加 `--report` |
 | 主仓根 `just check-docs`、`just test-docs` | 主仓聚合入口 | `check-docs` 执行站点门禁与 API 漂移；`test-docs` 再执行工具单测、图示和教学脚本 |
 
 表中 `_` 前缀的命令是私有 recipe，不在 `just --list` 里，供单项排障单独调用。
 
-`fr-docs` 的五个子命令是唯一入口，不直接调用包内模块：
+`fr-docs-dev` 的五个子命令是唯一入口，不直接调用包内模块：
 
 | 子命令 | 作用 | 关键参数 |
 | --- | --- | --- |
-| `fr-docs gen-api` | 生成 `docs/api/` | `--output PATH` 换输出目录，`--no-format` 跳过 prettier |
-| `fr-docs check-api` | 检查参考覆盖面的 docstring 缺口 | `--report` 只报告 |
-| `fr-docs check-docstrings` | 检查全仓 docstring 风格 | `--report` 只报告 |
-| `fr-docs api-drift` | 比较签入的参考与当前源码 | 无 |
-| `fr-docs snippets` | 执行正式页面引用的包内教学脚本 | 可选 pattern 过滤；core/std 源码见 `packages/fly_ruler/examples/` |
+| `fr-docs-dev gen-api` | 生成 `docs/api/` | `--output PATH` 换输出目录，`--no-format` 跳过 prettier |
+| `fr-docs-dev check-api` | 检查参考覆盖面的 docstring 缺口 | `--report` 只报告 |
+| `fr-docs-dev check-docstrings` | 检查全仓 docstring 风格 | `--report` 只报告 |
+| `fr-docs-dev api-drift` | 比较签入的参考与当前源码 | 无 |
+| `fr-docs-dev snippets` | 执行正式页面引用的包内教学脚本 | 可选 pattern 过滤；core/std 源码见 `packages/fly_ruler/examples/` |
 
 门禁没有豁免清单：两条 docstring 门禁逐条报告缺失的摘要、`Args:`、`Returns:` 等小节，发现任何一条就以退出码 1 结束，`--report` 只打印不判失败。`check_diagrams.ts` 缺构建产物或缺浏览器时按环境缺失处理，打印原因并以退出码 2 结束，因此不会再出现「跳过校验却看起来通过」。
 
@@ -74,10 +74,10 @@ flowchart LR
 | **改主题、`Mermaid` 组件或样式**：`docs/.vitepress/theme/` | `cd docs && just _build && just _diagrams` |
 | **修改 core/std 教学脚本或片段**：`packages/fly_ruler/examples/` | `cd packages/fly_ruler && just test-examples`；主线可用 `--backend all --output <目录>`，std workflow 用 `--output <目录>` |
 | **改链接、正文或图示门禁**：`docs/scripts/check_links.ts`、`check_prose.ts`、`check_diagrams.ts` | `cd docs && just _links`、`just _prose`、`just _diagrams`；脚本改动先过 `deno task lint` 与 `deno task check` |
-| **改 API 参考生成器**：`docs/src/fly_ruler_docs/reference/generate.py` | `cd docs && just api`，再 `cd docs && just _drift` |
-| **改 docstring 规则**：`docs/src/fly_ruler_docs/policy/style_rules.py`、`check_docstrings.py`、`reference/check_api_docs.py` | `cd docs && just _api`、`just _docstrings`，必要时加 `--report` |
-| **改参考覆盖范围**：`docs/src/fly_ruler_docs/reference/packages.py` 的 `PACKAGES` 与 `public_surface.py` | `cd docs && just api && just _drift`，确认页面增减符合预期 |
-| **新增工具子命令**：`docs/src/fly_ruler_docs/cli.py` | `cd docs && uv run fr-docs --help`，再跑 `just check` |
+| **改 API 参考生成器**：`docs/src/fly_ruler_docs_tools/reference/generate.py` | `cd docs && just api`，再 `cd docs && just _drift` |
+| **改 docstring 规则**：`docs/src/fly_ruler_docs_tools/policy/style_rules.py`、`check_docstrings.py`、`reference/check_api_docs.py` | `cd docs && just _api`、`just _docstrings`，必要时加 `--report` |
+| **改参考覆盖范围**：`docs/src/fly_ruler_docs_tools/reference/packages.py` 的 `PACKAGES` 与 `public_surface.py` | `cd docs && just api && just _drift`，确认页面增减符合预期 |
+| **新增工具子命令**：`docs/src/fly_ruler_docs_tools/cli.py` | `cd docs && uv run fr-docs-dev --help`，再跑 `just check` |
 | **新增门禁或入口**：`docs/justfile`、`docs/deno.jsonc`，以及在根 `justfile` 接上 `check-docs` 与 `test-docs` | 主仓根 `just check-docs`、`just test-docs` |
 
 ## 验证
@@ -92,7 +92,7 @@ flowchart LR
 | 主仓根 `just test-docs` | `check-docs` 加工具单测、图示和教学脚本 |
 | `.github/workflows/check-workspace.yml` | 文档改动时在远程跑格式检查与生产构建；完整内容、API 漂移、教学脚本和图示回归在本地完成 |
 
-`just check` 不依赖浏览器，`just test` 才跑图示门禁，远程只执行格式检查与生产构建，因此完整文档验收在本地装有 Chromium 的机器上执行；缺浏览器时 `just _diagrams` 以退出码 2 报环境缺失，不会被误读成通过。链接与图示门禁都读 `docs/.vitepress/dist`，缺产物时报「找不到构建产物 dist/，请先执行 `just _build`」。`check_prose.ts` 只扫 `docs/guide/`、`docs/dev/` 与首页，`docs/api/` 的生成内容不参与；`fr-docs check-docstrings`（`docs/src/fly_ruler_docs/policy/check_docstrings.py`）扫全仓 `.py` 与 `.pyi`，跳过虚拟环境、缓存与构建目录。
+`just check` 不依赖浏览器，`just test` 才跑图示门禁，远程只执行格式检查与生产构建，因此完整文档验收在本地装有 Chromium 的机器上执行；缺浏览器时 `just _diagrams` 以退出码 2 报环境缺失，不会被误读成通过。链接与图示门禁都读 `docs/.vitepress/dist`，缺产物时报「找不到构建产物 dist/，请先执行 `just _build`」。`check_prose.ts` 只扫 `docs/guide/`、`docs/dev/` 与首页，`docs/api/` 的生成内容不参与；`fr-docs-dev check-docstrings`（`docs/src/fly_ruler_docs_tools/policy/check_docstrings.py`）扫全仓 `.py` 与 `.pyi`，跳过虚拟环境、缓存与构建目录。
 
 ## 相关页面
 

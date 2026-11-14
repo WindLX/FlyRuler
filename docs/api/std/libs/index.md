@@ -1,6 +1,6 @@
 # fly_ruler_std.libs
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 无状态工程函数的导航命名空间，具体公开能力由各功能模块声明。
 

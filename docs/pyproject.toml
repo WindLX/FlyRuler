@@ -1,12 +1,12 @@
 [project]
-name = "fly-ruler-docs"
+name = "fly-ruler-docs-tools"
 version = "0.1.0"
 description = "FlyRuler 文档站的门禁与生成工具"
 requires-python = ">=3.12"
 dependencies = ["griffe>=2.3.0"]
 
 [project.scripts]
-fr-docs = "fly_ruler_docs.cli:main"
+fr-docs-dev = "fly_ruler_docs_tools.cli:main"
 
 [dependency-groups]
 dev = ["mypy>=1.11", "ruff>=0.6"]

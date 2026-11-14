@@ -1,6 +1,6 @@
 # fr_gtm.system
 
-> 本页由 `fr-docs gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
+> 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
 GTM 顶层接线，使用 NED 导航系与 FRD 机体系。
 
