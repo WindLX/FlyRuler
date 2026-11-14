@@ -150,7 +150,7 @@ export default defineConfig({
           { text: "术语表", link: "/guide/glossary" },
           {
             text: "错误与排障",
-            link: "/guide/components/core/07-troubleshooting",
+            link: "/errors/",
           },
         ],
       },
@@ -492,6 +492,16 @@ export default defineConfig({
             { text: "按任务与难度选择", link: "/examples/" },
             { text: "一阶响应", link: "/guide/quickstart" },
             { text: "混合系统与记录", link: "/guide/tutorials/hybrid-system" },
+          ],
+        },
+      ],
+      "/errors/": [
+        {
+          text: "错误与诊断",
+          items: [
+            { text: "查找错误", link: "/errors/" },
+            { text: "Python 稳定错误码", link: "/errors/python" },
+            { text: "模型检查诊断", link: "/errors/model-checks" },
           ],
         },
       ],
@@ -840,7 +850,6 @@ export default defineConfig({
           text: "API 参考",
           items: [{ text: "概述", link: "/api/" }],
         },
-        { text: "Plot 脚本（TypeScript）", items: apiSidebar("plot") },
         { text: "fly_ruler_core", items: apiSidebar("core") },
         { text: "fly_ruler_std", items: apiSidebar("std") },
         { text: "fly_ruler_docs", items: apiSidebar("docs") },

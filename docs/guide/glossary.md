@@ -31,11 +31,11 @@
 
 | 术语 | 英文别名 | 定义 | 首次出现 |
 | --- | --- | --- | --- |
-| 编译 | compile | 把声明好的模型变成某个后端上可执行函数的过程，分结构检查、代码生成与包装三步。 | [编译与后端](concepts/compilation.md) |
+| 编译 | compile | 将模型声明准备为模型程序、为明确目标生成文件，再绑定运行实例的过程。 | [编译与后端](concepts/compilation.md) |
 | 编译编排 | compiler | 准备模型程序并为明确目标生成目标程序的模块。 | [编译与后端](concepts/compilation.md) |
 | 模型设置 | ModelSettings | 随模型程序保存的积分器、步长与 SO(3) 积分设置。 | [编译与后端](concepts/compilation.md) |
 | 后端 | backend | 为生成函数提供数组操作与代码生成实现；内置 NumPy、CasADi、JAX target 由 `targets` 选择。 | [编译与后端](concepts/compilation.md) |
-| 降级 | lowering | 把编译计划翻译成某个后端代码的步骤。 | [编译与后端](concepts/compilation.md) |
+| 降层 | lowering | 把编译计划翻译成某个后端代码的步骤。 | [编译与后端](concepts/compilation.md) |
 | 积分器 | integrator | 连续状态的推进方法，教学示例用 Euler。 | [编译与后端](concepts/compilation.md) |
 | 步长 | dt | 一次调用推进的时间长度。 | [混合状态与输出时序](concepts/state-timing.md) |
 | 编译产物 | artifact | 编译后落盘的模型描述、计划与后端代码集合。 | [编译与后端](concepts/compilation.md) |
@@ -46,22 +46,22 @@
 | 依赖裁切 | prune_unused | 代码生成前按执行入口去掉不可达表达式根的策略，默认开启，不做代数化简，也不替代后端自身的优化。 | [编译与后端](components/core/03-compile.md) |
 | 优化报告 | OptimizationReport | 从编译产物模型上读取的只读裁切结果：开关、各入口的表达式根数量与已移除分支。 | [编译与后端](components/core/03-compile.md) |
 | 执行函数 | discrete_fn | 每次调用推进一步的入口，输入 `(t, x, xd, u, p)`，返回新的状态、输出与派生量。 | [混合系统实作](tutorials/hybrid-system.md) |
-| 诊断 | diagnostic | 编译期收集到的结构问题说明，汇总后以 `ValueError` 抛出。 | [core 组件](components/core.md) |
+| 诊断 | diagnostic | 包含级别、标识、消息和位置的模型检查结果；公共模型准备入口把错误汇总为 `ValueError`。 | [错误参照](../errors/index.md) |
 
 ## 执行与数据
 
 | 术语 | 英文别名 | 定义 | 首次出现 |
 | --- | --- | --- | --- |
-| 记录器 | Recorder | 把每一步的状态、输出与输入写成 Parquet 的工具。 | [记录与回读](runtime/recording.md) |
+| 记录器 | Recorder | 将每步显式传入的样本收集到内存、并可保存为 Parquet 的对象。 | [记录与回读](runtime/recording.md) |
 | 异步记录器 | AsyncRecorder | 在后台线程写盘、避免阻塞循环的记录器。 | [记录与回读](runtime/recording.md) |
 | 回读 | Loader | 按完整路径把记录文件读回数组与表格的对象。 | [记录与回读](runtime/recording.md) |
 | 记录文件 | filename | 一批记录的数据文件与同名元数据，文件名由记录时给出。 | [记录与回读](runtime/recording.md) |
 | 元数据 | metadata | 记录文件旁描述列名、单位与时间范围的 JSON。 | [记录与回读](runtime/recording.md) |
-| Parquet | — | 记录使用的列式文件格式，Plot 与 DuckDB 直接读取。 | [记录与回读](runtime/recording.md) |
+| Parquet | — | 记录使用的列式文件格式，由 Loader 读回后可交给 Plot 画线。 | [记录与回读](runtime/recording.md) |
 | 仿真循环 | loop | 按固定频率推进模型的运行设施，分同步与实时两种。 | [std 组件](components/std.md) |
 | 实时循环 | AsyncRealtimeLoop | 按真实时间推进的循环，配合超限策略使用。 | [std 组件](components/std.md) |
 | 超限策略 | OverrunPolicy | 一步没有按时跑完时继续、跳过还是报错的选择。 | [std 组件](components/std.md) |
-| 配平 | trim | 求一组状态与输入使合力与力矩为零的过程。 | [std 组件](components/std.md) |
+| 配平 | trim | 求满足指定稳态条件和约束的状态、输入及参数工作点的过程。 | [std 组件](components/std.md) |
 | 线性化 | linearize | 在某个工作点求系统矩阵的过程。 | [std 组件](components/std.md) |
 | 状态空间 | state space | 用 `A`、`B`、`C`、`D` 描述线性系统的形式。 | [std 组件](components/std.md) |
 | 传递函数 | transfer function | 用分子分母多项式描述线性系统的形式。 | [std 组件](components/std.md) |
@@ -84,8 +84,8 @@
 
 | 术语 | 英文别名 | 定义 | 首次出现 |
 | --- | --- | --- | --- |
-| 统一发行名 | fly-ruler | 一次安装提供 core、std，以及 std 中的 Graph 与 Plot。 | [能做什么](index.md) |
-| 导入名 | import name | Python 侧实际导入的包名，当前保留 `fly_ruler_core` 与 `fly_ruler_std`。 | [能做什么](index.md) |
+| 统一发行名 | fly-ruler | 一次安装提供 core、std、Docs，以及 std 中的 Graph 与 Plot。 | [能做什么](index.md) |
+| 导入名 | import name | Python 侧实际导入的包名，当前包括 `fly_ruler_core`、`fly_ruler_std` 和 `fly_ruler_docs`。 | [能做什么](index.md) |
 | 模型包 | model package | 描述某一具体飞行器的包，例如 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。 | [能做什么](index.md) |
 | 工作区 | workspace | uv 管理多个包与模型的仓库结构，见主仓根目录的 `README.md`。 | [开发者手册](../dev/index.md) |
 | 子模块 | submodule | 独立维护、通过 git submodule 引入的仓库：proto、PX4、fly_stick、viz。 | [开发者手册](../dev/index.md) |
@@ -98,9 +98,9 @@
 | Plot 呈现配置 | Presentation | 描述绘图面板布局、曲线归属与可见性、样式、标题、坐标轴设置及联动关系而不包含曲线数据的可复用配置。 | [Plot 实现](../dev/components/plot.md) |
 | 教学源 | source snippet | 被页面引用的可运行示例；core/std 教学源存放在 `packages/fly_ruler/examples/`。 | [文档站](components/docs.md) |
 
-## 编译生命周期设计术语
+## 编译生命周期对象
 
-以下术语用于[系统架构与阶段契约](../dev/components/core/19-system-architecture.md)，设计中的目标名称与现行类名分开解释。
+声明结束交付模型声明，准备结束交付模型程序，目标生成结束交付目标程序；运行实例在绑定时创建。阶段职责见[系统架构](../dev/components/core/19-system-architecture.md)，使用流程见[编译与后端](concepts/compilation.md)。
 
 | 术语 | 英文别名 | 定义 |
 | --- | --- | --- |
@@ -112,8 +112,18 @@
 | 运行实例 | RuntimeInstance | 已绑定目标函数、后端运行对象、求值工作区和资源所有权的一次运行上下文。 |
 | 操作上下文 | OperationContext | 本次编译或导出使用的显式 store、缓存模式与报告呈现设置，不属于模型数值语义。 |
 
+## 按生命周期查 API
+
+- 声明交付：[`ModelDeclaration`](../api/core/model/declaration.md)。
+- 准备交付：[`ModelProgram`](../api/core/model/program.md) 与 [`ModelDescription`](../api/core/model/description.md)。
+- 目标交付：[`TargetProgram`](../api/core/artifacts/target.md) 与 [`TargetDescription`](../api/core/artifacts/target.md#targetdescription)。
+- 运行绑定：[`RuntimeInstance`](../api/core/runtime/index.md) 与 [`runtime.bind`](../api/core/runtime/loading.md#bind)。
+- 操作策略：[`OperationContext`](../api/core/operation.md)。
+
 ## 相关页面
 
 - [能做什么](index.md)：各组件的分工与阅读路线
 - [混合系统实作](tutorials/hybrid-system.md)：术语在完整流程里的实际用法
 - [开发者手册](../dev/index.md)：仓库分层与验证入口
+- [API 参考](../api/index.md)：从概念定位公开签名
+- [错误与诊断](../errors/index.md)：按错误标识和触发阶段定位问题

@@ -50,6 +50,7 @@ python packages/fly_ruler/examples/mainline/hybrid_system.py --backend numpy --o
 
 | 想解决的问题 | 源码 | 预期结果与讲解 |
 | --- | --- | --- |
+| 复现错误并修复 | `core/error_contracts.py` | 连接维度错误、两个 Python 稳定码与修复后的 `[2.0]`；[错误参照](../errors/index.md) |
 | 声明、配置、连线与元数据 | `core/dsl.py`、`core/authoring.py` | 层级系统可编译，端口形状与公开句柄可检查；[声明模型](../guide/components/core/01-declare.md) |
 | 表达式与数组数学 | `core/expressions.py`、`core/math_shapes.py`、`core/math_elementwise.py`、`core/math_logic.py`、`core/math_linear_algebra.py` | 校验形状、有效域、条件表达式和线性求解；[Signal 数学](../guide/components/core/09-signal-math.md) |
 | 插值与稀疏矩阵表 | `core/resources.py`、`core/resources_cubic.py`、`core/sparse.py` | 核对表值、导数和归档恢复；稀疏示例输出 `[0.5, 6.0]`；[表达式与资源](../guide/components/core/02-expressions.md) |

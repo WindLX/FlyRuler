@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | `guide/` | 用户手册正文，包含快速上手和混合系统实作 | 能 |
 | `examples/` | 按任务、难度和依赖索引真实教学源，参与格式、链接、正文和片段检查 | 能 |
+| `errors/` | Python 错误码、Rust 模型检查诊断与无编号排障入口，复现引用同一教学源 | 能 |
 | `dev/` | 开发者手册正文 | 能 |
 | `api/` | API 参考（`fr-docs-dev gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
 | `../packages/fly_ruler/examples/` | core/std 教学脚本与页面片段来源 | 能 |

@@ -25,6 +25,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
         ("core/compilation_resources.py", ("--output", "output")),
         ("core/casadi_blocks.py", ("--output", "output")),
         ("core/sparse.py", ("--output", "output")),
+        ("core/error_contracts.py", ()),
     ],
 )
 def test_delivered_example_runs_without_repository_outputs(

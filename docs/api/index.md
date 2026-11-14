@@ -2,13 +2,16 @@
 
 这里是 FlyRuler 公开接口的完整参考，覆盖 Python 接口，包括 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_docs`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
 
-参考页由 `uv run fr-docs-dev gen-api` 从 Python 源码静态解析签名与 docstring，重新生成并格式化执行：
+## 从任务找到接口
 
-```bash
-cd docs && just api
-```
-
-参考对应当前源码；已发布版本的接口以对应版本源码为准。需要按任务组织的过程说明请看[用户手册](../guide/)；要理解实现分层与源码位置请看[开发者手册](../dev/)。
+| 要做什么 | 查阅入口 | 先看教程 |
+| --- | --- | --- |
+| 声明状态、参数、方程与连接 | [声明 API](core/api/index.md) | [声明式建模](../guide/concepts/modeling.md) |
+| 准备、生成、绑定和保存模型 | [编译与资源接口](#编译、求值与资源接口) | [编译与后端](../guide/concepts/compilation.md) |
+| 推进一步、构造或读取变量 | [运行实例](core/runtime/index.md) | [运行与变量视图](../guide/components/core/04-run.md) |
+| 保存和回读仿真数据 | [记录 API](std/runtime/record/index.md) | [记录与回读](../guide/runtime/recording.md) |
+| 打开本地文档、后台管理服务 | [Docs start / serve / DocsServer](docs/server.md) | [文档阅读服务](../guide/components/docs.md) |
+| 根据异常定位失败 | [错误与诊断](#错误与诊断) | [错误参照](../errors/index.md) |
 
 ## Plot Python 接口
 
@@ -28,7 +31,7 @@ cd docs && just api
 | `fly_ruler_proto_python` | [proto](./proto/) | 与 Godot 视景之间的协议类型与客户端 |
 | `fly_stick` | [fly_stick](./fly_stick/) | 实体手柄设备的读取接口 |
 
-`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。[Graph Python API](./std/runtime/graph/) 收录 `serve`、`start` 与 `GraphServer`；CLI、HTTP 与构建职责见 [Graph 开发者手册](../dev/components/graph.md)。[文档阅读 API](./docs/) 收录 `serve`、`start` 与 `DocsServer`；维护工程接口见 [Docs 开发者手册](../dev/components/docs.md)；Plot 的 View、Panel、Presentation 与网页入口属于 std，HTTP 与构建职责见 [Plot 开发者手册](../dev/components/plot.md)。
+`fly_ruler_core`、`fly_ruler_std` 与 `fly_ruler_docs` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。[Graph Python API](./std/runtime/graph/) 收录 `serve`、`start` 与 `GraphServer`；CLI、HTTP 与构建职责见 [Graph 开发者手册](../dev/components/graph.md)。[文档阅读 API](./docs/) 收录 `serve`、`start` 与 `DocsServer`；维护工程接口见 [Docs 开发者手册](../dev/components/docs.md)；Plot 的 View、Panel、Presentation 与网页入口属于 std，HTTP 与构建职责见 [Plot 开发者手册](../dev/components/plot.md)。
 
 ## 用户算子接口
 
@@ -48,12 +51,26 @@ cd docs && just api
 | 步初/步末离散更新 | [`next_step`](./core/api/index.md#next_step)：每条规则的 `sample_at` |
 | 固定表与动态稀疏乘积 | [`matrix_table`](./core/api/index.md#resource-matrix_table)、[`matrix`](./core/api/index.md#math-matrix)、[`interpolator`](./core/api/index.md#resource-interpolator) |
 
+## 错误与诊断
+
+- [`BackendCapabilityError`](core/codegen/index.md#backendcapabilityerror)：目标无法实现合法算子的语义；[复现与修复](../errors/python.md#目标不支持算子语义)。
+- [`OperatorError`](core/model/operators.md#operatorerror)：定义、后端提供者或能力不匹配；[复现与修复](../errors/python.md#用户算子契约不满足)。
+- [`BuildBudgetError` 与声明选项](core/api/index.md#build_options)：声明超出预算；[消息标识与处理](../errors/index.md#声明预算消息标识)。
+- [`compiler.prepare`](core/compiler/index.md#prepare)：模型检查失败时汇总为 `ValueError`；[Rust 诊断表](../errors/model-checks.md)说明现有标识与触发条件。
+- [`Docs start`](docs/server.md#start) 与 [`serve`](docs/server.md#serve)：缺站点资源、非法端口、绑定和后台服务错误。
+
 ## 阅读方式
 
 先看包根页面的公开成员表，那里按名字列出全部导出项并指向定义它们的页面；再从模块页面读取签名和说明。名字在表格里标注为「本页」的，就是这一页给出的完整定义。
+
+## 参考来源
+
+参考页按显式公开面（`__all__`）由 Griffe 静态解析源码签名与 docstring；维护命令为 `cd docs && just api`。模块生成页由源码维护，当前文档对应当前源码；本机 `fr-docs` 读取安装包携带的版本快照。文档维护工具 `fr-docs-dev` 属于开发流程，不是阅读包的用户 API。
 
 ## 相关页面
 
 - [用户手册](../guide/)：安装、首个任务、概念与运行设施
 - [开发者手册](../dev/)：分层、实现导航与扩展方式
 - [记录与回读](../guide/runtime/recording.md)：`Recorder` 与 `Loader` 的使用方式
+- [术语表](../guide/glossary.md)：声明、模型程序、目标程序和运行实例的含义
+- [错误参照](../errors/index.md)：稳定错误码、模型诊断与无编号排障

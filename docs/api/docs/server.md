@@ -95,6 +95,15 @@ def serve(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) 
 | <code>port</code> | <code>int</code> | <code>0</code> | TCP 端口，0 由系统分配，显式端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 服务就绪后是否打开默认浏览器。 |
 
+**异常**
+
+| 类型                           | 说明                                   |
+| ------------------------------ | -------------------------------------- |
+| <code>FileNotFoundError</code> | 发行包未包含内置站点。                 |
+| <code>ValueError</code>        | 端口不在 0 到 65535 之间。             |
+| <code>OSError</code>           | 主机绑定或监听失败，包括显式端口冲突。 |
+| <code>RuntimeError</code>      | 后台服务启动或运行失败。               |
+
 实现位置：`packages/fly_ruler/python/fly_ruler_docs/server.py:240`
 
 <a id="start"></a>

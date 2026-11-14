@@ -37,8 +37,14 @@ class SnippetSelectionTests(unittest.TestCase):
                 "<<< @/../packages/fly_ruler/examples/first_order.py#lesson\n"
                 "<<< @/../packages/fly_ruler/examples/hybrid_system.py#plant\n"
             )
+            (docs / "errors").mkdir()
+            recovery = pool / "recovery.py"
+            recovery.write_text("print('recovery')\n")
+            (docs / "errors/index.md").write_text(
+                "<<< @/../packages/fly_ruler/examples/recovery.py\n"
+            )
             with patch.multiple(snippets, DOCS_ROOT=docs, EXAMPLES_DIR=pool):
-                self.assertEqual(snippets.examples(None), [extra, main])
+                self.assertEqual(snippets.examples(None), [extra, main, recovery])
                 self.assertEqual(snippets.examples("hybrid"), [main])
                 self.assertEqual(snippets.examples("helper"), [])
 

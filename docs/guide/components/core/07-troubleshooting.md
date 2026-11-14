@@ -2,6 +2,8 @@
 
 core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` 跑完之前）、编译期（`compiler` 工作期间）、运行期（调用 `discrete_fn` 等函数之后）。先确定手上的报错属于哪一段，再按这一段的线索查，比从日志末尾往回猜要快。
 
+先查[错误与诊断参照](/errors/)中的稳定标识；不带标识的报错继续按下面的阶段排查。
+
 ## 先做这三件事
 
 1. **读报错里的路径与操作名**。core 的错误通常带着 `path`（如 `Root.plant::state`）与 `operation`，它们直接指向出问题的信号或算子。
@@ -15,7 +17,7 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 | `n_out=… does not match values output size …` | `fr.resource.interpolator(...)` 的 `n_out` 与 `values` 尾部维度不符 | 去掉 `n_out` 让它自动推断，或按 `values` 形状改 |
 | `Interpolator values leading dimensions must match grid lengths` | `values` 的前导维度与 `grid_points` 各轴长度不一致 | 网格几维、`values` 前面就写几维 |
 | `Each interpolator grid must be a 1-D array with at least two points` | 网格点写成了标量、空数组或长度 1 | 每个轴的网格点用长度 ≥2 的一维数组 |
-| `Unsupported interpolator method: …` | 选了不支持的插值方式（多维只支持 `"linear"`） | 改成 `"linear"`，或把多维插值拆成多个一维 |
+| `Unsupported interpolator method: …` | 插值方法未受支持 | 选择 `"linear"` 或 `"cubic"`，并按[资源说明](02-expressions.md#多维-cubic)检查网格与边界约定 |
 | `BackendCapabilityError` | 目标后端不支持模型中的内建操作 | 按 `reason` 与 `path` 改写表达式或选择支持的后端 |
 | `OperatorError` | 用户算子缺定义、版本、后端能力或实现修订不匹配 | 声明/生成或Python源码恢复前注册所需提供者；修订变化后重新编译 |
 | 声明时形状对不上 | 标量、`(1,)`、`(2,)` 混用；向量的维度必须显式 | 统一写元组；一维量可用整数简写 |
@@ -37,8 +39,9 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 
 | 报错或现象 | 原因 | 处理 |
 | --- | --- | --- |
-| 结果全零 | `build({...})` 里没给的项用默认值或零填充；路径拼错也会静默填零 | 用 `model.x.keys`、`model.u.keys` 打印真实路径 |
+| 结果全零 | `build({...})` 里省略的项使用声明默认值或零；初值和输入可能未显式提供 | 用 `model.x.keys`、`model.u.keys` 打印真实路径 |
 | `expected N values for shape S, got M` | 传给后端打包操作的数组元素个数与声明形状不符 | 检查 `build` 的入参形状，标量写成 `[x]` 而不是 `x` |
+| `build({...})` 抛 `KeyError` | 键不属于当前变量视图，或短名有歧义 | 用 `model.x.keys`、`model.u.keys` 对照完整路径，按状态/输入/参数选择对应视图 |
 | 参数没生效 | 参数向量没用 `model.p.build({...})` 覆盖 | 从 `model.p.default()` 出发改需要动的项 |
 | 按名字取值取错 | `read(x)` 不带 `by="path"` 时按变量名索引 | 只用一种索引方式；跨块取值一律用完整路径 |
 | 类型不是宿主 NumPy | 各后端返回自己的数组类型 | 先 `model.to_numpy(...)` 再断言、打印或画图 |
@@ -54,9 +57,9 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 
 把这段信息一起给出，定位会快很多：
 
-- 最小复现脚本（只用 `fly_ruler_core` 与 NumPy），以及 `just test-examples` 是否通过
+- 最小复现脚本（只用 `fly_ruler_core` 与 NumPy），以及所选最小示例的实际输出
 - 报错全文（含 `path`、`operation`、`reason` 字段）与 `model.dump()` 或 `model.inspect` 的输出
-- `fly_ruler_core` 版本，以及用的哪个后端（`model.backend.name`）与 `ModelSettings` 设置
+- `fly-ruler` 发行版本，以及用的哪个后端（`model.backend.name`）与 `ModelSettings` 设置
 
 ## 相关页面
 

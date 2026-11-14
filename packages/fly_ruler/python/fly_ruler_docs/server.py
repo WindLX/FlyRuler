@@ -244,6 +244,12 @@ def serve(*, host: str = "127.0.0.1", port: int = 0, open_browser: bool = True) 
         host: 监听主机，默认仅本机。
         port: TCP 端口，0 由系统分配，显式端口冲突直接报错。
         open_browser: 服务就绪后是否打开默认浏览器。
+
+    Raises:
+        FileNotFoundError: 发行包未包含内置站点。
+        ValueError: 端口不在 0 到 65535 之间。
+        OSError: 主机绑定或监听失败，包括显式端口冲突。
+        RuntimeError: 后台服务启动或运行失败。
     """
     with start(host=host, port=port, open_browser=open_browser) as server:
         try:

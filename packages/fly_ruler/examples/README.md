@@ -35,6 +35,7 @@
 
 | 阶段 | 示例 | 学到的用法 |
 | --- | --- | --- |
+| 排障 | [core/error_contracts.py](core/error_contracts.py) | 真实触发连接维度、目标能力与算子提供者错误，并验证修复后的模型 |
 | 建模 | [core/dsl.py](core/dsl.py) | 层级声明、连接、约束、effects 和 Jacobian |
 | 建模 | [core/authoring.py](core/authoring.py) | 配置关联、公开句柄与Signal元数据、层级接线 |
 | 数学 | [core/expressions.py](core/expressions.py) | Signal表达式、向量shape与二维插值组合 |
