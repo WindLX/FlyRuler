@@ -1,8 +1,8 @@
 # API 参考
 
-这里是 FlyRuler 公开接口的完整参考，覆盖 Python 接口，包括 `fly_ruler_core`、`fly_ruler_std`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
+这里是 FlyRuler 公开接口的完整参考，覆盖 Python 接口，包括 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_docs`、四个模型包与两个桥接包。每一页对应一个模块或一个子包，列出它对使用者公开的名字、完整的签名和源码 docstring 中的说明。
 
-参考页由 `uv run fr-docs gen-api` 从 Python 源码静态解析签名与 docstring，重新生成并格式化执行：
+参考页由 `uv run fr-docs-dev gen-api` 从 Python 源码静态解析签名与 docstring，重新生成并格式化执行：
 
 ```bash
 cd docs && just api
@@ -20,6 +20,7 @@ cd docs && just api
 | --- | --- | --- |
 | `fly_ruler_core` | [核心](./core/) | 显式 DSL、模型与目标程序、编译、产物、源码工程、运行实例与后端 |
 | `fly_ruler_std` | [标准库](./std/) | 标准 Block、工程函数、线性系统工具、记录与回读、仿真循环、配平与线性化、Graph 拓扑查看 |
+| `fly_ruler_docs` | [文档阅读](./docs/) | 内置静态文档服务、后台句柄与生命周期 |
 | `fr_quad` | [quad](./quad/) | 四旋翼模型的块、参数与配平入口 |
 | `fr_gtm` | [gtm](./gtm/) | 运输机模型的块、参数与激励入口 |
 | `fr_f16` | [f16](./f16/) | F-16 模型的块、气动查表与参数 |
@@ -27,7 +28,7 @@ cd docs && just api
 | `fly_ruler_proto_python` | [proto](./proto/) | 与 Godot 视景之间的协议类型与客户端 |
 | `fly_stick` | [fly_stick](./fly_stick/) | 实体手柄设备的读取接口 |
 
-`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。[Graph Python API](./std/runtime/graph/) 收录 `serve`、`start` 与 `GraphServer`；CLI、HTTP 与构建职责见 [Graph 开发者手册](../dev/components/graph.md)。文档站的工程接口见其开发者手册；Plot 的 View、Panel、Presentation 与网页入口属于 std，HTTP 与构建职责见 [Plot 开发者手册](../dev/components/plot.md)。
+`fly_ruler_core` 与 `fly_ruler_std` 由发行包 `fly-ruler` 提供；模型包各自独立发行，导入名分别是 `fr_quad`、`fr_gtm`、`fr_f16`、`fr_evtol`。[Graph Python API](./std/runtime/graph/) 收录 `serve`、`start` 与 `GraphServer`；CLI、HTTP 与构建职责见 [Graph 开发者手册](../dev/components/graph.md)。[文档阅读 API](./docs/) 收录 `serve`、`start` 与 `DocsServer`；维护工程接口见 [Docs 开发者手册](../dev/components/docs.md)；Plot 的 View、Panel、Presentation 与网页入口属于 std，HTTP 与构建职责见 [Plot 开发者手册](../dev/components/plot.md)。
 
 ## 用户算子接口
 

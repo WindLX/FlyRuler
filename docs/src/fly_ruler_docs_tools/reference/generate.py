@@ -108,10 +108,11 @@ NOTE: Final = (
     "请勿手工编辑；重新生成执行 `just api`。"
 )
 
-# These objects are created by compiler/runtime operations. Their dataclass
-# constructors accept assembly details that are not supported user factories.
+# These objects are created by operations. Their constructors accept assembly
+# details that are not supported user factories.
 RESULT_OBJECTS: Final[frozenset[str]] = frozenset(
     {
+        "fly_ruler_docs.server.DocsServer",
         "fly_ruler_core.artifacts.types.Artifact",
         "fly_ruler_core.projects.SourceProject",
         "fly_ruler_core.model.declaration.ModelDeclaration",

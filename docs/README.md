@@ -7,7 +7,7 @@
 `docs/` 同时是三样东西：
 
 1. **站点**：VitePress 构建的用户手册（`guide/`）、开发者手册（`dev/`）与 API 参考（`api/`），数学公式走 KaTeX，图走 Mermaid。
-2. **生成器**：`fr-docs-dev gen-api` 从八个 Python 包的源码 docstring 生成 `api/**`。
+2. **生成器**：`fr-docs-dev gen-api` 从公开 Python 包的源码 docstring 生成 `api/**`。
 3. **门禁集合**：链接与锚点、中文正文、Mermaid 渲染、示例脚本、API 参考覆盖面和全仓 docstring 风格。
 
 三件事都由 `just` 收口：日常只有 8 个命令，单项排障入口是 `_` 前缀的私有 recipe。

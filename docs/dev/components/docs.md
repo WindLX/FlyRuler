@@ -1,6 +1,8 @@
-# docs 实现：站点结构、工具链与门禁
+# docs 实现：阅读服务、站点结构与维护工具
 
-`docs/` 既是独立的 VitePress 工程，也是文档门禁的所在地，整体按独立项目组织：Python 工具收在 `docs/src/fly_ruler_docs_tools/`，对外只有 `fr-docs-dev` 一个命令；Deno 与 TypeScript 门禁留在 `docs/scripts/`；站点内容、构建与内容格式化交给 pnpm。这页说明页面怎么组织、工具怎么分层、改一处要动哪些文件、跑哪些验证。使用方式见 [docs 组件](../../guide/components/docs.md)。
+`docs/` 既是独立的 VitePress 工程，也是文档门禁的所在地，整体按独立项目组织：维护工具收在 `docs/src/fly_ruler_docs_tools/`，通过 `fr-docs-dev` 调用；Deno 与 TypeScript 门禁留在 `docs/scripts/`；站点内容、构建与内容格式化交给 pnpm。这页说明页面怎么组织、工具怎么分层、改一处要动哪些文件、跑哪些验证。使用方式见 [docs 组件](../../guide/components/docs.md)。
+
+运行包 `packages/fly_ruler/python/fly_ruler_docs/` 与维护工具分离：`fr-docs` 托管已经构建的静态站点，既不扫描源码，也不执行示例或调用前端工具。两者共用文档内容，不共用运行环境管理。
 
 ## 架构原理
 
@@ -24,7 +26,7 @@ flowchart LR
 
 - `cli.py` 只解析参数、调用对应入口、把 `ToolUnavailableError` 转成退出码 2；`errors.py` 定义该异常。
 - `paths.py` 集中所有相对路径与 runtime 解释器定位，`site.py` 是唯一的 prettier 调用点，两者被其余模块共用。
-- `reference/` 分成 `packages.py`（八个包的源码根）、`public_surface.py`（公开面判据与页面路径）、`doc_models.py`（docstring 小节解析）、`generate.py`（写页面）、`check_api_docs.py`（参考覆盖面的 docstring 门禁）与 `drift.py`（重新生成后逐字节比较）。
+- `reference/` 分成 `packages.py`（公开包的源码根）、`public_surface.py`（公开面判据与页面路径）、`doc_models.py`（docstring 小节解析）、`generate.py`（写页面）、`check_api_docs.py`（参考覆盖面的 docstring 门禁）与 `drift.py`（重新生成后逐字节比较）。
 - `policy/` 放 `style_rules.py`（规则与风格问题判定）与 `check_docstrings.py`（扫全仓 `.py`/`.pyi`）。
 - `runtime/snippets.py` 是正式页面引用的包内教学脚本执行入口；core/std 包内示例由 `cd packages/fly_ruler && just test-examples` 验证。
 
@@ -64,6 +66,21 @@ flowchart LR
 | `fr-docs-dev snippets` | 执行正式页面引用的包内教学脚本 | 可选 pattern 过滤；core/std 源码见 `packages/fly_ruler/examples/` |
 
 门禁没有豁免清单：两条 docstring 门禁逐条报告缺失的摘要、`Args:`、`Returns:` 等小节，发现任何一条就以退出码 1 结束，`--report` 只打印不判失败。`check_diagrams.ts` 缺构建产物或缺浏览器时按环境缺失处理，打印原因并以退出码 2 结束，因此不会再出现「跳过校验却看起来通过」。
+
+## 静态阅读服务
+
+`fly_ruler_docs` 的公开入口是 `start`、`serve` 与 `DocsServer`，详细签名见 [API](../../api/docs/)。
+
+- `__init__.py` 声明公开面，导入不读取静态资源或启动服务。
+- `cli.py` 处理默认启动、`serve`、`--version` 以及 SIGTERM；SIGINT 和 SIGTERM 都交给服务上下文回收资源。
+- `server.py` 通过 `importlib.resources` 定位 `_static/`，持有资源上下文、监听 socket 和后台线程。`start` 在 Uvicorn 完成启动后返回，随后才打开浏览器；端口冲突和启动错误直接交回调用者。
+- `DocsServer.close()` 请求关闭并等待线程退出，释放静态资源；可重复调用，不退出宿主 Python 进程。`serve` 在当前线程等待，Ctrl+C 触发关闭后返回。
+
+路由先按真实文件或目录处理；无扩展路径缺失时再查找同名 `.html`。目录入口、显式 HTML、JS/CSS 与查询参数沿用 Starlette 的静态文件行为。未知页面和资源返回 404，不回退到首页；目录越界和指向站点外的链接不允许访问。监听默认仅本机，开放到其他主机时由调用方管理网络访问。
+
+服务依赖 Starlette/Uvicorn，不依赖 core/std 业务模块，也不跨包调用 `std.runtime._web` 私有实现。包内缺少 `index.html` 时启动失败；服务不把根仓 `docs/` 当作隐式资源来源。版本来自安装的 `fly-ruler` 元数据，不单独维护文档运行包版本。
+
+相关行为检查：在 `packages/fly_ruler/` 执行 `just test-python-one tests/docs`；`just check` 包含阅读包的 lint、格式与严格类型检查。
 
 ## 扩展点
 

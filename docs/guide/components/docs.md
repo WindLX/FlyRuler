@@ -1,4 +1,33 @@
-# docs：文档站与门禁
+# docs：本地阅读与站点维护
+
+`fr-docs` 在浏览器中打开包内的静态文档，`fr-docs-dev` 负责源码仓库中的 API 生成和检查。只阅读文档不需要 Node、pnpm 或 Deno；维护站点时才使用根 `docs/` 工程及其工具链。
+
+## 阅读内置文档
+
+```bash
+fr-docs
+# 不自动打开浏览器，使用终端打印的地址
+fr-docs serve --no-open
+# 指定端口；已被占用时直接报错
+fr-docs serve --port 18002
+fr-docs --version
+```
+
+默认只监听 `127.0.0.1`，由系统分配可用端口，服务就绪后打开浏览器。终端显示实际地址；Ctrl+C 关闭服务。`--host` 可以更改监听主机，对外监听时需自行限制访问范围。
+
+在 Python 程序中使用后台服务：
+
+```python
+import fly_ruler_docs as docs
+
+with docs.start(open_browser=False) as server:
+    print(server.url)
+    # 在上下文内使用文档服务，退出时释放监听与后台线程
+```
+
+`docs.serve()` 阻塞运行，Ctrl+C 关闭后返回调用者；`docs.start()` 就绪后返回句柄，`server.close()` 可重复调用。服务只读取包内 `_static/`，不执行示例、不创建 Python 环境，也不从源码目录自动构建站点。缺少内置资源时会明确报错。公开契约见 [文档阅读 API](../../api/docs/)。
+
+## 维护站点
 
 `docs/` 是这个文档站的源码：用户手册在 `docs/guide/`，开发者手册在 `docs/dev/`，公共 API 参考由 `uv run fr-docs-dev gen-api` 从源码 docstring 生成并写入 `docs/api/`，core/std 教学脚本保存在 `packages/fly_ruler/examples/` 并由页面直接引用，门禁脚本放在 `docs/scripts/`（Deno）与 `docs/src/fly_ruler_docs_tools/`（Python）。站点用 VitePress 构建，数学公式走 KaTeX，图示走 Mermaid，一套 `just` 入口覆盖写作、构建、预览与门禁。读完这页你能在本地起站点、写一页并把它接进门禁，再按报错定位到具体环节。
 
@@ -93,6 +122,8 @@ core/std 的已交付示例由 `cd packages/fly_ruler && just test-examples` 运
 ## 排障
 
 | 现象 | 先查什么 |
+
+| `Docs static site is missing from the package` | 阅读包缺少内置站点资源；使用包含完整站点的发行包，源码维护者应准备包内 `_static/`，服务不会自动构建 |
 | --- | --- |
 | 链接或锚点报错 | 目标文件与标题层级；锚点按构建产物 HTML 里的 `id` 校验 |
 | 页面没出现在侧边栏 | 是否在 `docs/.vitepress/config.mts` 登记，路由是否与 Markdown 路径一致 |

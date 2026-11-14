@@ -33,7 +33,7 @@ fmt:
 # 校验版本一致、Rust 格式/clippy、core strict 类型、std 类型及教学源和发行验收代码。
 # 不启动工具服务或硬件，先运行 setup-dev 准备依赖。
 # 检查版本源、Rust、core/std、示例类型与验收程序。
-check: _check-version _check-rust _check-python-core _check-python-std _check-release
+check: _check-version _check-rust _check-python-core _check-python-std _check-python-docs _check-release
 
 # 执行 Rust 单测、core/std、发行包结构回归与教学脚本进程测试。
 # JAX 固定 CPU/x64；需要 C/C++ 工具链的例子按其测试入口显式执行。
@@ -101,6 +101,12 @@ _check-python-std:
     {{run}} mypy --config-file tests/std/mypy.toml --follow-imports=silent
     {{run}} mypy --config-file tests/std/mypy.toml --follow-imports=silent examples/std
 
+# 文档阅读包与实际 HTTP/CLI 回归的静态检查。
+_check-python-docs:
+    {{run}} ruff check python/fly_ruler_docs tests/docs
+    {{run}} ruff format --check python/fly_ruler_docs tests/docs
+    {{run}} mypy --strict python/fly_ruler_docs
+
 # Python wheel/sdist/glibc 隔离验收程序的 lint/格式，不构建或安装产物。
 _check-release:
     {{run}} ruff check tests/release
@@ -112,7 +118,7 @@ _test-rust:
 
 # core/std 完整行为回归，不重新构建与数值无关的前端。
 test-python:
-    {{run}} pytest tests/core tests/std
+    {{run}} pytest tests/core tests/std tests/docs
 
 # core 全部数值、保存恢复与 native/project 行为，不构建网页。
 test-core:

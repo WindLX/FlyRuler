@@ -26,6 +26,7 @@ dependencies = [
 ]
 
 [project.scripts]
+fr-docs = "fly_ruler_docs.cli:main"
 fr-graph = "fly_ruler_std.runtime.graph.cli:app"
 
 [project.urls]
@@ -91,7 +92,7 @@ select = ["E", "F", "I", "B", "SIM"]
 quote-style = "double"
 
 [tool.pytest.ini_options]
-testpaths = ["tests/core", "tests/std", "tests/release"]
+testpaths = ["tests/core", "tests/std", "tests/docs", "tests/release"]
 python_files = ["test_*.py"]
 addopts = "-ra -q"
 # 剪枝是预期编译诊断；专门的 pytest.warns 回归仍验证该公开契约。

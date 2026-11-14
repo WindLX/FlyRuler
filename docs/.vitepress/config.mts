@@ -798,6 +798,7 @@ export default defineConfig({
         { text: "Plot 脚本（TypeScript）", items: apiSidebar("plot") },
         { text: "fly_ruler_core", items: apiSidebar("core") },
         { text: "fly_ruler_std", items: apiSidebar("std") },
+        { text: "fly_ruler_docs", items: apiSidebar("docs") },
         { text: "fly_ruler_proto_python", items: apiSidebar("proto") },
         { text: "fly_stick", items: apiSidebar("fly_stick") },
         { text: "fr_quad", items: apiSidebar("quad") },
