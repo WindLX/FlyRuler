@@ -4,6 +4,25 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
+## 0.3.0 发行内容
+
+本版本采用本地门禁和手动 GitHub 发行，不触发 Actions。目标为 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist；Windows 采用交叉构建与包库存校验，不要求 Windows 虚拟机或宿主运行核验。
+
+- 进一步收口声明、模型准备、目标生成与运行绑定：`System.build` 交付独立 `ModelDeclaration`，数值准备和目标产物各自持有资源与执行契约，算子数学定义与提供者注册分离。
+- 声明预算与资产阈值统一为 `BuildOptions` / `build_options`；内部积分器不再作为用户构造入口，方法仍由 `ModelSettings` 选择。
+- 用带名字和元数据的 `fr.effect` 取代 `fr.effects`；effects 顺序、布局身份与保存恢复保持一致。
+- native 构建选项集中到 `NativeBuildOptions`，支持有序 `cmake_args`，模型数值设置与构建参数分离。
+- 新增统一发行的 `fly_ruler_docs` 与 `fr-docs`，安装后即可浏览随包携带的同版本文档；无需源码仓库、Node 或自行部署。
+- 文档维护工具使用独立 `docs/` 工程和 `fr-docs-dev`，与阅读服务分离；站点资源进入同一 wheel/sdist，同时保留独立静态站点。
+- 学习入口按快速上手、深度指南、示例、API、术语与错误参照组织；首课只用 NumPy 即可运行、修改增益并查看曲线。
+- 错误参照区分 Python 稳定错误码、Rust 模型检查诊断和普通异常，提供实际失败与修复脚本；API 继续由公开面和源码 docstring 生成。
+- 修复归档检查器将内置文档示例页误判为开发源码的问题，保留开发源码与缓存的排除检查。
+- native 显式 toolchain 参数优先于环境默认值，避免 CMake 内部 try_compile 被未选中的环境 toolchain 干扰。
+
+### 从 0.2.0 迁移
+
+旧 `fr.effects` 调用改为逐项 `fr.effect("name", expression, unit=..., description=...)`。通过 `compiler.prepare(System.build(...), settings=...)` 准备模型，避免直接传递旧 builder 或依赖内部模块路径。声明选项使用 `BuildOptions`，native 工具链选项使用 `NativeBuildOptions`。升级后重新生成旧编译目标，尤其是缺少 effects 布局身份的目标；保留原声明与资源，不手工修改缓存清单或重排诊断数组。
+
 ## 0.2.0 发行内容
 
 本次因 Actions 额度不足采用本地门禁发布，仅提供 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist。Windows 使用交叉构建和包库存校验，不执行 Windows 虚拟机或宿主运行核验；不提供 macOS/arm64 产物。
@@ -145,7 +164,17 @@ cd packages/fly_ruler && just build
 
 本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot/Docs 网页构建后供各平台 wheel 与 sdist 收录；本地在包目录执行 `just build-graph build-plot build-docs`，不再准备独立工具归档。
 
-v0.1.4、v0.1.5、v0.1.6、v0.1.7 与 v0.2.0 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+Linux 主机已有 `cargo-xwin` 与匹配 SDK/CRT 时，可通过 PyO3 生成导入库来构建 Windows wheel，无需 Windows Python 解释器。先准备三套网页，再在根目录运行：
+
+```bash
+uv run --no-sync maturin build --release --locked \
+  --target x86_64-pc-windows-msvc --features pyo3/generate-import-lib \
+  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.0
+```
+
+`generate-import-lib` 是本次交叉构建选项，不改变默认运行依赖。Windows 包在 Linux 上只做归档、平台标签和 PE 库检查；Linux 安装结果不能代替 Windows 运行证据。
+
+v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0 与 v0.3.0 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 

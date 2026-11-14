@@ -42,7 +42,7 @@ def prepare(
     from fly_ruler_core.artifacts._publication import _staged_output
     from fly_ruler_core.artifacts.store import _ArtifactStore
     from fly_ruler_core.artifacts.types import Artifact, ArtifactFile
-    from fly_ruler_core.integrator._catalog import _get_tableau
+    from fly_ruler_core.integrator._catalog import _available_methods, _get_tableau
     from fly_ruler_core.model._identity import _program_key
     from fly_ruler_core.model.assets import SourceAssets
     from fly_ruler_core.model.declaration import ModelDeclaration
@@ -63,7 +63,10 @@ def prepare(
         raise TypeError("settings must be ModelSettings")
     tableau = _get_tableau(settings.integrator)
     if tableau is None:
-        raise ValueError(f"Unknown integrator: {settings.integrator!r}")
+        raise ValueError(
+            f"Unknown integrator: {settings.integrator!r}. "
+            f"Available: {', '.join(_available_methods())}"
+        )
     settings = replace(settings, dt=float(settings.dt), integrator=tableau.id)
     preparation_version = _RESOURCE_PREPARATION_VERSION
     with TemporaryDirectory(prefix="flyruler-prepare-") as temporary:

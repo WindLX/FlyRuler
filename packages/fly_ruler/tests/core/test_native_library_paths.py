@@ -28,7 +28,7 @@ def test_windows_library_load_uses_extended_absolute_path(
         scope.setattr(native.sys, "platform", "win32")
         scope.setattr(native.importlib.machinery, "EXTENSION_SUFFIXES", [".pyd"])
         scope.setattr(
-            native, "filesystem_path", lambda path: _windows_extended_path(source)
+            native, "_filesystem_path", lambda path: _windows_extended_path(source)
         )
         scope.setattr(native.importlib.util, "spec_from_file_location", capture)
         with pytest.raises(RuntimeError, match="Failed to load native module"):

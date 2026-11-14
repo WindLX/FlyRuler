@@ -13,6 +13,7 @@ import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import artifacts, runtime, targets
 from fly_ruler_core.codegen.options import CompileOptions
+from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
 from .test_resource_cubic import (
     analytic,
@@ -291,6 +292,13 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
             model.description,
             model.settings,
             model.function_set.graph,
+            analysis=_analyze_plan(
+                model.program.plan,
+                "casadi",
+                model.program.resources,
+                assets=model.program.assets,
+                prune_unused=model.target_program.description.prune_unused,
+            ),
             options=CompileOptions(
                 prune_unused=model.target_program.description.prune_unused
             ),
@@ -403,7 +411,14 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
         loaded.program.plan,
         loaded.description,
         loaded.settings,
-        loaded.function_set,
+        loaded.function_set.graph,
+        analysis=_analyze_plan(
+            loaded.program.plan,
+            "casadi",
+            loaded.program.resources,
+            assets=loaded.program.assets,
+            prune_unused=loaded.target_program.description.prune_unused,
+        ),
         options=CompileOptions(
             prune_unused=loaded.target_program.description.prune_unused
         ),

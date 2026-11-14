@@ -102,7 +102,7 @@ target = {"numpy": targets.numpy, "casadi": targets.casadi, "jax": targets.jax}[
 ]
 if sys.argv[2] == "casadi":
     with patch(
-        "fly_ruler_core.runtime.python.bind_source",
+        "fly_ruler_core.runtime.providers._bind_source",
         side_effect=AssertionError("CasADi must not execute generated source"),
     ):
         model = runtime.bind(sys.argv[1])
@@ -169,7 +169,7 @@ def test_native_bundle_has_no_casadi_restore_dependency(
     relocated = tmp_path / "relocated"
     artifact.rename(relocated)
     with patch(
-        "fly_ruler_core.artifacts.casadi.read_graph",
+        "fly_ruler_core.artifacts.casadi._read_graph",
         side_effect=AssertionError("native bundles must not restore CasADi"),
     ):
         restored = runtime.bind(relocated)

@@ -114,6 +114,7 @@ def _configure_arguments(
     args: list[str] = []
     scripts: list[Path] = []
     selectors: dict[str, str] = {}
+    explicit_toolchain = False
     index = 0
     while index < len(user):
         token = user[index]
@@ -158,6 +159,7 @@ def _configure_arguments(
                 if _owned_variable(name):
                     raise ValueError(f"CMake variable {name!r} is managed by FlyRuler")
                 if name == "CMAKE_TOOLCHAIN_FILE":
+                    explicit_toolchain = True
                     path = Path(content).expanduser().resolve()
                     scripts.append(path)
                     value = f"{declaration}={path}"
@@ -204,6 +206,7 @@ def _configure_arguments(
                 ] = value
             args.extend((short, value) if separated else (short + value,))
         elif token.startswith("--toolchain"):
+            explicit_toolchain = True
             if token == "--toolchain":
                 index += 1
                 if index == len(user) or not user[index]:
@@ -243,7 +246,10 @@ def _configure_arguments(
                     raise ValueError(f"CMake option {token} requires a value")
                 args.append(user[index])
         index += 1
-    if "CMAKE_TOOLCHAIN_FILE" in environment:
+    # CMake的嵌套try_compile也读取环境；显式参数优先时移除未使用的环境默认值。
+    if explicit_toolchain:
+        environment.pop("CMAKE_TOOLCHAIN_FILE", None)
+    elif "CMAKE_TOOLCHAIN_FILE" in environment:
         path = Path(environment["CMAKE_TOOLCHAIN_FILE"]).expanduser().resolve()
         environment["CMAKE_TOOLCHAIN_FILE"] = str(path)
     generator = selectors.get("CMAKE_GENERATOR", environment.get("CMAKE_GENERATOR"))

@@ -847,7 +847,12 @@ def test_resource_rendering_does_not_configure_lowerers():
             target=targets.casadi,
         )
     )
-    analysis = _analyze_plan(model.program.plan, "casadi")
+    analysis = _analyze_plan(
+        model.program.plan,
+        "casadi",
+        model.program.resources,
+        assets=model.program.assets,
+    )
     views = dict(analysis.matrices.views)
     lowerer = _CasADiExpressionLowerer()
     lowerer.matrix_shapes = {"untouched": (1, 1)}

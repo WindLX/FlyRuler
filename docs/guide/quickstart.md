@@ -7,7 +7,7 @@
 使用 Python 3.12 或更新版本，在你的 Python 环境执行：
 
 ```bash
-python -m pip install "fly-ruler>=0.2.0"
+python -m pip install "fly-ruler>=0.3.0"
 ```
 
 安装已有 wheel 即可运行这节课，无需克隆仓库、安装 Rust、just 或 JAX。虚拟环境、uv 和平台选择见[安装](installation.md)。想在本机阅读整套文档，执行 `fr-docs`。

@@ -83,21 +83,18 @@ check-models:
 test-models:
     for model in fr_quad fr_f16 fr_evtol; do (cd models/$model && just test) || exit; done
 
-# Graph/Plot 前端与网页发行契约测试代码静态检查。
+# Graph/Plot 前端的格式、类型与lint检查。
 # 前端需要各自安装的 Node/pnpm 依赖；Python 服务由 check-packages 校验。
 # 检查 Graph/Plot 前端与网页发行契约。
 check-toolkit:
     cd packages/fly_ruler/graph && just check
     cd packages/fly_ruler/plot && just check
-    uv run --no-sync ruff check packages/fly_ruler/tests/tools
-    uv run --no-sync ruff format --check packages/fly_ruler/tests/tools
 
-# Graph/Plot 前端与真实Python网页回归、发行入口契约。
+# Graph/Plot 前端与真实网页交互回归；包归档契约由test-packages负责。
 # 不下载正式Release，不修改用户已有安装。
 test-toolkit:
     cd packages/fly_ruler/graph && just test test-browser
     cd packages/fly_ruler/plot && just test test-browser
-    uv run --no-sync pytest packages/fly_ruler/tests/tools
 
 # 文档生产构建、格式/类型/正文/链接/API 注释及参考漂移；不写 API 页面。
 # 文档使用独立 docs/.venv 和锁文件，需 proto/stick 的文档事实源。

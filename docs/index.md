@@ -42,7 +42,7 @@ features:
 使用 Python 3.12+：
 
 ```bash
-python -m pip install "fly-ruler>=0.2.0"
+python -m pip install "fly-ruler>=0.3.0"
 fr-docs
 ```
 

@@ -198,12 +198,11 @@ def test_generated_methods_converge_and_discrete_uses_one_flow_step(backend, met
 
 
 def test_unknown_method_reports_available_choices() -> None:
-    program = compiler.prepare(
-        _NonAutonomousSystem.build("InvalidIntegrator"),
-        settings=ModelSettings(integrator="not-a-method"),
-    )
     with pytest.raises(ValueError, match="Unknown integrator.*Available:.*rk4"):
-        compiler.compile(program, target=targets.numpy)
+        compiler.prepare(
+            _NonAutonomousSystem.build("InvalidIntegrator"),
+            settings=ModelSettings(integrator="not-a-method"),
+        )
 
 
 def test_method_implementation_change_invalidates_generated_cache(

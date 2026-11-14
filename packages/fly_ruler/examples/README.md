@@ -4,7 +4,7 @@
 
 ## 准备
 
-首次学习只需 Python 3.12+ 与 `python -m pip install "fly-ruler>=0.2.0"`；复制脚本后可在任意目录运行。已有仓库并希望修改实现时，运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph 和 Plot 随同一个 `fly-ruler` 包安装；源码开发分别在 `packages/fly_ruler/graph/`、`packages/fly_ruler/plot/` 执行 `just build` 准备包内网页。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
+首次学习只需 Python 3.12+ 与 `python -m pip install "fly-ruler>=0.3.0"`；复制脚本后可在任意目录运行。已有仓库并希望修改实现时，运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph 和 Plot 随同一个 `fly-ruler` 包安装；源码开发分别在 `packages/fly_ruler/graph/`、`packages/fly_ruler/plot/` 执行 `just build` 准备包内网页。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
 
 ## 阅读顺序
 

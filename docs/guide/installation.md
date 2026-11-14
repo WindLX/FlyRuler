@@ -19,7 +19,7 @@ FlyRuler 以 `fly-ruler` 为发行名发布，提供 `fly_ruler_core`、`fly_rul
 | macOS x86_64、arm64 | 对应架构的 wheel     |
 | Windows x86_64      | Windows wheel        |
 
-Graph/Plot/Docs 网页收录在同一 wheel 中，没有独立平台工具包。0.2.0 按手动发行范围提供 Linux x86_64 manylinux 2.28、Windows x86_64 wheel 与 sdist；macOS/ARM 无此版本的预编译 wheel。
+Graph/Plot/Docs 网页收录在同一 wheel 中，没有独立平台工具包。0.3.0 的手动发行目标为 Linux x86_64 manylinux 2.28、Windows x86_64 wheel 与 sdist；macOS/ARM 无此版本的预编译 wheel。
 
 Python 要求 3.12 及以上。安装匹配平台的预编译 wheel 不需要 Rust、CMake 或 Node。
 
@@ -30,7 +30,7 @@ Python 要求 3.12 及以上。安装匹配平台的预编译 wheel 不需要 Ru
 ```bash
 uv init --python 3.12 flyruler-start
 cd flyruler-start
-uv add "fly-ruler>=0.2.0"
+uv add "fly-ruler>=0.3.0"
 ```
 
 将[首课](quickstart.md)代码保存到这个目录，使用 `uv run python first_order.py` 运行。下文的 `python`、`fr-docs` 等命令在 uv 项目中都可加 `uv run` 前缀。
@@ -38,7 +38,7 @@ uv add "fly-ruler>=0.2.0"
 已有 Python 3.12+ 环境时，也可以直接使用 pip：
 
 ```bash
-python -m pip install "fly-ruler>=0.2.0"
+python -m pip install "fly-ruler>=0.3.0"
 python -c "import fly_ruler_core, fly_ruler_std, fly_ruler_docs"
 ```
 
@@ -91,7 +91,7 @@ just setup
 
 命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
 
-core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是独立仓子模块，依赖 PyPI 的 `fly-ruler>=0.2.0`，使用独立锁文件和虚拟环境；先 `git submodule update --init models/fr_gtm`，再进入 `models/fr_gtm` 按其 README 安装。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
+core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是独立仓子模块，依赖 PyPI 的 `fly-ruler>=0.3.0`，使用独立锁文件和虚拟环境；先 `git submodule update --init models/fr_gtm`，再进入 `models/fr_gtm` 按其 README 安装。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
 
 ### 选择可选能力
 

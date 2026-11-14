@@ -925,7 +925,7 @@ def test_registered_operations_have_an_explicit_conformance_home() -> None:
 
 
 def test_call_rejects_python_objects_without_registered_definition() -> None:
-    with pytest.raises(TypeError, match="registered OperatorDefinition"):
+    with pytest.raises(TypeError, match="OperatorDefinition"):
         fr.math.call(object())  # type: ignore[arg-type]
 
 
