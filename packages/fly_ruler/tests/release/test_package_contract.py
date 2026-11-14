@@ -272,3 +272,22 @@ def test_sdist_requires_docs_web_assets(tmp_path: Path) -> None:
     )
     with pytest.raises(RuntimeError, match="missing core source files"):
         inspect_sdist(sdist)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    ["examples/demo.py", "fly_ruler_docs/_static/examples/demo.py"],
+)
+def test_wheel_inspection_rejects_example_source_payloads(
+    tmp_path: Path, payload: str
+) -> None:
+    wheel = write_wheel(tmp_path / "source.whl", include_tool=payload)
+    with pytest.raises(RuntimeError, match="development/cache payloads"):
+        inspect_wheel(wheel)
+
+
+def test_wheel_inspection_accepts_built_documentation_examples(tmp_path: Path) -> None:
+    wheel = write_wheel(
+        tmp_path / "site.whl", include_tool="fly_ruler_docs/_static/examples/index.html"
+    )
+    assert inspect_wheel(wheel)["wheel"] == wheel.name

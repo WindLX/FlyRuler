@@ -4,7 +4,7 @@ kind: work
 group: docs
 title: 阶段五收口API术语与真实错误参照
 status: done
-completion_note: API任务导航、单一术语表和真实错误参照已收口；两个Python code、26个Rust检查标识与预算消息标识分别说明，代表性失败及修复和实际搜索已验收。修改未提交，未发布；诊断透传独立记录为IM-304。
+completion_note: API任务导航、术语表与真实错误参照已完成验收，已按用户授权提交f48468f；诊断透传独立为IM-304，未发布。
 completion_evidence: 2026-11-14：根check-packages/check-models/check-toolkit通过/tmp/im302-root-check.log；root check-docs（含生成API漂移）通过/tmp/im302-docs-final.log；最终站点构建暂存和链接/正文通过/tmp/im302-delivery-build.log、/tmp/im302-delivery-links.log。Rust检查行为11项通过/tmp/im302-rust-diagnostics.log，示例进程回归通过/tmp/im302-behavior-final.log；文档工具20项通过/tmp/im302-tools-tests.log，新错误教学源通过/tmp/im302-snippet.log。实际阅读服务HTML分别复制三个页面复现到独立已安装wheel环境，失败后修复和数值核验通过/tmp/im302-copied-pages.log。浏览器搜索ModelProgram、DocsServer和完整真实code命中API/术语/错误说明，/tmp/im302-search.json；桌面和移动端截图已查看，最终导航和移动端检查/tmp/im302-visual-final.log。git diff --check和itemark check通过。复用IM-301未变化的31个教学源/图示行为证据，不重跑无关全量数学或跨平台发布验收。
 parent: IM-297
 depends_on:
@@ -31,7 +31,7 @@ API生成与漂移一致，公开阅读API无遗漏；站点搜索能找到代�
 
 ## 当前下一步
 
-本阶段实现与验收完成，修改未提交；按用户后续授权进入IM-303整体交付验收。IM-304另待授权设计实施，不阻塞文档交付。
+本阶段已提交f48468f，按用户授权推进IM-303最终集成交付验收。
 
 ## 交付
 

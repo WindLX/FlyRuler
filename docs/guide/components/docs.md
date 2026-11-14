@@ -29,7 +29,7 @@ with docs.start(open_browser=False) as server:
 
 ## 维护站点
 
-`docs/` 是这个文档站的源码：用户手册在 `docs/guide/`，开发者手册在 `docs/dev/`，公共 API 参考由 `uv run fr-docs-dev gen-api` 从源码 docstring 生成并写入 `docs/api/`，core/std 教学脚本保存在 `packages/fly_ruler/examples/` 并由页面直接引用，门禁脚本放在 `docs/scripts/`（Deno）与 `docs/src/fly_ruler_docs_tools/`（Python）。站点用 VitePress 构建，数学公式走 KaTeX，图示走 Mermaid，一套 `just` 入口覆盖写作、构建、预览与门禁。读完这页你能在本地起站点、写一页并把它接进门禁，再按报错定位到具体环节。
+`docs/` 是这个文档站的源码：用户手册在 `docs/guide/`，任务示例索引在 `docs/examples/`，错误参照在 `docs/errors/`，开发者手册在 `docs/dev/`，公共 API 参考由 `uv run fr-docs-dev gen-api` 从源码 docstring 生成并写入 `docs/api/`，core/std 教学脚本保存在 `packages/fly_ruler/examples/` 并由页面直接引用，门禁脚本放在 `docs/scripts/`（Deno）与 `docs/src/fly_ruler_docs_tools/`（Python）。站点用 VitePress 构建，数学公式走 KaTeX，图示走 Mermaid，一套 `just` 入口覆盖写作、构建、预览与门禁。读完这页你能在本地起站点、写一页并把它接进门禁，再按报错定位到具体环节。
 
 ## 用途
 
@@ -69,7 +69,7 @@ just setup     # CI=true pnpm install --frozen-lockfile && uv sync
 
 ### 写一页
 
-用户手册放 `docs/guide/`，开发者手册放 `docs/dev/`。每个组件与模型各两页，一页写用途、安装、使用范式、示例与排障，一页写架构原理、公开接口、扩展点与验证，两页互链。
+用户手册放 `docs/guide/`，开发者手册放 `docs/dev/`。组件与模型按用户手册和开发者手册分开组织；概览页链接具体章节，两侧按组件职责互链。任务示例索引放在 `docs/examples/`，错误标识与可运行修复说明放在 `docs/errors/`。
 
 新增页面必须在 `docs/.vitepress/config.mts` 登记路由与侧边栏，路由与 Markdown 文件路径保持一致；未登记的页面会被 `deno task test-links` 报出来。
 
@@ -93,21 +93,24 @@ just dev       # 改页面时用这个，带热更新
 cd docs
 just check       # 无浏览器门禁：构建、格式、lint、类型、链接、正文与 docstring
 just test        # 完整门禁：check 加图示、示例与参考漂移
-just pre-commit  # check 与 test 串联
+just pre-commit  # 完整 test，包含 check
 ```
 
 | 命令（在 `docs/` 下） | 覆盖范围 |
 | --- | --- |
 | `just _links` | 相对与根路径链接、`.md`、`.html` 与目录写法、锚点、`<<<` 片段源文件、图片与 `public/` 资源、页面登记与 `archive/` 链接 |
-| `just _prose` | `docs/guide/`、`docs/dev/` 与首页的中文正文：禁用词、堆叠否定与 RST 残留 |
+| `just _prose` | `docs/guide/`、`docs/examples/`、`docs/errors/`、`docs/dev/` 与首页的中文正文：禁用词、堆叠否定与 RST 残留 |
 | `just _diagrams` | 含 Mermaid 的页面：标签是否被节点边框裁掉、渲染失败是否回退成源码块 |
 | `cd ../packages/fly_ruler && just test-examples` | 运行 core/std 包内已交付的离线示例 |
 | `just _api` | API 参考会渲染的公开对象：摘要、`Args:`、`Returns:`、`Raises:` 与 `Examples:` 代码块 |
 | `just _docstrings` | 全仓 `.py` 与 `.pyi` 的 docstring 风格：RST 残留与未知 Google section |
 
-主仓根的 `just check-docs` 与 `just test-docs` 分别转调这里的 `just check` 与 `just test`，根 `just pre-commit` 会带上它们。
+主仓根的 `just check-docs` 执行站点检查和 API 漂移，`just test-docs` 在此之上执行工具单测、图示与教学源；根 `just pre-commit` 会带上这些检查。
 
 ## 示例
+
+- [快速上手](../quickstart.md)：复制完整 NumPy 一阶模型，修改增益并比较曲线，不要求源码开发环境。
+- [任务示例索引](../../examples/index.md)与[错误参照](../../errors/index.md)：按学习目标或实际错误选择脚本。
 
 - `packages/fly_ruler/examples/mainline/hybrid_system.py`：同一份混合连续/离散系统编译到 NumPy、CasADi 与 CPU JAX，十步递推与手推结果逐点比对，写入 Parquet 后按完整路径读回；显式 `--output` 可保留结果到 `results/hybrid_recording`
 - `packages/fly_ruler/examples/std/workflow.py`：用标准块搭一个被控对象，在声明期取大气参数，用 `SimulationContext` 与 `SyncLoop` 推进，记录后读回；`--output` 默认 `results/std_workflow`
@@ -123,9 +126,8 @@ core/std 的已交付示例由 `cd packages/fly_ruler && just test-examples` 运
 ## 排障
 
 | 现象 | 先查什么 |
-
-| `Docs static site is missing from the package` | 阅读包缺少内置站点资源；使用包含完整站点的发行包，源码维护者应准备包内 `_static/`，服务不会自动构建 |
 | --- | --- |
+| `Docs static site is missing from the package` | 阅读包缺少内置站点资源；使用包含完整站点的发行包，源码维护者应准备包内 `_static/`，服务不会自动构建 |
 | 链接或锚点报错 | 目标文件与标题层级；锚点按构建产物 HTML 里的 `id` 校验 |
 | 页面没出现在侧边栏 | 是否在 `docs/.vitepress/config.mts` 登记，路由是否与 Markdown 路径一致 |
 | 报「找不到构建产物 dist/」 | 先执行 `cd docs && just _build`；链接与图示门禁都读 `docs/.vitepress/dist` |

@@ -1,8 +1,8 @@
 # FlyRuler
 
-飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std，提供 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_docs` 三个导入名；Graph 网页与 `fr-graph` Python CLI 随包安装；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页同样随 Python 包安装，不提供独立 CLI。Docs 静态站点与 `fr-docs` 阅读命令也随同一 wheel/sdist 安装。
+飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std/docs，保留 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_docs` 三个导入名；Graph 网页与 `fr-graph` Python CLI 随包安装；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页同样随 Python 包安装，不提供独立 CLI。Docs 静态站点与 `fr-docs` 阅读命令也随同一 wheel/sdist 安装。
 
-- 想先跑起来：`just setup` 安装，然后按[用户手册](docs/guide/quickstart.md)完成首个任务
+- 想先跑起来：安装 `fly-ruler`，按[快速上手](docs/guide/quickstart.md)运行并修改模型；安装后用 `fr-docs` 本地阅读整套文档
 - 想知道能做什么：[文档站首页](docs/index.md)与[生态一览](docs/guide/index.md)
 - 想读接口定义：[API 参考](docs/api/index.md)
 - 想改代码：先看[开发者手册](docs/dev/index.md)，再看[贡献与开发约定](CONTRIBUTING.md)

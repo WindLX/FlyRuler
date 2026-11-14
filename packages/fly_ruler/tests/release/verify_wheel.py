@@ -89,6 +89,13 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             or name.endswith((".pth", ".pyc", "/AGENTS.md"))
             or Path(name).name in {"fr-graph", "fr-graph.exe", "fr-plot", "fr-plot.exe"}
             or ".data/scripts/" in name
+            or (
+                "examples" in Path(name).parts
+                and not (
+                    name.startswith("fly_ruler_docs/_static/")
+                    and name.endswith(".html")
+                )
+            )
             or any(
                 part
                 in {
@@ -99,7 +106,6 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
                     "fly_ruler_ros2",
                     "fly_ruler_docs_tools",
                     "tests",
-                    "examples",
                     "benchmarks",
                     "third-party",
                 }

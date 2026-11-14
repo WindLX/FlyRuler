@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-    sources["docs/guide/、docs/dev/、docs/api/<br/>packages/fly_ruler/examples/"] --> site["VitePress + config.mts<br/>KaTeX 与 Mermaid"]
+    sources["docs/guide/、docs/examples/、docs/errors/<br/>docs/dev/、docs/api/与教学源"] --> site["VitePress + config.mts<br/>KaTeX 与 Mermaid"]
     site --> dist["docs/.vitepress/dist"]
     dist --> tsgate["scripts/check_links.ts<br/>check_prose.ts、check_diagrams.ts"]
     sources --> tools["fr-docs-dev<br/>gen-api、check-api、api-drift<br/>check-docstrings、snippets"]
@@ -16,7 +16,7 @@ flowchart LR
     tools --> entry
 ```
 
-内容分四块：`docs/guide/` 是用户手册，`docs/dev/` 是开发者手册，`docs/api/` 是由生成器写入的公共 API 参考，core/std 教学脚本保存在 `packages/fly_ruler/examples/`。页面不复制教学代码，而是用 `<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant` 这类写法引入包内的 region，片段源与文档共用同一份代码。
+内容与教学源分开维护：`docs/guide/` 是用户手册，`docs/examples/` 是任务示例索引，`docs/errors/` 是错误与修复参照，`docs/dev/` 是开发者手册，`docs/api/` 是由生成器写入的公共 API 参考，core/std 教学脚本保存在 `packages/fly_ruler/examples/`。页面不复制教学代码，而是用 `<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant` 这类写法引入包内的 region，片段源与文档共用同一份代码。
 
 `docs/.vitepress/config.mts` 是站点的唯一登记处：它设定标题、语言、导航与侧边栏，接上 KaTeX 公式与把 `mermaid` 围栏替换成 `Mermaid` 组件的 Markdown 插件，并用 `srcExclude` 排除 `docs/AGENTS.md`。`docs/api/` 的侧边栏由 `apiSidebar()` 与 `apiSidebarItems()` 按目录自动生成，其余页面必须在配置里逐条登记，路由与 Markdown 文件路径一致。构建产物是 `docs/.vitepress/dist`。
 
@@ -43,7 +43,7 @@ flowchart LR
 | `cd docs && just _drift` | 校验生成页与源码同步 | `fr-docs-dev api-drift`，临时目录内重新生成后逐字节比较，不改 `docs/api/` |
 | `cd docs && just check` | 无浏览器门禁 | `_build`、`pnpm run format:check`、`deno fmt --check`、`deno task lint`、`deno task check`、`ruff check`、`ruff format --check`、`mypy`、`_links`、`_prose`、`_api`、`_docstrings` |
 | `cd docs && just test` | 完整文档门禁 | `check`、`_diagrams`、`_snippets`、`_drift`；core/std 示例另由包内 `test-examples` 覆盖 |
-| `cd docs && just pre-commit` | 交付前入口 | `check`、`test` |
+| `cd docs && just pre-commit` | 交付前入口 | 完整 `test`（包含 `check`） |
 | `cd docs && just _links` | 查链接、锚点、片段源与页面登记 | `deno task test-links`，需先 `just _build` |
 | `cd docs && just _prose` | 查中文正文 | `deno task test-prose` |
 | `cd docs && just _diagrams` | 查 Mermaid 渲染 | `deno task test-diagrams`，需先 `just _build`，需要 Chromium |
@@ -98,7 +98,7 @@ sdist 同样携带预构建站点，因此独立解包后重建 wheel 不依赖�
 
 | 改动目标与源码位置 | 首先验证 |
 | --- | --- |
-| **新增或修改一页**：`docs/guide/`、`docs/dev/` 与 `docs/.vitepress/config.mts` | `cd docs && just _build && just _links`、`cd docs && just _prose` |
+| **新增或修改一页**：`docs/guide/`、`docs/examples/`、`docs/errors/`、`docs/dev/` 与 `docs/.vitepress/config.mts` | `cd docs && just _build && just _links`、`cd docs && just _prose` |
 | **改阅读服务或资源准备**：`python/fly_ruler_docs/`、`scripts/prepare_web.py` | 在包目录运行 `just test-python-one tests/docs`，再实际安装候选 wheel |
 | **改导航、侧边栏或 Markdown 插件**：`docs/.vitepress/config.mts` | `cd docs && just _build`，公式、代码块语言与命令要过 production build |
 | **改主题、`Mermaid` 组件或样式**：`docs/.vitepress/theme/` | `cd docs && just _build && just _diagrams` |
@@ -117,12 +117,12 @@ sdist 同样携带预构建站点，因此独立解包后重建 wheel 不依赖�
 | `cd docs && just check` | 构建、格式、Deno lint/类型、ruff、mypy、链接、正文、两条 docstring 门禁 |
 | `cd docs && just test` | `check` 加图示、教学脚本执行与参考漂移 |
 | `cd docs && just _drift` | 重新生成 `docs/api/` 并与签入版本逐字节比较 |
-| `cd docs && just pre-commit` | `check` 与 `test` 串联 |
+| `cd docs && just pre-commit` | 完整 `test`（包含 `check`） |
 | 主仓根 `just check-docs` | 站点门禁与 API 漂移 |
 | 主仓根 `just test-docs` | `check-docs` 加工具单测、图示和教学脚本 |
 | `.github/workflows/check-workspace.yml` | 文档改动时在远程跑格式检查与生产构建；完整内容、API 漂移、教学脚本和图示回归在本地完成 |
 
-`just check` 不依赖浏览器，`just test` 才跑图示门禁，远程只执行格式检查与生产构建，因此完整文档验收在本地装有 Chromium 的机器上执行；缺浏览器时 `just _diagrams` 以退出码 2 报环境缺失，不会被误读成通过。链接与图示门禁都读 `docs/.vitepress/dist`，缺产物时报「找不到构建产物 dist/，请先执行 `just _build`」。`check_prose.ts` 只扫 `docs/guide/`、`docs/dev/` 与首页，`docs/api/` 的生成内容不参与；`fr-docs-dev check-docstrings`（`docs/src/fly_ruler_docs_tools/policy/check_docstrings.py`）扫全仓 `.py` 与 `.pyi`，跳过虚拟环境、缓存与构建目录。
+`just check` 不依赖浏览器，`just test` 才跑图示门禁，远程只执行格式检查与生产构建，因此完整文档验收在本地装有 Chromium 的机器上执行；缺浏览器时 `just _diagrams` 以退出码 2 报环境缺失，不会被误读成通过。链接与图示门禁都读 `docs/.vitepress/dist`，缺产物时报「找不到构建产物 dist/，请先执行 `just _build`」。`check_prose.ts` 扫正式用户、示例、错误、开发者正文与首页，`docs/api/` 的生成内容不参与；`fr-docs-dev check-docstrings`（`docs/src/fly_ruler_docs_tools/policy/check_docstrings.py`）扫全仓 `.py` 与 `.pyi`，跳过虚拟环境、缓存与构建目录。
 
 ## 相关页面
 

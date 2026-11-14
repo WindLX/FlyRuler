@@ -65,6 +65,8 @@ just dev          # 本地热更新预览
 
 单项排障入口是私有 recipe（`just _links`、`just _prose`、`just _diagrams`、`just _snippets`、`just _api`、`just _docstrings`、`just _drift`、`just _report`、`just _build`），它们不出现在 `just --list` 里；完整命令表与目录结构见 `docs/README.md`。远程 CI 按改动范围执行轻量检查：文档格式与站点构建、Python Ruff、Rust 格式、工具类型/lint 与快速回归；不安装完整仿真环境。生成器、API 漂移、教学脚本、模型数值和图示验收由本地 `just pre-commit` 完成。
 
+阅读服务与维护命令分别使用 `fr-docs` 和 `fr-docs-dev`。前者随统一发行包服务内置网页；后者只在 `docs/` 独立工程内生成 API、运行教学源和执行文档检查。正式内容分为快速上手与指南、任务示例、API、术语和错误参照，教程直接引用 `packages/fly_ruler/examples/`。交付静态资源使用 `cd docs && just build`，运行包的缺资源检查不会代替内容和 API 漂移检查。
+
 ## 代码注释
 
 公开面（`__all__` 里的名字、公开类的成员）都要有说明使用契约的 docstring；内部模块、类与函数也应说明职责和非显然语义，按复杂度决定深度。详细判据见 [Python 模块、命名与注释规范](docs/dev/python-module-conventions.md#注释解释契约与非显然之处)。API 参考按 Markdown 正文加英文小节关键字渲染，格式遵循这些规则：

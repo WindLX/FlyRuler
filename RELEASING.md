@@ -1,6 +1,6 @@
 # 发布说明
 
-本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建包含 Graph/Plot 网页的 Python wheel 与 sdist，上传 PyPI 并创建 GitHub Release。日常 main 提交和 PR 由 `.github/workflows/check-workspace.yml` 按改动范围做轻量检查。完整数值与工程回归在本地 `just pre-commit` 完成；发布工作流核验同一提交已有成功的普通 push CI，不再为 tag 重跑全量工作区测试。最终 wheel、sdist 仍在发布构建中验收。
+本仓库用 GitHub Actions 发布 `fly-ruler`：推送 `v*.*.*` 形式的标签即触发 `.github/workflows/build-wheels.yml`，构建包含 Graph/Plot/Docs 网页的 Python wheel 与 sdist，上传 PyPI 并创建 GitHub Release。日常 main 提交和 PR 由 `.github/workflows/check-workspace.yml` 按改动范围做轻量检查。完整数值与工程回归在本地 `just pre-commit` 完成；发布工作流核验同一提交已有成功的普通 push CI，不再为 tag 重跑全量工作区测试。最终 wheel、sdist 仍在发布构建中验收。
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
@@ -133,7 +133,7 @@ just check-versions
 cd packages/fly_ruler && just build
 ```
 
-独立文档产物位于 `docs/.vitepress/dist/`；包内 `_static/` 是同一构建的完整副本。API 更新和漂移检查应在构建前显式完成，打包不会生成参考页。sdist 内含已构建网页，解包重建 wheel 不需要 Node 或根文档工程，仍需 Rust 工具链。发布前记录压缩与安装大小，并检查 PyPI 当前单文件及项目总额度；不通过删除旧版本作为默认处理方式。
+独立文档产物位于 `docs/.vitepress/dist/`；包内 `_static/` 是同一构建的完整副本。API 更新和漂移检查应在构建前显式完成，打包不会生成参考页。sdist 内含已构建网页，解包重建 wheel 不需要 Node 或根文档工程，仍需 Rust 工具链。发布前记录压缩与安装大小，并检查 PyPI 当前单文件及项目总额度；不通过删除旧版本作为默认处理方式。 PyPI 当前默认单文件上限为 100 MB，组织所有项目为 200 MB；项目实际上限与剩余总额度由发布操作者在设置页确认，见[官方存储限制](https://docs.pypi.org/project-management/storage-limits/)。比较的是上传归档的实际文件大小，安装展开大小另行记录。
 
 产物落在仓库根 `dist/`。`just build` 使用本机工具链，Maturin 根据产物实际依赖选择兼容标签；本机可能生成 `manylinux_2_34`。`just _verify-wheel <wheel>` 使用 `--profile local --python 3.12 --installer uv`，隔离验收安装、加载及功能，并记录实际 GLIBC 符号要求和检查缺失动态库，不把本机产物当作正式发布候选。
 

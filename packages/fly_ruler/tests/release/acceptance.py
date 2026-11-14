@@ -11,6 +11,7 @@ import subprocess
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
+from urllib.error import HTTPError
 
 import fly_ruler_core as core
 import numpy as np
@@ -542,7 +543,16 @@ def main() -> None:
 
         static = Path(str(importlib.resources.files("fly_ruler_docs") / "_static"))
         with docs.start(open_browser=False) as docs_server:
-            for page in ("/", "/guide/quickstart", "/api/docs/server"):
+            for page in (
+                "/",
+                "/guide/quickstart",
+                "/guide/",
+                "/examples/",
+                "/api/",
+                "/guide/glossary",
+                "/errors/",
+                "/api/docs/server",
+            ):
                 with urlopen(docs_server.url + page, timeout=5) as response:
                     docs_html = response.read().decode()
                 installed_version = importlib.metadata.version("fly-ruler")
@@ -552,6 +562,18 @@ def main() -> None:
                 ):
                     raise AssertionError(
                         "Docs version differs from the installed wheel"
+                    )
+            for missing in ("/missing-page", "/assets/missing.js"):
+                try:
+                    urlopen(docs_server.url + missing, timeout=5)
+                except HTTPError as error:
+                    if error.code != 404:
+                        raise AssertionError(
+                            "Docs missing resource must return 404"
+                        ) from error
+                else:
+                    raise AssertionError(
+                        "Docs must not serve the homepage for missing paths"
                     )
             docs_script = re.search(r'src="([^" ]+\.js)"', docs_html)
             docs_css = re.search(r'href="([^" ]+\.css)"', docs_html)
@@ -571,6 +593,8 @@ def main() -> None:
         evidence["docs"] = {
             "packaged_web": True,
             "deep_pages": True,
+            "six_entries": True,
+            "missing_is_404": True,
             "search_fonts_images": True,
             "version": installed_version,
             "cli": True,
