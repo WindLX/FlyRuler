@@ -30,8 +30,15 @@ class SnippetSelectionTests(unittest.TestCase):
             (docs / "dev/runtime.md").write_text(
                 "<<< @/../packages/fly_ruler/examples/hybrid_system.py#step\n"
             )
+            (docs / "examples").mkdir()
+            extra = pool / "first_order.py"
+            extra.write_text("print('first lesson')\n")
+            (docs / "examples/index.md").write_text(
+                "<<< @/../packages/fly_ruler/examples/first_order.py#lesson\n"
+                "<<< @/../packages/fly_ruler/examples/hybrid_system.py#plant\n"
+            )
             with patch.multiple(snippets, DOCS_ROOT=docs, EXAMPLES_DIR=pool):
-                self.assertEqual(snippets.examples(None), [main])
+                self.assertEqual(snippets.examples(None), [extra, main])
                 self.assertEqual(snippets.examples("hybrid"), [main])
                 self.assertEqual(snippets.examples("helper"), [])
 

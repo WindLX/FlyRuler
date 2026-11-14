@@ -60,7 +60,7 @@ SO(3) 积分方式可选 `"rkmk"` 与 `"projected"`；缓存可选 `"reuse"`、`
 | --- | --- | --- | --- |
 | `targets.numpy` | `RuntimeInstance` | `numpy.ndarray` | 无，随 `fly-ruler` 一起安装 |
 | `targets.casadi` | `CasadiModel` | CasADi `DM` | CasADi 随 `fly-ruler` 安装 |
-| `targets.jax` | `RuntimeInstance` | JAX 设备数组 | 可选依赖：`uv sync --extra jax` |
+| `targets.jax` | `RuntimeInstance` | JAX 设备数组 | 可选依赖：`uv add "fly-ruler[jax]"` |
 
 `backends` 是 backend 实现及其运行时操作的命名空间；编译目标由 `targets` 提供。JAX 源码生成不要求加载 JAX，绑定或运行时缺少依赖才会报告安装错误，不会回退到其他后端。
 

@@ -17,7 +17,7 @@ flowchart TB
   bind --> model["discrete_fn<br/>逐步执行"]
 ```
 
-声明函数没有返回值可用：`fr.state(...)` 返回的信号只在声明期有意义，`fr.dynamics(...)`、`fr.next_step(...)`、`fr.export(...)` 都是直接写入构建器的动作，所以块函数体不需要 `return`。[首个完整任务](../quickstart.md)里的两个函数就是完整的声明期代码。
+声明函数没有返回值可用：`fr.state(...)` 返回的信号只在声明期有意义，`fr.dynamics(...)`、`fr.next_step(...)`、`fr.export(...)` 都是直接写入构建器的动作，所以块函数体不需要 `return`。[混合系统实作](../tutorials/hybrid-system.md)里的两个函数就是完整的声明期代码。
 
 ## 块、系统与连接
 
@@ -84,5 +84,5 @@ Root::sample_sum     # 块输出经 export 之后提升为根输出
 
 - [编译与后端](compilation.md)：声明之后如何变成可执行函数
 - [混合状态与输出时序](state-timing.md)：连续状态与离散状态在同一步里的先后关系
-- [首个完整任务](../quickstart.md)：完整可运行的声明、编译与记录
+- [混合系统实作](../tutorials/hybrid-system.md)：完整可运行的声明、编译与记录
 - [API 参考](../../api/core/)：`fr.block`、`fr.state` 等函数的完整签名

@@ -25,7 +25,7 @@ sequenceDiagram
 
 因此，依赖连续状态的输出反映的是新值，依赖离散状态的输出反映的仍是旧值；新算出的离散状态不会在同一次调用里再代回输出表达式一次。
 
-在[首个完整任务](../quickstart.md)里，`sample_sum` 直接取 `xd`，所以第十次调用返回 `xd=10`，而这一时刻的 `sample_sum` 是 9。两个值都正确，差的这一步来自端点观测读取旧离散状态的规则。
+在[混合系统实作](../tutorials/hybrid-system.md)里，`sample_sum` 直接取 `xd`，所以第十次调用返回 `xd=10`，而这一时刻的 `sample_sum` 是 9。两个值都正确，差的这一步来自端点观测读取旧离散状态的规则。
 
 ## 历史反馈选步初采样，控制器可继续选步末
 
@@ -97,4 +97,4 @@ NumPy 返回 `ndarray`，CasADi 返回 `DM`，JAX 返回设备数组；用 `mode
 - [编译与后端](compilation.md)：`dt`、积分器与后端选择
 - [运行与变量视图](../components/core/04-run.md)：`flow_fn` 与两段物理流
 - [记录与回读](../runtime/recording.md)：记录哪些量、怎样读回
-- [首个完整任务](../quickstart.md)：完整可运行的十步比对
+- [混合系统实作](../tutorials/hybrid-system.md)：完整可运行的十步比对

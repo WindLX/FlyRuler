@@ -15,21 +15,33 @@ flowchart LR
 
 声明阶段只描述信号和关系，不产生数值；编译阶段把声明变成某个后端上的可执行函数；执行阶段由你决定初值、输入和循环方式；记录阶段把结果落到 Parquet，交给 Loader 或 Plot 分析；Graph 在编译后即可查看模型拓扑，不依赖记录文件。
 
-## 阅读路线
+## 按顺序理解一条仿真流水线
 
-| 你的情况 | 建议顺序 |
-| --- | --- |
-| 第一次接触 FlyRuler | [安装](installation.md) → [首个完整任务](quickstart.md) |
-| 想知道声明函数各自做什么 | [声明式建模](concepts/modeling.md) |
-| 想换后端、调积分器或缓存策略 | [编译与后端](concepts/compilation.md) |
-| 结果和手算对不上 | [混合状态与输出时序](concepts/state-timing.md) |
-| 要保存并分析仿真结果 | [记录与回读](runtime/recording.md) |
-| 想直接用现成的飞行器模型 | [模型](#模型)一节：[quad](components/quad.md)、[gtm](components/gtm.md)、[f16](components/f16.md)、[evtol](components/evtol.md) |
-| 要读源码、改实现 | 转到[开发者手册](../dev/) |
+先完成[快速上手](quickstart.md)，得到两条可比较的响应曲线，再沿下面的顺序深入。每章只增加一种能力；编译工具链与飞行器模型留到需要时再引入。
+
+| 顺序 | 读什么 | 读完能做什么 |
+| --- | --- | --- |
+| 1 | [声明式建模](concepts/modeling.md) | 区分状态、输入、参数与输出，把方程写成符号表达式 |
+| 2 | [声明模型与组合连线](components/core/01-declare.md) | 为块命名、连接子系统、导出根输出，使用完整路径 |
+| 3 | [运行与变量视图](components/core/04-run.md) | 构造初值和参数数组，传递每步的新状态 |
+| 4 | [混合状态与输出时序](concepts/state-timing.md) | 引入离散状态，分清步初、步末与提交前的输出 |
+| 5 | [混合系统实作](tutorials/hybrid-system.md) → [记录与回读](runtime/recording.md) | 用可复制脚本保存 Parquet，并按路径取回轨迹 |
+| 6 | [编译与后端](concepts/compilation.md) | 准备一次模型，生成不同目标，控制缓存与精度 |
+| 7 | [代码生成与产物](components/core/05-codegen.md) | 保存、恢复和交付模型，按需进入 native、C++ 与 PX4 工程 |
+
+已经知道要完成什么任务，可以直接进入[示例](../examples/index.md)。查参数签名用 [API 参考](../api/index.md)，遇到术语用[术语表](glossary.md)。
+
+## 按任务查找
+
+- 保存和比较结果：[记录与回读](runtime/recording.md) → [Plot](components/plot.md)。
+- 检查模型连线：[Graph](components/graph.md)。
+- 复用标准块、循环和分析工具：[std](components/std.md)。
+- 使用具体飞行器：下面的[模型](#模型)。
+- 修改 FlyRuler 实现：[开发者手册](../dev/)。
 
 ## 生态一览
 
-`fly-ruler` 是统一发行名，`fly_ruler_core` 与 `fly_ruler_std` 是保留的两个导入名，Graph/Plot 属于 std，网页随同一发行包分发。下表说明各组件与工具在系统里的位置，写进文档的部分可以直接点开。
+`fly-ruler` 是统一发行名；`fly_ruler_core` 提供建模内核，`fly_ruler_std` 提供标准块与运行设施，`fly_ruler_docs` 提供文档阅读服务。Graph/Plot 属于 std，三套网页随同一发行包分发。下表说明各组件与工具在系统里的位置，写进文档的部分可以直接点开。
 
 | 组件 | 负责什么 |
 | --- | --- |
@@ -57,5 +69,5 @@ flowchart LR
 ## 相关页面
 
 - [安装](installation.md)
-- [首个完整任务](quickstart.md)
+- [快速上手](quickstart.md)
 - [开发者手册](../dev/)

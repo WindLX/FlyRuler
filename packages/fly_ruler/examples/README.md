@@ -1,22 +1,27 @@
 # FlyRuler 示例
 
-从一个完整任务开始，再按需要阅读独立专题。每个示例都在仓库根运行，使用当前公开入口；教学页面引用同一源文件，不复制另一份实现。
+先用 [mainline/first_order.py](mainline/first_order.py) 比较两个增益的响应，再学习混合系统与记录。网站的[快速上手](../../../docs/guide/quickstart.md)提供完整可复制代码，[任务示例索引](../../../docs/examples/index.md)按难度与目标指路；教学页面引用同一源文件。
 
 ## 准备
 
-运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph 和 Plot 随同一个 `fly-ruler` 包安装；源码开发分别在 `packages/fly_ruler/graph/`、`packages/fly_ruler/plot/` 执行 `just build` 准备包内网页。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
+首次学习只需 Python 3.12+ 与 `python -m pip install "fly-ruler>=0.2.0"`；复制脚本后可在任意目录运行。已有仓库并希望修改实现时，运行 `just setup` 建立基础 core/std 环境。三后端对比使用 `just setup jax`；完整开发与工程验证使用 `just setup-dev`。Graph 和 Plot 随同一个 `fly-ruler` 包安装；源码开发分别在 `packages/fly_ruler/graph/`、`packages/fly_ruler/plot/` 执行 `just build` 准备包内网页。JAX 示例按主题说明平台和精度策略：混合主线固定 CPU x64，`std/env.py` 固定 CPU、默认遵循 JAX float32，并保留进程已有的 x64 设置。显式选择尚未安装的后端时会给出安装错误。
 
 ## 阅读顺序
 
 | 顺序 | 示例 | 主题 | 运行命令 |
 | --- | --- | --- | --- |
-| 1 | [mainline/hybrid_system.py](mainline/hybrid_system.py) | 声明混合系统 → 编译 → 十步运行 → Parquet 记录与回读 | `uv run --no-sync python packages/fly_ruler/examples/mainline/hybrid_system.py` |
-| 2 | 同一主线 | NumPy、CasADi 与 CPU JAX 的相同轨迹和输出时序 | 同上，选择 `--backend all` |
-| 3 | [std/workflow.py](std/workflow.py) | 标准状态空间块、大气函数、同步循环和记录回读 | `uv run --no-sync python packages/fly_ruler/examples/std/workflow.py --output results/std_workflow` |
+| 1 | [mainline/first_order.py](mainline/first_order.py) | NumPy 一阶模型 → 修改增益 → 曲线比较 | `python packages/fly_ruler/examples/mainline/first_order.py --show` |
+| 2 | [mainline/hybrid_system.py](mainline/hybrid_system.py) | 声明混合系统 → 编译 → 十步运行 → Parquet 记录与回读 | `uv run --no-sync python packages/fly_ruler/examples/mainline/hybrid_system.py` |
+| 3 | 同一主线 | NumPy、CasADi 与 CPU JAX 的相同轨迹和输出时序 | 同上，选择 `--backend all` |
+| 4 | [std/workflow.py](std/workflow.py) | 标准状态空间块、大气函数、同步循环和记录回读 | `uv run --no-sync python packages/fly_ruler/examples/std/workflow.py --output results/std_workflow` |
 
 主线默认使用自动清理的临时目录。需要保留模型与数据时，传入 `--output results/hybrid_recording`；目录按后端分开，记录名是 `hybrid_recording`。编译后会打印可直接交给 Graph 的 artifact 路径；Plot 读取对应 `<后端>/recording` 目录。
 
-## 主线的预期结果
+## 一阶首课的预期结果
+
+`first_order.py` 固定使用 NumPy、Euler 步长 0.1 秒，初态 0、输入 1。默认比较增益 1、2，运行 5 秒后分别为 `0.994846`、`1.989692`；`--gain 1 3` 把第二次实验的增益改为 3，末态为 `2.984539`。`--show` 打开 Plot，`--output DIR` 保存含初态的 51 行 CSV，不要求 JAX 或本地编译器。
+
+## 混合主线的预期结果
 
 设步长为 0.1 秒、输入为 1、增益为 2，连续状态从 1 开始，离散状态从 0 开始。Euler 递推为 `x[k+1] = 0.9*x[k] + 0.2`，离散累加为 `xd[k+1] = xd[k] + 1`；十步后 `x = 1.6513215599`、`xd = 10`。
 

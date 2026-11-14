@@ -118,7 +118,7 @@ just pre-commit  # check 与 test 串联
 uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording
 ```
 
-core/std 的已交付示例由 `cd packages/fly_ruler && just test-examples` 运行；页面上用 `<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant` 这类写法取 region，[首个完整任务](../quickstart.md)与 [std 组件](std.md)都引用包内同一份源码。
+core/std 的已交付示例由 `cd packages/fly_ruler && just test-examples` 运行；页面上用 `<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant` 这类写法取 region，[混合系统实作](../tutorials/hybrid-system.md)与 [std 组件](std.md)都引用包内同一份源码。
 
 ## 排障
 
@@ -140,4 +140,4 @@ core/std 的已交付示例由 `cd packages/fly_ruler && just test-examples` 运
 - [docs 实现](../../dev/components/docs.md)：站点结构、生成器与门禁
 - [开发者手册](../../dev/index.md)：分层与验证入口
 - [安装与开发环境](../installation.md)：本地环境与文档站依赖
-- [首个完整任务](../quickstart.md)：页面引用的端到端示例
+- [混合系统实作](../tutorials/hybrid-system.md)：页面引用的端到端示例

@@ -1,148 +1,92 @@
-# 首个完整任务
+# 快速上手：比较两条响应曲线
 
-这个任务用不到二十行声明代码建起一个同时含连续状态和离散状态的模型，把它编译成 NumPy、CasADi、JAX 三个后端上的可执行函数，推进十步并与手推递推逐点比对，最后写出 Parquet 再读回来校验。做完之后你会知道每个数组从哪来、每行记录对应哪个时刻，以及为什么第十步的 `sample_sum` 是 9 而不是 10。
+你将用 Python 写一个一阶模型，运行 5 秒，再改变增益，观察输出如何变化。首课只用 NumPy 后端；懂 Python 函数和一阶微分方程即可开始。
 
-模型取一阶连续状态 `x` 和离散累计量 `xd`：
+## 1. 安装
 
-$$
-\dot{x}=-x+g u,\qquad x_{d,k+1}=x_{d,k}+u_k .
-$$
-
-取 `g=2`、`u=1`、`x_0=1`、`x_{d,0}=0`，积分器 `euler`、`dt=0.1`，推进十步。这些量都是无量纲的教学量，只把时间按秒计；`position` 只是输出名，不代表真实长度。
-
-## 开始之前
-
-按[安装](installation.md)准备好环境。从 PyPI 安装时 JAX 后端要带 extras（`uv add "fly-ruler[jax]"`），从源码工作区安装时用 `just setup jax`。本任务运行 `packages/fly_ruler/examples/mainline/hybrid_system.py`，这份示例随源码仓库提供，只装了 PyPI 包的话请先克隆仓库，再跑《运行并核对结果》一节。
-
-## 变量一览
-
-FlyRuler 用**完整路径**定位每个信号。路径用 `.` 连接系统与子块，用 `::` 分隔拥有者与端口名，例如 `Root.plant::x` 表示根系统 `Root` 下名为 `plant` 的块所拥有的状态 `x`，而 `Root::u` 表示根系统自己的输入端口。
-
-| 信号     | 完整路径           | 声明维度 | 本任务取值    |
-| -------- | ------------------ | -------- | ------------- |
-| 连续状态 | `Root.plant::x`    | `(1,)`   | 初值 1        |
-| 离散状态 | `Root.plant::xd`   | `(1,)`   | 初值 0        |
-| 根输入   | `Root::u`          | `(1,)`   | 恒为 1        |
-| 参数     | `Root.plant::gain` | `(1,)`   | 默认值 2      |
-| 根输出   | `Root::position`   | `(1,)`   | 更新后的 `x`  |
-| 根输出   | `Root::sample_sum` | `(1,)`   | 更新前的 `xd` |
-
-完整路径是跨模块的公共定位方式。短名只在解析唯一时可用，模型一大就不再可靠，所以示例从头到尾都写完整路径。
-
-## 第一步：声明块
-
-`@fr.block` 修饰的函数在调用时把端口和方程写进构建器，而不是逐步执行数值。状态、输入、参数都是符号信号，`dynamics` 声明导数，`next_step` 声明离散更新，`output` 声明块对外可见的量。
-
-<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant
-
-`fr.param("gain", default=[2.0])` 省略了 `dim`，维度由默认值推断；参数默认值保存在 Python 侧，只有在构建参数数组时才会被取用。
-
-## 第二步：组装系统
-
-`@fr.system` 函数实例化块、连接端口并把输出导出到根系统。`>>` 是 `fr.connect` 的等价写法，方向是源到目标；`fr.export` 把块输出提升为根输出，之后就能用 `Root::position` 这样的路径读到它。
-
-<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#system
-
-## 第三步：编译
-
-编译把声明变成某个目标上的可执行函数。`ModelSettings` 决定积分器与步长，`OperationContext` 决定缓存与输出。先 `compiler.prepare(builder, settings=...)`，再通过 `compiler.compile(program, target=...)` 选择目标，最后用 `runtime.bind` 绑定运行实例。编译目标省略时使用 CasADi，显式指定时用 `targets.numpy`、`targets.casadi`、`targets.jax`。
-
-<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#compile
-
-`OperationContext(cache="refresh")` 强制重新生成；日常迭代可以用默认的 `"reuse"`，缓存身份会区分声明内容。Graph 可直接读取编译模型的 `model.program.system_ir`；持久化来源由 `model.artifact` 描述，无缓存模型也能直接查看。参数含义与可选值见[编译与后端](concepts/compilation.md)。
-
-## 第四步：构造初值与输入
-
-`model.x`、`model.xd`、`model.u`、`model.p` 是变量视图，负责在后端数组布局和具名信号之间转换。`build()` 接收"完整路径 → 值"的映射，没给出的信号使用声明默认值或零；`p.default()` 直接取声明好的参数默认值。
-
-<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#state
-
-数组的内部排列由编译结果决定，示例不假设某个下标永远对应某个状态，而是始终经过视图读写。
-
-## 第五步：推进十步
-
-`discrete_fn(t, x, xd, u, p)` 返回新的连续状态、新的离散状态、本步输出和 effects。它不修改传入的数组，也不做记录。
-
-<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#step
-
-返回数组属于后端自己的类型：NumPy 给 `ndarray`，CasADi 给 `DM`，JAX 给设备数组。示例统一用 `model.to_numpy(...)` 转成 NumPy，再用 `model.x.read(..., by="path")` 按完整路径取值，这样三个后端可以共用同一段断言。
-
-注意输出用的是**更新后的连续状态**和**更新前的离散状态**：第十次调用返回 `xd=10`，而同一时刻的 `sample_sum` 是 9。这条规则与原因见[混合状态与输出时序](concepts/state-timing.md)。
-
-## 第六步：记录
-
-`Recorder` 按模型布局解释数组，把每次调用后的状态、输出和输入写进内存；`step` 与 `time` 由你提供，它不替你判断记录的是步前还是步后。
-
-<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#record
-
-## 第七步：落盘并回读
-
-`_save` 写出 Parquet 和同名的 metadata JSON；`Loader` 需要你传入当初的 `model`，才能把记录里的列还原成完整路径。
-
-<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#load
-
-## 运行并核对结果
+使用 Python 3.12 或更新版本，在你的 Python 环境执行：
 
 ```bash
-uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording
+python -m pip install "fly-ruler>=0.2.0"
 ```
 
-Euler 递推是 `x_{k+1}=0.9 x_k + 0.2`，不动点为 2，于是
+安装已有 wheel 即可运行这节课，无需克隆仓库、安装 Rust、just 或 JAX。虚拟环境、uv 和平台选择见[安装](installation.md)。想在本机阅读整套文档，执行 `fr-docs`。
 
-$$
-x_k=2-0.9^k,\qquad x_{d,k}=k,\qquad \mathrm{position}_k=x_k,\qquad \mathrm{sample\_sum}_k=k-1 .
-$$
+## 2. 复制并运行
 
-| 记录 step | time | x / position | xd  | sample_sum |
-| --------- | ---- | ------------ | --- | ---------- |
-| 1         | 0.1  | 1.1          | 1   | 0          |
-| 2         | 0.2  | 1.19         | 2   | 1          |
-| 10        | 1.0  | 1.6513215599 | 10  | 9          |
+把下面完整代码保存为 `first_order.py`：
 
-示例对每一步用 `atol=1e-12`、`rtol=0` 校验连续状态、离散状态和两个输出，回读阶段再校验四个完整路径与时间列。为满足这项严格的跨后端回归，示例显式让 JAX 使用 CPU x64，再与 NumPy、CasADi 比较；这是示例的精度选择，不是日常 JAX 运行的要求。JAX 默认使用 float32，FlyRuler 不自动启用 x64；`to_numpy` 即使返回 float64 数组，也不会恢复先前 float32 计算时舍入掉的位。
+<<< @/../packages/fly_ruler/examples/mainline/first_order.py#lesson
 
-## 产物结构
+在同一目录运行：
 
-`--output` 下按后端分目录：
+```bash
+python first_order.py
+```
+
+预期输出：
 
 ```text
-results/hybrid_recording/
-├── numpy/
-│   ├── artifacts/                              # 编译产物与拓扑入口
-│   └── recording/
-│       ├── hybrid_recording.parquet            # 数值结果
-│       └── hybrid_recording_metadata.json      # 模型与记录设置
-├── casadi/
-└── jax/
+gain=1, t=5.0, x=0.994846
+gain=2, t=5.0, x=1.989692
 ```
 
-Parquet 只存数值，metadata 说明模型与记录设置，两者要一起移动。artifact 是编译产物，不是记录，路径里的哈希由编译内容决定，请使用程序打印的 `model.artifact.path`，不要手工拼接。
+脚本已在同一个模型上做了两次独立实验：每次都从 `x=0` 开始，输入恒为 1，只有 `gain` 不同。它没有在两次实验之间重新编译。
 
-## 用 Graph 与 Plot 查看
-
-两者随 Python 包安装。Graph 打开编译产物：
+## 3. 看曲线，再改一个参数
 
 ```bash
-fr-graph serve --artifact build/flyruler
+python first_order.py --show
 ```
 
-在 Python 中已有模型时可以调用 `graph.serve(model)`；Plot 则先用 Loader 读取记录，在 Python 中选择曲线，再调用 `plot.serve(view)`，详见 [Plot](components/plot.md)。源码开发先构建两端网页，运行时无需 Node/Deno。Graph 查看模型拓扑，Plot 比较记录或任意数组曲线，不互相代替数据读取入口。
+浏览器中会出现两条从零上升的曲线：`gain=1` 趋近 1，`gain=2` 趋近 2。横轴是秒，纵轴是无量纲状态；这两条曲线的响应速度相同，第二条的幅度是第一条的两倍。在终端按 Ctrl+C 关闭绘图服务。
 
-## 常见错误
+把第二个增益从 2 改成 3：
 
-| 现象 | 检查什么 |
-| --- | --- |
-| `Backend 'jax' is not available` | 是否装了 JAX extras：PyPI 路径写 `fly-ruler[jax]`，源码路径加 `--extra jax` |
-| 轨迹与严格解析值不一致 | 此示例用 `1e-12` 容差，检查 JAX 是否在首次导入前配置为 CPU 与 x64；同时确认 `dt`、积分器未改 |
-| `KeyError` 或路径歧义 | 键是否写成 `Root.plant::x` 这样的完整路径 |
-| `Loader` 找不到文件 | `filename` 是不带扩展名的 stem；metadata 与 Parquet 是否同目录 |
-| 记录时类型报错 | 传入的数组与模型后端不匹配；CasADi `DM`、JAX 数组本身都可以直接记录 |
-| Graph 读不到数据 | Graph 读 artifacts，Plot 读 recording，目录不能互换 |
+```bash
+python first_order.py --gain 1 3 --show
+```
 
-## 相关页面
+第二条曲线现在趋近 3，5 秒时输出 `x=2.984539`。改变的是参数向量 `p`，方程和积分步长没有改变。无图形桌面的环境可以省略 `--show`，用下面的命令保存所有样本：
 
-- [声明式建模](concepts/modeling.md)：`@fr.block`、`@fr.system` 与信号语义
-- [编译与后端](concepts/compilation.md)：模型设置、生成选项与操作环境的含义和取值
-- [混合状态与输出时序](concepts/state-timing.md)：解释 `xd=10` 而 `sample_sum=9`
-- [记录与回读](runtime/recording.md)：`Recorder` 与 `Loader` 的完整参数
-- [安装](installation.md)：PyPI、源码工作区与两个图工具三条路径
+```bash
+python first_order.py --gain 1 3 --output results
+```
+
+`results/first_order.csv` 有 51 行、3 列：时间、`gain=1` 的状态、`gain=3` 的状态；第一行是初态，最后一行是 5 秒时的结果。CSV 不带表头，列顺序与 `--gain` 一致。
+
+## 为什么得到这些结果
+
+块声明的方程是
+
+$$
+\dot{x}=-x+g u,\qquad x(0)=0,\qquad u=1.
+$$
+
+脚本选择步长 $\Delta t=0.1$ 秒的 Euler 积分，因此每步执行
+
+$$
+\begin{aligned}
+x_{k+1}&=x_k+0.1(-x_k+g)\\
+       &=0.9x_k+0.1g,\\
+x_k&=g(1-0.9^k).
+\end{aligned}
+$$
+
+50 步后 $t=5$ 秒，$x_{50}=g(1-0.9^{50})$，正好得到上面的数值。连续方程的解析解是 $x(t)=g(1-e^{-t})$；它与 Euler 离散轨迹略有差异，减小步长可降低这项积分误差。增益控制幅度，方程中 `-x` 的系数决定这里的时间尺度。
+
+## 代码里的四个阶段
+
+1. **声明**：`Plant` 声明状态 `x`、输入 `u`、参数 `gain` 和导数；`System` 连接输入并导出 `response`。这里处理的是符号信号。
+2. **准备与生成**：`compiler.prepare` 固定步长和积分器；`compiler.compile(..., target=targets.numpy)` 生成 NumPy 目标；`runtime.bind` 创建可调用的实例。
+3. **运行**：变量视图用完整路径构造 `x/xd/u/p`。`discrete_fn` 返回新状态；循环必须把它们传入下一步，模型不会替你保存当前仿真状态。
+4. **观察**：`model.y.read(..., by="path")` 取出根输出，Plot 显示曲线，`--output` 保存 CSV。
+
+`Root.plant::x` 是 `Root` 系统下 `plant` 块的状态；`Root::u` 和 `Root::response` 是根系统端口。即使没有离散状态，也要把 `model.xd.build()` 得到的空向量传给执行函数。
+
+## 下一步
+
+- [声明式建模](concepts/modeling.md)：理解状态、参数、方程和组合连线。
+- [混合系统：运行、记录与回读](tutorials/hybrid-system.md)：加入离散状态，保存 Parquet 并按路径读回。
+- [深度指南](index.md#按顺序理解一条仿真流水线)：从声明到多目标交付逐步深入。
+- [示例](../examples/index.md)：按任务和难度选择可运行脚本。

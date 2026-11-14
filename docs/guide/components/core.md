@@ -74,7 +74,7 @@ print(model.y.read(result.y, by="path"))
 
 `@fr.block` 声明的方程进入模型，`@fr.system` 把块连成系统，`Root.build("Root")` 生成顶层 IR，`compiler.prepare` 固定模型设置并得到模型程序，`compiler.compile` 为后端生成目标程序，`runtime.bind` 绑定可执行实例；省略 `target` 时使用 CasADi。之后所有读写都通过 `model` 上的变量视图完成：`{"Root::u": [1.0]}` 是完整路径寻址，`continuous_fn` 计算导数，`discrete_fn(t, x, xd, u, p)` 推进一步并返回新的连续状态、离散状态、输出与 effects。把 `target` 换成 `targets.numpy`、`targets.jax`，同一份声明就是另一个后端上的模型。
 
-跟着[首个完整任务](/guide/quickstart)走一遍，会覆盖连续与离散状态、三个后端的解析值比对、Parquet 记录与回读。
+跟着[混合系统实作](/guide/tutorials/hybrid-system)走一遍，会覆盖连续与离散状态、三个后端的解析值比对、Parquet 记录与回读。
 
 ## 教程目录
 

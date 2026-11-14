@@ -96,3 +96,40 @@ def test_plot_record_example_restores_data_and_python_presentation(
     assert presentation.curves["baseline.height"].step == "end"
     assert presentation.curves["baseline.height"].marker is True
     assert presentation.panels[0].title == "爬升比较 · 配置复用"
+
+
+@pytest.mark.parametrize("gains", [(1.0, 2.0), (1.0, 3.0)])
+def test_first_lesson_copied_source_compares_parameter_trajectories(
+    tmp_path: Path, gains: tuple[float, float]
+) -> None:
+    """复制页面引用的完整代码运行，核对全部步进和初态，而非仅检查末行文本。"""
+    import numpy as np
+
+    source = (EXAMPLES / "mainline/first_order.py").read_text()
+    lesson = source.split("# #region lesson\n", 1)[1].split("# #endregion lesson", 1)[0]
+    script = tmp_path / "first_order.py"
+    script.write_text(lesson)
+    output = tmp_path / "samples"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--gain",
+            *map(str, gains),
+            "--output",
+            str(output),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    samples = np.loadtxt(output / "first_order.csv", delimiter=",")
+    assert samples.shape == (51, 3)
+    np.testing.assert_allclose(samples[:, 0], np.arange(51) * 0.1, atol=1e-12, rtol=0)
+    for index, gain in enumerate(gains):
+        expected = gain * (1.0 - 0.9 ** np.arange(51))
+        np.testing.assert_allclose(samples[:, index + 1], expected, atol=1e-12, rtol=0)
+        assert f"gain={gain:g}, t=5.0, x={expected[-1]:.6f}" in result.stdout

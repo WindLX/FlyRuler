@@ -62,7 +62,7 @@ uv add fly-ruler
 ## 相关页面
 
 - [安装与环境](/guide/installation)：`fly-ruler` 的安装方式与 extras
-- [首个完整任务](/guide/quickstart)：从编译到记录的一条完整路径
+- [混合系统实作](/guide/tutorials/hybrid-system)：从编译到记录的一条完整路径
 - [core 组件](/guide/components/core)：std 依赖的声明、编译与后端
 - [记录与回读](/guide/runtime/recording)：列名解析、批量与异步回读的通用约定
 - [API 参考](/api/std/index)：全部公开函数与类型

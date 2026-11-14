@@ -11,7 +11,7 @@ FlyRuler 的 VitePress 文档站，维护用户指南、开发架构和公共 AP
 - **约定**：侧边栏把基础设施（core、std、graph、plot、proto、fly_stick、docs）与飞行器模型（quad、gtm、f16、evtol）分成「组件」和「模型」两组，新增页按同一分组登记。
 - **约定**：术语先在中立位置定义，新术语写入 `guide/glossary.md`，项目级术语同时在 Itemark 登记 `term` 记录。
 - `.vitepress/config.mts` —— 页面路由与侧边栏登记
-- `guide/` —— 用户手册：安装、任务、概念、运行设施与组件用法
+- `guide/`、`examples/` —— 用户手册与任务示例索引：安装、快速上手、渐进实作、概念、运行设施与组件用法
 - `dev/` —— 开发者手册：分层、组件实现、扩展方式与验证入口
 - `api/` —— 模块参考由 `just api` 从源码 docstring 生成，入口 `index.md` 是人工导航；`just _drift`（或含它的 `just test`）临时生成并比较模块页，不修改本目录
 - `../packages/fly_ruler/examples/` —— core/std 教学与验证源，页面使用 `<<< @/../packages/fly_ruler/examples/…` 引用同一文件

@@ -30,13 +30,12 @@ const repoRoot = resolve(docsRoot, "..");
 const distRoot = join(docsRoot, ".vitepress/dist");
 /** VitePress 配置路径，用于核对页面是否已登记进导航。 */
 const configPath = join(docsRoot, ".vitepress/config.mts");
-/** 不参与扫描的目录：依赖、站点配置与产物、静态资源、脚本与示例。 */
+/** 不参与扫描的目录：依赖、站点配置与产物、静态资源与脚本。 */
 const skippedDirs = [
   "node_modules",
   ".vitepress",
   "public",
   "scripts",
-  "examples",
 ].map((name) => new RegExp(join(docsRoot, name)));
 /** 不参与扫描的页面：面向维护者的说明，不属于正式正文。 */
 const skippedPages = new Set(["AGENTS.md", "README.md"]);

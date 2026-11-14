@@ -134,15 +134,27 @@ export default defineConfig({
     ["link", { rel: "stylesheet", href: "/katex.min.css" }],
     ["meta", { name: "fly-ruler-version", content: releaseVersion }],
   ],
-  // 导航分「用户手册 / 开发者手册 / API 参考」三本，侧边栏按路由前缀分组。
+  // 阅读入口按学习任务组织，开发者手册保持独立，侧边栏按路由前缀分组。
   themeConfig: {
     siteTitle: `FlyRuler v${releaseVersion}`,
     logo: "/fly_ruler.svg",
     search: { provider: "local" },
     nav: [
-      { text: "用户手册", link: "/guide/" },
-      { text: "开发者手册", link: "/dev/" },
-      { text: "API 参考", link: "/api/" },
+      { text: "快速上手", link: "/guide/quickstart" },
+      { text: "深度指南", link: "/guide/" },
+      { text: "示例", link: "/examples/" },
+      { text: "API", link: "/api/" },
+      {
+        text: "参考",
+        items: [
+          { text: "术语表", link: "/guide/glossary" },
+          {
+            text: "错误与排障",
+            link: "/guide/components/core/07-troubleshooting",
+          },
+        ],
+      },
+      { text: "开发者", link: "/dev/" },
     ],
     sidebar: {
       "/guide/": [
@@ -151,23 +163,27 @@ export default defineConfig({
           items: [
             { text: "能做什么", link: "/guide/" },
             { text: "安装", link: "/guide/installation" },
-            { text: "首个完整任务", link: "/guide/quickstart" },
+            { text: "快速上手", link: "/guide/quickstart" },
           ],
         },
         {
-          text: "核心概念",
+          text: "深度指南",
           items: [
             { text: "声明式建模", link: "/guide/concepts/modeling" },
-            { text: "编译与后端", link: "/guide/concepts/compilation" },
+            { text: "组合与连线", link: "/guide/components/core/01-declare" },
+            { text: "运行与变量视图", link: "/guide/components/core/04-run" },
             {
               text: "混合状态与输出时序",
               link: "/guide/concepts/state-timing",
             },
+            { text: "混合系统实作", link: "/guide/tutorials/hybrid-system" },
+            { text: "记录与回读", link: "/guide/runtime/recording" },
+            { text: "编译与后端", link: "/guide/concepts/compilation" },
+            {
+              text: "代码生成与产物",
+              link: "/guide/components/core/05-codegen",
+            },
           ],
-        },
-        {
-          text: "运行时",
-          items: [{ text: "记录与回读", link: "/guide/runtime/recording" }],
         },
         {
           text: "组件",
@@ -467,6 +483,16 @@ export default defineConfig({
         {
           text: "参考",
           items: [{ text: "术语表", link: "/guide/glossary" }],
+        },
+      ],
+      "/examples/": [
+        {
+          text: "示例",
+          items: [
+            { text: "按任务与难度选择", link: "/examples/" },
+            { text: "一阶响应", link: "/guide/quickstart" },
+            { text: "混合系统与记录", link: "/guide/tutorials/hybrid-system" },
+          ],
         },
       ],
       "/dev/": [

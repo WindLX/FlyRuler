@@ -97,5 +97,5 @@ Parquet 里的变量列写作 `类别:布局名称[分量]`，例如 `x:plant.x[
 ## 相关页面
 
 - [混合状态与输出时序](../concepts/state-timing.md)：决定记录步前还是步后的那条规则
-- [首个完整任务](../quickstart.md)：记录与回读所在的完整流程
+- [混合系统实作](../tutorials/hybrid-system.md)：记录与回读所在的完整流程
 - [API 参考](../../api/std/runtime/record/index.md)：`Recorder`、`Loader` 的完整签名

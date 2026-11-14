@@ -45,7 +45,7 @@
 | 表达式根 | expression root | 有名字的可计算条目：状态输出、输入输出、动力学、更新、约束或 effect，也是依赖裁切与报告的最小单位。 | [编译与后端](components/core/03-compile.md) |
 | 依赖裁切 | prune_unused | 代码生成前按执行入口去掉不可达表达式根的策略，默认开启，不做代数化简，也不替代后端自身的优化。 | [编译与后端](components/core/03-compile.md) |
 | 优化报告 | OptimizationReport | 从编译产物模型上读取的只读裁切结果：开关、各入口的表达式根数量与已移除分支。 | [编译与后端](components/core/03-compile.md) |
-| 执行函数 | discrete_fn | 每次调用推进一步的入口，输入 `(t, x, xd, u, p)`，返回新的状态、输出与派生量。 | [首个完整任务](quickstart.md) |
+| 执行函数 | discrete_fn | 每次调用推进一步的入口，输入 `(t, x, xd, u, p)`，返回新的状态、输出与派生量。 | [混合系统实作](tutorials/hybrid-system.md) |
 | 诊断 | diagnostic | 编译期收集到的结构问题说明，汇总后以 `ValueError` 抛出。 | [core 组件](components/core.md) |
 
 ## 执行与数据
@@ -115,5 +115,5 @@
 ## 相关页面
 
 - [能做什么](index.md)：各组件的分工与阅读路线
-- [首个完整任务](quickstart.md)：术语在完整流程里的实际用法
+- [混合系统实作](tutorials/hybrid-system.md)：术语在完整流程里的实际用法
 - [开发者手册](../dev/index.md)：仓库分层与验证入口

@@ -6,7 +6,7 @@
 
 `docs/` 同时是三样东西：
 
-1. **站点**：VitePress 构建的用户手册（`guide/`）、开发者手册（`dev/`）与 API 参考（`api/`），数学公式走 KaTeX，图走 Mermaid。
+1. **站点**：VitePress 构建的用户手册（`guide/`）、任务示例索引（`examples/`）、开发者手册（`dev/`）与 API 参考（`api/`），数学公式走 KaTeX，图走 Mermaid。
 2. **生成器**：`fr-docs-dev gen-api` 从公开 Python 包的源码 docstring 生成 `api/**`。
 3. **门禁集合**：链接与锚点、中文正文、Mermaid 渲染、示例脚本、API 参考覆盖面和全仓 docstring 风格。
 
@@ -16,7 +16,8 @@
 
 | 路径 | 作用 | 能否手工编辑 |
 | --- | --- | --- |
-| `guide/` | 用户手册正文 | 能 |
+| `guide/` | 用户手册正文，包含快速上手和混合系统实作 | 能 |
+| `examples/` | 按任务、难度和依赖索引真实教学源，参与格式、链接、正文和片段检查 | 能 |
 | `dev/` | 开发者手册正文 | 能 |
 | `api/` | API 参考（`fr-docs-dev gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
 | `../packages/fly_ruler/examples/` | core/std 教学脚本与页面片段来源 | 能 |

@@ -2,7 +2,7 @@
  * 校验正式正文的写作规则：不写文档完成状态、不自我指涉、不堆叠否定修辞、不残留 RST 语法。
  *
  * 职责：用禁用词表、否定修辞正则与 RST 残留正则扫描 `guide/`、`dev/` 与首页的
- * Markdown；生成页（`api/`）、脚本、示例与静态资源不参与。子模块里的文档事实源
+ * Markdown；生成页（`api/`）、脚本与静态资源不参与。子模块里的文档事实源
  * 通过根站壳页呈现，同样按正式正文检查。
  *
  * 用法：`deno task test-prose`。
@@ -23,7 +23,6 @@ const skippedDirs = [
   ".vitepress",
   "public",
   "scripts",
-  "examples",
   "api",
 ].map((name) => new RegExp(join(docsRoot, name)));
 /** 不参与扫描的页面：面向维护者的说明，不属于正式正文。 */

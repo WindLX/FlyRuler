@@ -239,7 +239,7 @@ fr-graph serve --artifact build/flyruler-demo --port 18001
 
 - `packages/fly_ruler/graph/test_data/artifact/` 与 `packages/fly_ruler/graph/test_data/test_system.json`：可直接启动的样例产物
 - `packages/fly_ruler/graph/README.md`：命令、产物约定与数据格式
-- [首个完整任务](../quickstart.md)：编译一次记录并与 Graph、Plot 对照
+- [混合系统实作](../tutorials/hybrid-system.md)：编译一次记录并与 Graph、Plot 对照
 
 ## 块与系统描述
 

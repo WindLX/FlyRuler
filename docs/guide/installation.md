@@ -1,17 +1,15 @@
 # 安装
 
-FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 `fly_ruler_std`。在项目里用它，从 PyPI 安装；要跟着本手册跑示例、改源码或做贡献，从源码工作区安装；Graph 网页与 `fr-graph` Python CLI 随 wheel 安装；Plot 网页同样随包安装，通过 `fly_ruler_std.runtime.plot` 使用，不提供独立 CLI。
+FlyRuler 以 `fly-ruler` 为发行名发布，提供 `fly_ruler_core`、`fly_ruler_std` 与 `fly_ruler_docs` 三个导入包。Graph、Plot 与 Docs 网页随同一 wheel 安装。跟着快速上手学习只需安装发行包；源码工作区面向修改实现和运行完整仓库回归的人。
 
-本手册使用 `fly-ruler>=0.2.0` 的 `prepare → compile → bind` 接口。直接使用模型可从 PyPI 安装；运行仓库示例或修改实现时，使用源码工作区。
+## 从哪开始
 
-## 选哪条路径
-
-| 你的情况 | 走哪条 |
-| --- | --- |
-| 在项目里 `import fly_ruler_core`、`fly_ruler_std` | 下面的《从 PyPI 安装》 |
-| 跟着本手册跑示例、改源码、做贡献 | 下面的《从源码工作区安装》 |
-| 只想用 Graph 看模型拓扑、用 Plot 比较曲线 | [graph](components/graph.md) 与 [plot](components/plot.md) 里的安装说明 |
-| 用 Windows | Graph/Plot 网页均随 Python wheel 安装 |
+| 你的任务                         | 安装方式                                |
+| -------------------------------- | --------------------------------------- |
+| 学习建模、运行首课、在项目里仿真 | [安装发行包](#安装发行包)，基础依赖即可 |
+| 比较 JAX 或使用 GPU              | 基础包加[可选后端](#可选后端)           |
+| 查看文档、模型拓扑或曲线         | 同一个发行包，见[随包工具](#随包工具)   |
+| 修改源码、贡献代码、运行全套回归 | [源码工作区](#从源码工作区安装)         |
 
 ## 平台
 
@@ -21,16 +19,32 @@ FlyRuler 以 `fly-ruler` 为发行名发布，导入名是 `fly_ruler_core` 与 
 | macOS x86_64、arm64 | 对应架构的 wheel     |
 | Windows x86_64      | Windows wheel        |
 
-Graph/Plot 网页收录在同一 wheel 中，没有独立平台工具包。0.2.0 按手动发行范围提供 Linux x86_64 manylinux 2.28、Windows x86_64 wheel 与 sdist；macOS/ARM 无此版本的预编译 wheel。
+Graph/Plot/Docs 网页收录在同一 wheel 中，没有独立平台工具包。0.2.0 按手动发行范围提供 Linux x86_64 manylinux 2.28、Windows x86_64 wheel 与 sdist；macOS/ARM 无此版本的预编译 wheel。
 
-Python 侧要求 3.12 及以上（`packages/fly_ruler/pyproject.toml:9`）。wheel 由 Maturin 构建，Linux 侧产出 manylinux 2_28 标签（`.github/workflows/build-wheels.yml:59-76`）。
+Python 要求 3.12 及以上。安装匹配平台的预编译 wheel 不需要 Rust、CMake 或 Node。
 
-## 从 PyPI 安装
+## 安装发行包
+
+如果还没有独立 Python 环境，用 uv 创建一个学习项目：
 
 ```bash
-uv add fly-ruler          # 写进项目依赖
-pip install fly-ruler     # 不用 uv 时的等价写法
+uv init --python 3.12 flyruler-start
+cd flyruler-start
+uv add "fly-ruler>=0.2.0"
 ```
+
+将[首课](quickstart.md)代码保存到这个目录，使用 `uv run python first_order.py` 运行。下文的 `python`、`fr-docs` 等命令在 uv 项目中都可加 `uv run` 前缀。
+
+已有 Python 3.12+ 环境时，也可以直接使用 pip：
+
+```bash
+python -m pip install "fly-ruler>=0.2.0"
+python -c "import fly_ruler_core, fly_ruler_std, fly_ruler_docs"
+```
+
+然后进入[快速上手](quickstart.md)，复制代码即可运行，不依赖仓库路径。
+
+## 可选后端
 
 NumPy 与 CasADi 两个后端随包自带。要用 JAX 后端时加 extras：
 
@@ -41,7 +55,7 @@ uv add "fly-ruler[jax-cuda12]"    # 有对应 CUDA 驱动的机器
 
 安装 JAX extras 不会启用 x64。JAX 默认使用 float32，FlyRuler 也不会自动打开 x64；只有需要 float64 时，才在首次导入 JAX 前通过 `configure_jax_runtime(JaxRuntimePolicy(enable_x64=True))` 显式开启，配置细节见[编译与后端](concepts/compilation.md)。
 
-CUDA 13 环境可选 `jax-cuda13`。装好后确认两个导入名都在：
+CUDA 13 环境可选 `jax-cuda13`。装好后可以确认建模与运行模块可导入：
 
 ```bash
 python -c "import fly_ruler_core, fly_ruler_std"
@@ -59,10 +73,10 @@ python -c "import fly_ruler_core, fly_ruler_std"
 | `just setup jax` | 上者加 CPU 版 JAX，`compiler` 的 JAX 后端可用 |
 | `just setup-dev` | 工作区全部 Python 成员、CPU JAX、Graph/Plot 前端依赖与文档站依赖，适合跨包开发 |
 
-`just setup jax` 是跟着本手册运行示例时最常用的一个：示例要在 NumPy、CasADi、CPU JAX 三个后端上跑同一个模型，缺少 JAX 时会直接报 `Backend 'jax' is not available`。
+基础学习用 `just setup` 即可。只有选择 `--backend all` 或 JAX 的专题，才需要 `just setup jax`；完整示例回归会使用三后端。
 
 ```bash
-just setup jax
+just setup
 ```
 
 源码安装还要求下列工具：
@@ -95,7 +109,7 @@ proto、PX4、fly_stick 与 viz 是独立子模块，保留各自的依赖和 Ca
 
 ### 验证安装
 
-跑一遍文档示例，它会在三个后端上编译同一个模型、逐步比对解析解、记录 Parquet 并回读：
+运行首课验证基础安装；想继续验证混合状态、记录和三后端一致性时，再安装 JAX 并运行：
 
 ```bash
 uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording
@@ -103,27 +117,20 @@ uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py 
 
 三个后端各打印一行 artifact 路径和一行 recording 目录即表示安装成功。包内完整示例回归使用 `cd packages/fly_ruler && just test-examples`；独立运行时显式给 `--output` 可保留 Graph/Plot 使用的数据。
 
-## Graph 与 Plot
+## 随包工具
 
-两者的网页随 `fly-ruler` Python 包安装，无需额外下载二进制或安装 Node/Deno。Graph 提供 `fr-graph` 命令，也可通过 `graph.serve(model)` 调用；Plot 由 Python 构建曲线后调用 `plot.serve(view)`，不提供独立 CLI。详见 [Graph](components/graph.md) 与 [Plot](components/plot.md)。
+三套网页在安装后均可使用，无需 Node、Deno 或独立前端安装：
 
-## 本地运行文档站
+- **Docs**：运行 `fr-docs` 打开与包同版本的本地文档；无桌面环境用 `fr-docs --no-open`，再访问打印的地址，见[文档阅读服务](components/docs.md)。
+- **Graph**：运行 `fr-graph serve --artifact <产物路径>`，或在 Python 中使用 `graph.serve(model)`，见[模型拓扑](components/graph.md)。
+- **Plot**：在 Python 中构造曲线并调用 `plot.serve(view)`，见[绘图](components/plot.md)。它没有独立 CLI。
 
-文档站是独立的 uv + deno + pnpm 项目，锁文件在 `docs/uv.lock`、`docs/deno.lock` 与 `docs/pnpm-lock.yaml`：
-
-```bash
-git submodule update --init models/fr_gtm packages/fly_ruler_proto packages/fly_stick
-cd docs
-just setup     # CI=true pnpm install --frozen-lockfile && uv sync
-just dev       # 带热更新的本地开发服务器
-just preview   # 构建后预览（会自动先执行私有的 _build）
-```
-
-修改正式页面后请至少跑一次 `just check`（无需浏览器），交付前跑 `just test`，它会在此之上检查图示、执行片段源并确认 API 参考没有漂移。
+修改文档内容、维护站点和生成 API 的开发环境，见[文档维护](../dev/components/docs.md)。
 
 ## 相关页面
 
-- [首个完整任务](quickstart.md)：跑通建模、编译、推进、记录与回读
+- [快速上手](quickstart.md)：运行一阶模型并修改参数
+- [混合系统实作](tutorials/hybrid-system.md)：加入离散状态，完成记录与回读
 - [graph](components/graph.md)、[plot](components/plot.md)：两个图工具的安装与用法
 - [记录与回读](runtime/recording.md)：结果落盘与读取的完整接口
 - [开发者手册](../dev/)：源码分层、验证入口与文档规范

@@ -76,7 +76,7 @@ pos_ned = loader.get_y("Root::pos_ned")
 | `examples/backend_compare.py` | `just example-backends` | NumPy、CasADi 与可选 JAX 的编译耗时与数值偏差 |
 | `examples/inspect_model.py` | `just example-inspect` | 产物路径、缓存命中与各变量向量的完整路径清单 |
 
-六个脚本串行运行用 `just test-examples`。完整的记录与回读流程另见[首个完整任务](/guide/quickstart)。
+六个脚本串行运行用 `just test-examples`。完整的记录与回读流程另见[混合系统实作](/guide/tutorials/hybrid-system)。
 
 ## 边界与坑
 
