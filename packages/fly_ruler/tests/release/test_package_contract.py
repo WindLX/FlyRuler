@@ -31,7 +31,7 @@ def write_wheel(
             f"Name: fly-ruler\nVersion: {version}\nLicense-Expression: MIT\n",
         )
         archive.writestr(f"{dist_info}/licenses/LICENSE", "MIT\n")
-        for package in ("fly_ruler_core", "fly_ruler_std"):
+        for package in ("fly_ruler_core", "fly_ruler_std", "fly_ruler_docs"):
             archive.writestr(f"{package}/__init__.py", "\n")
             archive.writestr(f"{package}/py.typed", "\n")
         archive.writestr("fly_ruler_core/_core.cpython-312-x86_64-linux-gnu.so", b"so")
@@ -46,6 +46,8 @@ def write_wheel(
             if resource != omit_resource:
                 archive.writestr(resource, "\n")
         for resource in (
+            "fly_ruler_docs/_static/index.html",
+            "fly_ruler_docs/_static/assets/main.js",
             "fly_ruler_std/runtime/graph/_static/index.html",
             "fly_ruler_std/runtime/plot/_static/index.html",
             "fly_ruler_std/runtime/plot/_static/assets/main.js",
@@ -55,7 +57,8 @@ def write_wheel(
                 archive.writestr(resource, "web")
         archive.writestr(
             f"{dist_info}/entry_points.txt",
-            "[console_scripts]\nfr-graph = fly_ruler_std.runtime.graph.cli:app\n",
+            "[console_scripts]\nfr-graph = fly_ruler_std.runtime.graph.cli:app\n"
+            "fr-docs = fly_ruler_docs.cli:_main\n",
         )
         if include_tool:
             archive.writestr(include_tool, b"tool")
@@ -107,6 +110,11 @@ def write_sdist(
         "python/fly_ruler_core/py.typed",
         "python/fly_ruler_std/__init__.py",
         "python/fly_ruler_std/py.typed",
+        "python/fly_ruler_docs/__init__.py",
+        "python/fly_ruler_docs/cli.py",
+        "python/fly_ruler_docs/server.py",
+        "python/fly_ruler_docs/py.typed",
+        "python/fly_ruler_docs/_static/index.html",
         "python/fly_ruler_core/codegen/resources.py",
         "python/fly_ruler_core/_numeric/jax.py",
     ) + tuple(f"python/{name}" for name in CODEGEN_TEMPLATES)
@@ -244,4 +252,23 @@ def test_sdist_requires_plot_web_assets(tmp_path: Path) -> None:
         omit_resource="python/fly_ruler_std/runtime/plot/_static/index.html",
     )
     with pytest.raises(RuntimeError, match="missing core source"):
+        inspect_sdist(sdist)
+
+
+@pytest.mark.parametrize(
+    "resource",
+    ["fly_ruler_docs/_static/index.html", "fly_ruler_docs/_static/assets/main.js"],
+)
+def test_wheel_requires_docs_web_assets(tmp_path: Path, resource: str) -> None:
+    wheel = write_wheel(tmp_path / "missing-docs.whl", omit_resource=resource)
+    with pytest.raises(RuntimeError, match="Docs web assets"):
+        inspect_wheel(wheel)
+
+
+def test_sdist_requires_docs_web_assets(tmp_path: Path) -> None:
+    sdist = write_sdist(
+        tmp_path / "missing-docs.tar.gz",
+        omit_resource="python/fly_ruler_docs/_static/index.html",
+    )
+    with pytest.raises(RuntimeError, match="missing core source files"):
         inspect_sdist(sdist)

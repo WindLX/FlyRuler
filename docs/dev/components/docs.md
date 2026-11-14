@@ -82,11 +82,24 @@ flowchart LR
 
 相关行为检查：在 `packages/fly_ruler/` 执行 `just test-python-one tests/docs`；`just check` 包含阅读包的 lint、格式与严格类型检查。
 
+## 构建与分发闭包
+
+`docs/justfile` 的 `build` 从正式正文生成 `.vitepress/dist`，随后调用共用 `prepare_web.py docs` 替换阅读包的 `_static`。站点标题和 HTML 中的 `fly-ruler-version` 元数据来自统一 Python 发行的 `project.version`，维护工具的版本不影响阅读内容版本。
+
+`packages/fly_ruler/justfile` 的 `build` 依次准备 Graph、Plot 和 Docs，再通过现有构建后端调用 Maturin。Maturin 收录 `fly_ruler_docs`、`py.typed` 与全部站点资源。构建后端只验证已有资源，不安装前端依赖、不生成 API、不启动服务器；缺首页或 JavaScript 时明确失败。editable 入口不要求预先准备网页。
+
+sdist 同样携带预构建站点，因此独立解包后重建 wheel 不依赖根 `docs/` 或 Node，但依然需要原有 Rust 编译工具链。运行时直接服务安装后的文件，不解压额外归档，不访问源码工程。
+
+发行工作流的 `web-assets` 作业按主仓固定 gitlink 取得 GTM、proto、stick 文档来源，一次构建站点；统一网页 artifact 以 `packages/fly_ruler/python/` 为共同根交付各平台，另以 `docs-site` artifact 保留独立静态站点。各平台不重新构建前端。`verify_wheel.py`/`verify_sdist.py` 检查分发闭包，独立安装验收还会请求深层页面、搜索资源、字体和图片，并核对文档与发行版本。
+
+体积使用最终归档与安装后文件分别统计；wheel 的 DEFLATE 压缩不等于 HTTP gzip/Brotli。当前本地服务不额外预压缩资源，避免重复副本与解压缓存。
+
 ## 扩展点
 
 | 改动目标与源码位置 | 首先验证 |
 | --- | --- |
 | **新增或修改一页**：`docs/guide/`、`docs/dev/` 与 `docs/.vitepress/config.mts` | `cd docs && just _build && just _links`、`cd docs && just _prose` |
+| **改阅读服务或资源准备**：`python/fly_ruler_docs/`、`scripts/prepare_web.py` | 在包目录运行 `just test-python-one tests/docs`，再实际安装候选 wheel |
 | **改导航、侧边栏或 Markdown 插件**：`docs/.vitepress/config.mts` | `cd docs && just _build`，公式、代码块语言与命令要过 production build |
 | **改主题、`Mermaid` 组件或样式**：`docs/.vitepress/theme/` | `cd docs && just _build && just _diagrams` |
 | **修改 core/std 教学脚本或片段**：`packages/fly_ruler/examples/` | `cd packages/fly_ruler && just test-examples`；主线可用 `--backend all --output <目录>`，std workflow 用 `--output <目录>` |

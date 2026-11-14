@@ -34,7 +34,7 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
             raise RuntimeError("unexpected distribution name or version")
         if metadata["License-Expression"] != "MIT":
             raise RuntimeError("missing MIT license expression")
-        for package in ("fly_ruler_core", "fly_ruler_std"):
+        for package in ("fly_ruler_core", "fly_ruler_std", "fly_ruler_docs"):
             for suffix in ("__init__.py", "py.typed"):
                 if f"{package}/{suffix}" not in names:
                     raise RuntimeError(f"missing {package}/{suffix}")
@@ -56,8 +56,11 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
         ):
             if resource not in names:
                 raise RuntimeError(f"codegen implementation is missing: {resource}")
-        for tool in ("graph", "plot"):
-            prefix = f"fly_ruler_std/runtime/{tool}/_static/"
+        for tool, prefix in (
+            ("graph", "fly_ruler_std/runtime/graph/_static/"),
+            ("plot", "fly_ruler_std/runtime/plot/_static/"),
+            ("docs", "fly_ruler_docs/_static/"),
+        ):
             if prefix + "index.html" not in names or not any(
                 name.startswith(prefix + "assets/") and name.endswith(".js")
                 for name in names
@@ -66,10 +69,12 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
         entry_points = archive.read(
             next(name for name in names if name.endswith(".dist-info/entry_points.txt"))
         ).decode()
-        if "fr-graph=fly_ruler_std.runtime.graph.cli:app" not in entry_points.replace(
-            " ", ""
+        for command, target in (
+            ("fr-graph", "fly_ruler_std.runtime.graph.cli:app"),
+            ("fr-docs", "fly_ruler_docs.cli:_main"),
         ):
-            raise RuntimeError("wheel is missing fr-graph Python entry point")
+            if f"{command}={target}" not in entry_points.replace(" ", ""):
+                raise RuntimeError(f"wheel is missing {command} Python entry point")
         templates = [name for name in names if name.endswith(".jinja2")]
         if set(templates) != set(CODEGEN_TEMPLATES):
             missing = sorted(set(CODEGEN_TEMPLATES) - set(templates))
@@ -92,6 +97,7 @@ def inspect_wheel(wheel: Path) -> dict[str, object]:
                     "node_modules",
                     "studio",
                     "fly_ruler_ros2",
+                    "fly_ruler_docs_tools",
                     "tests",
                     "examples",
                     "benchmarks",

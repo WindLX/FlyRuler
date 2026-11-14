@@ -1,4 +1,4 @@
-"""发行构建前检查 Graph/Plot 网页；Rust/Python 打包仍由 Maturin 完成。"""
+"""发行构建前检查 Graph/Plot/Docs 网页；Rust/Python 打包仍由 Maturin 完成。"""
 
 from collections.abc import Mapping
 from pathlib import Path
@@ -26,15 +26,19 @@ __all__ = [
 
 def check_web_assets() -> None:
     """拒绝构建缺少网页的发行包；editable开发安装不要求先构建网页。"""
-    for name in ("graph", "plot"):
-        static = (
-            Path(__file__).parent / "python/fly_ruler_std/runtime" / name / "_static"
-        )
+    package = Path(__file__).parent
+    for name, relative in (
+        ("graph", "python/fly_ruler_std/runtime/graph/_static"),
+        ("plot", "python/fly_ruler_std/runtime/plot/_static"),
+        ("docs", "python/fly_ruler_docs/_static"),
+    ):
+        static = package / relative
         if not (static / "index.html").is_file() or not any(
             (static / "assets").glob("*.js")
         ):
             raise FileNotFoundError(
-                f"{name} web assets missing; run just build in {name}"
+                f"{name} web assets missing; "
+                f"run just build-{name} in packages/fly_ruler"
             )
 
 

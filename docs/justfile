@@ -3,7 +3,7 @@ set shell := ["bash", "-lc"]
 # 文档站是独立的 uv + deno + pnpm 项目：
 #   Python 工具在 src/fly_ruler_docs_tools（入口 fr-docs-dev），Deno 门禁在 scripts，
 #   站点内容与 npm 依赖走 pnpm，Python 依赖走 uv。
-# 日常用下面 8 个命令；单项排障入口是文件末尾的 _ 前缀私有 recipe（不在 just --list 里）。
+# 日常用下面的命令；单项排障入口是文件末尾的 _ 前缀私有 recipe（不在 just --list 里）。
 # 目录结构与更多说明见 README.md（面向维护者）与 AGENTS.md（硬约束）。
 
 default:
@@ -39,6 +39,10 @@ api:
 # 起开发服务器（热更新）
 dev:
     pnpm docs:dev
+
+# 生成可独立部署的站点，并完整暂存到 Python 阅读包。
+build: _build
+    python3 ../packages/fly_ruler/scripts/prepare_web.py docs
 
 # 先构建再预览。刻意依赖 _build：dist 的 assets 带内容哈希，服务过期 dist 会得到
 # 「页面能打开但没有样式」，所以每次预览前都重建一次。

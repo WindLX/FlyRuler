@@ -10,7 +10,7 @@
 2. **生成器**：`fr-docs-dev gen-api` 从公开 Python 包的源码 docstring 生成 `api/**`。
 3. **门禁集合**：链接与锚点、中文正文、Mermaid 渲染、示例脚本、API 参考覆盖面和全仓 docstring 风格。
 
-三件事都由 `just` 收口：日常只有 8 个命令，单项排障入口是 `_` 前缀的私有 recipe。
+三件事都由 `just` 收口：日常命令见下表，单项排障入口是 `_` 前缀的私有 recipe。
 
 ## 目录结构
 
@@ -47,7 +47,7 @@ just dev      # 热更新服务器，改 Markdown 立即生效
 
 ## 命令
 
-8 个可见命令（`just --list` 只列这些）：
+日常命令（完整列表见 `just --list`）：
 
 | 命令 | 作用 | 什么时候用 |
 | --- | --- | --- |
@@ -55,6 +55,7 @@ just dev      # 热更新服务器，改 Markdown 立即生效
 | `just fmt` | prettier、`deno fmt`、`ruff format` 落盘 | 提交前统一格式 |
 | `just api` | 重新生成 `docs/api/**`（会写文件） | 改了源码 docstring 之后 |
 | `just dev` | VitePress 热更新开发服务器 | 写页面时 |
+| `just build` | 构建独立站点并暂存到 Python 阅读包 | 准备 wheel/sdist 网页资源 |
 | `just preview` | 先构建再预览 `dist/` | 交付前看生产构建效果 |
 | `just check` | 无浏览器门禁（CI 用的就是它） | 改完页面先跑一次 |
 | `just test` | 完整门禁：`check` + 图示 + 示例 + API 漂移 | 交付前 |
@@ -81,6 +82,16 @@ just dev      # 热更新服务器，改 Markdown 立即生效
 - **退出码**：`0` 通过；`1` 有缺口或问题；`2` 环境缺失（找不到 Chromium、缺少构建产物、解释器不可用），不会被误读成通过。
 - 链接与图示门禁都读 `docs/.vitepress/dist`，所以它们要求先构建（`check`、`preview` 都会自动构建）。
 - 图示门禁用 `FLYRULER_CHROMIUM` 指定浏览器可执行文件；找不到浏览器时以退出码 2 报「环境缺失」。
+
+## 静态站点与 Python 分发
+
+`just build` 生成 `.vitepress/dist/` 并通过共用的 `packages/fly_ruler/scripts/prepare_web.py docs` 完整替换 `packages/fly_ruler/python/fly_ruler_docs/_static/`。前者可以部署到静态站点服务，后者随统一 `fly-ruler` wheel/sdist 分发；两者来自同一次构建，生成目录均不签入 Git。
+
+站点标题和 HTML 版本元数据从 `packages/fly_ruler/pyproject.toml` 的 `project.version` 读取，`smol-toml` 只在前端构建时解析该文件，不使用维护工具的独立版本。API 生成仍由 `just api` 显式执行；构建站点不会改写签入的 API 页。
+
+在包目录执行 `just build-docs` 只准备文档资源；`just build` 准备 Graph、Plot、Docs 后构建 wheel。发行构建缺任一站点的首页或 JavaScript 时失败，editable 安装不要求提前构建站点。从 sdist 重建 wheel 使用其内置静态文件，不需要根文档工程或 Node；原有 Rust 编译条件仍需满足。
+
+wheel 自带 ZIP 压缩，安装后静态文件展开；不在 wheel 内再嵌套站点压缩包，也不在启动时创建解压缓存。发布时记录最终文件大小并检查 PyPI 的单文件与项目总额度。
 
 ## 写一页的流程
 

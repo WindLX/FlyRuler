@@ -33,7 +33,9 @@ def select_checks(paths: list[str]) -> dict[str, bool]:
             )
         ):
             checks["toolkit"] = True
-        elif path.startswith("docs/") or path.endswith(".md"):
+        elif path.startswith(
+            ("docs/", "packages/fly_ruler/python/fly_ruler_docs/")
+        ) or path.endswith(".md"):
             checks["docs"] = True
         elif path.startswith("packages/fly_ruler/rust/"):
             checks["rust"] = True

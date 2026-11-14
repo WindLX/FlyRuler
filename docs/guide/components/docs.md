@@ -1,6 +1,6 @@
 # docs：本地阅读与站点维护
 
-`fr-docs` 在浏览器中打开包内的静态文档，`fr-docs-dev` 负责源码仓库中的 API 生成和检查。只阅读文档不需要 Node、pnpm 或 Deno；维护站点时才使用根 `docs/` 工程及其工具链。
+`fr-docs` 在浏览器中打开包内的静态文档，`fr-docs-dev` 负责源码仓库中的 API 生成和检查。安装 `fly-ruler` 后即可运行 `fr-docs`；只阅读文档不需要 Node、pnpm 或 Deno；维护站点时才使用根 `docs/` 工程及其工具链。
 
 ## 阅读内置文档
 
@@ -25,7 +25,7 @@ with docs.start(open_browser=False) as server:
     # 在上下文内使用文档服务，退出时释放监听与后台线程
 ```
 
-`docs.serve()` 阻塞运行，Ctrl+C 关闭后返回调用者；`docs.start()` 就绪后返回句柄，`server.close()` 可重复调用。服务只读取包内 `_static/`，不执行示例、不创建 Python 环境，也不从源码目录自动构建站点。缺少内置资源时会明确报错。公开契约见 [文档阅读 API](../../api/docs/)。
+`docs.serve()` 阻塞运行，Ctrl+C 关闭后返回调用者；`docs.start()` 就绪后返回句柄，`server.close()` 可重复调用。服务只读取包内 `_static/`，不执行示例、不创建 Python 环境，也不从源码目录自动构建站点。缺少内置资源时会明确报错。站点标题显示文档所属的 FlyRuler 版本；版本随包更新，不在启动时下载最新文档。公开契约见 [文档阅读 API](../../api/docs/)。
 
 ## 维护站点
 
@@ -33,19 +33,20 @@ with docs.start(open_browser=False) as server:
 
 ## 用途
 
-| 你想要的能力           | 入口                                |
-| ---------------------- | ----------------------------------- |
-| 起草一页并实时预览     | `cd docs && just dev`               |
-| 生成生产构建           | `cd docs && just _build`            |
-| 预览构建结果           | `cd docs && just preview`           |
-| 提交前一次跑完检查     | `cd docs && just pre-commit`        |
-| 只做构建与快速检查     | `cd docs && just check`             |
-| 跑完整文档测试         | `cd docs && just test`              |
-| 重新生成 API 参考      | `cd docs && just api`               |
-| 校验生成页与源码同步   | `cd docs && just _drift`            |
-| 格式化 Markdown 与脚本 | `cd docs && just fmt`               |
-| 只看门禁报告           | `cd docs && just _report`           |
-| 在主仓根跑文档门禁     | `just check-docs`、`just test-docs` |
+| 你想要的能力             | 入口                                |
+| ------------------------ | ----------------------------------- |
+| 起草一页并实时预览       | `cd docs && just dev`               |
+| 准备独立站点与阅读包网页 | `cd docs && just build`             |
+| 生成生产构建             | `cd docs && just _build`            |
+| 预览构建结果             | `cd docs && just preview`           |
+| 提交前一次跑完检查       | `cd docs && just pre-commit`        |
+| 只做构建与快速检查       | `cd docs && just check`             |
+| 跑完整文档测试           | `cd docs && just test`              |
+| 重新生成 API 参考        | `cd docs && just api`               |
+| 校验生成页与源码同步     | `cd docs && just _drift`            |
+| 格式化 Markdown 与脚本   | `cd docs && just fmt`               |
+| 只看门禁报告             | `cd docs && just _report`           |
+| 在主仓根跑文档门禁       | `just check-docs`、`just test-docs` |
 
 `_` 前缀的 recipe（如 `just _build`、`just _links`）是私有的，不在 `just --list` 里，供单项排障单独调用。
 

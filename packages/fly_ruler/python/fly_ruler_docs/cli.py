@@ -65,10 +65,10 @@ def _serve_command(
     _run(host, port, no_open)
 
 
-def main() -> None:
+def _main() -> None:
     """运行 fr-docs 命令。"""
     _app()
 
 
 if __name__ == "__main__":
-    main()
+    _main()

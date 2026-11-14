@@ -133,6 +133,8 @@ just check-versions
 cd packages/fly_ruler && just build
 ```
 
+独立文档产物位于 `docs/.vitepress/dist/`；包内 `_static/` 是同一构建的完整副本。API 更新和漂移检查应在构建前显式完成，打包不会生成参考页。sdist 内含已构建网页，解包重建 wheel 不需要 Node 或根文档工程，仍需 Rust 工具链。发布前记录压缩与安装大小，并检查 PyPI 当前单文件及项目总额度；不通过删除旧版本作为默认处理方式。
+
 产物落在仓库根 `dist/`。`just build` 使用本机工具链，Maturin 根据产物实际依赖选择兼容标签；本机可能生成 `manylinux_2_34`。`just _verify-wheel <wheel>` 使用 `--profile local --python 3.12 --installer uv`，隔离验收安装、加载及功能，并记录实际 GLIBC 符号要求和检查缺失动态库，不把本机产物当作正式发布候选。
 
 正式发布使用 `tests/release/verify_wheel.py --profile release`（默认模式），Linux 扩展引用的 GLIBC 符号必须不高于 2.28。CI 显式选择此模式，并在 manylinux 2.28 容器内构建：`manylinux_2_28` 承诺支持 GLIBC 2.28 及以上系统，`abi3` 只描述 Python ABI，不能代替系统动态库兼容性。引用 GLIBC 2.34 的扩展可以在较新本机正常运行，却不能履行 2.28 的发布承诺；详见 [PyPA 平台标签规范](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/#manylinux)。需要本地复现发布 wheel 时，在 `quay.io/pypa/manylinux_2_28_x86_64` 镜像内跑同样的 Maturin 参数。验收报告的 `verification_profile` 与 `maximum_glibc_allowed` 明确区分两种结果；本机验收成功不表示发布兼容性验收成功。
@@ -141,7 +143,7 @@ cd packages/fly_ruler && just build
 
 ### 无 Actions 额度时的本地发布
 
-本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot 网页分别构建后供各平台 wheel 与 sdist 收录；本地先执行两个前端的 `just build`，不再准备独立工具归档。
+本地发布仍先执行完整 `just pre-commit` 和 `just check-versions`。Linux wheel 在 manylinux 2.28 容器中构建，Windows wheel 可交叉编译或在 Windows VM 构建；两者均使用 `tests/release/verify_wheel.py --profile release` 验收最终文件，Linux 追加 `verify_manylinux.py`。`verify_sdist.py` 核对 sdist。Graph/Plot/Docs 网页构建后供各平台 wheel 与 sdist 收录；本地在包目录执行 `just build-graph build-plot build-docs`，不再准备独立工具归档。
 
 v0.1.4、v0.1.5、v0.1.6、v0.1.7 与 v0.2.0 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
@@ -168,20 +170,20 @@ git push origin v0.1.6
 
 | 产物 | 内容 |
 | --- | --- |
-| Python wheel ×5 | `fly_ruler-<版本>-cp39-abi3-<平台>.whl`，含 `fly_ruler_core`、`fly_ruler_std`、`py.typed`、类型声明、全部 codegen 模板、Graph/Plot 网页及 fr-graph Python CLI；Plot 通过 Python API 使用 |
+| Python wheel ×5 | `fly_ruler-<版本>-cp39-abi3-<平台>.whl`，含 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_docs`、`py.typed`、类型声明、全部 codegen 模板、Graph/Plot/Docs 网页及 fr-graph/fr-docs Python CLI；Plot 通过 Python API 使用 |
 | sdist | `fly_ruler-<版本>.tar.gz`，内容由 `tests/release/verify_sdist.py` 校验 |
 
-Graph/Plot 网页随 Python 包分发，不提供独立工具包或安装器。手动发行同样只上传上表中的包文件。
+Graph/Plot/Docs 网页随 Python 包分发，不提供独立工具包或安装器；独立 Docs 静态站点保存在 web-assets 作业的 docs-site artifact。手动发行同样只上传上表中的包文件。
 
 wheel 覆盖五个平台：`linux-x86_64`、`linux-arm64`、`macos-x86_64`、`macos-arm64`、`windows-x86_64`；Linux 两个平台在 manylinux 2.28 容器内构建。
 
 ## 六、job 依赖
 
-`workspace`（核验同一 SHA 的普通 push CI 已成功）与 `version`（tag 与全部版本来源比对）并行；两者通过后执行 `web-assets`（共用 Graph/Plot 网页）→ 并行的 `python-wheel`、`python-sdist` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境用 CPython 3.12 + uv 跑 `tests/release/verify_wheel.py`（每个平台一组安装验收，不重复 pip/uv 与三个 Python 版本的组合），Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。普通 CI 使用依赖缓存，按 Python、Rust、toolkit、docs 范围运行；Itemark 记录改动只运行版本及 CI 范围回归，避免再次执行仿真测试。
+`workspace`（核验同一 SHA 的普通 push CI 已成功）与 `version`（tag 与全部版本来源比对）并行；两者通过后执行 `web-assets`（按固定 gitlink 取得文档来源，共用 Graph/Plot/Docs 网页）→ 并行的 `python-wheel`、`python-sdist` → `publish-pypi` → `github-release`。wheel 构建后立即在干净环境用 CPython 3.12 + uv 跑 `tests/release/verify_wheel.py`（每个平台一组安装验收，不重复 pip/uv 与三个 Python 版本的组合），Linux 追加 `tests/release/verify_manylinux.py`；任何一步失败都不会进入上传与发布。普通 CI 使用依赖缓存，按 Python、Rust、toolkit、docs 范围运行；Itemark 记录改动只运行版本及 CI 范围回归，避免再次执行仿真测试。
 
 ## 七、发布后核对
 
-确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里本次目标平台的 wheel 与 sdist 齐全，且两者均收录 Graph/Plot 网页，且没有 `install-graph.sh` 或 `install-plot.sh` 附件。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。
+确认 PyPI 的 `fly-ruler` 版本页出现新版本，GitHub Release 里本次目标平台的 wheel 与 sdist 齐全，且两者均收录 Graph/Plot/Docs 网页，且没有 `install-graph.sh` 或 `install-plot.sh` 附件。已发布的版本号不能修改，PyPI 不接受覆盖同名文件；发现缺陷时提升版本重新发布。
 
 ## 八、恢复尚未上传的发行
 

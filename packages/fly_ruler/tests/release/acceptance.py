@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import importlib.resources
 import io
 import json
@@ -537,6 +538,43 @@ def main() -> None:
                 if not result.read():
                     raise AssertionError("Installed Plot JavaScript missing")
         evidence["plot"] = {"packaged_web": True, "binary_xy": True, "cli": False}
+        import fly_ruler_docs as docs
+
+        static = Path(str(importlib.resources.files("fly_ruler_docs") / "_static"))
+        with docs.start(open_browser=False) as docs_server:
+            for page in ("/", "/guide/quickstart", "/api/docs/server"):
+                with urlopen(docs_server.url + page, timeout=5) as response:
+                    docs_html = response.read().decode()
+                installed_version = importlib.metadata.version("fly-ruler")
+                if (
+                    f'name="fly-ruler-version" content="{installed_version}"'
+                    not in docs_html
+                ):
+                    raise AssertionError(
+                        "Docs version differs from the installed wheel"
+                    )
+            docs_script = re.search(r'src="([^" ]+\.js)"', docs_html)
+            docs_css = re.search(r'href="([^" ]+\.css)"', docs_html)
+            if docs_script is None or docs_css is None:
+                raise AssertionError("Installed Docs assets are missing")
+            resource_paths = [docs_script.group(1), docs_css.group(1)]
+            for pattern in ("*.woff2", "*.png", "@localSearchIndex*.js"):
+                resource = next(static.rglob(pattern))
+                resource_paths.append("/" + resource.relative_to(static).as_posix())
+            for resource_path in resource_paths:
+                with urlopen(docs_server.url + resource_path, timeout=5) as response:
+                    if not response.read():
+                        raise AssertionError(
+                            f"Installed Docs resource empty: {resource_path}"
+                        )
+        subprocess.run(["fr-docs", "--version"], check=True, capture_output=True)
+        evidence["docs"] = {
+            "packaged_web": True,
+            "deep_pages": True,
+            "search_fonts_images": True,
+            "version": installed_version,
+            "cli": True,
+        }
     if args.mode == "all":
         from fly_ruler_std.libs.linear_system import (
             controllable_canonical_form,

@@ -1,6 +1,6 @@
 # FlyRuler
 
-飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std，保留 `fly_ruler_core`、`fly_ruler_std` 两个导入名；Graph 网页与 `fr-graph` Python CLI 随包安装；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页同样随 Python 包安装，不提供独立 CLI。
+飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std，提供 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_docs` 三个导入名；Graph 网页与 `fr-graph` Python CLI 随包安装；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页同样随 Python 包安装，不提供独立 CLI。Docs 静态站点与 `fr-docs` 阅读命令也随同一 wheel/sdist 安装。
 
 - 想先跑起来：`just setup` 安装，然后按[用户手册](docs/guide/quickstart.md)完成首个任务
 - 想知道能做什么：[文档站首页](docs/index.md)与[生态一览](docs/guide/index.md)
@@ -32,7 +32,7 @@
 
 ## 依赖与命令
 
-根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.2.0`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std；JAX、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.2.0`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std/docs；JAX、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖
@@ -54,6 +54,6 @@ just --list       # 查看日常命令及逐项说明
 
 ## 生成物与发行
 
-根或包目录的 `just build` 先构建 Graph/Plot 网页，再构建包含 core/std、原生扩展、类型声明、代码生成模板与网页资源的 Python wheel。两个前端的 `just build` 准备 Python 包资源；使用见 [Graph](docs/guide/components/graph.md)与[Plot](docs/guide/components/plot.md)。
+根或包目录的 `just build` 先构建 Graph/Plot/Docs 网页，再构建包含 core/std/docs、原生扩展、类型声明、代码生成模板与网页资源的 Python wheel。两个前端的 `just build` 准备 Python 包资源；使用见 [Graph](docs/guide/components/graph.md)与[Plot](docs/guide/components/plot.md)。
 
-普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，Graph/Plot 网页包含在同一 Python wheel/sdist 中，不另外发布工具二进制包；手动发行例外与平台范围见 [RELEASING.md](RELEASING.md)。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。
+普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，Graph/Plot/Docs 网页包含在同一 Python wheel/sdist 中，不另外发布工具二进制包；手动发行例外与平台范围见 [RELEASING.md](RELEASING.md)。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。

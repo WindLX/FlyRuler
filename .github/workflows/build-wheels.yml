@@ -80,6 +80,10 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: "12.8.1"
+      - name: Checkout pinned documentation sources
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init models/fr_gtm packages/fly_ruler_proto packages/fly_stick
       - name: Build Graph and Plot web assets for all Python distributions
         run: |
           for frontend in graph plot; do
@@ -90,12 +94,25 @@ jobs:
               python3 ../scripts/prepare_web.py "$frontend"
             ) || exit
           done
+      - name: Build the documentation site and package assets
+        run: |
+          cd docs
+          pnpm install --frozen-lockfile
+          pnpm docs:build
+          python3 ../packages/fly_ruler/scripts/prepare_web.py docs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docs-site
+          path: docs/.vitepress/dist/
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: runtime-web-assets
           path: |
             packages/fly_ruler/python/fly_ruler_std/runtime/graph/_static/
             packages/fly_ruler/python/fly_ruler_std/runtime/plot/_static/
+            packages/fly_ruler/python/fly_ruler_docs/_static/
           if-no-files-found: error
           retention-days: 7
 
@@ -142,7 +159,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: runtime-web-assets
-          path: packages/fly_ruler/python/fly_ruler_std/runtime/
+          path: packages/fly_ruler/python/
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -150,7 +167,7 @@ jobs:
         with:
           version: "0.12.19"
           enable-cache: true
-      - name: Build the core/std wheel
+      - name: Build the core/std/docs wheel
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == '' || contains(inputs.platforms, matrix.platform) }}
         uses: PyO3/maturin-action@v1
         with:
@@ -207,7 +224,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: runtime-web-assets
-          path: packages/fly_ruler/python/fly_ruler_std/runtime/
+          path: packages/fly_ruler/python/
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

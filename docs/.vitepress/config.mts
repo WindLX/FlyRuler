@@ -8,16 +8,31 @@
  * 退出码：本文件自身不产生退出码；配置或页面加载失败会让 VitePress 构建以非 0 退出。
  */
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import katex from "katex";
 import texmath from "markdown-it-texmath";
+import { parse } from "smol-toml";
 import { defineConfig, type DefaultTheme } from "vitepress";
 
 /** 文档站根目录，用来定位 `api/` 生成页目录。 */
 const docsRoot = fileURLToPath(new URL("..", import.meta.url));
+
+/** 文档版本取统一发行的 project.version，不使用维护工具的独立版本。 */
+const project = parse(
+  readFileSync(join(docsRoot, "../packages/fly_ruler/pyproject.toml"), "utf8"),
+).project;
+if (
+  typeof project !== "object" ||
+  project === null ||
+  !("version" in project) ||
+  typeof project.version !== "string"
+) {
+  throw new Error("fly-ruler project.version must be a string");
+}
+const releaseVersion = project.version;
 
 /**
  * 递归读取 `api/` 生成页目录，构造 VitePress 侧边栏条目。
@@ -115,9 +130,13 @@ export default defineConfig({
     },
   },
   // KaTeX 样式表由站点自己托管在 `public/`，构建与预览都不依赖外链。
-  head: [["link", { rel: "stylesheet", href: "/katex.min.css" }]],
+  head: [
+    ["link", { rel: "stylesheet", href: "/katex.min.css" }],
+    ["meta", { name: "fly-ruler-version", content: releaseVersion }],
+  ],
   // 导航分「用户手册 / 开发者手册 / API 参考」三本，侧边栏按路由前缀分组。
   themeConfig: {
+    siteTitle: `FlyRuler v${releaseVersion}`,
     logo: "/fly_ruler.svg",
     search: { provider: "local" },
     nav: [

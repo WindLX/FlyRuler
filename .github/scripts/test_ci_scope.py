@@ -103,5 +103,13 @@ class ScopeTests(unittest.TestCase):
                 self.assertTrue(all(select_checks([path]).values()))
 
 
+class DocsRuntimeScopeTests(unittest.TestCase):
+    def test_reader_changes_select_python_and_docs(self) -> None:
+        checks = select_checks(["packages/fly_ruler/python/fly_ruler_docs/server.py"])
+        self.assertTrue(checks["python"])
+        self.assertTrue(checks["docs"])
+        self.assertFalse(checks["toolkit"])
+
+
 if __name__ == "__main__":
     unittest.main()

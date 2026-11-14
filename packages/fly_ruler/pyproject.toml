@@ -26,7 +26,7 @@ dependencies = [
 ]
 
 [project.scripts]
-fr-docs = "fly_ruler_docs.cli:main"
+fr-docs = "fly_ruler_docs.cli:_main"
 fr-graph = "fly_ruler_std.runtime.graph.cli:app"
 
 [project.urls]
@@ -47,7 +47,7 @@ backend-path = ["."]
 manifest-path = "rust/Cargo.toml"
 module-name = "fly_ruler_core._core"
 python-source = "python"
-python-packages = ["fly_ruler_core", "fly_ruler_std"]
+python-packages = ["fly_ruler_core", "fly_ruler_std", "fly_ruler_docs"]
 exclude = [
     "graph/**",
     "plot/**",
@@ -68,6 +68,8 @@ include = [
     "python/**/*.pyi",
     "python/fly_ruler_core/py.typed",
     "python/fly_ruler_std/py.typed",
+    "python/fly_ruler_docs/py.typed",
+    "python/fly_ruler_docs/_static/**/*",
     "python/fly_ruler_std/runtime/graph/_static/**/*",
     "python/fly_ruler_std/runtime/plot/_static/**/*",
 ]
