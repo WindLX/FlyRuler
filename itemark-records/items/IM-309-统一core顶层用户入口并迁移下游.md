@@ -18,7 +18,7 @@ completion_evidence: python/fly_ruler_core/__init__.py（packages/fly_ruler/下�
 
 ## 当前下一步
 
-完成源码和候选验收后，等待用户后续发布0.3.1；发布时提升模型/ROS2依赖下限（FLEXOP精确固定）并刷新独立项目锁与日常环境。当前PyPI0.3.0不包含新顶层声明入口。
+0.3.1已正式发布到PyPI，五个模型与ROS2依赖声明和独立锁/环境已同步正式版本，证据见IM-311；不再依赖临时候选环境。
 
 ## 进展
 

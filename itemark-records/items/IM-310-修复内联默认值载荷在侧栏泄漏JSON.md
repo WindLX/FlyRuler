@@ -18,7 +18,7 @@ completion_evidence: packages/fly_ruler/ui/src/utils/payload.ts、components/Met
 
 ## 当前下一步
 
-源码与包内网页修复完成，待后续0.3.1发行携带；已安装的PyPI0.3.0不会自动获得本次修复。不替换独立模型日常环境或停止用户已有服务。
+Graph/Plot修复已进入正式PyPI0.3.1；升级并重启已有服务、刷新浏览器即可使用新网页。发行验收见IM-311。
 
 ## 进展
 

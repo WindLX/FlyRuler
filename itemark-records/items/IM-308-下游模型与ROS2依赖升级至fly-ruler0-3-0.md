@@ -18,7 +18,7 @@ completion_evidence: models/fr_{quad,f16,evtol,gtm}/pyproject.toml及GTM uv.lock
 
 ## 当前下一步
 
-依赖更新完成；ROS2维护者需将既有TargetProgram引用迁移到0.3.0接口，再重新运行native验收。
+后续已迁移顶层接口并切换正式PyPI0.3.1，ROS2的TargetProgram与算子提供者归属已修复，native/CLI定向验收通过，详见IM-309与IM-311。
 
 ## 进展
 
