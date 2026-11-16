@@ -1,6 +1,6 @@
 [project]
 name = "fly-ruler"
-version = "0.3.1"
+version = "0.3.2"
 description = "FlyRuler aircraft modeling and simulation core and standard library"
 license = "MIT"
 license-files = ["LICENSE"]

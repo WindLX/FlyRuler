@@ -14,12 +14,6 @@
 #ifndef FR_RESOURCE_EMBEDDED
 #include <filesystem>
 #include "vendor/miniz/miniz.h"
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 #else
 extern "C" const unsigned char FR_RESOURCE_DATA_START[];
 extern "C" const unsigned char FR_RESOURCE_DATA_END[];
@@ -100,22 +94,10 @@ NativeResources::NativeResources(const std::string& path) {
     }
     data_ = reinterpret_cast<const double*>(start);
 #else
-    auto resolved = std::filesystem::u8path(path);
-    if (resolved.empty()) {
-#ifdef _WIN32
-        std::wstring executable(32768, L'\0');
-        const auto length = GetModuleFileNameW(nullptr, executable.data(),
-                                             static_cast<DWORD>(executable.size()));
-        if (length == 0 || length == executable.size())
-            throw std::runtime_error("Cannot locate native resource executable");
-        executable.resize(length);
-        resolved = std::filesystem::path(executable).parent_path() / "native_resources.npz";
-#elif defined(__linux__)
-        resolved = std::filesystem::read_symlink("/proc/self/exe").parent_path() / "native_resources.npz";
-#else
-        throw std::runtime_error("An explicit native resource path is required on this platform");
-#endif
+    if (path.empty()) {
+        throw std::invalid_argument("An explicit native resource path is required");
     }
+    auto resolved = std::filesystem::u8path(path);
     Archive archive;
     // std::filesystem::path keeps Windows Unicode paths valid at the CRT boundary.
 #ifdef _WIN32

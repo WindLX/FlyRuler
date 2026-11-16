@@ -4,6 +4,21 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
+## 0.3.2 发行内容
+
+本版本采用本地门禁和手动 GitHub/PyPI 发行，不触发 Actions。发行附件为 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist；Windows 采用交叉构建与归档、PE 检查，不执行 Windows 宿主或虚拟机运行验收。
+
+- 模型准备事实归属 `ModelProgram`；目标与运行实例通过上游对象组合传递模型设置、布局和优化信息，避免重复保存事实。
+- `SourceProject` 成为可保存、恢复和搬迁的正式交付对象；保存闭包包含生成源码、资源及执行契约，不依赖原声明脚本或编译器对象。
+- C++ 工程统一提供模型设置（含 `dt`）、变量布局、默认值初始化及 `dynamics`、`transition`、`discrete`、`flow`、可选 `observe` 接口。公开执行入口只使用带长度的 `Buffer` / `ConstBuffer`，不保留裸指针重载。
+- 内嵌资源和无资源模型直接构造；外置 NPZ 资源模型必须显式传入资源包路径，构造完成即具备有效初值，不再提供延迟加载标签。
+- CasADi 执行入口统一保存在一个共享函数图中；native 运行只创建独立工作区，删除旧模块级运行回退。清理重复模型描述、旧接口与兼容测试，并更新生成工程 README 和用户/API 文档。
+- PX4 单步入口使用当前缓冲区接口；持续周期运行仍由应用任务调度和 uORB 集成负责。
+
+### 从 0.3.1 升级
+
+旧模型、目标和源码工程保存物须从声明或模型源重新生成，不手工迁移清单。C++ 调用方改用容器或显式 `Buffer` / `ConstBuffer`，外置资源通过构造函数传入路径，模型步长从生成的设置接口读取；Python 使用 `artifacts.read_project` 恢复已保存源码工程。下游模型与 ROS2 的依赖升级到 0.3.2 后，同步重新导出 native 工程。
+
 ## 0.3.1 发行内容
 
 本版本采用本地门禁和手动 GitHub/PyPI 发行，不触发 Actions。发行附件为 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist；Windows 采用交叉构建与包库存、PE 检查，不执行 Windows 宿主或虚拟机运行验收。
@@ -188,7 +203,7 @@ uv run --no-sync maturin build --release --locked \
 
 `generate-import-lib` 是本次交叉构建选项，不改变默认运行依赖。Windows 包在 Linux 上只做归档、平台标签和 PE 库检查；Linux 安装结果不能代替 Windows 运行证据。
 
-v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0 与 v0.3.1 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0、v0.3.1 与 v0.3.2 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 

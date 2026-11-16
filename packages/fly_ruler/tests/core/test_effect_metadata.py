@@ -57,7 +57,7 @@ def test_effect_metadata_survives_real_execution_cache_and_record(
     assert cached.artifact.cache_hit
     model_path = artifacts.save(program, output_dir=tmp_path / "program")
     restored_program = artifacts.read_program(model_path)
-    assert restored_program.description == program.layout
+    assert restored_program.layout == program.layout
     path = artifacts.save(target, output_dir=tmp_path / "target")
     model = runtime.bind(artifacts.read_target(path))
     inputs = np.array([[1.0, 2.0], [3.0, 4.0]])

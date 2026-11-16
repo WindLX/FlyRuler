@@ -201,7 +201,7 @@ test('all descriptions share rendering across ports, connections, and nested sys
   await expect(inspector.locator('.description-markdown .katex').first()).toBeAttached()
 })
 
-test('missing and empty descriptions keep legacy artifacts usable', async ({ page }) => {
+test('missing and empty descriptions render without empty sections', async ({ page }) => {
   const system = describedSystem()
   delete system.description
   system.blocks['Root.plant']!.description = ''

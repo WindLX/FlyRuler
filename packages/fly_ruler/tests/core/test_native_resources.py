@@ -150,7 +150,7 @@ def test_cpp_adapter_loads_in_new_process_after_move(mode, tmp_path):
     shutil.rmtree(build)
     subprocess.run(arguments, check=True, cwd=moved)
     if mode == "external_npz":
-        subprocess.run([str(executable)], check=True, cwd=tmp_path)
+        assert subprocess.run([str(executable)], cwd=tmp_path).returncode == 3
         for values in (
             np.array([2, 3, 5], dtype=np.int64),
             np.array([[2.0, 3.0, 5.0]]),

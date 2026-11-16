@@ -326,7 +326,7 @@ def test_export_executes_mixed_rules(
     if target == "cpp":
         core.projects.export(
             casadi_model.target_program,
-            target=targets.CppTarget(project_name="sampling"),
+            target=targets.CppTarget(project_name="sampling", resource_mode="embedded"),
             output_dir=output,
             context=compiler_context,
         )
@@ -342,69 +342,44 @@ def test_export_executes_mixed_rules(
         harness = output / "smoke.cpp"
     harness.write_text("""
 #include "flyruler_model.hpp"
+#include <array>
 #include <iostream>
 int main() {
     FlyRulerModel model;
-    double x[] = {1}, xd[] = {2, 0, 3}, u[] = {5}, p[1] = {};
-    double x1[1], d1[3], y[1], effects[1];
+    std::array<double, FlyRulerModel::N_X> x{1}, x1{};
+    std::array<double, FlyRulerModel::N_XD> xd{2, 0, 3}, d1{};
+    std::array<double, FlyRulerModel::N_U> u{5};
+    std::array<double, FlyRulerModel::N_P> p{};
+    std::array<double, FlyRulerModel::N_Y> y{};
+    std::array<double, FlyRulerModel::N_E> effects{};
     model.discrete(4, x, xd, u, p, x1, d1, y, effects);
     std::cout << x1[0] << " " << d1[0] << " " << d1[1] << " " << d1[2]
               << " " << y[0] << " " << effects[0];
 }
 """)
-    if target == "cpp":
-        build = output / "build"
-        subprocess.run(
-            ["cmake", "-S", str(output), "-B", str(build)],
-            check=True,
-            capture_output=True,
+    if target == "px4":
+        module = output
+        output = tmp_path / "host-check"
+        output.mkdir()
+        (output / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.20)\n"
+            "project(sampling_check LANGUAGES C CXX)\n"
+            "set(CMAKE_CXX_STANDARD 17)\n"
+            f'add_executable(sampling_smoke "{harness}" '
+            f'"{module}/flyruler_model.cpp" "{module}/generated/combined.c")\n'
+            f'target_include_directories(sampling_smoke PRIVATE "{module}" '
+            f'"{module}/generated" "{module}/third_party/casadi/include")\n'
+            "set(FR_RESOURCE_MODE embedded)\n"
+            f'include("{module}/resources/resources.cmake")\n'
+            "flyruler_resources(sampling_smoke)\n"
         )
-        subprocess.run(
-            ["cmake", "--build", str(build), "-j2"], check=True, capture_output=True
-        )
-        executable = build / "sampling_smoke"
-    else:
-        # Run the actual exported model wrapper and C kernel on the host,
-        # without requiring a PX4 firmware checkout or flight hardware.
-        generated = output / "generated"
-        include = output / "third_party" / "casadi" / "include"
-        obj = output / "combined.o"
-        subprocess.run(
-            [
-                "cc",
-                "-c",
-                str(generated / "combined.c"),
-                "-I",
-                str(generated),
-                "-I",
-                str(include),
-                "-o",
-                str(obj),
-            ],
-            check=True,
-            capture_output=True,
-        )
-        executable = output / "sampling_smoke"
-        subprocess.run(
-            [
-                "c++",
-                "-std=c++17",
-                str(harness),
-                str(output / "flyruler_model.cpp"),
-                str(obj),
-                "-I",
-                str(output),
-                "-I",
-                str(generated),
-                "-I",
-                str(include),
-                "-lm",
-                "-o",
-                str(executable),
-            ],
-            check=True,
-            capture_output=True,
-        )
+    build = output / "build"
+    for command in (
+        ["cmake", "-S", str(output), "-B", str(build)],
+        ["cmake", "--build", str(build), "-j2"],
+    ):
+        subprocess.run(command, check=True, capture_output=True, text=True)
+    executable = build / "sampling_smoke"
     result = subprocess.run(
         [str(executable)], check=True, capture_output=True, text=True
     )

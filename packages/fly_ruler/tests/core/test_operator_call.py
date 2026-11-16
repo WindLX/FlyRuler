@@ -374,7 +374,7 @@ if backend == "casadi" and mode == "missing":
         )
     from fly_ruler_core.operators._requirements import _restore_requirements
     requirements = _restore_requirements(
-        model.artifact.metadata.get("operators", [])
+        model.artifact.metadata["operators"]
     )
     assert requirements
     analysis = _analyze_plan(
@@ -425,8 +425,7 @@ int main() {
     std::array<double, FlyRulerModel::N_P> p{};
     std::array<double, FlyRulerModel::N_Y> y{};
     std::array<double, FlyRulerModel::N_E> effects{};
-    model.continuous(0., x.data(), xd.data(), u.data(), p.data(),
-                     dx.data(), nextd.data(), y.data(), effects.data());
+    model.continuous(0., x, xd, u, p, dx, nextd, y, effects);
     for (double value : y) std::cout << value << " ";
 }
 ''')
@@ -1454,8 +1453,8 @@ def test_pruned_operator_revision_does_not_invalidate_program(
     )
     assert first.artifact.key == second.artifact.key
     assert second.artifact.cache_hit
-    assert not _restore_requirements(first.artifact.metadata.get("operators", ()))
-    assert not _restore_requirements(second.artifact.metadata.get("operators", ()))
+    assert not _restore_requirements(first.artifact.metadata["operators"])
+    assert not _restore_requirements(second.artifact.metadata["operators"])
 
 
 @pytest.mark.parametrize("kind", ["resource", "literal"])
@@ -1634,11 +1633,16 @@ def test_dynamics_call_native_and_cpp_execute_without_dead_provider(
     )
     (project.output_dir / "examples" / "smoke.cpp").write_text("""
 #include "flyruler_model.hpp"
+#include <array>
 #include <iostream>
 int main() {
     FlyRulerModel model;
-    double x[1]={0}, xd[1]={0}, u[1]={3}, p[1]={0};
-    double xn[1]={0}, xdn[1]={0}, y[1]={0}, effects[1]={0};
+    std::array<double, FlyRulerModel::N_X> x{}, xn{};
+    std::array<double, FlyRulerModel::N_XD> xd{}, xdn{};
+    std::array<double, FlyRulerModel::N_U> u{3};
+    std::array<double, FlyRulerModel::N_P> p{};
+    std::array<double, FlyRulerModel::N_Y> y{};
+    std::array<double, FlyRulerModel::N_E> effects{};
     model.discrete(0, x, xd, u, p, xn, xdn, y, effects);
     std::cout << xn[0] << " " << y[0];
 }

@@ -1,6 +1,6 @@
 {
-  "schema_version": 7,
-  "kind": "system",
+  "schema_version": 8,
+  "kind": "model-program",
   "key": "test-system",
   "metadata": {},
   "dependencies": {},
