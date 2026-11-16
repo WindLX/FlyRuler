@@ -18,7 +18,7 @@
 
 `TargetProgram.description.entries` 是绑定前可读的入口事实，JSON 描述中的 `functions` 与 `execution.entries` 使用同一投影。每个 `EntryContract` 给出 `available`、`symbol`、按顺序的 `arguments/results`、`time_semantics` 和 `duration_constraint`；每个 `ArgumentContract` 给出名字、规范空间键、shape、共享 shape、dtype 和单位。`space=None` 表示时间参数，不是另一个变量空间。纯 `ModelProgram` 只有数学能力，没有已发布入口。
 
-形状描述运行适配层的规范调用边界：NumPy/JAX 和标量 native 为 `(N,)`，CasADi 为 `(N, 1)`，native batch 为 `(B, N)`。批量 u/p 支持 `(N,)` 共享输入，t0 支持共享标量；批量 flow 的 duration_s 严格为 `(B, 1)`，不提供共享形状。JAX 浮点精度由运行环境配置，契约标为 `jax_float`；其他内置入口为 float64。C++ 工程记录方法名及扁平缓冲形状，并明确将未交付的 flow 标记为不可用。
+形状描述运行适配层的规范调用边界：NumPy/JAX 和标量 native 为 `(N,)`，CasADi 为 `(N, 1)`，native batch 为 `(B, N)`。批量 u/p 支持 `(N,)` 共享输入，t0 支持共享标量；批量 flow 的 duration_s 严格为 `(B, 1)`，不提供共享形状。JAX 浮点精度由运行环境配置，契约标为 `jax_float`；其他内置入口为 float64。C++ 与 PX4 共享模型包装提供 continuous/discrete/constrain/flow，以及图中实际可用的 observe；工程契约记录 C++ 方法名和扁平缓冲形状。`execution.version=1` 固定执行语义及字段版本，C++ 通过 `execution().version` 读取同一值；能力标志只来自 entries，不另存 observe 标志。
 
 ## 路径、布局与行优先数组
 
@@ -44,7 +44,7 @@
 
 调用契约有四处硬约束：
 
-- 时长非负是调用前提。`flow_fn` 不自动细分，也不对负时长或超长步做补正；需要内部子步时由调用方拆成多次调用。
+- 数值时长必须有限且非负；NumPy、CasADi 数值适配、native 和 C++ 对负数、NaN、正负无穷抛出异常。JAX eager 同样检查；CasADi SX/MX 和 JAX tracing/JIT 的定义域由调用方保证，不把符号或 tracer 强行转为宿主数值。`flow_fn` 不自动细分；需要子步时由调用方拆成多次调用。
 - 时长为零严格恒等：直接返回传入的 `x0`，既不求动力学，也不执行 `constrain_fn`，零延迟因此可以严格表达为恒等映射。
 - 非零时长在段末执行一次 `fr.constrain` 声明的投影，投影输入是段末的新连续状态与调用方传入的 `xd0`。
 - `flow_fn` 从不写回离散状态。把一拍拆成两段连续流时，两段读同一个 `xd0`，端点只提交一次下一离散状态；第二段起点传 `t0 + τ`，非自治动力学里的 `fr.time()` 才能取到正确的绝对时间。
@@ -109,3 +109,9 @@ Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教�
 工作数组、内存句柄和资源所有者放在私有 `Impl` 中，公开头文件不包含 CasADi C 头。构造阶段分配，数值阶段复用。带长度视图的重载在进入原始指针接口前核对全部形状；三空间初始化先检查全部长度，失败时不部分重置。指针入口保持原契约，不额外推断长度或允许原地输入输出别名。
 
 真实 CMake 回归通过同一个 C++ 消费者查询事实、初始化、按路径读写与调用数值入口，再和 Python 比对。覆盖两资源模式、无内核资源但有初值、空空间、大默认值、非单位四元数初态、Bool 诊断、有符号零、UTF-8／NUL 说明、边界错误、实例隔离和有效调用的分配计数。
+
+## C++ 五入口的发射与调用
+
+`codegen/casadi/project.py` 先完成 native lowering，再从实际图的 observe/flow 建立 `ProjectDescription.entries`，同一描述产生 JSON 与 C++ 静态契约。C 单元计划收录全部可用入口；flow 的入参顺序为 t0/x/xd/u/p/duration，存在数值资源时在 duration 后追加资源地址。模板按入口实际的 `*_work()` 尺寸分配指针和数值暂存区，flow 与其他入口的 checkout/release 生命周期均由每个实例的 Impl 管理。PX4 模块使用同一包装，不宣称模块主循环会自动调用 flow。
+
+C++ 的 `flow(t0,x,xd,u,p,duration_s,x_flow)` 只输出连续状态。带长度重载在调用前检查所有缓冲区；原始指针入口和带长度入口都先检查时长。零时长直接复制输入 x（空空间无需访问地址），不进入 CasADi 内核、RHS 或约束，也不改变线程浮点模式。非零时长复用保存图，按所选积分器走一次指定时长，不按 model.dt 拆分；不存在观测、效应或离散候选求值。失败的时长和长度检查不会改写输出。

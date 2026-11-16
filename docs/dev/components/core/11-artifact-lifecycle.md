@@ -38,7 +38,7 @@
 
 `TargetProgram`、`TargetDescription`、`TargetKind`、`EntryContract` 与 `ArgumentContract` 归 `artifacts/target.py`，公共导入入口为 `fly_ruler_core.artifacts`。模型层不拥有目标；目标读取器不依赖 codegen 选项，也不构造 `CompileOptions`。`description.prune_unused` 和 `description.block_modes` 是有效生成事实；历史表示请求、提供者修订和工具链记录留在生成来源与产物元数据中。
 
-目标 metadata 保存 `target_program_version=3`、`execution`、`optimization` 与完整的 Block 生成决策。恢复目标直接解码这些事实，不重新执行生成策略；缺少有效优化事实的旧目标需要从 `artifacts.read_program` 恢复模型后重新生成。`CompilationReport` 只属于当次操作，从路径恢复时为 `None`。执行契约关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
+目标 metadata 保存 `target_program_version=4`、`execution`、`optimization` 与完整的 Block 生成决策。恢复目标直接解码这些事实，不重新执行生成策略；旧版本目标或工程不自动转换；缺少有效优化事实或执行契约的目标需要从 `artifacts.read_program` 恢复模型后重新生成。`CompilationReport` 只属于当次操作，从路径恢复时为 `None`。执行契约以 `execution.version=1` 固定语义与字段版本，关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
 
 旧目标不能绑定。来源模型闭包若为当前版本 4，可用 `artifacts.read_program(path)` 恢复后重新 compile；模型闭包早于版本 4 时，应从声明重新 prepare。外层 manifest 或 Rust 计划可读取，不等于该目标满足当前生成格式。
 
@@ -130,7 +130,7 @@ artifacts.save(model.program, output_dir="saved-program")
 
 ## 工程导出
 
-`projects.export(program_or_target, target=CppTarget(...)或Px4Target(...), output_dir=...)` 返回 `SourceProject`。导出单点调用现有 codegen，并统一生成部署描述、默认初始化数据和变量布局。描述的 `defaults` 保留显式声明，`initial_values` 给出按零填充规则补齐的完整 `x/xd/p` 向量；`model_capabilities` 描述模型能力，`functions.<入口>.available` 才说明当前交付物真正提供的入口。C++/PX4 目前不提供 flow，因此其 available 为 false。下游不从头重建这些模型事实。数值模板、现有 C 符号与资源 ABI 仍由稳定生成器负责。
+`projects.export(program_or_target, target=CppTarget(...)或Px4Target(...), output_dir=...)` 返回 `SourceProject`。导出单点调用现有 codegen，并统一生成部署描述、默认初始化数据和变量布局。描述的 `defaults` 保留显式声明，`initial_values` 给出按零填充规则补齐的完整 `x/xd/p` 向量；`model_capabilities` 描述模型能力，`functions.<入口>.available` 才说明当前交付物真正提供的入口。C++/PX4 共享包装按实际图交付 flow，observe 的可用性仍由图中是否存在纯观测切片决定。下游不从头重建这些模型事实。数值模板、现有 C 符号与资源 ABI 仍由稳定生成器负责。
 
 仅 CasADi `TargetProgram` 可以直接复用保存函数图。选中图没有活资源，且没有元素数大于零的固定 literal 载荷时，导出不重新解析表达式，也不要求原算子提供者。存在这些载荷时，native 资源绑定需要重新 lowering，仍须注册匹配提供者并满足 `codegen` 能力。native `TargetProgram` 不属于这条图复用入口。复用目标的有效裁切选择与实际 Block 表示；不重新解释历史 auto 策略或原请求。工程从来源模型程序写入规范模型源闭包，生成 C 时消费已有函数图，不绑定数值 runtime。图中实际外部函数若不能生成 C，仍由 CasADi 发射器报错。
 
@@ -138,7 +138,7 @@ artifacts.save(model.program, output_dir="saved-program")
 
 `artifacts/project.py` 定义 `SourceProject(program, description, artifact)` 与 `ProjectDescription`。模型从交付工程自身闭包恢复，资产不指向原缓存。工程描述固定实际名称、库目标、PX4 模块名、构建系统、CMake/C++ 要求、资源和浮点方式、执行契约、优化和 Block 决策，以及生成器/CasADi 版本和复用图来源；不把导出机 Python ABI 当作部署 ABI。
 
-`artifacts.read_project(path)` 校验 `source_project_version=1`、模型格式、执行契约和库存，返回正式工程对象；不导入 codegen、CasADi/JAX 或原提供者，不调用 CMake，不改写文件。`compilation_report` 从路径恢复时为 `None`。`output_dir` 来自 `artifact.path`，`build_hint` 按当前位置派生，README 只使用相对目录。
+`artifacts.read_project(path)` 校验 `source_project_version=2`、模型格式、执行契约和库存，返回正式工程对象；不导入 codegen、CasADi/JAX 或原提供者，不调用 CMake，不改写文件。`compilation_report` 从路径恢复时为 `None`。`output_dir` 来自 `artifact.path`，`build_hint` 按当前位置派生，README 只使用相对目录。
 
 工程保存与导出交付复用 `_copy_closed` 和原子 staging。工程按库存保留相对文件层级，不按角色重排，不收集未登记的构建、安装或日志目录。库存文件缺失、改动或库存遗漏声明角色时，拒绝完整读取或保存；构建后增加文件不会使原闭包失效。普通模型和运行目标仍使用角色闭包交付。C++ 使用 CMake，PX4 使用对应 checkout；恢复和独立构建不是无 Python 的模型编译引擎。
 

@@ -458,7 +458,6 @@ class _PythonModuleGenerator:
                     backend=self.backend.value,
                     observe_available=program.plan.has_output_slice,
                 ),
-                "observe_available": program.plan.has_output_slice,
                 "operators": [
                     item.metadata() for item in analysis.operator_requirements
                 ],

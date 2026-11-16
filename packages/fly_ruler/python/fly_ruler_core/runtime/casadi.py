@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from math import isfinite
 from typing import cast
 
 import casadi as ca
@@ -130,6 +131,14 @@ def _runtime_functions[ArrayT](
         """调用可用的连续流图并传入持续秒数，缺失入口时明确失败。"""
         if flow is None:
             raise RuntimeError("CasADi flow function is unavailable")
+        if not isinstance(duration_s, (ca.SX, ca.MX)):
+            duration = cast(Callable[[object], ca.DM], ca.DM)(duration_s)
+            if (
+                duration.numel() != 1
+                or not isfinite(float(duration))
+                or float(duration) < 0
+            ):
+                raise ValueError("flow duration_s must be a finite nonnegative scalar")
         call = cast(Callable[..., object], flow)
         return cast(
             ArrayT,

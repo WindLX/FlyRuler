@@ -18,12 +18,21 @@ int main() {
     model.initialize(x, xd, p);
     const double dt = FlyRulerModel::settings().dt;
     model.discrete(0.0, x, xd, u, p, x_next, xd_next, y, effects);
+{% if HAS_FLOW %}
+    // A partial continuous step does not commit xd or evaluate y/effects.
+    std::array<double, FlyRulerModel::N_X> x_flow{};
+    model.flow(0.0, x, xd, u, p, dt * 0.5, x_flow);
+{% endif %}
     std::cout << "dt " << dt << "\n";
 
     std::cout << "x_next";
     for (double value : x_next) std::cout << " " << value;
     std::cout << "\ny";
     for (double value : y) std::cout << " " << value;
+{% if HAS_FLOW %}
+    std::cout << "\nx_flow";
+    for (double value : x_flow) std::cout << " " << value;
+{% endif %}
     std::cout << "\n";
     return 0;
 }

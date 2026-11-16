@@ -390,9 +390,11 @@ def _flow_duration_buffer(value: object, batch_size: int | None) -> NumpyArray:
         C 连续缓冲；标量目标为形状 `(1,)`。
 
     Raises:
-        ValueError: 形状不符合目标约定时抛出。
+        ValueError: 形状不符或时长非有限／负值时抛出。
     """
     raw = np.asarray(value, dtype=np.float64)
+    if not np.all(np.isfinite(raw)) or np.any(raw < 0.0):
+        raise ValueError("flow duration_s must be finite and nonnegative")
     if batch_size is None:
         if raw.ndim == 0:
             return np.ascontiguousarray(raw.reshape(1))

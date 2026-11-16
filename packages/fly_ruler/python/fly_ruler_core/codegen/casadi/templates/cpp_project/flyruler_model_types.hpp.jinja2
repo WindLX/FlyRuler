@@ -110,6 +110,7 @@ struct EntryContract {
     std::string_view time_semantics, duration_constraint;
 };
 struct ExecutionContract {
+    int version; // Version of the execution semantics and published entry schema.
     ArrayView<const EntryContract> entries;
     const EntryContract& entry(std::string_view name) const {
         for (const auto& value : entries) if (value.name == name) return value;

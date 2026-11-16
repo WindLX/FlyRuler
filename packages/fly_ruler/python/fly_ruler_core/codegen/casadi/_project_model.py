@@ -5,7 +5,10 @@ from __future__ import annotations
 import numpy as np
 
 from fly_ruler_core.artifacts.project import ProjectDescription
-from fly_ruler_core.artifacts.target import ArgumentContract
+from fly_ruler_core.artifacts.target import (
+    _EXECUTION_CONTRACT_VERSION,
+    ArgumentContract,
+)
 from fly_ruler_core.model.initialization import InitialSpace
 from fly_ruler_core.model.program import ModelProgram
 
@@ -228,7 +231,8 @@ def _cpp_model_values(
             )
     entry_view = emit.view("flyruler::EntryContract", entries)
     emit.lines.append(
-        f"constexpr flyruler::ExecutionContract model_execution{{{entry_view}}};"
+        f"constexpr flyruler::ExecutionContract model_execution{{"
+        f"{_EXECUTION_CONTRACT_VERSION},{entry_view}}};"
     )
 
     def root(path: str, kind: str, name: str) -> str:

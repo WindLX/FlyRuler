@@ -103,3 +103,43 @@ print(json.dumps(model.to_numpy(result).reshape(-1).tolist()))
     np.testing.assert_allclose(
         json.loads(completed.stdout), [1.0], rtol=0.0, atol=1e-12
     )
+
+
+@pytest.mark.parametrize("backend", ["numpy", "casadi", "jax", "native"])
+def test_numeric_flow_rejects_invalid_duration_and_preserves_symbolic_domain(
+    backend: str,
+) -> None:
+    target = {
+        "numpy": targets.numpy,
+        "casadi": targets.casadi,
+        "jax": targets.jax,
+        "native": targets.NativeTarget(),
+    }[backend]
+    program = compiler.prepare(FlowBundleSystem.build("Root"))
+    model = runtime.bind(compiler.compile(program, target=target))
+    arguments = (
+        0.2,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build({"Root::u": [2.0]}),
+        model.p.default(),
+    )
+    for duration in (-0.1, np.inf, -np.inf, np.nan):
+        with pytest.raises(ValueError, match="finite|nonnegative"):
+            model.flow_fn(*arguments, duration)
+    if backend == "jax":
+        import jax
+        import jax.numpy as jnp
+
+        # Traced durations stay on device; the caller guarantees their domain.
+        flowed = jax.jit(model.flow_fn)(*arguments, jnp.asarray(0.25))
+        np.testing.assert_array_equal(np.asarray(flowed), [0.5])
+    elif backend == "casadi":
+        import casadi as ca
+
+        for symbol_type in (ca.SX, ca.MX):
+            duration = symbol_type.sym("duration")
+            view = model.sx if symbol_type is ca.SX else model.mx
+            expression = view.flow_fn(*arguments, duration)
+            evaluate = ca.Function("duration_domain", [duration], [expression])
+            np.testing.assert_array_equal(np.asarray(evaluate(0.25)), [[0.5]])

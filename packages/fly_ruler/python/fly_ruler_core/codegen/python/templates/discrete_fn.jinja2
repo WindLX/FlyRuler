@@ -47,10 +47,20 @@ def _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s{% if backend
 def flow_fn(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s):
     """推进指定时长的连续状态；零时长严格返回输入状态。"""
 {% if backend == "numpy" %}
-    if float(np.asarray(duration_s).item()) == 0.0:
+    duration_s = np.asarray(duration_s)
+    if duration_s.ndim != 0 or not np.isfinite(duration_s) or duration_s < 0.0:
+        raise ValueError("flow duration_s must be a finite nonnegative scalar")
+    if float(duration_s) == 0.0:
         return x0_flat
     return _flow_nonzero(t0, x0_flat, xd0_flat, u_flat, p_flat, duration_s)
 {% elif backend == "jax" %}
+    duration_s = jnp.asarray(duration_s)
+    if duration_s.ndim != 0:
+        raise ValueError("flow duration_s must be a scalar")
+    # Traced values retain the mathematical domain; do not force them onto the host.
+    if not isinstance(duration_s, jax.core.Tracer):
+        if not bool(jnp.isfinite(duration_s) & (duration_s >= 0.0)):
+            raise ValueError("flow duration_s must be finite and nonnegative")
     return jax.lax.cond(
         jnp.asarray(duration_s) == 0.0,
         lambda _: x0_flat,

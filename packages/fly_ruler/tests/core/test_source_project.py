@@ -147,7 +147,7 @@ def test_px4_project_restores_current_paths_and_build_facts(tmp_path: Path) -> N
     assert restored.description.library_target == "modules__control_model"
     assert restored.description.build_system == "px4"
     assert str(path) in restored.build_hint
-    assert not restored.description.entries["flow"].available
+    assert restored.description.entries["flow"].available
     np.testing.assert_array_equal(
         restored.program.initialization.vector("p"), [1.0, 2.0, 3.0, 4.0]
     )
@@ -161,6 +161,7 @@ def test_px4_project_restores_current_paths_and_build_facts(tmp_path: Path) -> N
         "inventory",
         "absolute_inventory",
         "version",
+        "execution_version",
         "kind",
         "contract",
         "settings",
@@ -202,6 +203,8 @@ def test_project_restore_rejects_inconsistent_closure(
                 files=project.artifact.files,
             )
         return
+    elif damage == "execution_version":
+        manifest["metadata"]["execution"]["version"] = 999
     elif damage == "version":
         manifest["metadata"].pop("source_project_version")
     elif damage == "kind":

@@ -6,6 +6,8 @@
 #include <iomanip>
 #include <iostream>
 #include <new>
+#include <limits>
+#include <thread>
 #include <vector>
 
 static std::atomic<std::size_t> allocations{0};
@@ -68,6 +70,8 @@ template<class F> void unknown(F action) {
 }
 int main() {
     std::cout << std::boolalpha << std::setprecision(17) << std::showpoint;
+    assert(Model::execution().version == 1);
+    assert(Model::execution().entry("flow").available);
     const auto& settings = Model::settings();
     const auto& layout = Model::layout();
     const auto& generation = Model::generation();
@@ -149,6 +153,8 @@ int main() {
     std::vector<double> observed(Model::N_Y);
     std::vector<double> rx(Model::N_X), rxd(Model::N_XD), rp(Model::N_P), ry(Model::N_Y);
     std::vector<double> rx_next(Model::N_X), rxd_next(Model::N_XD);
+    std::vector<double> flowed(Model::N_X), zero(Model::N_X), raw(Model::N_X);
+    std::array<std::vector<double>, 3> flows{flowed, flowed, flowed};
     const auto before = allocations.load();
     left.initialize(view(x), view(xd), view(p));
     right.initialize(view(rx), view(rxd), view(rp));
@@ -159,14 +165,49 @@ int main() {
 #ifdef TEST_HAS_OBSERVE
     left.observe(0, view(x), view(xd), view(u), view(p), view(observed));
 #endif
+    const std::array<double, 3> durations{0.0037, Model::settings().dt, 0.25};
+    for (std::size_t i = 0; i < durations.size(); ++i)
+        left.flow(0.31, view(x), view(xd), view(u), view(p), durations[i], view(flows[i]));
+    left.flow(0.31, x.data(), xd.data(), u.data(), p.data(), durations[0], raw.data());
+    assert(raw == flows[0]);
+    left.flow(0, x.data(), nullptr, nullptr, nullptr, 0.0, zero.data());
+    assert(zero == x); // Includes unnormalized SO3 data; neither RHS nor constraint is run.
+    left.flow(0, x.data(), nullptr, nullptr, nullptr, -0.0, x.data());
     const auto after = allocations.load();
     assert(before == after);
     assert(x_next == rx_next && y == ry);
     std::cout << ",\"initial\":["; numbers(x); std::cout << ','; numbers(xd);
     std::cout << ','; numbers(p); std::cout << "],\"xdot\":"; numbers(xdot);
+    std::cout << ",\"flows\":"; list(flows, [](const auto& value) { numbers(value); });
+    std::cout << ",\"constrained\":"; numbers(constrained);
     std::cout << ",\"observe\":"; numbers(observed);
     std::cout << ",\"step\":["; numbers(x_next); std::cout << ','; numbers(xd_next);
     std::cout << ','; numbers(y); std::cout << ','; numbers(effects); std::cout << ']';
+
+    const auto original_x = x, original_xd = xd, original_p = p;
+    for (double bad : {-1.0, std::numeric_limits<double>::infinity(),
+                       -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        std::fill(flowed.begin(), flowed.end(), 123.0);
+        invalid([&] { left.flow(0, view(x), view(xd), view(u), view(p), bad, view(flowed)); });
+        invalid([&] { left.flow(0, x.data(), xd.data(), u.data(), p.data(), bad, flowed.data()); });
+        for (double value : flowed) assert(value == 123.0);
+    }
+    // Each thread uses an already constructed instance and caller-owned buffers.
+    // Alternating durations/input states makes shared workspace contamination visible.
+    auto exercise = [&](Model& model, std::vector<double> state, double duration) {
+        std::vector<double> expected(Model::N_X), output(Model::N_X);
+        model.flow(0.31, view(state), view(xd), view(u), view(p), duration, view(expected));
+        for (int i = 0; i < 500; ++i) {
+            model.flow(0.31, view(state), view(xd), view(u), view(p), duration, view(output));
+            assert(output == expected);
+        }
+    };
+    auto other = x;
+    if (!other.empty()) other[0] += 0.125;
+    std::thread a(exercise, std::ref(left), x, 0.0037);
+    std::thread b(exercise, std::ref(right), other, 0.25);
+    a.join(); b.join();
+    assert(x == original_x && xd == original_xd && p == original_p);
 
     unknown([] { Model::variable(VariableSpace::x, "missing"); });
     unknown([] { Model::layout().space(VariableSpace::none); });
@@ -175,6 +216,8 @@ int main() {
     invalid([&] { left.initialize(VariableSpace::u, view(u)); });
     std::vector<double> wrong_x(Model::N_X + 1);
     invalid([&] { left.discrete(0, view(wrong_x), view(xd), view(u), view(p), view(x_next), view(xd_next), view(y), view(effects)); });
+    invalid([&] { left.flow(0, view(wrong_x), view(xd), view(u), view(p), 0.0, view(flowed)); });
+    invalid([&] { left.flow(0, view(x), view(xd), view(u), view(p), 0.0, view(wrong_x)); });
     std::vector<double> wrong(Model::N_P + 1);
     std::fill(x.begin(), x.end(), 99.0);
     invalid([&] { left.initialize(view(x), view(xd), view(wrong)); });

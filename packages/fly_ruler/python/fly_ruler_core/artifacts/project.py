@@ -13,7 +13,7 @@ from fly_ruler_core.model.program import ModelProgram
 
 from .generation import BlockRepresentation
 from .optimization import OptimizationReport
-from .target import EntryContract
+from .target import _EXECUTION_CONTRACT_VERSION, EntryContract
 from .types import Artifact
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 __all__ = ["SourceProject", "ProjectDescription"]
 
-_SOURCE_PROJECT_VERSION = 1
+_SOURCE_PROJECT_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -137,6 +137,7 @@ def _project_metadata(
         "optimization": asdict(description.optimization),
         "casadi_blocks": [asdict(item) for item in description.block_decisions],
         "execution": {
+            "version": _EXECUTION_CONTRACT_VERSION,
             "program_key": program_key,
             "entries": {
                 name: asdict(entry) for name, entry in description.entries.items()

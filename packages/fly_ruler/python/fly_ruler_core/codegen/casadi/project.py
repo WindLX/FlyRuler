@@ -74,9 +74,7 @@ def _emit_project(
     )
     cached_project = stage
     project_key = identity
-    # 阶段 2：生成共享的稠密 CasADi C ABI。两种项目目标
-    # 都以这三个函数为起点，
-    # 之后的差别只在包装层与目录布局。
+    # 两类工程共享实际可用的 CasADi 入口，差异只在包装层与部署布局。
     cached_project.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
 
@@ -110,6 +108,7 @@ def _emit_project(
             program,
             backend="numpy",
             observe_available=lowered.observe is not None,
+            flow_available=lowered.flow is not None,
             source_project=True,
         ),
         optimization=OptimizationReport._from_analysis(
@@ -139,6 +138,7 @@ def _emit_project(
             constrain,
             discrete,
             *([lowered.observe] if lowered.observe is not None else []),
+            *([lowered.flow] if lowered.flow is not None else []),
         ],
         cached_project,
         resource_abi_version=1 if resource_plan is not None else 0,
@@ -163,19 +163,6 @@ def _emit_project(
     # 因此单次模型步进不会分配内存。
     values: dict[str, object] = {
         "DENORMAL_MODE": target.denormal_mode,
-        "HAS_OBSERVE": lowered.observe is not None,
-        "OBSERVE_ARG": unit_plan.workspaces[lowered.observe.name()][0]
-        if lowered.observe is not None
-        else 0,
-        "OBSERVE_RES": unit_plan.workspaces[lowered.observe.name()][1]
-        if lowered.observe is not None
-        else 0,
-        "OBSERVE_IW": max(1, unit_plan.workspaces[lowered.observe.name()][2])
-        if lowered.observe is not None
-        else 1,
-        "OBSERVE_W": max(1, unit_plan.workspaces[lowered.observe.name()][3])
-        if lowered.observe is not None
-        else 1,
         "HAS_RESOURCES": resource_plan is not None,
         "HAS_KERNEL_RESOURCES": has_kernel_resources,
         "RESOURCE_MODE": target.resource_mode,
@@ -202,6 +189,19 @@ def _emit_project(
         "DISC_IW": max(1, unit_plan.workspaces[discrete.name()][2]),
         "DISC_W": max(1, unit_plan.workspaces[discrete.name()][3]),
     }
+    # Capability flags and optional workspaces come from the same published contract.
+    for name, function in (("observe", lowered.observe), ("flow", lowered.flow)):
+        values[f"HAS_{name.upper()}"] = project_description.entries[name].available
+        if function is not None:
+            arg, res, iw, work = unit_plan.workspaces[function.name()]
+            values.update(
+                {
+                    f"{name.upper()}_ARG": arg,
+                    f"{name.upper()}_RES": res,
+                    f"{name.upper()}_IW": max(1, iw),
+                    f"{name.upper()}_W": max(1, work),
+                }
+            )
     values.update(
         _cpp_model_values(program, project_description, identity, initial_copies)
     )

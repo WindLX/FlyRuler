@@ -73,7 +73,7 @@ class EntryContract:
     symbol: str
     """运行适配层暴露的入口名称；源码工程为 C++ 方法名。"""
     duration_constraint: Literal["nonnegative", "none"] = "none"
-    """flow 持续时长必须非负；其他入口没有持续时长参数。"""
+    """flow 数值持续时长必须有限且非负；符号/JIT 以此为定义域。"""
 
 
 @dataclass(frozen=True)
@@ -159,7 +159,8 @@ class TargetProgram(Generic[_RuntimeT]):
         return self.artifact.path
 
 
-_TARGET_PROGRAM_VERSION = 3
+_TARGET_PROGRAM_VERSION = 4
+_EXECUTION_CONTRACT_VERSION = 1
 
 
 def _entry_contracts(
@@ -168,6 +169,7 @@ def _entry_contracts(
     backend: str,
     batch_size: int | None = None,
     observe_available: bool,
+    flow_available: bool = True,
     source_project: bool = False,
 ) -> dict[str, EntryContract]:
     """为内置生成器固定规范函数 ABI，向量引用模型空间，时间以秒计。
@@ -254,11 +256,17 @@ def _entry_contracts(
             "observe": "evaluate y at t0 without advancing state",
             "flow": (
                 "integrate x0 over [t0, t0 + duration_s]; hold xd0/u/p; "
-                "no discrete-state update"
+                "no discrete-state update; finite duration_s >= 0; "
+                "zero duration is identity"
             ),
         }
+        available = True
+        if name == "observe":
+            available = observe_available
+        elif name == "flow":
+            available = flow_available
         entries[name] = EntryContract(
-            name != "observe" or observe_available,
+            available,
             inputs,
             tuple(results),
             semantics[name],
@@ -266,12 +274,7 @@ def _entry_contracts(
             "nonnegative" if name == "flow" else "none",
         )
     if source_project:
-        entries = {
-            name: replace(
-                entry, symbol=name, available=entry.available and name != "flow"
-            )
-            for name, entry in entries.items()
-        }
+        entries = {name: replace(entry, symbol=name) for name, entry in entries.items()}
     return entries
 
 
@@ -281,6 +284,7 @@ def _execution_metadata(
     backend: str,
     batch_size: int | None = None,
     observe_available: bool,
+    flow_available: bool = True,
     source_project: bool = False,
 ) -> dict[str, object]:
     """由生成器保存显式入口、规范形状和完整模型身份；不是运行时能力探测。"""
@@ -289,9 +293,11 @@ def _execution_metadata(
         backend=backend,
         batch_size=batch_size,
         observe_available=observe_available,
+        flow_available=flow_available,
         source_project=source_project,
     )
     return {
+        "version": _EXECUTION_CONTRACT_VERSION,
         "program_key": program.program_key,
         "entries": {name: asdict(entry) for name, entry in entries.items()},
     }

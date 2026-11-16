@@ -26,6 +26,12 @@ The generated module is `modules__{{ MODULE_NAME }}` and exports:
 
 The module intentionally does not choose a uORB controller interface for you. Edit `src/modules/{{ MODULE_NAME }}/{{ MODULE_NAME }}_main.cpp` and connect the generated `FlyRulerModel` step function to the PX4 topics appropriate for your controller level.
 
+## Model execution
+
+The shared `FlyRulerModel` wrapper provides continuous/discrete/constrain/flow and the graph's available observe method. Query `settings().dt` and `execution()` instead of copying model constants. `flow(t0,x,xd,u,p,duration_s,x_flow)` executes one variable-duration step without observation, effects or history updates. Zero duration is an exact identity; non-finite or negative durations raise `std::invalid_argument`. The PX4 module loop still chooses when to execute and commit state.
+
+Use one instance and separate input/output buffers per execution thread. This wrapper capability does not select a board scheduler or automatically enable variable-step simulation in the module main.
+
 ## Generated C sources
 
 `generated/units/plan.json` lists the computation and data units compiled by CMake.

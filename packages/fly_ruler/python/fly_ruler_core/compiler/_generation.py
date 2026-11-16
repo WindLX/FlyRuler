@@ -164,6 +164,7 @@ def _emit_native(
                 if isinstance(target, NativeBatchTarget)
                 else None,
                 observe_available=graph.observe is not None,
+                flow_available=graph.flow is not None,
             ),
             "native_build": {
                 "configure_args": list(configuration.args),
@@ -172,7 +173,6 @@ def _emit_native(
                 "effective": cache,
             },
             "module_name": module_name,
-            "observe_available": graph.observe is not None,
             "operators": [item.metadata() for item in analysis.operator_requirements],
             "casadi_blocks": [d._metadata() for d in decisions],
         },

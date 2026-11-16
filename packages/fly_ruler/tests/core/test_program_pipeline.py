@@ -234,7 +234,7 @@ def test_project_describes_deployed_capabilities_and_validates_real_files(
     )
     description = fr.artifacts.open(project.output_dir).describe()
     assert description["model_capabilities"]["flow"]
-    assert not description["functions"]["flow"]["available"]
+    assert description["functions"]["flow"]["available"]
     assert description["functions"]["discrete"]["available"]
     for role in (
         ArtifactFile.GENERATED_C_SOURCE,
@@ -640,7 +640,9 @@ def test_saved_execution_contract_drives_real_calls(tmp_path: Path, kind: str) -
         assert restored.description.block_modes
 
 
-@pytest.mark.parametrize("damage", ["contract", "layout", "old_format"])
+@pytest.mark.parametrize(
+    "damage", ["contract", "layout", "old_format", "execution_version"]
+)
 def test_target_contract_damage_rejected_without_losing_model(
     tmp_path: Path,
     damage: str,
@@ -656,6 +658,8 @@ def test_target_contract_damage_rejected_without_losing_model(
         manifest["metadata"]["execution"]["entries"]["discrete"]["arguments"][1][
             "shape"
         ] = [99]
+    elif damage == "execution_version":
+        manifest["metadata"]["execution"]["version"] = 999
     elif damage == "layout":
         manifest["metadata"]["execution"]["program_key"] = "another-model"
     else:

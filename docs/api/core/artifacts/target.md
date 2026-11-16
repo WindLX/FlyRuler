@@ -382,7 +382,7 @@ symbol: str
 duration_constraint: Literal['nonnegative', 'none'] = 'none'
 ```
 
-flow 持续时长必须非负；其他入口没有持续时长参数。
+flow 数值持续时长必须有限且非负；符号/JIT 以此为定义域。
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:75`
 

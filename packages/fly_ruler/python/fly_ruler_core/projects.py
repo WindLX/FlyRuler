@@ -270,6 +270,7 @@ def _publish_project(
             "artifacts/generation.py",
             "artifacts/optimization.py",
             "artifacts/project.py",
+            "artifacts/target.py",
             "model/initialization.py",
         )
     )

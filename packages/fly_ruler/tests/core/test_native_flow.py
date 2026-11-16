@@ -194,6 +194,9 @@ def test_native_batch_flow_rejects_broadcast_time_and_flat_duration(
         flow(np.array([0.0, 1.0]), x, xd, u, p, np.array([[0.01], [0.01]]))
     with pytest.raises(ValueError, match="flow duration"):
         flow(0.0, x, xd, u, p, np.array([0.01, 0.02]))
+    for bad in (-0.01, np.nan, np.inf, -np.inf):
+        with pytest.raises(ValueError, match="finite|nonnegative"):
+            flow(0.0, x, xd, u, p, np.array([[0.01], [bad]]))
 
 
 def test_flow_start_and_duration_buffers_follow_target_shape_contract() -> None:

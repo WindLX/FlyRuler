@@ -14,7 +14,7 @@ cmake --build build --parallel 2
 
 Use `FlyRulerModel` from `include/flyruler_model.hpp`.
 
-The generated wrapper exposes `continuous`, `constrain`, `observe`, and `discrete` functions with flat vector pointers. Model settings, vector layout, defaults and execution contracts are described in `flyruler_model.json`. Build-specific details are in `metadata/model_info.json`.
+The generated wrapper exposes `continuous`, `constrain`, `discrete`, `flow`, and (when available) `observe` functions with flat vector pointers. Model settings, vector layout, defaults and execution contracts are described in `flyruler_model.json`. Build-specific details are in `metadata/model_info.json`.
 
 ### Settings and initialization
 
@@ -38,6 +38,17 @@ const double dt = FlyRulerModel::settings().dt;
 For a named matrix, use `layout().space(flyruler::VariableSpace::p).read(path, p)` or `.set(path, p, value)`. Slices are flat row-major values; logical dtype/shape/unit/manifold metadata remain on the variable. Physical numerical buffers always contain doubles, including Bool variables/effects.
 
 Each model instance owns its CasADi handles and workspace behind a private implementation, allocated at construction. Use one instance per execution thread. Valid initialization/query/numerical calls do not allocate, parse JSON or load resources. The caller advances simulation time explicitly using the model dt.
+
+### Variable-duration flow
+
+```cpp
+std::array<double, FlyRulerModel::N_X> x_flow{};
+model.flow(t, x, xd, u, p, 0.0037, x_flow);
+```
+
+`flow` performs one integrator step of the given duration in seconds, holding xd/u/p fixed. It only returns x: no observation, effects or discrete-state update is evaluated. A nonzero step applies the model's endpoint constraint. Zero duration copies x exactly without RHS evaluation or projection. Negative, NaN or infinite durations raise `std::invalid_argument` before modifying the output. It does not split the interval into model-dt ticks. Both pointer and length-checked overloads enforce this duration domain.
+
+`continuous` evaluates derivatives and update candidates at t; `constrain` only projects x; `observe` only evaluates y when available. `discrete` still advances by `settings().dt`, with output evaluated at the endpoint using new x and pre-commit xd. Inspect `execution().entry("observe").available` before selecting observation-dependent application code. Unavailable methods are not generated. `execution().version` identifies execution contract version 1.
 
 ## Generated C sources
 

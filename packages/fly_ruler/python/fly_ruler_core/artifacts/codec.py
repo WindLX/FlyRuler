@@ -19,6 +19,7 @@ from .optimization import OptimizationReport
 from .project import _SOURCE_PROJECT_VERSION, ProjectDescription, SourceProject
 from .reader import ArtifactReader
 from .target import (
+    _EXECUTION_CONTRACT_VERSION,
     _TARGET_PROGRAM_VERSION,
     EntryContract,
     TargetDescription,
@@ -234,14 +235,7 @@ def _target_description(
             if not isinstance(value, str):
                 raise ValueError(f"TargetProgram has invalid {name}")
             abi[name] = value
-    observe = metadata.get("observe_available")
-    if not isinstance(observe, bool):
-        raise ValueError("TargetProgram has invalid observation capability")
     entries = _decode_execution(program, metadata, batch_size=size)
-    if entries["observe"].available != observe:
-        raise ValueError(
-            "Target observation capability disagrees with its execution contract"
-        )
     prune = metadata.get("prune_unused")
     if not isinstance(prune, bool):
         raise ValueError("Target artifact has no effective pruning policy")
@@ -310,6 +304,10 @@ def _decode_execution(
     raw = metadata.get("execution")
     if not isinstance(raw, Mapping) or raw.get("program_key") != program.program_key:
         raise ValueError("Target execution contract does not match its model identity")
+    if raw.get("version") != _EXECUTION_CONTRACT_VERSION:
+        raise ValueError(
+            "Unsupported execution contract version; regenerate this target"
+        )
     entries = _ENTRY_ADAPTER.validate_json(json.dumps(raw.get("entries")), strict=True)
     signatures = {
         "continuous": (

@@ -5,6 +5,7 @@
 #include "native_resources.hpp"
 {% endif %}
 
+#include <cmath>
 #include <stdexcept>
 
 namespace {
@@ -31,6 +32,13 @@ struct FlyRulerModel::Impl {
     std::array<casadi_real*, {{ OBSERVE_RES }}> observe_res_{};
     std::array<casadi_int, {{ OBSERVE_IW }}> observe_iw_{};
     std::array<casadi_real, {{ OBSERVE_W }}> observe_w_{};
+{% endif %}
+{% if HAS_FLOW %}
+    int flow_mem_ = -1;
+    std::array<const casadi_real*, {{ FLOW_ARG }}> flow_arg_{};
+    std::array<casadi_real*, {{ FLOW_RES }}> flow_res_{};
+    std::array<casadi_int, {{ FLOW_IW }}> flow_iw_{};
+    std::array<casadi_real, {{ FLOW_W }}> flow_w_{};
 {% endif %}
     int constrain_mem_ = -1;
     int discrete_mem_ = -1;
@@ -64,6 +72,10 @@ struct FlyRulerModel::Impl {
     observe_fn_incref();
     observe_mem_ = observe_fn_checkout();
 {% endif %}
+{% if HAS_FLOW %}
+    flow_fn_incref();
+    flow_mem_ = flow_fn_checkout();
+{% endif %}
     discrete_fn_incref();
 
     continuous_mem_ = continuous_fn_checkout();
@@ -80,6 +92,10 @@ struct FlyRulerModel::Impl {
 {% if HAS_OBSERVE|default(false) %}
     if (observe_mem_ >= 0) observe_fn_release(observe_mem_);
     observe_fn_decref();
+{% endif %}
+{% if HAS_FLOW %}
+    if (flow_mem_ >= 0) flow_fn_release(flow_mem_);
+    flow_fn_decref();
 {% endif %}
     discrete_fn_decref();
     }
@@ -226,6 +242,37 @@ void FlyRulerModel::discrete(double t,
         "discrete_fn failed");
 }
 
+{% if HAS_FLOW %}
+void FlyRulerModel::flow(double t0, const double* x, const double* xd,
+                        const double* u, const double* p, double duration_s,
+                        double* x_flow) {
+    if (!std::isfinite(duration_s) || duration_s < 0.0)
+        throw std::invalid_argument("flow duration_s must be finite and nonnegative");
+    // Identity precedes the numerical kernel, constraints and floating-point policy.
+    if (duration_s == 0.0) {
+        if (N_X && x_flow != x) std::copy_n(x, N_X, x_flow);
+        return;
+    }
+    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    auto denormal_scope = policy.scoped();
+    impl_->flow_arg_.fill(nullptr);
+    impl_->flow_res_.fill(nullptr);
+    impl_->flow_arg_[0] = &t0;
+    impl_->flow_arg_[1] = x;
+    impl_->flow_arg_[2] = xd;
+    impl_->flow_arg_[3] = u;
+    impl_->flow_arg_[4] = p;
+    impl_->flow_arg_[5] = &duration_s;
+{% if HAS_KERNEL_RESOURCES %}
+    impl_->flow_arg_[6] = impl_->resources_->data();
+{% endif %}
+    impl_->flow_res_[0] = x_flow;
+    check_status(flow_fn(impl_->flow_arg_.data(), impl_->flow_res_.data(),
+                        impl_->flow_iw_.data(), impl_->flow_w_.data(), impl_->flow_mem_),
+                 "flow_fn failed");
+}
+{% endif %}
+
 const flyruler::ModelSettings& FlyRulerModel::settings() noexcept { return model_settings; }
 const flyruler::ModelLayout& FlyRulerModel::layout() noexcept { return model_layout; }
 const flyruler::ExecutionContract& FlyRulerModel::execution() noexcept { return model_execution; }
@@ -265,7 +312,7 @@ void FlyRulerModel::initialize(flyruler::VariableSpace space, flyruler::Buffer v
 }
 {% for entry in CHECKED_ENTRIES %}
 void FlyRulerModel::{{ entry.name }}(double t, flyruler::ConstBuffer x, flyruler::ConstBuffer xd,
-    flyruler::ConstBuffer u, flyruler::ConstBuffer p{% for output in entry.outputs %}, flyruler::Buffer out_{{ output.name }}{% endfor %}) {
+    flyruler::ConstBuffer u, flyruler::ConstBuffer p{% if entry.name == "flow" %}, double duration_s{% endif %}{% for output in entry.outputs %}, flyruler::Buffer out_{{ output.name }}{% endfor %}) {
     require_size(x, N_X, "x size");
     require_size(xd, N_XD, "xd size");
     require_size(u, N_U, "u size");
@@ -273,6 +320,6 @@ void FlyRulerModel::{{ entry.name }}(double t, flyruler::ConstBuffer x, flyruler
 {% for output in entry.outputs %}
     require_size(out_{{ output.name }}, {{ output.size }}, "{{ output.name }} size");
 {% endfor %}
-    {{ entry.name }}(t, x.data(), xd.data(), u.data(), p.data(){% for output in entry.outputs %}, out_{{ output.name }}.data(){% endfor %});
+    {{ entry.name }}(t, x.data(), xd.data(), u.data(), p.data(){% if entry.name == "flow" %}, duration_s{% endif %}{% for output in entry.outputs %}, out_{{ output.name }}.data(){% endfor %});
 }
 {% endfor %}

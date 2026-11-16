@@ -133,7 +133,6 @@ def _generate_native_code(
     build_type = target.build_type
     dimensions = {
         "resource_abi_version": 1 if resource_plan is not None else 0,
-        "observe_available": graph.observe is not None,
         "resource_mode": target.resource_mode,
         "denormal_mode": target.denormal_mode,
         "target": _native_target_name(target),

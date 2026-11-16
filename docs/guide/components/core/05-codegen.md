@@ -70,7 +70,7 @@ Windows 下仍传普通 `Path` 或字符串；FlyRuler 自动规范化相对段�
 
 NativeBatchTarget 同样按实例隔离，实例内使用自己的 OpenMP worker 工作区。外层线程数会与各实例的 `num_threads` 相乘：多个标量实例适合独立任务，大量同构样本优先使用 batch。很小的计算可能受 Python 调度和数组转换开销支配，不保证线程更快。
 
-旧二进制继续按原契约加载，不会自动获得实例工作区；从声明重新编译后使用新能力。自定义原生算子不得依赖未同步的全局可变状态；其第三方依赖也需支持重入。本功能不声明支持无 GIL Python 或子解释器。
+加载不会重新编译二进制或补入新能力；格式版本不支持时，先恢复模型程序再生成新目标。自定义原生算子不得依赖未同步的全局可变状态；其第三方依赖也需支持重入。本功能不声明支持无 GIL Python 或子解释器。
 
 ### CMake 构建设置
 
@@ -274,6 +274,21 @@ const auto& info = FlyRulerModel::variable(VariableSpace::p, "Root.plant::matrix
 `Buffer(ptr, count)` 和 `ConstBuffer(ptr, count)` 不拥有内存，可直接从 `std::array` 构造。数值函数保留原来的指针接口，并增加带长度检查的视图重载。长度不符或初始化非 x/xd/p 空间抛出 `std::invalid_argument`，未知路径／空间抛出 `std::out_of_range`。空空间接受空视图。缓冲区必须活到调用结束，数值输入输出不重叠；仿真时间仍由调用方按 `dt` 推进。
 
 构造时一次性加载资源、分配本实例工作区；有效的查询、初始化和数值调用不分配内存、不读 JSON 或资源文件。并行运行使用不同实例，不能同时调用同一实例。公开头文件不暴露 CasADi 或资源适配器类型。`examples/smoke.cpp` 展示默认初始化和带长度检查的一步调用；重新导出工程后才能使用这些新增 C++ 接口。
+
+### C++ 可变时长流
+
+一拍内需要分段推进连续状态时，用 `flow` 传入秒数，而不是改变模型的固定 `dt`：
+
+```cpp
+std::array<double, FlyRulerModel::N_X> x_flow{};
+model.flow(t, x, xd, u, p, 0.0037, x_flow);
+```
+
+`flow` 按所选积分器执行一次指定时长的推进，保持 `xd/u/p`，只返回新连续状态；不求观测、effects 或离散更新，不自动按 `dt` 拆分。非零流在段末应用模型约束。时长为零严格复制 x，不做归一化或约束投影；负数、NaN、正负无穷在执行前抛出 `std::invalid_argument`。长度检查也发生在执行前，失败时输出不变。
+
+`continuous` 在当前时刻返回导数和离散更新候选，`constrain` 只投影状态，`observe` 仅求当前观测；`discrete` 仍固定推进 `settings().dt`，按规则合并离散候选，输出使用端点新 x 和提交前的旧 xd。通过 `execution().entry("observe").available` 检查纯观测能力；未交付的入口不生成方法，不能回退到完整求值。PX4 的共享模型包装具有相同接口，模块调度仍由你的主循环负责。
+
+目标格式为 TargetProgram v4、SourceProject v2，执行契约版本为 1。旧目标／工程需要从 `artifacts.read_program` 恢复模型后重新生成；仅加载旧工程不会补入新 C++ 方法。
 
 ### 保存、搬迁并恢复工程
 

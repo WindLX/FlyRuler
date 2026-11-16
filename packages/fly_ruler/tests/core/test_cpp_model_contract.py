@@ -30,7 +30,11 @@ def Plant() -> None:
     sign = fr.param("sign", default=[-0.0])
     table = fr.resource.interpolator("table", [[0.0, 1.0]], [1.0, 2.0])
     fr.dynamics(
-        {x: matrix @ x, missing: table(x[0]), q: fr.math.vector([0.0, 0.0, 0.5])}
+        {
+            x: matrix @ x + fr.time(),
+            missing: table(x[0]),
+            q: fr.math.vector([0.0, 0.0, 0.5]),
+        }
     )
     fr.next_step({memory: memory + 1.0})
     fr.output("value", x[0] + memory[0] + sign)
@@ -70,9 +74,9 @@ def _build_inspection(
     )
     with (root / "CMakeLists.txt").open("a") as stream:
         stream.write(
-            "\nadd_executable(inspect inspect.cpp)\n"
+            "\nfind_package(Threads REQUIRED)\nadd_executable(inspect inspect.cpp)\n"
             "target_link_libraries(inspect PRIVATE "
-            f"{project.description.library_target})\n"
+            f"{project.description.library_target} Threads::Threads)\n"
         )
     if project.description.entries["observe"].available:
         with (root / "CMakeLists.txt").open("a") as stream:
@@ -95,16 +99,20 @@ def _build_inspection(
 
 
 @pytest.mark.parametrize(
-    ("mode", "kind"),
-    [("external_npz", "cpp"), ("embedded", "cpp"), ("embedded", "px4")],
+    ("mode", "kind", "so3"),
+    [
+        ("external_npz", "cpp", "rkmk"),
+        ("embedded", "cpp", "projected"),
+        ("embedded", "px4", "rkmk"),
+    ],
 )
 def test_cpp_model_facts_and_initialization_match_python(
-    tmp_path: Path, mode: str, kind: str
+    tmp_path: Path, mode: str, kind: str, so3: str
 ) -> None:
     with fr.build_options(fr.BuildOptions(externalize_threshold=0)):
         program = fr.compiler.prepare(
             System.build("Model事实"),
-            settings=fr.ModelSettings(dt=0.02, integrator="rk4"),
+            settings=fr.ModelSettings(dt=0.02, integrator="rk4", so3_integrator=so3),
         )
     generated = fr.compiler.compile(program, target=fr.targets.casadi)
     model = fr.runtime.bind(generated)
@@ -250,6 +258,19 @@ def test_cpp_model_facts_and_initialization_match_python(
     np.testing.assert_allclose(
         actual["observe"], model.to_numpy(model.observe_fn(*arguments)).reshape(-1)
     )
+    np.testing.assert_allclose(
+        actual["constrained"],
+        model.to_numpy(model.constrain_fn(*arguments)).reshape(-1),
+    )
+    for duration, actual_flow in zip(
+        (0.0037, program.settings.dt, 0.25), actual["flows"], strict=True
+    ):
+        np.testing.assert_allclose(
+            actual_flow,
+            model.to_numpy(model.flow_fn(0.31, *arguments[1:], duration)).reshape(-1),
+            rtol=1e-12,
+            atol=1e-12,
+        )
     assert actual["allocations"] == 0
 
 
@@ -323,3 +344,62 @@ def test_raw_numerical_calls_do_not_require_initialization_data(tmp_path: Path) 
     )
     actual = _build_inspection(project, driver="raw.cpp", remove_resources=True)
     assert actual["raw"] == pytest.approx(1.03)
+
+
+def test_cpp_euler_flow_is_one_step_and_does_not_commit_discrete_state(
+    tmp_path: Path,
+) -> None:
+    @fr.block
+    def Plant() -> None:
+        x = fr.state("x", 1, default=[0.5])
+        memory = fr.dstate("memory", 1, default=[3.0])
+        fr.dynamics({x: x + memory + fr.time()})
+        fr.next_step({memory: memory + 100.0})
+        fr.output("y", x + memory + fr.time())
+        fr.effect("at_endpoint", x > 0.0)
+
+    @fr.system
+    def Root() -> None:
+        plant = Plant("plant")
+        fr.export(y=plant.y)
+
+    program = fr.compiler.prepare(
+        Root.build("Euler"), settings=fr.ModelSettings(dt=0.02, integrator="euler")
+    )
+    project = fr.projects.export(
+        program, target=fr.targets.CppTarget(), output_dir=tmp_path / "euler"
+    )
+    actual = _build_inspection(project)
+    for duration, endpoint in zip((0.0037, 0.02, 0.25), actual["flows"], strict=True):
+        np.testing.assert_allclose(endpoint, [0.5 + (0.5 + 3.0 + 0.31) * duration])
+    assert actual["initial"][1] == [3.0]
+    assert actual["step"][0] == pytest.approx([0.57])
+    assert actual["step"][1] == [103.0]
+    assert actual["step"][2] == pytest.approx([3.59])
+    assert actual["allocations"] == 0
+
+
+def test_cpp_flow_does_not_evaluate_observation_effect_or_history(
+    tmp_path: Path,
+) -> None:
+    @fr.block
+    def Plant() -> None:
+        x = fr.state("x", 1, default=[0.5])
+        memory = fr.dstate("memory", 1, default=[3.0])
+        fr.dynamics({x: 2.0})
+        poison = fr.math.log(-x)
+        fr.next_step({memory: poison})
+        fr.output("y", poison)
+        fr.effect("poison", poison)
+
+    @fr.system
+    def Root() -> None:
+        plant = Plant("plant")
+        fr.export(y=plant.y)
+
+    project = fr.projects.export(
+        fr.compiler.prepare(Root.build("IsolatedFlow")),
+        target=fr.targets.CppTarget(),
+        output_dir=tmp_path / "flow",
+    )
+    assert _build_inspection(project, driver="flow_only.cpp")["flow"] == 1.0
