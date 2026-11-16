@@ -53,8 +53,7 @@ def Probe() -> None:
 
 def _layout(program: ModelProgram) -> list[tuple[str, int, int, tuple[int, ...]]]:
     return [
-        (i.path, i.start, i.size, i.dim)
-        for i in program.description.spaces["effects"].infos
+        (i.path, i.start, i.size, i.dim) for i in program.layout.spaces["effects"].infos
     ]
 
 
@@ -287,7 +286,7 @@ int main() {
             [str(build / "effects_smoke")], check=True, capture_output=True, text=True
         )
         values = np.fromstring(result.stdout, sep=" ")
-        for info in program.description.spaces["effects"].infos:
+        for info in program.layout.spaces["effects"].infos:
             np.testing.assert_array_equal(values[info.slice], _EXPECTED[info.path])
     assert keys[0] != keys[1]
 
@@ -295,9 +294,7 @@ int main() {
 def _historical_program(path: Path):
     """保留旧计划字节和实际布局，以当前显式契约组装 ABI 回归输入。"""
     from fly_ruler_core._core import PyCompiledPlan
-    from fly_ruler_core.model._identity import _program_key
     from fly_ruler_core.model.assets import SourceAssets
-    from fly_ruler_core.model.description import ModelDescription
     from fly_ruler_core.model.program import ModelProgram
     from fly_ruler_core.model.resources import PreparedResources
     from fly_ruler_core.model.settings import ModelSettings
@@ -310,16 +307,12 @@ def _historical_program(path: Path):
     settings = ModelSettings(
         metadata["dt"], metadata["integrator"], metadata["so3_integrator"]
     )
-    description = ModelDescription.from_plan(plan, name=metadata["name"])
     resources = PreparedResources({})
     return ModelProgram(
-        plan,
-        settings,
-        reader.topology(),
-        plan_bytes,
-        metadata["plan_key"],
-        description,
-        SourceAssets({}),
-        resources,
-        _program_key(metadata["plan_key"], settings, description, resources),
+        plan_bytes=plan_bytes,
+        plan_key=metadata["plan_key"],
+        settings=settings,
+        system_ir=reader.topology(),
+        assets=SourceAssets({}),
+        resources=resources,
     )

@@ -16,11 +16,11 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core.artifacts import TargetDescription, TargetKind
-from fly_ruler_core.model.description import (
-    ModelDescription,
+from fly_ruler_core.model.layout import (
+    ModelLayout,
     StatePairInfo,
     VariableInfo,
-    VariableSpaceDescription,
+    VariableSpaceLayout,
 )
 
 # 具体运行类型来自 runtime，而 DSL 声明单独从 api 导入。
@@ -130,28 +130,28 @@ def run(output: Path) -> None:
     )
     # execution_order 是块的实际求值顺序，state_pairs 描述状态与导数的配对方式。
     print(
-        f"description={model.description.name}; execution_order="
-        f"{model.description.execution_order}; state_pairs={model.state_pairs}; "
+        f"description={model.layout.name}; execution_order="
+        f"{model.layout.execution_order}; state_pairs={model.state_pairs}; "
         f"settings=(dt={model.settings.dt}, integrator={model.settings.integrator}, "
         f"SO3 integrator={model.settings.so3_integrator}); "
         f"provenance={model.target_program.description}; "
         f"artifact={model.artifact}"
     )
-    # 从 program.plan 可以重建一份等价的 ModelDescription，用于离线分析。
+    # 从 program.plan 可以重建一份等价的 ModelLayout，用于离线分析。
     state_pair: StatePairInfo = model.state_pairs[0]
-    space_description: VariableSpaceDescription = model.description.spaces["x"]
-    reconstructed_description = ModelDescription.from_plan(
+    space_layout: VariableSpaceLayout = model.layout.spaces["x"]
+    reconstructed_layout = ModelLayout.from_plan(
         model.program.plan,
-        name=model.description.name,
+        name=model.layout.name,
     )
     provenance: TargetDescription = model.target_program.description
     target_kind: TargetKind = provenance.kind
     # 纯 Python/CasADi 路径的 provenance 类型为 PYTHON。
     assert target_kind is TargetKind.PYTHON
     print(
-        f"description reconstruction={reconstructed_description}; "
-        f"space kind={space_description.kind}, size={space_description.total_size}, "
-        f"infos={space_description.infos}; state storage={state_pair.storage}; "
+        f"description reconstruction={reconstructed_layout}; "
+        f"space kind={space_layout.kind}, size={space_layout.total_size}, "
+        f"infos={space_layout.infos}; state storage={state_pair.storage}; "
         f"state tangent={state_pair.tangent}; "
         f"target={target_kind}/{provenance.backend}; "
         f"artifact key={provenance.key}; batch size={provenance.batch_size}"
@@ -251,7 +251,7 @@ def run(output: Path) -> None:
     mx_view = model.mx
     for label, view in (("SX", sx_view), ("MX", mx_view)):
         print(
-            f"{label} view: description={view.description.name}; "
+            f"{label} view: description={view.layout.name}; "
             f"runtime={view.runtime}; "
             f"functions={view.functions}; x={view.x}; xdot={view.xdot}; xd={view.xd}; "
             f"u={view.u}; p={view.p}; y={view.y}; effects={view.effects}; "

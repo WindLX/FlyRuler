@@ -218,7 +218,7 @@ def main() -> None:
             if version == "symbolic"
             else _lower_cubic_program(
                 model.program.plan,
-                model.description,
+                model.layout,
                 model.settings,
                 model.function_set.graph,
                 options=compiler_options,

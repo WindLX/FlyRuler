@@ -23,7 +23,7 @@ from fly_ruler_core.codegen.python.generator import (
     _PythonModuleGenerator,
 )
 from fly_ruler_core.model.declaration import ModelDeclaration
-from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.layout import ModelLayout
 from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.targets import _BuiltinTarget
 
@@ -212,7 +212,7 @@ class TestBackendSourceStructure:
         """Generated source from all backends must be valid Python syntax."""
         builder = _make_identity_system()
         plan = PyCompiler.compile_from_ir((builder).ir)
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
 
         for backend_cls in [NumPyGenerator, JAXGenerator, CasADiGenerator]:
             gen = backend_cls()
@@ -587,7 +587,7 @@ class TestDiscreteFnCrossBackend:
         builder = _make_simple_ode()
         plan = PyCompiler.compile_from_ir((builder).ir)
         gen = CasADiGenerator()
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description, integrator="euler")
         assert "linalg.norm" not in src, "CasADi should use norm_2, not linalg.norm"
 
@@ -596,7 +596,7 @@ class TestDiscreteFnCrossBackend:
         builder = _make_simple_ode()
         plan = PyCompiler.compile_from_ir((builder).ir)
         gen = JAXGenerator()
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description, integrator="euler")
         assert "lax.scan" not in src
         assert "def discrete_fn(" in src

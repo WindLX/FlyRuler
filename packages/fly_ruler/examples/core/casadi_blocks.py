@@ -4,7 +4,7 @@
 ``uv run python packages/fly_ruler/examples/core/casadi_blocks.py``。
 --output 指定产物目录。
 预期 auto 为标量正弦选择 SX、为矩阵乘积选择 MX；覆盖配置将矩阵 Block 改为 SX，
-两种表示的值和 Jacobian 相同，保存/加载后仍可回读策略报告。示例量均无量纲。
+两种表示的值和 Jacobian 相同，保存/加载后仍可回读生成决策。示例量均无量纲。
 """
 
 from __future__ import annotations
@@ -58,10 +58,8 @@ def run(output: Path) -> None:
             program, target=fr.targets.casadi, options=options, context=context
         )
         model = fr.runtime.bind(target_program)
-        assert model.compilation_report is not None
-        for event in model.compilation_report.events:
-            if event.stage == "casadi_block":
-                print(event.details)
+        for decision in target_program.description.block_decisions:
+            print(decision)
         models.append(model)
     # #endregion block-policy
 
@@ -81,8 +79,11 @@ def run(output: Path) -> None:
         models[-1].target_program, output_dir=output / "saved", overwrite=True
     )
     restored = fr.runtime.bind(saved)
-    assert restored.compilation_report is not None
-    assert any(e.stage == "casadi_block" for e in restored.compilation_report.events)
+    assert restored.compilation_report is None
+    assert (
+        restored.target_program.description.block_decisions
+        == models[-1].target_program.description.block_decisions
+    )
 
 
 if __name__ == "__main__":

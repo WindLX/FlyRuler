@@ -6,11 +6,11 @@ import casadi as ca
 import numpy as np
 import pytest
 from fly_ruler_core.artifacts.target import TargetDescription, TargetKind
-from fly_ruler_core.model.description import (
-    ModelDescription,
+from fly_ruler_core.model.layout import (
+    ModelLayout,
     StatePairInfo,
     VariableInfo,
-    VariableSpaceDescription,
+    VariableSpaceLayout,
 )
 from fly_ruler_core.runtime.backend import (
     _CasADiDMRuntime,
@@ -60,19 +60,19 @@ def test_function_results_are_named_tuple_abi() -> None:
 def test_description_freezes_spaces_and_preserves_storage_tangent_pair() -> None:
     storage = _info("rotation", "Root.plant::rotation", "x", 0, 4, (4,))
     tangent = _info("rotation", "Root.plant::rotation", "xdot", 0, 3, (3,))
-    description = ModelDescription(
+    description = ModelLayout(
         name="test",
         execution_order=("Root.plant",),
         spaces={
-            "x": VariableSpaceDescription("x", 4, (storage,)),
-            "xdot": VariableSpaceDescription("xdot", 3, (tangent,)),
+            "x": VariableSpaceLayout("x", 4, (storage,)),
+            "xdot": VariableSpaceLayout("xdot", 3, (tangent,)),
         },
         state_pairs=(StatePairInfo(storage, tangent),),
     )
     assert description.spaces["x"].infos == (storage,)
     assert description.state_pairs[0].storage.slice == slice(0, 4)
     with pytest.raises(TypeError):
-        description.spaces["p"] = VariableSpaceDescription("p", 0, ())
+        description.spaces["p"] = VariableSpaceLayout("p", 0, ())
     with pytest.raises(FrozenInstanceError):
         storage.start = 10
 
@@ -92,14 +92,19 @@ def test_runtime_functions_are_frozen() -> None:
 
 
 def test_batch_provenance_requires_a_positive_batch_size() -> None:
+    from fly_ruler_core.artifacts import OptimizationReport
+
+    optimization = OptimizationReport(False, (), ())
     provenance = TargetDescription(
-        TargetKind.NATIVE_BATCH, "native", "test-key", batch_size=4
+        TargetKind.NATIVE_BATCH, "native", "test-key", optimization, batch_size=4
     )
     assert provenance.batch_size == 4
     with pytest.raises(ValueError, match="requires batch_size"):
-        TargetDescription(TargetKind.NATIVE_BATCH, "native", "test-key")
+        TargetDescription(TargetKind.NATIVE_BATCH, "native", "test-key", optimization)
     with pytest.raises(ValueError, match="only valid"):
-        TargetDescription(TargetKind.NATIVE, "native", "test-key", batch_size=4)
+        TargetDescription(
+            TargetKind.NATIVE, "native", "test-key", optimization, batch_size=4
+        )
 
 
 @pytest.mark.parametrize(

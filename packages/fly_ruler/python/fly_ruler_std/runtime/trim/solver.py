@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 
 import casadi as ca
 import numpy as np
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 from fly_ruler_core.runtime import (
     BuildValue,
     CasadiDMArray,

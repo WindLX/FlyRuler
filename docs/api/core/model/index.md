@@ -8,10 +8,14 @@
 
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
+| [`ExpressionRoot`](analysis.md#expressionroot) | 类 | [fly_ruler_core.model.analysis](analysis.md) |
+| [`ModelAnalysis`](analysis.md#modelanalysis) | 类 | [fly_ruler_core.model.analysis](analysis.md) |
+| [`ModelInitialization`](initialization.md#modelinitialization) | 类 | [fly_ruler_core.model.initialization](initialization.md) |
+| [`InitialSpace`](initialization.md#initialspace) | 类型别名 | [fly_ruler_core.model.initialization](initialization.md) |
 | [`ModelDeclaration`](declaration.md#modeldeclaration) | 类 | [fly_ruler_core.model.declaration](declaration.md) |
 | [`ModelProgram`](program.md#modelprogram) | 类 | [fly_ruler_core.model.program](program.md) |
 | [`ModelSettings`](settings.md#modelsettings) | 类 | [fly_ruler_core.model.settings](settings.md) |
-| [`ModelDescription`](description.md#modeldescription) | 类 | [fly_ruler_core.model.description](description.md) |
-| [`StatePairInfo`](description.md#statepairinfo) | 类 | [fly_ruler_core.model.description](description.md) |
-| [`VariableInfo`](description.md#variableinfo) | 类 | [fly_ruler_core.model.description](description.md) |
-| [`VariableSpaceDescription`](description.md#variablespacedescription) | 类 | [fly_ruler_core.model.description](description.md) |
+| [`ModelLayout`](layout.md#modellayout) | 类 | [fly_ruler_core.model.layout](layout.md) |
+| [`StatePairInfo`](layout.md#statepairinfo) | 类 | [fly_ruler_core.model.layout](layout.md) |
+| [`VariableInfo`](layout.md#variableinfo) | 类 | [fly_ruler_core.model.layout](layout.md) |
+| [`VariableSpaceLayout`](layout.md#variablespacelayout) | 类 | [fly_ruler_core.model.layout](layout.md) |

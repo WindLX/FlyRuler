@@ -150,7 +150,6 @@ def _native_model(
 ) -> NativeModel | BatchModel[NumpyArray]:
     """验证本机 ABI 与资源协议，加载已编译模块并选择标量或固定批量运行视图。"""
     from fly_ruler_core.artifacts.types import ArtifactFile
-    from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
     from fly_ruler_core.runtime import providers
 
     from .native import _load_native_functions
@@ -176,10 +175,7 @@ def _native_model(
         ):
             raise ValueError("Unsupported native resource ABI/layout version")
     program = target.program
-    defaults = _pack_initial(
-        program.description.spaces["p"],
-        _resolve_defaults(program.plan.param_defaults, program.assets),
-    )
+    defaults = program.initialization.vector("p")
 
     def default_p() -> NumpyArray:
         """返回独立的宿主参数默认值副本，不把保存默认数组作为可写状态共享。"""
@@ -187,7 +183,7 @@ def _native_model(
 
     functions = _load_native_functions(
         target.artifact.file(ArtifactFile.NATIVE_MODULE),
-        program.description,
+        program.layout,
         batch_size=target.description.batch_size,
         default_p_fn=default_p,
         observe_available=target.description.observe_available,

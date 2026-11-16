@@ -24,7 +24,7 @@ from fly_ruler_core.codegen.python.generator import (
 )
 from fly_ruler_core.model.assets import _PAYLOADS
 from fly_ruler_core.model.declaration import ModelDeclaration
-from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.layout import ModelLayout
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 CasADiGenerator = partial(_PythonModuleGenerator, _PythonBackend.CASADI)
@@ -57,7 +57,7 @@ def _compile_source(
     program = core.compiler.prepare(builder)
     plan = program.plan
     gen = backend_cls()
-    description = ModelDescription.from_plan(plan, name=builder.name)
+    description = ModelLayout.from_plan(plan, name=builder.name)
     return gen._render_source(
         plan, description, resource_map=program.resources, assets=program.assets
     )
@@ -515,7 +515,7 @@ class TestCasADiResourceRuntime:
         gen = CasADiGenerator()
         module = gen.build_graph(
             plan,
-            ModelDescription.from_plan(plan, name=builder.name),
+            ModelLayout.from_plan(plan, name=builder.name),
             resource_map=resource_data,
         )
 
@@ -552,7 +552,7 @@ class TestCasADiResourceRuntime:
         gen = CasADiGenerator()
         module = gen.build_graph(
             plan,
-            ModelDescription.from_plan(plan, name=builder.name),
+            ModelLayout.from_plan(plan, name=builder.name),
             resource_map=resource_data,
         )
 

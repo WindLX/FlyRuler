@@ -13,6 +13,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.artifacts.casadi import CasadiGraph
+from fly_ruler_core.artifacts.generation import BlockRepresentation
 from fly_ruler_core.artifacts.types import ArtifactDraft
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
@@ -20,7 +21,6 @@ from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operation import _CompilationReporter
 from fly_ruler_core.targets import CppTarget, Px4Target
 
-from .blocks import _BlockDecision
 from .native_lowering import _lower_native_program
 from .native_resources import _emit_resource_adapter
 from .units import _emit_c_units
@@ -37,11 +37,11 @@ def _emit_project(
     *,
     options: CompileOptions,
     analysis: _PythonPlanAnalysis | None,
-    casadi_block_plan: tuple[_BlockDecision, ...],
+    casadi_block_plan: tuple[BlockRepresentation, ...],
     reporter: _CompilationReporter,
 ) -> ArtifactDraft:
     """发射工程目录及 ABI 事实，不管理缓存、锁或交付复制。"""
-    description, settings, plan = program.description, program.settings, program.plan
+    description, settings, plan = program.layout, program.settings, program.plan
     spaces = description.spaces
     project_target = "cpp_project" if isinstance(target, CppTarget) else "px4_module"
     project_name = (
@@ -171,7 +171,7 @@ def _emit_project(
         "denormal_mode": target.denormal_mode,
         "resource_abi_version": 1 if resource_plan is not None else 0,
         "casadi_options": options.casadi._metadata(),
-        "casadi_blocks": [decision.details() for decision in casadi_block_plan],
+        "casadi_blocks": [decision._metadata() for decision in casadi_block_plan],
         "target": project_target,
         "prune_unused": options.prune_unused,
         "dt": settings.dt,
@@ -361,7 +361,7 @@ def _emit_project(
             "denormal_mode": target.denormal_mode,
             "resource_abi_version": 1 if resource_plan is not None else 0,
             "observe_available": lowered.observe is not None,
-            "casadi_blocks": [decision.details() for decision in casadi_block_plan],
+            "casadi_blocks": [decision._metadata() for decision in casadi_block_plan],
             "capabilities": [
                 "continuous",
                 "constrain",

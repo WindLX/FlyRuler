@@ -12,6 +12,8 @@ from typing import (
     TYPE_CHECKING,
 )
 
+from .generation import BlockRepresentation
+from .optimization import EntryOptimization, OptimizationReport
 from .reader import ArtifactReader
 from .target import (
     ArgumentContract,
@@ -32,6 +34,9 @@ from .types import (
 )
 
 __all__ = [
+    "BlockRepresentation",
+    "EntryOptimization",
+    "OptimizationReport",
     "TargetProgram",
     "TargetDescription",
     "TargetKind",

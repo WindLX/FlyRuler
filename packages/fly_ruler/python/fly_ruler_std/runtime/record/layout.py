@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import TypeVar, cast
 
 import numpy as np
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 from fly_ruler_core.runtime import (
     BatchModel,
     BatchVariableView,

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from fly_ruler_core.artifacts.target import TargetProgram
-from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
 
 from .backend import (
     CasadiDMArray,
@@ -45,16 +44,11 @@ def _bind_casadi(target: TargetProgram[object]) -> BoundProgram[CasadiDMArray]:
     from .casadi import _bind_graph
 
     program = target.program
-    defaults = _pack_initial(
-        program.description.spaces["p"],
-        _resolve_defaults(program.plan.param_defaults, program.assets),
-    )
+    defaults = program.initialization.vector("p")
 
     def default_p() -> CasadiDMArray:
         """按参数空间维数创建新的 DM 默认向量，不复用可写调用状态。"""
-        return _casadi_ops().array(
-            defaults, (program.description.spaces["p"].total_size,)
-        )
+        return _casadi_ops().array(defaults, (program.layout.spaces["p"].total_size,))
 
     functions = _bind_graph(_read_graph(target.artifact.files), default_p)
     return BoundProgram(functions.numeric, functions)

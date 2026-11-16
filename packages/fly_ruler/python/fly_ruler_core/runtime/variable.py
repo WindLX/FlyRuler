@@ -17,7 +17,7 @@ from typing import Literal, TypeVar, overload
 import numpy as np
 from numpy.typing import NDArray
 
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 
 from .backend import BuildValue
 from .protocols import RuntimeOps

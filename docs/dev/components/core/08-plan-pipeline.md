@@ -13,7 +13,7 @@
 | `rust/src/compiler/layout.rs`、`plan.rs` | public SignalMapping、manifold 与每块运行上下文 |
 | `rust/src/compiler/execution_slice.rs`、`jacobian.rs` | 执行切片的表达式依赖回溯与 Jacobian 请求展开 |
 | `rust/src/compiler/artifact.rs` | `CompiledPlan` 聚合的分析、物化及诊断字段 |
-| `python/fly_ruler_core/compiler/_prepare/_plan.py`、`model/description.py` | 模型准备消费诊断，模型描述直接从 plan 构造 |
+| `python/fly_ruler_core/compiler/_prepare/_plan.py`、`model/layout.py` | 模型准备消费诊断，模型描述直接从 plan 构造 |
 | `python/fly_ruler_core/codegen/capabilities.py`、`codegen/python/generator.py` | 后端登记能力语义与 generator 读取计划的边界 |
 
 ## 调用链：IR 到 Python 消费者
@@ -33,7 +33,7 @@ flowchart LR
   H --> I[BlockProgram + ExecutionSlices]
   I --> J[CompiledPlan]
   J --> K[PyCompiledPlan getters]
-  K --> L[ModelDescription / backend generator / runtime]
+  K --> L[ModelLayout / backend generator / runtime]
 ```
 
 `compile_system_ir_inner` 首先在可变 IR 上调用 `prepare_jacobian_queries`，再运行 `validate`。若诊断含 error level，函数以 diagnostics 填充并返回 `CompiledPlan::default()` 的包装；因此错误诊断路径不会有 layout、schedule、execution plan 等成功分析产物。无 error 时才执行 `materialize`，依次构造 routing、layout、schedule、execution plan，再从 IR 提取 block programs、建立 execution slices 和 effect layout。layout 先于 schedule 创建，但二者都由物化拓扑独立计算，execution plan 汇合二者及接口信息。
@@ -59,7 +59,7 @@ Jacobian 展开按物理路径识别求导节点：`Expander` 沿连接回溯，
 
 ## 贯穿例子：根输入驱动的一阶 plant
 
-沿用[声明构建章节](07-declaration-build.md)中的 `Root.plant`：根输入 `command` 连到 `Root.plant::u`，plant 以 `x` 为连续状态、`gain` 为参数，动力学为 `-gain*x + u`，输出 `position` 来源于 state。物化会把根输入和 plant ports 登记到拓扑，并把 `Root::command` 与 `Root.plant::u` 的连接记录进路由；布局按其各自空间建立 `u`、`x`、`p` 和 `y` 的映射。因为 `position` 是状态相关输出，plant 输入不因该输出而形成输入依赖调度边；而 dynamics 根包含 `u` 和 `x`，因此 dynamics execution slice 会保留输入 route、plant dynamics 以及其依赖。最终 system output `position` 的根路径映射到 plant 的输出端口，`ModelDescription` 再把路径和向量区间提供给 `model.x`、`model.p` 等 Python 变量视图。
+沿用[声明构建章节](07-declaration-build.md)中的 `Root.plant`：根输入 `command` 连到 `Root.plant::u`，plant 以 `x` 为连续状态、`gain` 为参数，动力学为 `-gain*x + u`，输出 `position` 来源于 state。物化会把根输入和 plant ports 登记到拓扑，并把 `Root::command` 与 `Root.plant::u` 的连接记录进路由；布局按其各自空间建立 `u`、`x`、`p` 和 `y` 的映射。因为 `position` 是状态相关输出，plant 输入不因该输出而形成输入依赖调度边；而 dynamics 根包含 `u` 和 `x`，因此 dynamics execution slice 会保留输入 route、plant dynamics 以及其依赖。最终 system output `position` 的根路径映射到 plant 的输出端口，`ModelLayout` 再把路径和向量区间提供给 `model.x`、`model.p` 等 Python 变量视图。
 
 把 `position` 改为直接由当前输入计算的 input-dependent output，会影响调度边和对应 execution slice；添加 subsystem 层级会改变路径及代理路由，但根布局入口仍由 root system inputs/outputs 定义；把 Jacobian 请求从 `position wrt x` 改成 `position wrt gain`，则改变编译期 JacobianPlan 及后端是否能登记所需能力。此例说明连接、输出来源分类、向量空间和微分请求分别作用于不同 plan 子结构。
 

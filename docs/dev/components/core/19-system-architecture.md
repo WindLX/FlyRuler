@@ -15,7 +15,7 @@ Python 声明函数
 ModelDeclaration：封口声明 + 源资产 + 算子数学契约
     │ compiler.prepare，结合 ModelSettings
     ▼
-ModelProgram：检查后的计划 + 规范布局 + 数值设置 + 准备资源
+ModelProgram：检查后的计划 + 布局/初始化/分析 + 数值设置 + 准备资源
     │ compiler.compile，结合目标请求与生成选项
     ▼
 TargetProgram：确定目标 + 执行契约 + 已发布文件闭包
@@ -55,13 +55,15 @@ Python 编译编排与后端 lowering 保留在 Python。Rust 继续承担模型
 | --- | --- |
 | 已检查计划 | 无结构错误的 Rust 计划，包含连接、执行关系、切片与规划结果 |
 | ModelSettings | 固定的 dt、积分方法、SO(3) 推进方式；方法已经解析并验证 |
-| ModelDescription | 路径、变量空间、公开向量布局、执行顺序与状态/切空间配对 |
+| ModelLayout | 路径、变量空间、公开向量布局、执行顺序与状态/切空间配对 |
+| ModelInitialization | 显式默认值解析与完整初始向量打包；不持有活跃状态 |
+| ModelAnalysis | 逻辑表达式根及逐计划入口依赖切片，不受目标裁切策略影响 |
 | 准备资源 | 数学含义确定的后端无关资源表示 |
 | 源信息与资产 | 可追溯的源拓扑、源资源和独立资产所有权 |
 | 算子要求 | 数学契约及调用属性，不包含提供者函数对象 |
 | 身份 | 底层计划身份与完整模型程序身份，二者含义分开 |
 
-Rust 计划决定结构、布局与调度；`ModelDescription` 是它的只读投影，不独立维护另一套布局。数学资源、设置和计划共同组成模型程序事实。序列化计划字节作为该计划的编码保留，不允许与内存计划分别修改。
+Rust 计划决定结构、布局与调度；`ModelLayout` 是它的只读投影，不独立维护另一套布局。数学资源、设置和计划共同组成模型程序事实。构造模型程序时从规范计划编码恢复计划，并统一派生布局、分析、初始化和完整身份；调用方不能另传一份不同的布局或 program_key。序列化计划字节与内存计划不允许分别修改。
 
 规范布局固定公开变量的路径、顺序、起始位置、大小与维度，覆盖连续/离散状态、输入、参数、输出和 effects。状态存储坐标与切空间导数显式配对。目标内部可以裁剪临时量或改变存储方式，但必须保持公开契约，必要的映射由生成器负责。
 
@@ -83,7 +85,7 @@ Rust 计划决定结构、布局与调度；`ModelDescription` 是它的只读�
 | 生成来源 | 影响实现的生成器版本、工具链及提供者修订         |
 | 目标身份 | 对模型、有效配置、实现依赖及目标要求的关联       |
 
-`CompileOptions` 描述请求，不作为恢复目标时需要再次解释的输入。例如 `block_mode="auto"` 是请求；实际 Block 表示选择属于生成结果。运行或重建需要的决策进入目标事实，其余分析细节进入报告。缓存命中、耗时和报告不改变模型含义。
+`CompileOptions` 描述请求，不作为恢复目标时需要再次解释的输入。例如 `block_mode="auto"` 是请求；实际 Block 表示选择属于生成结果。逐入口裁切结果进入 `description.optimization`，Block 的实际表示及选择依据进入 `description.block_decisions`。运行实例仅转发，不根据请求重新推导。缓存命中、耗时与本次操作事件进入 `compilation_report`；从路径恢复时没有生成操作，报告为 `None`，不重建虚假的历史耗时。
 
 入口契约统一描述 continuous、discrete、constrain、observe、flow 的实际可用性。每个入口关联规范变量空间，并说明时间、步长或持续时长参数、结果时序、批量规则与资源条件。目标事实只记录与规范模型描述的差异，不复制第二套变量清单。下游不根据后端名称猜测入口是否存在。
 
@@ -125,7 +127,9 @@ model/
   declaration.py            ModelDeclaration
   program.py                ModelProgram
   _identity.py              模型事实身份的统一计算与校验
-  description.py            模型描述、变量空间、状态配对
+  layout.py                 ModelLayout、变量空间、状态配对
+  analysis.py               后端无关根身份与依赖切片
+  initialization.py         显式默认值与完整初始向量
   settings.py               ModelSettings
   assets.py                 只读资产与引用
   resources/
@@ -133,7 +137,6 @@ model/
     _declarations.py        源资源数学声明
     _prepared.py            准备资源数学表示
   operators.py              算子数学契约
-  _initial.py               默认值与初值打包
   numeric.py                有类型数值适配
   types.py                  基础领域类型
 
@@ -178,6 +181,8 @@ runtime/
 artifacts/
   __init__.py               open / read_program / read_target / save
   target.py                 TargetProgram、描述与执行契约
+  optimization.py           固定的逐入口裁切事实
+  generation.py             持久化 Block 生成决策
   types.py                  Artifact、ArtifactDraft、文件角色
   manifest.py               文件格式与依赖清单
   reader.py                 轻量只读入口

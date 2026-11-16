@@ -14,7 +14,7 @@ from fly_ruler_core import OperationContext, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core.api.types import ModelDeclaration
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
 from fly_ruler_core.runtime.instance import CasadiModel, RuntimeInstance
 from fly_ruler_core.targets import NativeBatchTarget

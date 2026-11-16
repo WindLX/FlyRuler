@@ -9,6 +9,7 @@ from math import prod
 from typing import TYPE_CHECKING, Callable, Literal, cast
 
 from fly_ruler_core._core import PyExprNode
+from fly_ruler_core.artifacts.generation import BlockRepresentation
 from fly_ruler_core.codegen.errors import BackendCapabilityError
 from fly_ruler_core.codegen.options import CasadiOptions
 from fly_ruler_core.codegen.python.expression_program import (
@@ -112,36 +113,11 @@ _ELEMENTWISE = frozenset(
 _SX_UNSUPPORTED = frozenset({"call", "get_at", "system_jacobian"})
 
 
-@dataclass(frozen=True)
-class _BlockDecision:
-    """一个完整 Block 路径的实际 SX/MX 选择及来源、成本、预算与裁切诊断。"""
-
-    path: str
-    mode: Literal["mx", "sx"]
-    source: str
-    reason: str
-    cost: int | None
-    pruned: bool = False
-    budget: int = _BUDGET
-
-    def details(self) -> dict[str, str | int | float | bool]:
-        """投影终端事件所需的标量诊断字段；未知成本以负一表示。"""
-        return {
-            "path": self.path,
-            "mode": self.mode,
-            "source": self.source,
-            "reason": self.reason,
-            "cost": -1 if self.cost is None else self.cost,
-            "budget": self.budget,
-            "pruned": self.pruned,
-        }
-
-
 def _choose_block(
     path: str,
     programs: Sequence[_ExpressionProgram],
     options: CasadiOptions,
-) -> _BlockDecision:
+) -> BlockRepresentation:
     """各阶段内部先 CSE，再累加实际阶段的预计标量工作量。"""
     operations = {
         binding.operation for program in programs for binding in program.bindings
@@ -184,24 +160,37 @@ def _choose_block(
                 cost += max(0, count - size) + (size if op == "mean" else 0)
             else:
                 unknown = True
-    estimate = None if unknown else cost
+    estimate = -1 if unknown else cost
     if forced is not None:
-        return _BlockDecision(path, forced, source, "explicit representation", estimate)
+        return BlockRepresentation(
+            path, forced, source, "explicit representation", estimate, budget=_BUDGET
+        )
     protected = operations & _PROTECTED
     if protected:
-        return _BlockDecision(
-            path, "mx", "auto", "protected: " + ", ".join(sorted(protected)), estimate
+        return BlockRepresentation(
+            path,
+            "mx",
+            "auto",
+            "protected: " + ", ".join(sorted(protected)),
+            estimate,
+            budget=_BUDGET,
         )
     if unknown:
-        return _BlockDecision(
-            path, "mx", "auto", "unknown scalar cost or SX capability", None
+        return BlockRepresentation(
+            path,
+            "mx",
+            "auto",
+            "unknown scalar cost or SX capability",
+            -1,
+            budget=_BUDGET,
         )
-    return _BlockDecision(
+    return BlockRepresentation(
         path,
         "sx" if cost <= _BUDGET else "mx",
         "auto",
         "within scalar budget" if cost <= _BUDGET else "scalar budget exceeded",
         cost,
+        budget=_BUDGET,
     )
 
 
@@ -274,7 +263,7 @@ class _BlockCompilation:
 
     options: CasadiOptions
     native_resources: bool = False
-    _decisions: dict[str, _BlockDecision] = field(default_factory=dict, init=False)
+    _decisions: dict[str, BlockRepresentation] = field(default_factory=dict, init=False)
 
     def validate_paths(self, block_paths: Sequence[str]) -> None:
         """核对精确覆盖路径确实属于声明 Block，未知路径带后端能力上下文报错。"""
@@ -295,7 +284,7 @@ class _BlockCompilation:
         if options != self.options:
             raise ValueError("Analysis belongs to a different CasADi Block policy")
 
-    def finish(self, query_paths: Sequence[str]) -> tuple[_BlockDecision, ...]:
+    def finish(self, query_paths: Sequence[str]) -> tuple[BlockRepresentation, ...]:
         """补齐查询 Block 的实际表示决策，拒绝强制 SX 的不支持路径。"""
         for path in query_paths:
             requested = self.options.overrides.get(path, self.options.block_mode)
@@ -306,19 +295,20 @@ class _BlockCompilation:
                     path=path,
                     reason="system Jacobian assembly requires an MX Block",
                 )
-            self._decisions[path] = _BlockDecision(
+            self._decisions[path] = BlockRepresentation(
                 path,
                 "mx",
                 "override"
                 if path in self.options.overrides
                 else ("auto" if requested == "auto" else "default"),
                 "protected: system_jacobian",
-                None,
+                -1,
+                budget=_BUDGET,
             )
         for path, mode in self.options.overrides.items():
             if path not in self._decisions:
-                self._decisions[path] = _BlockDecision(
-                    path, mode, "override", "pruned", 0, True
+                self._decisions[path] = BlockRepresentation(
+                    path, mode, "override", "pruned", 0, budget=_BUDGET, pruned=True
                 )
         return tuple(value for _, value in sorted(self._decisions.items()))
 
@@ -375,7 +365,7 @@ class _BlockCompilation:
             variants=rendered,
             casadi_mode=decision.mode,
             block_inline=decision.mode == "mx"
-            or decision.cost is None
+            or decision.cost == -1
             or decision.cost <= _INLINE_SX_COST,
             native_resources=self.native_resources,
         )
@@ -393,7 +383,7 @@ def _initialize_block_functions(
     return initialize()
 
 
-def _restore_block_decisions(raw: object) -> tuple[_BlockDecision, ...]:
+def _restore_block_decisions(raw: object) -> tuple[BlockRepresentation, ...]:
     """只在持久化/生成源码 seam 将无类型记录还原为决策。"""
     if not isinstance(raw, (list, tuple)):
         raise ValueError("Invalid CasADi Block decision records")
@@ -416,14 +406,14 @@ def _restore_block_decisions(raw: object) -> tuple[_BlockDecision, ...]:
         ):
             raise ValueError("Invalid CasADi Block decision fields")
         result.append(
-            _BlockDecision(
+            BlockRepresentation(
                 path,
                 cast(Literal["mx", "sx"], mode),
                 source,
                 reason,
-                None if cost == -1 else cost,
-                pruned,
-                budget,
+                cost,
+                budget=budget,
+                pruned=pruned,
             )
         )
     return tuple(result)

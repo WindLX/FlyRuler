@@ -36,7 +36,7 @@ PYTHON = 'python'
 
 由 Python 后端运行。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:35`
 
 <a id="targetkind-native"></a>
 
@@ -48,7 +48,7 @@ NATIVE = 'native'
 
 由标量 native 扩展运行。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:37`
 
 <a id="targetkind-native_batch"></a>
 
@@ -60,9 +60,9 @@ NATIVE_BATCH = 'native_batch'
 
 由固定批量大小的 native 扩展运行。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:39`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:32`
 
 <a id="targetdescription"></a>
 
@@ -84,7 +84,7 @@ kind: TargetKind
 
 运行目标类别。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:81`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:83`
 
 <a id="targetdescription-backend"></a>
 
@@ -96,7 +96,7 @@ backend: str
 
 生成函数所用的数组 backend 名称。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:83`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:85`
 
 <a id="targetdescription-key"></a>
 
@@ -108,7 +108,19 @@ key: str
 
 确定目标 artifact 的语义内容键。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:85`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:87`
+
+<a id="targetdescription-optimization"></a>
+
+#### `optimization`
+
+```python
+optimization: OptimizationReport
+```
+
+生成时固定的逐入口裁切事实。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:89`
 
 <a id="targetdescription-batch_size"></a>
 
@@ -120,7 +132,7 @@ batch_size: int | None = None
 
 批量目标的固定大小；非批量目标为 `None`。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:87`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:91`
 
 <a id="targetdescription-backend_options"></a>
 
@@ -132,7 +144,7 @@ backend_options: Mapping[str, str] = field(default_factory=dict)
 
 已确定的后端数值选项。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:90`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:94`
 
 <a id="targetdescription-native_options"></a>
 
@@ -144,7 +156,7 @@ native_options: Mapping[str, str | int | None] = field(default_factory=dict)
 
 native 的构建类型、资源模式、线程等目标设置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:92`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:96`
 
 <a id="targetdescription-abi"></a>
 
@@ -156,31 +168,7 @@ abi: Mapping[str, str] = field(default_factory=dict)
 
 保存的运行平台、机器架构与 Python ABI 要求。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:94`
-
-<a id="targetdescription-observe_available"></a>
-
-#### `observe_available`
-
-```python
-observe_available: bool = True
-```
-
-该目标是否提供当前输出观测入口。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:96`
-
-<a id="targetdescription-prune_unused"></a>
-
-#### `prune_unused`
-
-```python
-prune_unused: bool = True
-```
-
-实际生成所用的裁切选择，不是可重新解释的生成请求。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:99`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:98`
 
 <a id="targetdescription-entries"></a>
 
@@ -192,21 +180,57 @@ entries: Mapping[str, EntryContract] = field(default_factory=dict)
 
 五类实际入口的不可变执行契约。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:101`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:100`
+
+<a id="targetdescription-block_decisions"></a>
+
+#### `block_decisions`
+
+```python
+block_decisions: tuple[BlockRepresentation, ...] = ()
+```
+
+实际生成的 Block 决策，包括被裁切项；不包含操作耗时。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:102`
+
+<a id="targetdescription-observe_available"></a>
+
+#### `observe_available`
+
+```python
+observe_available: bool
+```
+
+从实际入口契约读取观测能力，不另存一份能力真相。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:106`
+
+<a id="targetdescription-prune_unused"></a>
+
+#### `prune_unused`
+
+```python
+prune_unused: bool
+```
+
+返回生成时的全局裁切选择。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:111`
 
 <a id="targetdescription-block_modes"></a>
 
 #### `block_modes`
 
 ```python
-block_modes: Mapping[str, Literal['mx', 'sx']] = field(default_factory=dict)
+block_modes: Mapping[str, Literal['mx', 'sx']]
 ```
 
-实际参与执行的 Block 表示；不包含被裁切 Block 或 auto 请求。
+从完整决策投影实际参与执行的 Block 表示。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:104`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:116`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:77`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:79`
 
 <a id="targetprogram"></a>
 
@@ -228,7 +252,7 @@ program: ModelProgram
 
 生成此目标的后端无关模型程序。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:135`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:147`
 
 <a id="targetprogram-artifact"></a>
 
@@ -240,7 +264,7 @@ artifact: Artifact
 
 包含生成文件完整闭包的不可变产物视图。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:137`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:149`
 
 <a id="targetprogram-description"></a>
 
@@ -252,7 +276,7 @@ description: TargetDescription
 
 生成或恢复阶段提供的目标事实。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:139`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:151`
 
 <a id="targetprogram-compilation_report"></a>
 
@@ -264,7 +288,7 @@ compilation_report: CompilationReport | None = None
 
 生成过程报告；从路径恢复时可为空。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:141`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:153`
 
 <a id="targetprogram-path"></a>
 
@@ -276,9 +300,9 @@ path: Path
 
 返回闭合目标产物目录。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:145`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:157`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:131`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:143`
 
 <a id="entrycontract"></a>
 
@@ -300,7 +324,7 @@ available: bool
 
 生成器是否实际交付此入口。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:65`
 
 <a id="entrycontract-arguments"></a>
 
@@ -312,7 +336,7 @@ arguments: tuple[ArgumentContract, ...]
 
 按调用顺序排列的输入。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:67`
 
 <a id="entrycontract-results"></a>
 
@@ -324,7 +348,7 @@ results: tuple[ArgumentContract, ...]
 
 按返回顺序排列的输出。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:69`
 
 <a id="entrycontract-time_semantics"></a>
 
@@ -336,7 +360,7 @@ time_semantics: str
 
 时间、固定步长、输出采样时刻和离散状态更新规则。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:69`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:71`
 
 <a id="entrycontract-symbol"></a>
 
@@ -348,7 +372,7 @@ symbol: str
 
 运行适配层暴露的入口名称；源码工程为 C++ 方法名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:71`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:73`
 
 <a id="entrycontract-duration_constraint"></a>
 
@@ -360,9 +384,9 @@ duration_constraint: Literal['nonnegative', 'none'] = 'none'
 
 flow 持续时长必须非负；其他入口没有持续时长参数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:73`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:75`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:61`
 
 <a id="argumentcontract"></a>
 
@@ -384,7 +408,7 @@ name: str
 
 调用参数名或结果字段名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:47`
 
 <a id="argumentcontract-space"></a>
 
@@ -394,9 +418,9 @@ name: str
 space: str | None
 ```
 
-ModelDescription.spaces 中的键；时间参数为 None。
+ModelLayout.spaces 中的键；时间参数为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:49`
 
 <a id="argumentcontract-shape"></a>
 
@@ -408,7 +432,7 @@ shape: tuple[int, ...]
 
 规范数组形状；时间标量为 ()，批量变量为 (B, N)。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:51`
 
 <a id="argumentcontract-shared_shape"></a>
 
@@ -420,7 +444,7 @@ shared_shape: tuple[int, ...] | None = None
 
 允许的共享输入形状；无共享广播时为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:53`
 
 <a id="argumentcontract-dtype"></a>
 
@@ -432,7 +456,7 @@ dtype: str = 'float64'
 
 数值类型；JAX 使用运行环境配置的浮点精度。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:55`
 
 <a id="argumentcontract-unit"></a>
 
@@ -444,6 +468,6 @@ unit: str | None = None
 
 时间为 s，混合物理量向量的单位由变量布局给出。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:57`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/target.py:43`

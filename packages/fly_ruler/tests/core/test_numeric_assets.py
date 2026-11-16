@@ -230,7 +230,7 @@ def test_native_literal_manifest_ad_and_fresh_process(mode, tmp_path):
 
     functions, layout = _lower_native_program(
         reference.program.plan,
-        reference.description,
+        reference.layout,
         reference.settings,
         reference.function_set.graph,
         options=CompileOptions(
@@ -337,7 +337,7 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
     )
     functions, layout = _lower_native_program(
         reference.program.plan,
-        reference.description,
+        reference.layout,
         reference.settings,
         reference.function_set.graph,
         options=CompileOptions(

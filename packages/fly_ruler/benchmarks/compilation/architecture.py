@@ -56,7 +56,7 @@ def main() -> None:
         started = perf_counter()
         loaded = execution.bind(model.artifact.path)
         load = perf_counter() - started
-        assert loaded.description.name == model.description.name
+        assert loaded.layout.name == model.layout.name
     result = {
         "source": fr.__file__,
         "backend": args.backend,

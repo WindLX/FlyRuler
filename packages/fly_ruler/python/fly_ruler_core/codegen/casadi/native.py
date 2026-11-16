@@ -15,7 +15,7 @@ from fly_ruler_core._filesystem import _filesystem_path
 from fly_ruler_core.artifacts.casadi import CasadiGraph
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
-from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.layout import ModelLayout
 from fly_ruler_core.model.settings import ModelSettings
 from fly_ruler_core.operation import _CompilationReporter
 from fly_ruler_core.targets import NativeBatchTarget, NativeTarget
@@ -50,7 +50,7 @@ def _native_target_name(target: NativeTarget | NativeBatchTarget) -> str:
 
 def _generate_native_code(
     function_set: CasadiGraph,
-    description: ModelDescription,
+    description: ModelLayout,
     settings: ModelSettings,
     target: NativeTarget | NativeBatchTarget,
     output_dir: Path,

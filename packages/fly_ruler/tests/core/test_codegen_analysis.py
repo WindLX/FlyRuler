@@ -19,7 +19,7 @@ from fly_ruler_core.codegen.python.analysis import _analyze_plan
 from fly_ruler_core.codegen.python.generator import _PythonModuleGenerator
 from fly_ruler_core.codegen.resources import _CubicResource
 from fly_ruler_core.model.declaration import ModelDeclaration
-from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.layout import ModelLayout
 
 
 @fr.block
@@ -68,7 +68,7 @@ def test_resource_walk_is_linear_and_retains_each_block_resource() -> None:
     generator = _PythonModuleGenerator("numpy")
     with profile:
         source = generator._render_source(
-            plan, ModelDescription.from_plan(plan, name="Root")
+            plan, ModelLayout.from_plan(plan, name="Root")
         )
     assert 0 < _visits(profile, "walk") < 200
     assert "Root.left::table" in source
@@ -131,7 +131,7 @@ def _cubic_builder() -> ModelDeclaration:
 def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -> None:
     prepared = compiler.prepare(_cubic_builder())
     plan = prepared.plan
-    description = ModelDescription.from_plan(plan, name="Root")
+    description = ModelLayout.from_plan(plan, name="Root")
     analysis = _analyze_plan(
         plan,
         "casadi",
@@ -182,7 +182,7 @@ def test_fused_render_reuses_analysis_and_preserves_source(prune_unused: bool) -
 def test_symbolic_generation_reuses_explicit_analysis() -> None:
     prepared = compiler.prepare(_cubic_builder())
     plan = prepared.plan
-    description = ModelDescription.from_plan(plan, name="Root")
+    description = ModelLayout.from_plan(plan, name="Root")
     analysis = _analyze_plan(plan, "casadi", prepared.resources, assets=prepared.assets)
     program = _PythonModuleGenerator("casadi").build_graph(
         plan, description, analysis=analysis
@@ -232,7 +232,7 @@ def test_dead_cubic_resource_does_not_trigger_fused_compilation() -> None:
     assert (
         _lower_cubic_program(
             analysis.plan,
-            model.description,
+            model.layout,
             model.settings,
             model.function_set.graph,
             analysis=analysis,

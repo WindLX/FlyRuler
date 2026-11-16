@@ -40,7 +40,7 @@
 
 `TargetProgram`、`TargetDescription`、`TargetKind`、`EntryContract` 与 `ArgumentContract` 归 `artifacts/target.py`，公共导入入口为 `fly_ruler_core.artifacts`。模型层不拥有目标；目标读取器不依赖 codegen 选项，也不构造 `CompileOptions`。`description.prune_unused` 和 `description.block_modes` 是有效生成事实；历史表示请求、提供者修订和工具链记录留在生成来源与产物元数据中。
 
-目标 metadata 保存 `target_program_version=2` 与 `execution`。执行契约关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
+目标 metadata 保存 `target_program_version=3`、`execution`、`optimization` 与完整的 Block 生成决策。恢复目标直接解码这些事实，不重新执行生成策略；缺少有效优化事实的旧目标需要从 `artifacts.read_program` 恢复模型后重新生成。`CompilationReport` 只属于当次操作，从路径恢复时为 `None`。执行契约关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
 
 旧生成目标（包括版本 1）不能绑定，因为其源码引用了原数值内核路径或旧结果协议。若其模型程序为当前版本 3，可用 `artifacts.read_program(path)` 恢复数学事实，再用 `compiler.compile(program, target=...)` 生成新目标；模型闭包本身早于版本 3 时，应更新声明后重新 prepare。该边界不改变外层 manifest 或 Rust 计划版本。
 

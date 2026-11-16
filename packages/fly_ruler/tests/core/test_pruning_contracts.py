@@ -83,7 +83,7 @@ def _where_value(
 
 
 def test_where_retains_both_producers_and_shared_upstream_for_both_inputs() -> None:
-    with pytest.warns(RuntimeWarning, match="0 unused branches"):
+    with pytest.warns(RuntimeWarning, match="0 unused roots"):
         model = runtime.bind(
             core.compiler.compile(
                 core.compiler.prepare(WhereSystem.build("Root")),
@@ -99,7 +99,7 @@ def test_where_retains_both_producers_and_shared_upstream_for_both_inputs() -> N
     assert "def _block_Root_second__phase2" in source
     assert not any(
         path.endswith("::shared_value") or path.endswith("::produced")
-        for path in (branch.path for branch in model.optimization.removed_branches)
+        for path in (branch.path for branch in model.optimization.removed_roots)
     )
     shared = np.sin(0.5)
     assert _where_value(model, 1.0) == pytest.approx(2.0 * shared + 1.0)
@@ -156,9 +156,9 @@ def test_custom_numpy_target_compiles_saves_and_restores_pruning_contract(
     )
     assert ("unused_diagnostic" in source) is (not prune_unused)
     if prune_unused:
-        assert model.optimization.removed_branches
+        assert model.optimization.removed_roots
     else:
-        assert model.optimization.removed_branches == ()
+        assert model.optimization.removed_roots == ()
         assert all(
             entry.retained == entry.total
             for entry in model.optimization.entries

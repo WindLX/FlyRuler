@@ -53,7 +53,7 @@ NumPy、JAX 与自定义 Python 后端共用既有生成协议；CasADi 与 nati
 
 - **变量空间**：状态、状态导数、离散状态、输入、参数、输出与派生量的路径、维度、dtype 与单位；运行时视图 `VariableView` 直接读它。
 - **向量布局**：每个变量在扁平向量里的 `start`/`stop` 与切片（`layout.rs`、`VariableInfo`）。
-- **执行顺序**：块与表达式的调度顺序，`ModelDescription.execution_order` 会把它暴露给用户。
+- **执行顺序**：块与表达式的调度顺序，`ModelLayout.execution_order` 会把它暴露给用户。
 - **切片计划**：每个执行入口需要读写哪一段向量，并为代码生成确定依赖闭包。
 - **雅可比计划**：`fr.jacobian` 声明的查询在编译期落成具体计划（`PyJacobianPlan`）。
 - **派生量布局**：`fr.effect` 的输出位置——派生量不算进状态导数，但和步进一起算。
@@ -72,9 +72,9 @@ CasADi 程序产物保存 continuous、discrete、constrain 与 flow 四个函�
 
 `CompileOptions.prune_unused=True` 默认开启 FlyRuler 的执行依赖切片。结构检查先完整运行，之后 NumPy、CasADi、JAX 的 Python 代码生成按各执行入口的存活根组装模块；native、C++ 工程与 PX4 模块从上游已经裁切过的 CasADi 函数集导出，`prune_unused` 只作为它们自身内容键与元数据的一部分，不再单独重算切片。全状态、effects 和顶层导出保留，变量布局中的 `u` / `p` 维度也不变；此切片不做代数化简，也不取代后端自己的优化。
 
-设为 `False` 会令 FlyRuler 的连续、动力学和约束入口保留完整的表达式根集合；步初候选与端点最终求值仍按阶段及观测依赖分开，以免额外求值另一阶段的候选或 effects。`model.target_program.description.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_branches` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
+设为 `False` 会令 FlyRuler 的连续、动力学和约束入口保留完整的表达式根集合；步初候选与端点最终求值仍按阶段及观测依赖分开，以免额外求值另一阶段的候选或 effects。`model.target_program.description.prune_unused` 记录该选择。`model.optimization` 从 Rust 原始计划计算只读报告：`entries` 分别给出入口的 `entry`、总根数 `total` 和保留根数 `retained`；`removed_roots` 给出没有被任一执行入口依赖的路径与原因。计数单位是表达式根，不是目标后端的操作数或机器指令。
 
-任一执行入口裁掉表达式根时，新编译会发出一条 `RuntimeWarning`，命中 program 缓存时不重复警告。警告中的 unused branch 数是跨所有入口都不可达的独立分支数；entry expression root 数按入口分别累计，同一路径可能被多次计数，因此全局死分支数为零时也可能因入口专属切片而报警。`OptimizationReport.removed_branches` 给全局独立死分支，`entries` 给各入口切片前后的根数；它们都不是 SSA 指令计数。`prune_unused` 纳入 program 缓存键，开启与关闭切片不会共用产物；保存与回读保留设置，生成新目标继承模型程序设置。旧 artifact schema 不兼容时要求重新编译。
+任一执行入口裁掉表达式根时，新编译会发出一条 `RuntimeWarning`，命中 program 缓存时不重复警告。警告中的 unused branch 数是跨所有入口都不可达的独立分支数；entry expression root 数按入口分别累计，同一路径可能被多次计数，因此全局死分支数为零时也可能因入口专属切片而报警。`OptimizationReport.removed_roots` 给全局独立死分支，`entries` 给各入口切片前后的根数；它们都不是 SSA 指令计数。`prune_unused` 纳入 program 缓存键，开启与关闭切片不会共用产物；保存与回读保留设置，生成新目标继承模型程序设置。旧 artifact schema 不兼容时要求重新编译。
 
 ### 切片怎么算
 
@@ -134,7 +134,7 @@ GTM cubic 的编译对照数据保存在 `packages/fly_ruler/benchmarks/compilat
 
 - **新增计划字段**：同步 Rust 的 `plan.rs` 与 Python 侧读计划的代码（`runtime/variable.py`、`runtime/instance.py`、各 lowering），并把 schema 版本加一。
 - **新增静态检查**：写进 `check.rs` 并补 Rust 测试；不要用 Python 侧检查替代。
-- **新增根种类或执行入口**：`execution_slice.rs` 的 `RootKind`、各类切片的根集合与 `model/description.py` 的报告统计要一起改，并同步 FFI 的 `PyExecutionSlice` 字段与 `COMPILED_PLAN_SCHEMA_VERSION`。
+- **新增根种类或执行入口**：`execution_slice.rs` 的 `RootKind`、各类切片的根集合与 `model/layout.py` 的报告统计要一起改，并同步 FFI 的 `PyExecutionSlice` 字段与 `COMPILED_PLAN_SCHEMA_VERSION`。
 - **不要绕过计划**：lowering 或运行时如果直接读声明，就会在缓存命中时行为不一致。
 - **保持诊断可读**：诊断文案面向使用者，要带完整路径。
 

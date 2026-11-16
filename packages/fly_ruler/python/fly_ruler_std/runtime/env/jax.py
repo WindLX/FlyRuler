@@ -73,7 +73,7 @@ class JaxVectorizedEnv(FlyRulerVectorizedEnv[JaxArray]):
         continuous_fn = jax.vmap(model.continuous_fn, in_axes=(None, 0, 0, 0, 0))
         discrete_fn = jax.vmap(model.discrete_fn, in_axes=(None, 0, 0, 0, 0))
         runtime = EnvironmentRuntime(
-            description=model.description,
+            layout=model.layout,
             continuous_fn=continuous_fn,
             discrete_fn=discrete_fn,
             backend=providers.jax,

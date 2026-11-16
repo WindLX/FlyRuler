@@ -7,7 +7,6 @@ from collections.abc import Mapping
 from dataclasses import asdict
 from typing import cast
 
-from fly_ruler_core.model._initial import _pack_initial, _resolve_defaults
 from fly_ruler_core.model.program import ModelProgram
 
 
@@ -17,20 +16,17 @@ def _describe_program(
     target: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """把模型事实与可选目标事实投影为可序列化描述，不创建执行函数或工作区。"""
-    description = program.description
+    description = program.layout
     plan = program.plan
-    resolved = {
-        "x": _resolve_defaults(plan.state_defaults, program.assets),
-        "xd": _resolve_defaults(plan.discrete_state_defaults, program.assets),
-        "p": _resolve_defaults(plan.param_defaults, program.assets),
-    }
     defaults = {
-        kind: {path: value.tolist() for path, value in values.items()}
-        for kind, values in resolved.items()
+        kind: {
+            path: value.tolist()
+            for path, value in program.initialization.defaults(kind).items()
+        }
+        for kind in ("x", "xd", "p")
     }
     initial_values = {
-        kind: _pack_initial(description.spaces[kind], values).tolist()
-        for kind, values in resolved.items()
+        kind: program.initialization.vector(kind).tolist() for kind in ("x", "xd", "p")
     }
     deployed_project = target is not None and target.get("kind") in (
         "cpp_project",
@@ -83,6 +79,13 @@ def _describe_program(
         "so3_integrator": program.settings.so3_integrator,
         "execution_order": list(description.execution_order),
         "spaces": spaces,
+        "analysis": {
+            "roots": [asdict(root) for root in sorted(program.analysis.roots)],
+            "entries": {
+                name: [asdict(root) for root in sorted(roots)]
+                for name, roots in program.analysis.entries.items()
+            },
+        },
         "defaults": defaults,
         "initial_values": initial_values,
         "model_capabilities": {
@@ -122,7 +125,7 @@ def _effects_layout(program: ModelProgram) -> list[dict[str, object]]:
             "size": info.size,
             "dim": list(info.dim),
         }
-        for info in program.description.spaces["effects"].infos
+        for info in program.layout.spaces["effects"].infos
     ]
 
 
@@ -164,5 +167,5 @@ def _model_layout(program: ModelProgram) -> dict[str, object]:
                 for info in space.infos
             ],
         }
-        for kind, space in program.description.spaces.items()
+        for kind, space in program.layout.spaces.items()
     }

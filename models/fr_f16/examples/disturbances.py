@@ -18,7 +18,7 @@ from typing import Any, cast
 
 import numpy as np
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 
 from fr_f16 import F16Config, F16System, build_initial_state, build_input
 

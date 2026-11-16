@@ -510,7 +510,7 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
     )
     lowered, resource_plan = _lower_native_program(
         reference.program.plan,
-        reference.description,
+        reference.layout,
         reference.settings,
         reference.function_set.graph,
         analysis=_analyze_plan(

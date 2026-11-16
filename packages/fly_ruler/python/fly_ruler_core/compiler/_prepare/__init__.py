@@ -37,16 +37,13 @@ def prepare(
         FileNotFoundError: 只读准备缓存未命中。
     """
 
-    from fly_ruler_core._core import PyCompiledPlan
     from fly_ruler_core.artifacts._assets import _read_assets, _write_assets
     from fly_ruler_core.artifacts._publication import _staged_output
     from fly_ruler_core.artifacts.store import _ArtifactStore
     from fly_ruler_core.artifacts.types import Artifact, ArtifactFile
     from fly_ruler_core.integrator._catalog import _available_methods, _get_tableau
-    from fly_ruler_core.model._identity import _program_key
     from fly_ruler_core.model.assets import SourceAssets
     from fly_ruler_core.model.declaration import ModelDeclaration
-    from fly_ruler_core.model.description import ModelDescription
     from fly_ruler_core.model.program import ModelProgram
     from fly_ruler_core.model.resources import PreparedResources
     from fly_ruler_core.model.settings import ModelSettings
@@ -134,7 +131,6 @@ def prepare(
                         )
                     artifact = store.open(destination, expected_kind="plan")
         plan_bytes = artifact.file(ArtifactFile.COMPILED_PLAN).read_bytes()
-        plan = PyCompiledPlan.from_artifact_bytes(plan_bytes)
         resources = PreparedResources(
             cast(
                 dict[str, dict[str, object]],
@@ -146,15 +142,11 @@ def prepare(
             if ArtifactFile.ASSETS in artifact.files
             else SourceAssets({})
         )
-        description = ModelDescription.from_plan(plan, name=definition.name)
         return ModelProgram(
-            plan,
-            settings,
-            system_ir,
-            plan_bytes,
-            plan_key,
-            description,
-            assets,
-            resources,
-            _program_key(plan_key, settings, description, resources),
+            plan_bytes=plan_bytes,
+            plan_key=plan_key,
+            settings=settings,
+            system_ir=system_ir,
+            assets=assets,
+            resources=resources,
         )

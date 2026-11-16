@@ -5,12 +5,6 @@
 ABI 向量。
 """
 
-from fly_ruler_core.model.description import (
-    EntryOptimization,
-    OptimizationReport,
-    RemovedBranch,
-)
-
 from .backend import (
     BuildValue,
     CasadiArray,
@@ -44,9 +38,6 @@ __all__ = [
     "bind",
     "BoundProgram",
     "BackendRuntime",
-    "EntryOptimization",
-    "OptimizationReport",
-    "RemovedBranch",
     "NumpyArray",
     "JaxArray",
     "CasadiArray",

@@ -21,14 +21,13 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from fly_ruler_core.artifacts import Artifact
+from fly_ruler_core.artifacts.optimization import OptimizationReport
 from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
-from fly_ruler_core.model._initial import _resolve_defaults
-from fly_ruler_core.model.description import (
-    ModelDescription,
-    OptimizationReport,
+from fly_ruler_core.model.initialization import InitialSpace
+from fly_ruler_core.model.layout import (
+    ModelLayout,
     StatePairInfo,
     VariableInfo,
-    _optimization_report,
 )
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.settings import ModelSettings
@@ -180,39 +179,6 @@ def _tile_rows(ops: type[RuntimeOps[ArrayT]], row: ArrayT, batch_size: int) -> A
         首轴为 `batch_size` 的批量矩阵，值与单行相同。
     """
     return ops.concatenate([row] * batch_size, axis=0)
-
-
-def _batch_default_vector(
-    infos: tuple[VariableInfo, ...],
-    total_size: int,
-    defaults: Mapping[str, np.ndarray],
-) -> NumpyArray | None:
-    """把按路径给出的默认值打包成单实例扁平向量。
-
-    Args:
-        infos: 变量元数据，顺序与扁平向量一致。
-        total_size: 单实例标量总数。
-        defaults: 完整路径到宿主默认值数组的映射。
-
-    Returns:
-        形状 `(total_size,)` 的 `float64` 向量；没有默认值时返回 `None`。
-
-    Raises:
-        ValueError: 某个默认值的元素总数与变量大小不一致时抛出。
-    """
-    if not defaults:
-        return None
-    values = np.zeros((total_size,), dtype=np.float64)
-    for info in infos:
-        if info.path in defaults:
-            value = np.asarray(defaults[info.path], dtype=np.float64)
-            if value.size != info.size:
-                raise ValueError(
-                    f"default for {info.path!r} has {value.size} values; "
-                    f"expected {info.size}"
-                )
-            values[info.start : info.stop] = value.reshape(-1)
-    return values
 
 
 @dataclass(frozen=True)
@@ -789,9 +755,9 @@ class BatchModel(Generic[ArrayT]):
         return self._target_program.program
 
     @property
-    def description(self) -> ModelDescription:
+    def layout(self) -> ModelLayout:
         """返回模型的规范变量空间描述。"""
-        return self.program.description
+        return self.program.layout
 
     @property
     def settings(self) -> ModelSettings:
@@ -805,7 +771,7 @@ class BatchModel(Generic[ArrayT]):
 
     @property
     def compilation_report(self) -> CompilationReport | None:
-        """返回生成诊断或从保存目标恢复的表示决策。"""
+        """返回本次生成操作报告；从路径恢复时为 None。"""
         return self._target_program.compilation_report
 
     @property
@@ -852,31 +818,14 @@ class BatchModel(Generic[ArrayT]):
         if kind is TargetKind.NATIVE_BATCH and self.backend.name != "numpy":
             raise ValueError("native BatchModel requires the NumPy runtime backend")
         ops = self.backend.runtime_factory()
-        default_p = (
-            self.functions.default_p_fn()
-            if self.functions.default_p_fn is not None
-            else None
-        )
-        state_defaults = _resolve_defaults(
-            self.program.plan.state_defaults, self.program.assets
-        )
-        discrete_state_defaults = _resolve_defaults(
-            self.program.plan.discrete_state_defaults, self.program.assets
-        )
         for name in ("x", "xdot", "xd", "u", "p", "y", "effects"):
-            space = self.description.spaces.get(name)
+            space = self.layout.spaces.get(name)
             if space is None:
                 raise RuntimeError(f"compiled batch model missing {name!r} space")
             view_defaults: NumpyArray | ArrayT | None
-            if name == "p":
-                view_defaults = default_p
-            elif name == "x":
-                view_defaults = _batch_default_vector(
-                    space.infos, space.total_size, state_defaults
-                )
-            elif name == "xd":
-                view_defaults = _batch_default_vector(
-                    space.infos, space.total_size, discrete_state_defaults
+            if name in ("x", "xd", "p"):
+                view_defaults = self.program.initialization.vector(
+                    cast("InitialSpace", name)
                 )
             else:
                 view_defaults = None
@@ -893,9 +842,7 @@ class BatchModel(Generic[ArrayT]):
     @property
     def optimization(self) -> OptimizationReport:
         """返回与单样本布局相同的只读依赖裁切报告。"""
-        return _optimization_report(
-            self.program.plan, enabled=self.target_program.description.prune_unused
-        )
+        return self.target_program.description.optimization
 
     @property
     def dt(self) -> float:
@@ -905,7 +852,7 @@ class BatchModel(Generic[ArrayT]):
     @property
     def state_pairs(self) -> tuple[StatePairInfo, ...]:
         """返回按完整路径配对的状态存储与切空间导数元数据。"""
-        return self.description.state_pairs
+        return self.layout.state_pairs
 
     @property
     def n_x(self) -> int:
@@ -969,7 +916,7 @@ class BatchModel(Generic[ArrayT]):
             "n_u": self.n_u,
             "n_y": self.n_y,
             "n_e": self.n_e,
-            "execution_order": list(self.description.execution_order),
+            "execution_order": list(self.layout.execution_order),
             "artifact_key": self.artifact.key if self.artifact is not None else None,
             "batch_size": self.batch_size,
         }

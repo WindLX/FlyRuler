@@ -110,7 +110,7 @@ def run(output: Path) -> None:
     # stats 是求解器统计。
     trim_result: TrimResult = trim_solver.solve(verbose=False)
     print(
-        f"trim solver model={trim_solver.model.description.name}; "
+        f"trim solver model={trim_solver.model.layout.name}; "
         f"solver={trim_solver.spec.solver_name}; "
         f"success={trim_result.success}; x={trim_result.x_opt}; "
         f"u={trim_result.u_opt}; y={trim_result.y_opt}; "
@@ -137,7 +137,7 @@ def run(output: Path) -> None:
     # transformed=True）；dt 是采样周期，单位秒。
     linear_result: LinearizationResult = linear_solver.solve()
     print(
-        f"linearize model={linear_solver.model.description.name}; "
+        f"linearize model={linear_solver.model.layout.name}; "
         f"spec={linear_solver.spec}; success={linear_result.success}; "
         f"A={linear_result.A}; B={linear_result.B}; C={linear_result.C}; "
         f"D={linear_result.D}; T={linear_result.T}; dt={linear_result.dt}; "

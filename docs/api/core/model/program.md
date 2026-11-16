@@ -2,7 +2,7 @@
 
 > 本页由 `fr-docs-dev gen-api` 从源码 docstring 生成，请勿手工编辑；重新生成执行 `just api`。
 
-定义后端无关的已准备模型程序。
+定义后端无关的已准备模型程序及其唯一模型事实。
 
 ## 公开成员
 
@@ -20,33 +20,21 @@
 class ModelProgram
 ```
 
-保存已检查计划、数值语义、规范布局、准备资源与独立资产。
+拥有完整数值语义、布局、初始化、模型分析与准备资源的模型程序。
 
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>plan</code> | <code>PyCompiledPlan</code> | <code>—</code> | 通过检查的 Rust 编译计划。 |
-| <code>settings</code> | <code>ModelSettings</code> | <code>—</code> | 随模型保存的数值设置。 |
-| <code>system_ir</code> | <code>Mapping[str, object]</code> | <code>—</code> | 源模型拓扑；与调用方的可变容器隔离。 |
-| <code>plan_bytes</code> | <code>bytes</code> | <code>—</code> | 原始序列化计划字节。 |
-| <code>plan_key</code> | <code>str</code> | <code>—</code> | 准备或恢复阶段提供的计划语义身份。 |
-| <code>description</code> | <code>ModelDescription</code> | <code>—</code> | 准备阶段固定的规范模型布局。 |
-| <code>assets</code> | <code>SourceAssets</code> | <code>—</code> | 模型拥有的源资产与准备数学数组。 |
-| <code>resources</code> | <code>PreparedResources</code> | <code>—</code> | 已固定的数学资源结果。 |
-| <code>program_key</code> | <code>str</code> | <code>—</code> | 完整模型程序身份。 |
+布局、分析和身份只从保存计划及模型设置构造，不能另传不一致的投影。目标和运行实例组合此对象，不复制模型事实或保存活跃仿真状态。
 
 <a id="modelprogram-plan"></a>
 
 #### `plan`
 
 ```python
-plan: PyCompiledPlan
+plan: PyCompiledPlan = field(repr=False, compare=False)
 ```
 
 生成与检查共用的 Rust 编译计划。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:38`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:31`
 
 <a id="modelprogram-settings"></a>
 
@@ -58,7 +46,7 @@ settings: ModelSettings
 
 随模型保存的数值语义。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:40`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:33`
 
 <a id="modelprogram-plan_bytes"></a>
 
@@ -68,9 +56,9 @@ settings: ModelSettings
 plan_bytes: bytes = field(repr=False, compare=False)
 ```
 
-原始计划编码；构造对象时保留既有字节。
+与 plan 对应的原始编码。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:42`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:35`
 
 <a id="modelprogram-plan_key"></a>
 
@@ -82,19 +70,43 @@ plan_key: str
 
 准备或恢复阶段提供的计划语义身份。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:44`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:37`
 
-<a id="modelprogram-description"></a>
+<a id="modelprogram-layout"></a>
 
-#### `description`
+#### `layout`
 
 ```python
-description: ModelDescription
+layout: ModelLayout
 ```
 
 规范变量布局与状态存储/切空间配对。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:46`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:39`
+
+<a id="modelprogram-initialization"></a>
+
+#### `initialization`
+
+```python
+initialization: ModelInitialization
+```
+
+显式默认值与完整初始向量的唯一打包规则。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:41`
+
+<a id="modelprogram-analysis"></a>
+
+#### `analysis`
+
+```python
+analysis: ModelAnalysis
+```
+
+与目标裁切策略无关的逻辑根及依赖切片。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:43`
 
 <a id="modelprogram-assets"></a>
 
@@ -104,9 +116,9 @@ description: ModelDescription
 assets: SourceAssets = field(repr=False, compare=False)
 ```
 
-模型拥有的只读源数据与数学准备数组，可按键延迟读取。
+模型拥有的只读或延迟读取资产。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:48`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:45`
 
 <a id="modelprogram-resources"></a>
 
@@ -116,9 +128,9 @@ assets: SourceAssets = field(repr=False, compare=False)
 resources: PreparedResources
 ```
 
-完整的后端无关准备资源，源声明仍由 system_ir 保留。
+已经固定的后端无关数学准备结果。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:50`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:47`
 
 <a id="modelprogram-program_key"></a>
 
@@ -128,9 +140,9 @@ resources: PreparedResources
 program_key: str
 ```
 
-覆盖实际布局、数值设置和准备资源的模型程序身份。
+覆盖计划、设置、布局与准备资源的模型身份。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:52`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:49`
 
 <a id="modelprogram-system_ir"></a>
 
@@ -142,7 +154,7 @@ system_ir: Mapping[str, object]
 
 返回独立的 JSON 拓扑副本。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:101`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:114`
 
 <a id="modelprogram-name"></a>
 
@@ -154,6 +166,6 @@ name: str
 
 返回准备或恢复阶段固定的根模型名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:106`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:119`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:22`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/model/program.py:23`

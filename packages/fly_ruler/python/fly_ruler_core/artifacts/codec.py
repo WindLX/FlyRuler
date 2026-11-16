@@ -5,15 +5,17 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, cast
+from typing import cast
 
 from pydantic import TypeAdapter
 
-from fly_ruler_core._core import PyCompiledPlan
+from fly_ruler_core.model.analysis import ExpressionRoot
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.settings import ModelSettings
 
 from .description import _model_layout, _validate_effects_layout
+from .generation import BlockRepresentation
+from .optimization import OptimizationReport
 from .reader import ArtifactReader
 from .target import (
     _TARGET_PROGRAM_VERSION,
@@ -22,9 +24,6 @@ from .target import (
     TargetKind,
     TargetProgram,
 )
-
-if TYPE_CHECKING:
-    from fly_ruler_core.operation import CompilationReport
 
 
 def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
@@ -55,9 +54,7 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
     if not isinstance(program_key, str) or not program_key:
         raise ValueError("ModelProgram has no complete program_key")
     plan_bytes = reader.file("compiled_plan").read_bytes()
-    plan = PyCompiledPlan.from_artifact_bytes(plan_bytes)
     from fly_ruler_core.model.assets import SourceAssets
-    from fly_ruler_core.model.description import ModelDescription
 
     from ._assets import _read_assets
 
@@ -83,24 +80,20 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
     if not isinstance(plan_key, str) or not plan_key:
         raise ValueError("Artifact has no semantic plan_key")
     settings = ModelSettings(float(dt), integrator, so3)
-    description = ModelDescription.from_plan(plan, name=cast(str, metadata["name"]))
-    from fly_ruler_core.model._identity import _program_key
-
-    if program_key != _program_key(plan_key, settings, description, resources):
+    program = ModelProgram(
+        plan_bytes=plan_bytes,
+        plan_key=plan_key,
+        settings=settings,
+        system_ir=reader.topology(),
+        assets=assets,
+        resources=resources,
+    )
+    if program.name != metadata.get("name"):
+        raise ValueError("ModelProgram name does not match its source topology")
+    if program_key != program.program_key:
         raise ValueError(
             "ModelProgram identity does not match its settings, layout or resources"
         )
-    program = ModelProgram(
-        plan,
-        settings,
-        reader.topology(),
-        plan_bytes,
-        plan_key,
-        description,
-        assets,
-        resources,
-        program_key,
-    )
     layout = json.loads(reader.file("layout").read_text())
     if layout != json.loads(json.dumps(_model_layout(program))):
         raise ValueError("Saved layout does not match the model program")
@@ -136,7 +129,6 @@ def _read_target(value: str | Path | ArtifactReader) -> TargetProgram:
         program,
         artifact,
         _target_description(artifact.metadata, key=artifact.key, program=program),
-        _saved_report(program.name, metadata),
     )
 
 
@@ -209,65 +201,45 @@ def _target_description(
     prune = metadata.get("prune_unused")
     if not isinstance(prune, bool):
         raise ValueError("Target artifact has no effective pruning policy")
-    modes: dict[str, Literal["mx", "sx"]] = {}
-    blocks = metadata.get("casadi_blocks", [])
-    if not isinstance(blocks, list):
-        raise ValueError("Target has invalid effective Block representations")
-    for block in blocks:
+    blocks = _BLOCK_ADAPTER.validate_json(
+        json.dumps(metadata.get("casadi_blocks", [])), strict=True
+    )
+    optimization = _OPTIMIZATION_ADAPTER.validate_json(
+        json.dumps(metadata.get("optimization")), strict=True
+    )
+    if optimization.enabled != prune:
+        raise ValueError("Target optimization disagrees with its pruning policy")
+    if tuple(item.entry for item in optimization.entries) != tuple(
+        program.analysis.entries
+    ):
+        raise ValueError("Target optimization has invalid plan entries")
+    retained: set[ExpressionRoot] = set()
+    for entry in optimization.entries:
         if (
-            not isinstance(block, dict)
-            or not isinstance(block.get("path"), str)
-            or block.get("mode") not in ("mx", "sx")
-            or not isinstance(block.get("pruned"), bool)
+            entry.total != len(program.analysis.roots)
+            or not set(entry.roots) <= program.analysis.roots
+            or len(set(entry.roots)) != len(entry.roots)
         ):
-            raise ValueError("Target has invalid effective Block representation")
-        if not block["pruned"]:
-            modes[block["path"]] = cast(Literal["mx", "sx"], block["mode"])
+            raise ValueError("Target optimization has invalid expression roots")
+        retained.update(entry.roots)
+    if set(optimization.removed_roots) != program.analysis.roots - retained:
+        raise ValueError("Target optimization has invalid removed roots")
     return TargetDescription(
-        TargetKind(kind),
-        backend,
-        key,
-        size,
-        cast(Mapping[str, str], options),
-        native_options,
-        abi,
-        observe,
-        prune,
-        entries,
-        modes,
+        kind=TargetKind(kind),
+        backend=backend,
+        key=key,
+        optimization=optimization,
+        batch_size=size,
+        backend_options=cast(Mapping[str, str], options),
+        native_options=native_options,
+        abi=abi,
+        entries=entries,
+        block_decisions=blocks,
     )
 
 
-def _saved_report(
-    name: str, metadata: Mapping[str, object]
-) -> CompilationReport | None:
-    """恢复保存的表示决策，不补造原生成操作的耗时。"""
-    from fly_ruler_core.operation import CompilationEvent, CompilationReport
-
-    raw = metadata.get("casadi_blocks", [])
-    if not isinstance(raw, list | tuple):
-        raise ValueError("Target has invalid CasADi block decisions")
-    events: list[CompilationEvent] = []
-    for item in raw:
-        if not isinstance(item, dict) or not all(
-            isinstance(k, str) and isinstance(v, str | int | float | bool)
-            for k, v in item.items()
-        ):
-            raise ValueError("Target has invalid CasADi block decision")
-        details = cast(dict[str, str | int | float | bool], dict(item))
-        events.append(
-            CompilationEvent(
-                "casadi_block",
-                "completed",
-                message=str(details.get("path", "")),
-                details=details,
-            )
-        )
-    return (
-        CompilationReport("compile", name, str(metadata["backend"]), 0.0, tuple(events))
-        if events
-        else None
-    )
+_BLOCK_ADAPTER = TypeAdapter(tuple[BlockRepresentation, ...])
+_OPTIMIZATION_ADAPTER = TypeAdapter(OptimizationReport)
 
 
 _ENTRY_ADAPTER = TypeAdapter(dict[str, EntryContract])
@@ -335,7 +307,7 @@ def _decode_execution(
                 )
                 unit = "s"
             else:
-                size = program.description.spaces[argument.space].total_size
+                size = program.layout.spaces[argument.space].total_size
                 shapes = (
                     ((size,), (size, 1))
                     if batch_size is None

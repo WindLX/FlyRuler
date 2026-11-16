@@ -1,21 +1,27 @@
 """提供生成、读取和执行共用的模型事实。"""
 
+from .analysis import ExpressionRoot, ModelAnalysis
 from .declaration import ModelDeclaration
-from .description import (
-    ModelDescription,
+from .initialization import InitialSpace, ModelInitialization
+from .layout import (
+    ModelLayout,
     StatePairInfo,
     VariableInfo,
-    VariableSpaceDescription,
+    VariableSpaceLayout,
 )
 from .program import ModelProgram
 from .settings import ModelSettings
 
 __all__ = [
+    "ExpressionRoot",
+    "ModelAnalysis",
+    "ModelInitialization",
+    "InitialSpace",
     "ModelDeclaration",
     "ModelProgram",
     "ModelSettings",
-    "ModelDescription",
+    "ModelLayout",
     "StatePairInfo",
     "VariableInfo",
-    "VariableSpaceDescription",
+    "VariableSpaceLayout",
 ]

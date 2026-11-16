@@ -502,7 +502,7 @@ def main() -> None:
             with urlopen(server.url, timeout=5) as result:
                 homepage = result.read().decode()
             script = re.search(r'src="([^" ]+\.js)"', homepage)
-            if script is None or topology["name"] != model.description.name:
+            if script is None or topology["name"] != model.layout.name:
                 raise AssertionError(
                     "Installed Graph did not expose the model and web assets"
                 )

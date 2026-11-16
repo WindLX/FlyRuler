@@ -33,6 +33,9 @@
 | --- | --- | --- | --- |
 | 编译 | compile | 将模型声明准备为模型程序、为明确目标生成文件，再绑定运行实例的过程。 | [编译与后端](concepts/compilation.md) |
 | 编译编排 | compiler | 准备模型程序并为明确目标生成目标程序的模块。 | [编译与后端](concepts/compilation.md) |
+| 模型布局 | ModelLayout | 规范变量空间、完整路径、偏移、执行顺序与状态/切空间配对的只读事实。 | [执行与自省](components/core/04-run.md) |
+| 模型依赖分析 | ModelAnalysis | 与生成目标及裁切选项无关的逻辑表达式根和逐计划入口依赖切片。 | [编译与后端](components/core/03-compile.md) |
+| 模型初始化 | ModelInitialization | 从模型默认值和资产解析显式取值、按规范布局打包初始向量的规则，不持有当前仿真状态。 | [执行与自省](components/core/04-run.md) |
 | 模型设置 | ModelSettings | 随模型程序保存的积分器、步长与 SO(3) 积分设置。 | [编译与后端](concepts/compilation.md) |
 | 后端 | backend | 为生成函数提供数组操作与代码生成实现；内置 NumPy、CasADi、JAX target 由 `targets` 选择。 | [编译与后端](concepts/compilation.md) |
 | 降层 | lowering | 把编译计划翻译成某个后端代码的步骤。 | [编译与后端](concepts/compilation.md) |
@@ -44,7 +47,7 @@
 | 执行切片 | execution slice | 按依赖闭包算出的「某个生成函数要保留哪些块的哪些表达式根」，结果按既有调度顺序排列。 | [编译与后端](components/core/03-compile.md) |
 | 表达式根 | expression root | 有名字的可计算条目：状态输出、输入输出、动力学、更新、约束或 effect，也是依赖裁切与报告的最小单位。 | [编译与后端](components/core/03-compile.md) |
 | 依赖裁切 | prune_unused | 代码生成前按执行入口去掉不可达表达式根的策略，默认开启，不做代数化简，也不替代后端自身的优化。 | [编译与后端](components/core/03-compile.md) |
-| 优化报告 | OptimizationReport | 从编译产物模型上读取的只读裁切结果：开关、各入口的表达式根数量与已移除分支。 | [编译与后端](components/core/03-compile.md) |
+| 优化报告 | OptimizationReport | 从编译产物模型上读取的只读裁切结果：有效策略、各入口保留的逻辑根与全局移除根。 | [编译与后端](components/core/03-compile.md) |
 | 执行函数 | discrete_fn | 每次调用推进一步的入口，输入 `(t, x, xd, u, p)`，返回新的状态、输出与派生量。 | [混合系统实作](tutorials/hybrid-system.md) |
 | 诊断 | diagnostic | 包含级别、标识、消息和位置的模型检查结果；公共模型准备入口把错误汇总为 `ValueError`。 | [错误参照](../errors/index.md) |
 
@@ -105,7 +108,7 @@
 | 术语 | 英文别名 | 定义 |
 | --- | --- | --- |
 | 模型声明 | ModelDeclaration | 拥有封口 Rust 声明、源资产快照及所用算子数学契约的独立声明结果。 |
-| 模型描述 | ModelDescription | 模型路径、变量空间、执行顺序与状态配对等稳定事实的只读描述，不持有执行工作区。 |
+| 模型描述 | ModelLayout | 模型路径、变量空间、执行顺序与状态配对等稳定事实的只读描述，不持有执行工作区。 |
 | 目标描述 | TargetDescription | 确定目标的种类、后端、数值配置、能力和依赖要求的不可变描述，不持有 provider 工厂或执行句柄。 |
 | 模型程序 | ModelProgram | 聚合检查后的计划、数值设置、规范布局、准备资源、资产及算子契约的后端无关模型程序。 |
 | 目标程序 | TargetProgram | 一个模型程序面向确定目标生成并发布的文件闭包、有效配置与执行契约。 |
@@ -115,7 +118,7 @@
 ## 按生命周期查 API
 
 - 声明交付：[`ModelDeclaration`](../api/core/model/declaration.md)。
-- 准备交付：[`ModelProgram`](../api/core/model/program.md) 与 [`ModelDescription`](../api/core/model/description.md)。
+- 准备交付：[`ModelProgram`](../api/core/model/program.md) 与 [`ModelLayout`](../api/core/model/layout.md)。
 - 目标交付：[`TargetProgram`](../api/core/artifacts/target.md) 与 [`TargetDescription`](../api/core/artifacts/target.md#targetdescription)。
 - 运行绑定：[`RuntimeInstance`](../api/core/runtime/index.md) 与 [`runtime.bind`](../api/core/runtime/loading.md#bind)。
 - 操作策略：[`OperationContext`](../api/core/operation.md)。

@@ -11,7 +11,7 @@ import casadi as ca
 from fly_ruler_core.artifacts.casadi import CasadiGraph
 
 if TYPE_CHECKING:
-    from fly_ruler_core.model.description import ModelDescription
+    from fly_ruler_core.model.layout import ModelLayout
 
 
 type _CasadiArray = ca.DM | ca.SX | ca.MX
@@ -34,7 +34,7 @@ class _CasadiTraceFunctions:
 
 
 def _build_graph(
-    description: ModelDescription,
+    description: ModelLayout,
     *,
     trace: _CasadiTraceFunctions,
     share_cubic_axes: bool = False,

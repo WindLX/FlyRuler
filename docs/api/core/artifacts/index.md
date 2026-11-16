@@ -10,6 +10,9 @@
 
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
+| [`BlockRepresentation`](generation.md#blockrepresentation) | 类 | [fly_ruler_core.artifacts.generation](generation.md) |
+| [`EntryOptimization`](optimization.md#entryoptimization) | 类 | [fly_ruler_core.artifacts.optimization](optimization.md) |
+| [`OptimizationReport`](optimization.md#optimizationreport) | 类 | [fly_ruler_core.artifacts.optimization](optimization.md) |
 | [`TargetProgram`](target.md#targetprogram) | 类 | [fly_ruler_core.artifacts.target](target.md) |
 | [`TargetDescription`](target.md#targetdescription) | 类 | [fly_ruler_core.artifacts.target](target.md) |
 | [`TargetKind`](target.md#targetkind) | 类 | [fly_ruler_core.artifacts.target](target.md) |
@@ -268,7 +271,7 @@ def open(path: str | Path) -> ArtifactReader
 | --------------------------- | ---------------------------------------- |
 | <code>ArtifactReader</code> | 只消费请求文件、不加载执行引擎的读取器。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:52`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:57`
 
 <a id="read_program"></a>
 
@@ -292,7 +295,7 @@ def read_program(path: str | Path) -> ModelProgram
 | ------------------------- | -------------------------------------------- |
 | <code>ModelProgram</code> | 不依赖原始Python模型构造函数的ModelProgram。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:64`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:69`
 
 <a id="read_target"></a>
 
@@ -323,7 +326,7 @@ def read_target(path: str | Path) -> TargetProgram
 | <code>ValueError</code>        | 产物不是受支持的目标，或声明的文件损坏。 |
 | <code>FileNotFoundError</code> | 闭包中声明的文件缺失。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:78`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:83`
 
 <a id="save"></a>
 
@@ -349,7 +352,7 @@ def save(value: ModelProgram | TargetProgram[object], *, output_dir: str | Path,
 | ----------------- | -------------------- |
 | <code>Path</code> | 保存目录的绝对路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:96`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:101`
 
 <a id="artifactfile"></a>
 

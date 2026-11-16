@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from fly_ruler_core._core import PyCompiledPlan
     from fly_ruler_core.artifacts.casadi import CasadiGraph
     from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
-    from fly_ruler_core.model.description import ModelDescription
+    from fly_ruler_core.model.layout import ModelLayout
     from fly_ruler_core.model.settings import ModelSettings
 
 
@@ -444,7 +444,7 @@ class _NativeExpressionLowerer(_CasADiExpressionLowerer):
 
 def _lower_native_program(
     plan: PyCompiledPlan,
-    description: ModelDescription,
+    description: ModelLayout,
     settings: ModelSettings,
     canonical: CasadiGraph,
     *,

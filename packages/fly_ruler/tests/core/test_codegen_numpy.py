@@ -23,7 +23,7 @@ from fly_ruler_core.codegen.python.generator import (
     _PythonModuleGenerator,
 )
 from fly_ruler_core.model.declaration import ModelDeclaration
-from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.layout import ModelLayout
 
 NumPyGenerator = partial(_PythonModuleGenerator, _PythonBackend.NUMPY)
 
@@ -1053,7 +1053,7 @@ class TestEdgeCases:
         builder = S.build("test")
         plan = PyCompiler.compile_from_ir((builder).ir)
         gen = NumPyGenerator()
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description, integrator="rk4")
         assert "inlined RK4" in src
         assert "Stage 0" in src
@@ -1434,7 +1434,7 @@ class TestSO3Integration:
 
         builder = self._make_matrix_rotor_system()
         plan = PyCompiler.compile_from_ir((builder).ir)
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
         source = NumPyGenerator()._render_source(
             plan, description, so3_integrator=so3_integrator
         )
@@ -1566,7 +1566,7 @@ class TestSO3Integration:
         builder = self._make_rotor_system()
         plan = PyCompiler.compile_from_ir((builder).ir)
         gen = NumPyGenerator()
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
         src = gen._render_source(plan, description)
         assert "_so3_rkmk_sum" in src
         assert "def _so3_quat_exp" in src
@@ -1580,7 +1580,7 @@ class TestSO3Integration:
 
         builder = self._make_rotor_system()
         plan = PyCompiler.compile_from_ir((builder).ir)
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
         src = NumPyGenerator()._render_source(
             plan, description, so3_integrator="projected"
         )
@@ -1650,7 +1650,7 @@ class TestSO3Integration:
 
         builder = self._make_rotor_system()
         plan = PyCompiler.compile_from_ir((builder).ir)
-        description = ModelDescription.from_plan(plan, name=builder.name)
+        description = ModelLayout.from_plan(plan, name=builder.name)
         with pytest.raises(ValueError, match="so3_integrator"):
             NumPyGenerator()._render_source(plan, description, so3_integrator="bad")
 

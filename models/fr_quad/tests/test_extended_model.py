@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core.api.types import ModelDeclaration
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 from fly_ruler_core.runtime.backend import JaxArray, NumpyArray
 from fly_ruler_core.runtime.instance import CasadiModel, NativeModel, RuntimeInstance
 

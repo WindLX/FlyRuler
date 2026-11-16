@@ -8,7 +8,7 @@
 
 `compiler.prepare` 在声明结束后完成结构检查、积分方法解析与资源数学准备，返回 `ModelProgram`。`plan_key` 是底层计划身份，`program_key` 是包括数值设置、实际布局和准备资源的完整身份；不要用计划键代替整个模型程序身份。
 
-保存的模型程序携带资源准备结果，可在没有原建模模块的进程中恢复并生成新目标，不重复求样条。当前模型程序格式为版本 2，包含准备资源文件；旧的不完整外壳需从声明重新准备和保存，轻量 `artifacts.open` 仍可检查其清单与拓扑。
+保存的模型程序携带资源准备结果，可在没有原建模模块的进程中恢复并生成新目标，不重复求样条。当前模型程序格式为版本 3，包含准备资源文件；旧的不完整外壳需从声明重新准备和保存，轻量 `artifacts.open` 仍可检查其清单与拓扑。
 
 ## 最小可运行
 
@@ -34,7 +34,7 @@
 
 auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏乘积及嵌套系统导数等结构选择 MX；不透明回调或无法估计成本的计算也使用 MX。其余白名单运算按各实际求值阶段内去重后的标量运算数累加：不超过内部预算 1024 使用 SX，超过则使用 MX。参数始终是运行期输入，不根据默认零值删除运算。显式 SX 不受该预算拦截。
 
-`model.compilation_report.events` 中的 `casadi_block` 事件给出 `path`、`mode`、`source`、`reason`、`cost`、`budget` 与 `pruned`，`cost=-1` 表示无法静态估计。配置、策略版本和最终决策随 artifact 保存；改变配置不会误命中原缓存，加载后仍能回读决策，加载报告的总编译耗时为零。
+`model.target_program.description.block_decisions` 给出 `path`、`mode`、`source`、`reason`、`cost`、`budget` 与 `pruned`，`cost=-1` 表示无法静态估计。最终决策随目标保存，恢复后可直接读取；`block_modes` 从这些决策投影实际参与执行的 Block 表示。`compilation_report` 只记录本次生成或缓存查询的事件和耗时，从路径恢复时为 `None`。
 
 这个设置只影响 CasADi 及其派生 C/native。整机、RHS 和共享积分仍以 MX 装配；原来的 `model.sx`、`model.mx`、`function_set.sx/mx` 和各自变量视图的 `build/read/default` 用法保持不变。内部 Block 表示和调用方符号类型是两件事。可运行示例为 `packages/fly_ruler/examples/core/casadi_blocks.py`。
 
@@ -74,12 +74,12 @@ CasADi 目标保存共享函数图，恢复时直接反序列化，不重新执�
 
 <<< @/../packages/fly_ruler/examples/core/compile.py#03-compile-5
 
-`model.target_program.description.prune_unused` 是本次编译采用的设置，`model.optimization` 给出只读统计：`enabled` 是切片开关，`entries` 中每项的 `entry`、`total`、`retained` 分别是执行入口及该入口切片前后的表达式根数，`removed_branches` 列出没有被任何入口依赖的完整路径与移除原因。上面片段里，关闭裁切后每个入口的 `retained` 都回到 `total`，`removed_branches` 变空，生成源码中也能看到被恢复的探测支路。源码还包含函数封装与策略报告，字节数不作为实际计算量的判据。
+`program.analysis` 是模型本身的依赖事实，不受裁切开关影响。生成后的 `target.description.optimization` 固定实际策略，`model.optimization` 直接转发它。`enabled` 表示全局裁切开关；`entries` 中每项提供入口名、`strategy`、`total`、`roots` 与派生的 `retained`。关闭全局裁切后，普通入口采用 `all`，`observe` 仍然采用 `slice`；全局 `removed_roots` 变空。根包含 `block_path`、`kind`、`name`，`path` 只是展示名称；同一个状态的动力学和约束可以同名，不能只按路径合并。源码字节数不是实际计算量的判据。
 
 几个容易混淆的点：
 
 - 计数单位是**表达式根**，不是后端指令。警告里的分支数是全局独立死分支数，入口根数是各入口裁切数之和，同一条路径可能跨入口重复计数。
-- 只要有一个入口发生裁切，新编译就会发出一条 `RuntimeWarning`；即使 `removed_branches` 为空，也可能存在入口专属裁切。缓存命中时报告仍然可用，但不重复发警告。
+- 启用全局裁切且至少一个入口移除了根时，新编译会发出一条 `RuntimeWarning`；即使 `removed_roots` 为空，也可能存在入口专属裁切。缓存命中时报告仍然可用，但不重复发警告。
 - 死分支上出现当前后端不支持的算子不会报错；只有仍然存活的分支才会触发 `BackendCapabilityError`。
 - 未被使用的 Jacobian 查询会被一并裁掉，被使用的查询则作为根保留。
 - `prune_unused` 参与 program 缓存键与产物元数据，开与关不会共用产物。
@@ -91,8 +91,8 @@ CasADi 目标保存共享函数图，恢复时直接反序列化，不重新执�
 | `cache="readonly"` 下报产物缺失 | 这正是该策略的语义：只复用、不重编；换 `"reuse"` 或 `"refresh"` |
 | 改了声明但结果没变 | 默认 `"reuse"` 按声明内容、编译器设置与后端内容做键；确认改动进了 `System.build()`，或临时用 `"refresh"` |
 | 想知道这次编译复用了什么 | 读 `model.compilation_report.events`，看 `cache_hit` 事件与各阶段耗时 |
-| 收到 `FlyRuler pruned ...` 警告 | 至少一个执行入口裁掉了未使用表达式根；全局独立死分支列表可能为空。查 `model.optimization.entries` 的 `total` / `retained` 与 `removed_branches`，警告里的入口根数按入口累加，不是后端指令数量 |
-| `compilation_report` 是 `None` | 从路径绑定没有编译过程；保存的 CasADi Block 决策会恢复为零编译耗时的报告 |
+| 收到 `FlyRuler pruned ...` 警告 | 至少一个执行入口裁掉了未使用表达式根；全局移除根列表可能为空。查 `model.optimization.entries` 的 `total` / `retained` 与 `removed_roots`，警告里的入口根数按入口累加，不是后端指令数量 |
+| `compilation_report` 是 `None` | 从路径绑定没有编译过程；保存的 Block 决策从 `target_program.description.block_decisions` 读取 |
 | JAX 策略没生效 | `configure_jax_runtime(...)` 是进程级设置；JAX 默认 float32，FlyRuler 不自动开 x64。需要 float64 时，在首次导入 JAX 前显式设置 `enable_x64=True` |
 | JAX 与高精度参考有差异 | JAX 默认 float32；转成 NumPy float64 不会恢复已舍入精度。参考要求 float64 时，按误差预算显式启用 x64 |
 | 产物目录越积越多 | 用明确的 store 管理缓存；不需要持久缓存时使用 `OperationContext(store=None)` |

@@ -32,7 +32,7 @@ core 的错误可以分成三个阶段：声明期（`fr.block` / `fr.system` �
 | 改了声明结果没变 | 缓存按声明内容定位，需确认新声明已进入 builder | 确认改动进了 `System.build()`；必要时改用 `"refresh"` |
 | JAX 策略没生效 | `configure_jax_runtime(...)` 是进程级设置 | 在编译之前调用 |
 | 想知道这次编了什么 | —— | 读 `model.compilation_report`，看事件状态里的 `cache_hit` 与各阶段耗时；把 `verbosity` 调高 |
-| 收到 `FlyRuler pruned ...` 警告 | 当前新编译至少有一个执行入口裁掉了表达式根 | 查看 `model.optimization.entries` 的 `total` / `retained` 和 `removed_branches`；全局分支数可为零，入口根数按入口累加 |
+| 收到 `FlyRuler pruned ...` 警告 | 当前新编译至少有一个执行入口裁掉了表达式根 | 查看 `model.optimization.entries` 的 `total` / `retained` 和 `removed_roots`；全局移除根可为零，入口根数按入口累加 |
 | native / C++ 产物构建失败 | 本机缺 C++ 工具链（示例用 `--native`、`--build-cpp` 才触发） | 装好编译器与 CMake，或只在需要时导出 |
 
 ## 运行期

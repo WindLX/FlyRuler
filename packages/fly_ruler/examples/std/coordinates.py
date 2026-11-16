@@ -22,7 +22,7 @@ from typing import Literal
 import fly_ruler_core as fr
 import numpy as np
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 from fly_ruler_core.runtime import BuildValue, RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.libs.coordinates import (

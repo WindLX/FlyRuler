@@ -4,7 +4,7 @@ import hashlib
 import json
 from dataclasses import asdict
 
-from .description import ModelDescription
+from .layout import ModelLayout
 from .resources import PreparedResources
 from .settings import ModelSettings
 
@@ -12,7 +12,7 @@ from .settings import ModelSettings
 def _program_key(
     plan_key: str,
     settings: ModelSettings,
-    description: ModelDescription,
+    layout: ModelLayout,
     resources: PreparedResources,
 ) -> str:
     """区分同一计划的数值设置及实际布局，不哈希不稳定的计划编码。"""
@@ -27,9 +27,9 @@ def _program_key(
                         "size": space.total_size,
                         "variables": [asdict(info) for info in space.infos],
                     }
-                    for name, space in description.spaces.items()
+                    for name, space in layout.spaces.items()
                 },
-                "execution_order": description.execution_order,
+                "execution_order": layout.execution_order,
                 "resources": resources.to_dict(),
             },
             sort_keys=True,

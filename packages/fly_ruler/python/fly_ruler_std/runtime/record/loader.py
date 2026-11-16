@@ -14,7 +14,7 @@ from typing import cast
 
 import numpy as np
 import polars as pl
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 from fly_ruler_core.runtime import BatchModel, RuntimeInstance
 from pydantic import TypeAdapter
 

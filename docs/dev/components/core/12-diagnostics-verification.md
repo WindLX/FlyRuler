@@ -53,7 +53,7 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 | 首次编译长时间停顿 | 先分别测量 `build`、`prepare`、`compile` 与 `bind`；目标报告只覆盖生成与发布 |
 | 模型准备耗时较长 | 在 `compiler/_prepare/_plan.py` 的 PyO3 调用边界测量，进一步细分需在 Rust pass 内取样 |
 | native 编译失败 | configure/build 事件及工具链日志；debug 模式可镜像外部输出 |
-| 裁切警告看起来和死分支数不一致 | `model.optimization.entries` 与 `removed_branches` 的不同统计单位 |
+| 裁切警告看起来和死分支数不一致 | 逐入口根数累加与全局去重根集合的区别 |
 
 事件类型支持 `failed`，但失败操作不保证返回一个完整的 `CompilationReport`：调用可能在 `finish` 之前抛出异常。错误定位应结合异常与当次终端/工具链日志，而不是要求失败后仍能从模型取报告。
 

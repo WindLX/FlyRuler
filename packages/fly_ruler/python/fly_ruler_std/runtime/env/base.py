@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Generic, TypeVar
 
 from fly_ruler_core.artifacts import Artifact
-from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.layout import ModelLayout
 from fly_ruler_core.runtime import (
     BatchModel,
     DiscreteFn,
@@ -170,7 +170,7 @@ class State(Generic[ArrayT]):
 class EnvironmentRuntime(Generic[ArrayT]):
     """环境 wrapper 使用的后端函数、默认向量与资源所有者。"""
 
-    description: ModelDescription
+    layout: ModelLayout
     """模型变量空间与路径描述。"""
     continuous_fn: StepFn[ArrayT]
     """计算输出和效应的连续模型函数。"""
@@ -205,7 +205,7 @@ def _scalar_runtime[ArrayT: (NumpyArray, JaxArray)](
 ) -> EnvironmentRuntime[ArrayT]:
     """从单模型构造标量环境运行时。"""
     return EnvironmentRuntime(
-        description=model.description,
+        layout=model.layout,
         continuous_fn=model.continuous_fn,
         discrete_fn=model.discrete_fn,
         backend=model.backend,
@@ -223,7 +223,7 @@ def _batch_runtime[ArrayT: (NumpyArray, JaxArray)](
 ) -> EnvironmentRuntime[ArrayT]:
     """从 BatchModel 构造定长向量环境运行时。"""
     return EnvironmentRuntime(
-        description=model.description,
+        layout=model.layout,
         continuous_fn=model.continuous_fn,
         discrete_fn=model.discrete_fn,
         backend=model.backend,
@@ -286,7 +286,7 @@ class FlyRulerEnv(Generic[ArrayT]):
             `step_count=0`、`t=0` 且含初始输出/效应的 State。
         """
         backend = self._runtime.backend
-        spaces = self._runtime.description.spaces
+        spaces = self._runtime.layout.spaces
 
         if x is None:
             x = self._runtime.default_state()
@@ -397,7 +397,7 @@ class FlyRulerVectorizedEnv(Generic[ArrayT]):
         """
         backend = self._runtime.backend
         n = self._num_envs
-        spaces = self._runtime.description.spaces
+        spaces = self._runtime.layout.spaces
 
         if x is None:
             x = self._runtime.default_state()

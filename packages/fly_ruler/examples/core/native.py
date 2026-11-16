@@ -252,7 +252,7 @@ def run(output: Path) -> None:
         f"target={batch.target_program.description.kind}; "
         f"state_shape={batch_result.x_next.shape}; "
         f"output_shape={batch_result.y.shape}; report={batch.compilation_report}; "
-        f"description={batch.description}; effects={batch.effects}; "
+        f"description={batch.layout}; effects={batch.effects}; "
         f"settings={batch.settings}; provenance={batch.target_program.description}; "
         f"state_pairs={batch.state_pairs}; functions={batch.functions}; "
         f"continuous_fn={batch.continuous_fn}; discrete_fn={batch.discrete_fn}; "

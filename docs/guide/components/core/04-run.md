@@ -93,7 +93,7 @@ python packages/fly_ruler/examples/core/discrete_sampling.py --backend all
 
 ## 模型自省与 CasADi 符号视图
 
-`model.description` 给出规范模型名、执行顺序与变量空间，来自 `model.program.description`；`model.target_program.description` 给出确定目标、后端、ABI 与内容身份。`TargetProgram` 与目标描述从 `fly_ruler_core.artifacts` 导入。`target.description.entries["flow"]` 可在绑定之前检查入口是否可用，并读取参数顺序、规范 shape、单位和时间语义。纯模型程序只描述数学能力，没有可执行目标入口。
+`model.layout` 给出规范模型名、执行顺序与变量空间，来自 `model.program.layout`；`model.program.initialization.vector("x")` 返回按这份布局打包的完整宿主初态，`defaults("x")` 只返回显式默认值，均不会改变当前仿真状态。`model.target_program.description` 给出确定目标、后端、ABI 与内容身份。`TargetProgram` 与目标描述从 `fly_ruler_core.artifacts` 导入。`target.description.entries["flow"]` 可在绑定之前检查入口是否可用，并读取参数顺序、规范 shape、单位和时间语义。纯模型程序只描述数学能力，没有可执行目标入口。
 
 源码和运行文件从 `model.artifact.files` 定位，计划与独立资产从 `model.program.plan/assets` 读取，`model.dump()` 返回摘要。`.program` 与 `.target_program` 都只返回已有引用，不隐式编译或保存。
 
@@ -114,7 +114,8 @@ CasADi 后端额外提供 `model.sx` 与 `model.mx` 两个符号视图：它们�
 
 ## 这一章用到的 API
 
-- [运行期与变量视图](/api/core/runtime/index)：`RuntimeInstance`、`VariableView`、`VariableInfo`、`ModelDescription`
+- [运行期与变量视图](/api/core/runtime/index)：`RuntimeInstance`、`VariableView`
+- [规范模型布局](/api/core/model/layout)：`ModelLayout`、`VariableInfo`
 - [批量运行](/api/core/runtime/index)：`BatchModel`、`BatchVariableView`
 - [运行期返回值](/api/core/runtime/index)：`DiscreteResult`、`ContinuousResult`
 - [API 参考总览](/api/core/index)：模块级导出与别名

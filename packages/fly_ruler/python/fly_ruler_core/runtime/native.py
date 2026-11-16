@@ -11,7 +11,7 @@ from typing import Protocol, cast
 import numpy as np
 
 from fly_ruler_core._filesystem import _filesystem_path, _path_failure
-from fly_ruler_core.model.description import ModelDescription
+from fly_ruler_core.model.layout import ModelLayout
 
 from .backend import CasadiDMArray, NumpyArray
 from .functions import (
@@ -93,7 +93,7 @@ class _NativeRuntimeFactory(Protocol):
 
 def _load_native_functions(
     path: Path,
-    description: ModelDescription,
+    description: ModelLayout,
     *,
     batch_size: int | None,
     default_p_fn: DefaultPFn[CasadiDMArray] | DefaultPFn[NumpyArray] | None = None,

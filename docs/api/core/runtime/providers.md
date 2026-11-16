@@ -24,7 +24,7 @@ numpy: BackendRuntime[NumpyArray] = BackendRuntime('numpy', _numpy_ops, _bind_so
 
 绑定已保存 NumPy 目标的内置执行提供者。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/providers.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/providers.py:57`
 
 <a id="jax"></a>
 
@@ -36,7 +36,7 @@ jax: BackendRuntime[JaxArray] = BackendRuntime('jax', _jax_ops, _bind_source)
 
 绑定已保存 JAX 目标的内置执行提供者。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/providers.py:65`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/providers.py:59`
 
 <a id="casadi"></a>
 
@@ -48,4 +48,4 @@ casadi: BackendRuntime[CasadiDMArray] = BackendRuntime('casadi', _casadi_ops, _b
 
 绑定已保存 CasADi 目标的内置执行提供者。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/providers.py:67`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/runtime/providers.py:61`

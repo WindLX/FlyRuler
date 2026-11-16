@@ -125,7 +125,7 @@ def test_public_native_fuses_vector_and_keeps_parameter_ad(sparse, mode, tmp_pat
     )
     lowered, plan = _lower_native_program(
         base.program.plan,
-        base.description,
+        base.layout,
         base.settings,
         base.function_set.graph,
         options=CompileOptions(
@@ -182,7 +182,7 @@ def test_shared_matrix_consumers_are_not_blindly_fused(observe_matrix, double):
     )
     lowered, plan = _lower_native_program(
         base.program.plan,
-        base.description,
+        base.layout,
         base.settings,
         base.function_set.graph,
         options=CompileOptions(

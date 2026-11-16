@@ -59,7 +59,7 @@ _TemplateItem = dict[str, object]
 _LayoutItem = tuple[str, int, int, list[int]]
 if TYPE_CHECKING:
     from fly_ruler_core.codegen.casadi.native_lowering import _NativeBindings
-    from fly_ruler_core.model.description import ModelDescription
+    from fly_ruler_core.model.layout import ModelLayout
 
 
 class _PythonBackend(StrEnum):
@@ -142,7 +142,7 @@ class _PythonModuleGenerator:
     def _render_source(
         self,
         plan: PyCompiledPlan,
-        description: ModelDescription,
+        description: ModelLayout,
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",
@@ -350,7 +350,7 @@ class _PythonModuleGenerator:
             operator_requirements=repr(
                 tuple(item.metadata() for item in analysis.operator_requirements)
             ),
-            casadi_block_plan=repr(tuple(d.details() for d in block_decisions)),
+            casadi_block_plan=repr(tuple(d._metadata() for d in block_decisions)),
             imports=self.lowering.imports,
             module_initialization=(
                 self.lowering.initialization_source()
@@ -420,7 +420,7 @@ class _PythonModuleGenerator:
         )
         source = self._render_source(
             program.plan,
-            program.description,
+            program.layout,
             dt=program.settings.dt,
             integrator=program.settings.integrator,
             so3_integrator=program.settings.so3_integrator,
@@ -441,7 +441,7 @@ class _PythonModuleGenerator:
         if self.backend is _PythonBackend.CASADI:
             graph = self.build_graph(
                 program.plan,
-                program.description,
+                program.layout,
                 source_code=source,
                 analysis=analysis,
                 resource_map=program.resources,
@@ -462,14 +462,14 @@ class _PythonModuleGenerator:
                 "operators": [
                     item.metadata() for item in analysis.operator_requirements
                 ],
-                "casadi_blocks": [decision.details() for decision in decisions],
+                "casadi_blocks": [decision._metadata() for decision in decisions],
             },
         )
 
     def build_graph(
         self,
         plan: PyCompiledPlan,
-        description: ModelDescription,
+        description: ModelLayout,
         resource_map: ResourceMap | None = None,
         dt: float = 0.01,
         integrator: str = "euler",

@@ -128,7 +128,7 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
 
         functions = _lower_cubic_program(
             model.program.plan,
-            model.description,
+            model.layout,
             model.settings,
             functions,
             options=model.options,
@@ -136,7 +136,7 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
     if mode != "legacy":
         functions, plan = _lower_native_program(
             model.program.plan,
-            model.description,
+            model.layout,
             model.settings,
             functions,
             options=model.options,
@@ -169,7 +169,7 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         keep_trailing_newline=True,
     )
     dimensions = {
-        "N_" + key.upper(): model.description.spaces[key].total_size
+        "N_" + key.upper(): model.layout.spaces[key].total_size
         for key in ("x", "xdot", "xd", "u", "p", "y", "effects")
     }
     dimensions["N_E"] = dimensions.pop("N_EFFECTS")

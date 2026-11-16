@@ -7,10 +7,10 @@ from typing import Any, cast
 import numpy as np
 import polars as pl
 import pytest
-from fly_ruler_core.model.description import (
-    ModelDescription,
+from fly_ruler_core.model.layout import (
+    ModelLayout,
     VariableInfo,
-    VariableSpaceDescription,
+    VariableSpaceLayout,
 )
 from fly_ruler_std.runtime.record import AsyncRecorder, Recorder
 
@@ -40,7 +40,7 @@ class _FakeModel:
         self.effects = _FakeSpace()
 
     @property
-    def description(self) -> ModelDescription:
+    def layout(self) -> ModelLayout:
         spaces = {
             "x": self.x,
             "xd": self.xd,
@@ -49,11 +49,11 @@ class _FakeModel:
             "p": self.p,
             "effects": self.effects,
         }
-        return ModelDescription(
+        return ModelLayout(
             "fake",
             (),
             {
-                kind: VariableSpaceDescription(kind, space.total_size, space.infos)
+                kind: VariableSpaceLayout(kind, space.total_size, space.infos)
                 for kind, space in spaces.items()
             },
             (),

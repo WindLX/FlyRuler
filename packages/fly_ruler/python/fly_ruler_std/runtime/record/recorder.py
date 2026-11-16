@@ -77,7 +77,7 @@ class Recorder(Generic[ArrayT]):
             "spaces": _json_value(
                 {
                     kind: [asdict(info) for info in space.infos]
-                    for kind, space in model.description.spaces.items()
+                    for kind, space in model.layout.spaces.items()
                 }
             ),
             "compiled_model": {

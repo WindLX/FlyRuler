@@ -218,17 +218,24 @@ def test_saved_program_rejects_stale_identity_after_resource_change(tmp_path):
     changed = original.resources.to_dict()
     for data in changed.values():
         data["extrapolation"] = "polynomial"
-    inconsistent = ModelProgram(
-        original.plan,
-        original.settings,
-        original.system_ir,
-        original.plan_bytes,
-        original.plan_key,
-        original.description,
-        original.assets,
-        PreparedResources(changed),
-        original.program_key,
+    changed_program = ModelProgram(
+        plan_bytes=original.plan_bytes,
+        plan_key=original.plan_key,
+        settings=original.settings,
+        system_ir=original.system_ir,
+        assets=original.assets,
+        resources=PreparedResources(changed),
     )
-    path = artifacts.save(inconsistent, output_dir=tmp_path / "inconsistent")
+    assert changed_program.program_key != original.program_key
+    path = artifacts.save(changed_program, output_dir=tmp_path / "changed")
+    assert artifacts.read_program(path).program_key == changed_program.program_key
+
+    # A stale identity from another program is rejected at the decode boundary.
+    import json
+
+    manifest_path = path / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["metadata"]["program_key"] = original.program_key
+    manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="identity does not match"):
         artifacts.read_program(path)

@@ -142,7 +142,7 @@ def test_pruning_cache_policy_key_warnings_and_readonly_hits(tmp_path: Path) -> 
             )
         )
     assert uncached.target_program.path.is_dir()
-    assert uncached.optimization.removed_branches
+    assert uncached.optimization.removed_roots
 
 
 @pytest.mark.parametrize("prune_unused", [False, True])
@@ -184,9 +184,9 @@ def test_cache_off_bundle_move_and_fresh_process_preserve_pruning_policy(
     assert model.target_program.description.prune_unused is prune_unused
     assert model.optimization.enabled is prune_unused
     if prune_unused:
-        assert model.optimization.removed_branches
+        assert model.optimization.removed_roots
     else:
-        assert model.optimization.removed_branches == ()
+        assert model.optimization.removed_roots == ()
     assert model.optimization.entries
     if prune_unused:
         assert any(entry.retained < entry.total for entry in model.optimization.entries)
@@ -228,7 +228,7 @@ import sys
 m = runtime.bind(sys.argv[1])
 assert m.target_program.description.prune_unused is (sys.argv[2] == "true")
 assert m.optimization.enabled is (sys.argv[2] == "true")
-assert bool(m.optimization.removed_branches) is (sys.argv[2] == "true")
+assert bool(m.optimization.removed_roots) is (sys.argv[2] == "true")
 source = m.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text()
 assert ("unused_diagnostic" in source) is (
     sys.argv[2] != "true"
@@ -255,7 +255,7 @@ def test_phase_entry_pruning_warns_without_global_dead_branches() -> None:
                 options=core.CompileOptions(prune_unused=True),
             )
         )
-    assert model.optimization.removed_branches == ()
+    assert model.optimization.removed_roots == ()
     assert model.optimization.entries
     assert any(entry.retained < entry.total for entry in model.optimization.entries)
 
@@ -294,7 +294,7 @@ def test_native_convert_batch_sizes_and_cpp_export_inherit_pruned_plan(
                 options=core.CompileOptions(prune_unused=True),
             )
         )
-    assert casadi_model.optimization.removed_branches
+    assert casadi_model.optimization.removed_roots
 
     exporter_context = core.OperationContext(
         cache="reuse", store=tmp_path / "export-cache"

@@ -129,10 +129,8 @@ def compile(
         reporter: _CompilationReporter,
         configuration: _NativeConfiguration | None,
     ) -> ArtifactDraft:
-        """使用本次已固定的生成输入发射草稿，并附加与裁切选择一致的优化诊断。"""
-        from fly_ruler_core.model.description import _optimization_report
-
-        draft = _emit_target(
+        """使用本次固定的生成输入发射目标草稿。"""
+        return _emit_target(
             program,
             selected,
             options,
@@ -142,24 +140,21 @@ def compile(
             reporter,
             configuration,
         )
-        if options.prune_unused:
-            pruning = _optimization_report(program.plan, enabled=True)
-            removed = sum(entry.total - entry.retained for entry in pruning.entries)
-            if removed:
-                warnings.warn(
-                    f"FlyRuler pruned {len(pruning.removed_branches)} unused branches "
-                    f"and {removed} entry expression roots.",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-        return draft
 
     artifact, report = _publish_target(program, selected, options, emit, context)
     from fly_ruler_core.artifacts.codec import _target_description
 
-    return TargetProgram(
-        program,
-        artifact,
-        _target_description(artifact.metadata, key=artifact.key, program=program),
-        report,
+    description = _target_description(
+        artifact.metadata, key=artifact.key, program=program
     )
+    pruning = description.optimization
+    if not artifact.cache_hit and pruning.enabled:
+        removed = sum(entry.total - entry.retained for entry in pruning.entries)
+        if removed:
+            warnings.warn(
+                f"FlyRuler pruned {len(pruning.removed_roots)} unused roots "
+                f"and {removed} entry expression roots.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+    return TargetProgram(program, artifact, description, report)

@@ -289,7 +289,7 @@ def test_rhs_using_spline_slope_flow_jvp_crosses_knot(backend):
         )
         lowered = _lower_cubic_program(
             model.program.plan,
-            model.description,
+            model.layout,
             model.settings,
             model.function_set.graph,
             analysis=_analyze_plan(
@@ -409,7 +409,7 @@ def test_fused_c_lowering_and_canonical_relocated_artifacts(tmp_path):
     loaded = runtime.bind(tmp_path / "moved_symbolic")
     lowered = _lower_cubic_program(
         loaded.program.plan,
-        loaded.description,
+        loaded.layout,
         loaded.settings,
         loaded.function_set.graph,
         analysis=_analyze_plan(

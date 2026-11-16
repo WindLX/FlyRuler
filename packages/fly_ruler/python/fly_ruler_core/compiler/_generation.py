@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -95,7 +95,7 @@ def _emit_native(
     )
     graph = generator.build_graph(
         program.plan,
-        program.description,
+        program.layout,
         dt=program.settings.dt,
         integrator=program.settings.integrator,
         so3_integrator=program.settings.so3_integrator,
@@ -108,7 +108,7 @@ def _emit_native(
     source = stage / "native" / "src"
     _generate_native_code(
         graph,
-        program.description,
+        program.layout,
         program.settings,
         target,
         source,
@@ -174,7 +174,7 @@ def _emit_native(
             "module_name": module_name,
             "observe_available": graph.observe is not None,
             "operators": [item.metadata() for item in analysis.operator_requirements],
-            "casadi_blocks": [d.details() for d in decisions],
+            "casadi_blocks": [d._metadata() for d in decisions],
         },
     )
 
@@ -241,19 +241,8 @@ def _publish_target(
             level="detailed",
         )
 
-    def cached_report(artifact: Artifact) -> CompilationReport:
-        """从缓存元数据恢复 Block 决策诊断，不重新分析、生成或绑定数值函数。"""
-        from fly_ruler_core.artifacts.codec import _saved_report
-
-        saved = _saved_report(program.name, artifact.metadata)
-        if saved is not None:
-            for event in saved.events:
-                reporter.event(
-                    event.stage,
-                    event.status,
-                    message=event.message,
-                    details=event.details,
-                )
+    def cached_report() -> CompilationReport:
+        """记录本次缓存查询的事件和耗时，不重放原生成操作。"""
         reporter.event(
             "program", "cache_hit", message=str(destination), level="summary"
         )
@@ -261,13 +250,13 @@ def _publish_target(
 
     cached = _cache_entry(store, destination, "target-program", context, reporter)
     if cached is not None:
-        return cached, cached_report(cached)
+        return cached, cached_report()
     if context.cache == "readonly":
         raise FileNotFoundError(f"FlyRuler readonly target cache miss: {destination}")
     with store.lock(destination.parent / f".{key}.lock"):
         cached = _cache_entry(store, destination, "target-program", context, reporter)
         if cached is not None:
-            return cached, cached_report(cached)
+            return cached, cached_report()
         with _staged_output(
             destination,
             overwrite=True,
@@ -279,7 +268,7 @@ def _publish_target(
                 "program",
                 "started",
                 details={
-                    name: program.description.spaces[name].total_size
+                    name: program.layout.spaces[name].total_size
                     for name in ("x", "u", "effects")
                 },
             )
@@ -287,6 +276,13 @@ def _publish_target(
             reporter.event("program", "completed")
             reporter.event("artifact", "started")
             metadata.update(draft.metadata)
+            from fly_ruler_core.artifacts.optimization import OptimizationReport
+
+            metadata["optimization"] = asdict(
+                OptimizationReport._from_analysis(
+                    program.analysis, enabled=options.prune_unused
+                )
+            )
             metadata.update(_model_metadata(program))
             metadata.update(
                 prune_unused=options.prune_unused,
@@ -313,14 +309,6 @@ def _publish_target(
         artifact = store.open(
             destination, expected_kind="target-program", cache_hit=False
         )
-    from fly_ruler_core.artifacts.codec import _saved_report
-
-    decisions = _saved_report(program.name, artifact.metadata)
-    if decisions is not None:
-        for event in decisions.events:
-            reporter.event(
-                event.stage, event.status, message=event.message, details=event.details
-            )
     reporter.event("artifact", "completed", message=str(destination))
     if draft.report is not None:
         reporter.events.extend(e for e in draft.report.events if e.stage != "total")

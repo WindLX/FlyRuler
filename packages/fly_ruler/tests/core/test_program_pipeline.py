@@ -415,7 +415,7 @@ for path, backend in zip(sys.argv[1:], ("numpy", "casadi")):
     assert target.program.name == "SameName"
     assert target.program.settings.dt == 0.02
     assert target.description.backend == backend
-    assert target.program.description.spaces["x"].total_size == 1
+    assert target.program.layout.spaces["x"].total_size == 1
 """
     subprocess.run(
         [sys.executable, "-c", script, *map(str, saved)],
@@ -517,7 +517,7 @@ def test_prepare_readonly_hit_and_corrupt_plan_repair(
         )
     monkeypatch.setattr(_plan, "_compile_plan", original)
     repaired = fr.compiler.prepare(definition, context=context)
-    assert repaired.description == first.description
+    assert repaired.layout == first.layout
 
 
 def test_generation_creates_no_execution_instances_and_binding_needs_no_generator(

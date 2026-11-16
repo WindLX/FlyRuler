@@ -160,7 +160,7 @@ def export(
             )
             graph = generator.build_graph(
                 program.plan,
-                program.description,
+                program.layout,
                 dt=program.settings.dt,
                 integrator=program.settings.integrator,
                 so3_integrator=program.settings.so3_integrator,
@@ -307,6 +307,7 @@ def _publish_project(
         "kind": kind,
         "prune_unused": options.prune_unused,
         "casadi_options": options.casadi._metadata(),
+        "generation_facts_version": 1,
     }
     templates = Path(__file__).resolve().parent / "codegen" / "casadi"
     fingerprints = tuple(
@@ -321,7 +322,15 @@ def _publish_project(
             if path.is_file()
             and path.suffix in (".py", ".jinja2", ".h", ".hpp", ".cpp", ".cmake")
         )
-    ) + (templates.parent.parent / "artifacts" / "description.py",)
+    ) + tuple(
+        templates.parent.parent / path
+        for path in (
+            "artifacts/description.py",
+            "artifacts/generation.py",
+            "artifacts/optimization.py",
+            "model/initialization.py",
+        )
+    )
     key = store.content_key(
         {
             **metadata,
@@ -354,6 +363,13 @@ def _publish_project(
                     draft = emit(stage, key, reporter)
                     report = draft.report
                     metadata.update(draft.metadata)
+                    from fly_ruler_core.artifacts.optimization import OptimizationReport
+
+                    metadata["optimization"] = asdict(
+                        OptimizationReport._from_analysis(
+                            program.analysis, enabled=options.prune_unused
+                        )
+                    )
                     files = _write_model(
                         program,
                         stage,

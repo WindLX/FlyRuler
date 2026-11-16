@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, asdict
 
 import casadi as ca
 import fly_ruler_core as core
@@ -62,9 +62,9 @@ def _compile(source, options=None, prune_unused=True):
 
 def _decision(model, path="Root.calc"):
     return next(
-        event.details
-        for event in model.compilation_report.events
-        if event.stage == "casadi_block" and event.details["path"] == path
+        asdict(decision)
+        for decision in model.target_program.description.block_decisions
+        if decision.path == path
     )
 
 
@@ -183,7 +183,7 @@ def test_override_drives_representation_and_symbolic_views(mode, symbol):
     )
 
 
-def test_configuration_cache_identity_and_saved_report(tmp_path):
+def test_configuration_cache_identity_and_saved_decisions(tmp_path):
     source = _system()
     models = []
     for options in (
@@ -223,6 +223,7 @@ def test_configuration_cache_identity_and_saved_report(tmp_path):
         )
         restored = runtime.bind(saved)
         assert _decision(restored) == _decision(model)
+        assert restored.compilation_report is None
         models.append(model)
     assert len({model.artifact.key for model in models}) == 3
 

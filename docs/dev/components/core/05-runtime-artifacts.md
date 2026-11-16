@@ -9,14 +9,14 @@
 | 类型 | 用途 |
 | --- | --- |
 | `RuntimeInstance` | 对外主体：`x`、`xdot`、`xd`、`u`、`p`、`y`、`effects` 视图，`continuous_fn`、`discrete_fn`、`constrain_fn`、`flow_fn`，维度属性 `n_x`、`n_xdot`、`n_xd`、`n_u`、`n_p`，以及 `to_numpy`、`dump` |
-| `ModelDescription` | 人读模型描述：`name`、`execution_order`、`spaces`；`from_plan(plan, name=...)` 直接从计划构造 |
+| `ModelLayout` | 人读模型描述：`name`、`execution_order`、`spaces`；`from_plan(plan, name=...)` 直接从计划构造 |
 | `BoundProgram` | 绑定侧执行函数与 CasADi 数值/符号适配，不携带源码或生成分析 |
 | `TargetKind` | 产物种类枚举：Python、Native、NativeBatch 等 |
 | `TargetDescription` | artifacts 所属的确定目标事实：`kind`、`backend`、内容 `key`、`batch_size`、`entries`、`prune_unused` 与实际 `block_modes` |
 | `ModelSettings` | 模型的 `dt`、`integrator`、`so3_integrator`；`CompileOptions` 独立拥有生成策略 |
-| `OptimizationReport` | 只读的依赖切片开关、入口表达式根统计与已移除分支 |
+| `OptimizationReport` | 目标保存的有效裁切策略、逐入口保留根与全局移除根 |
 | `StatePairInfo` | 状态与其导数的配对信息（`storage`、`tangent`），SO(3) 状态在这里体现 |
-| `VariableSpaceDescription` | 变量空间的可读摘要 |
+| `VariableSpaceLayout` | 变量空间的可读摘要 |
 
 ## 变量视图
 
@@ -25,6 +25,10 @@
 内部按 `_VariableItem` 组织，每个变量的 `start`/`size` 来自计划里的布局（`layout.rs` 的产物），所以视图不需要自己算偏移。**视图只读计划，不读声明**——这是缓存命中时行为一致的前提。
 
 `runtime/backend.py` 里的 `_NumPyRuntime`、CasADi 的数值/符号运行时与 `_JAXRuntime` 把 `RuntimeOps` 协议落到具体数组类型上；`runtime/functions.py` 的 `RuntimeFunctions` 与 `CasadiFunctionSet` 则承载连续、离散、约束与物理流函数，不携带编译分析。
+
+## 统一初始化
+
+`program.initialization.defaults("x" | "xd" | "p")` 解析该空间声明的默认值，`vector(...)` 按 `program.layout` 打包完整 `(N,)` 宿主向量。缺失切片填零，矩阵按行优先展平，不隐式归一化流形。每次返回独立可写数组；外置默认值由同一份 `program.assets` 按需读取。标量、批量、CasADi 数值/符号视图与 JSON 的 `defaults`、`initial_values` 都消费这份规则，而不是从生成函数推断模型初值。
 
 ## 执行函数与结果
 
@@ -48,15 +52,15 @@
 
 ## 模型程序、目标程序与运行实例
 
-`model/program.py` 定义 `ModelProgram` 与 `TargetProgram`。前者持有检查后的既有 Rust plan、模型设置与规范拓扑，后者加入目标生成文件、生成选项与来源。`RuntimeInstance` 绑定可执行函数、运行对象和工作区；调用方仍持有当前仿真状态。
+`model/program.py` 定义 `ModelProgram`，`artifacts/target.py` 定义 `TargetProgram`。前者持有检查后的既有 Rust plan、模型设置与规范拓扑，后者加入目标生成文件、生成选项与来源。`RuntimeInstance` 绑定可执行函数、运行对象和工作区；调用方仍持有当前仿真状态。
 
-运行实例的 `.program` 返回可再次生成的模型，`.target_program` 返回可保存的目标。模型数值设置由 `ModelSettings` 决定，生成策略由目标的 `CompileOptions` 记录；运行层的 `.description`、`.settings`、`.options` 与 `.artifact` 都从已有目标引用派生，不保存平行副本。
+运行实例的 `.program` 返回可再次生成的模型，`.target_program` 返回可保存的目标。模型数值设置由 `ModelSettings` 决定，有效生成策略由目标的 `description.optimization` 记录；运行层的 `.layout`、`.settings` 与 `.artifact` 都从已有目标引用派生，不保存平行副本。
 
 `artifacts.save` 保存程序与完整依赖，`artifacts.open` 按需读取描述和拓扑，`artifacts.read_program` 恢复模型程序，`runtime.bind` 绑定已保存目标。`projects.export` 单独负责源码工程。`OperationContext` 的 store 与缓存策略不由运行实例恢复。
 
 外层清单为 schema 7 / layout 2，公开类型为 model-program、target-program、source-project；Rust plan envelope 写入 schema 12，支持读取 schema 11。保存闭包、内容身份与只读读取的细节见[产物生命周期](11-artifact-lifecycle.md)。
 
-`RuntimeInstance.optimization` 与 `BatchModel.optimization` 提供依赖切片报告。`removed_branches` 是所有入口都不可达的独立分支；`entries` 按执行入口统计表达式根，同一路径可能重复计数。它们不是后端指令数。
+`ModelProgram.analysis` 保存与生成选项无关的逻辑根和逐计划入口依赖切片。根身份由 `block_path`、`kind`、`name` 共同确定，同名动力学和约束不会合并。生成阶段固定 `TargetDescription.optimization`：每个入口记录 `strategy`（`all` 或 `slice`）、全部根数量与实际保留根；`observe` 即使关闭全局裁切也使用切片。`removed_roots` 是所有入口均未保留的根。`RuntimeInstance.optimization` 与 `BatchModel.optimization` 仅转发这份事实，不重新分析计划。统计单位是逻辑表达式根，不是整个分支、CasADi 节点或机器指令。
 
 ## 排障顺序
 

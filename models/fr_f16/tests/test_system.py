@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.api.types import ModelDeclaration, SubsystemHandle
-from fly_ruler_core.model.description import VariableInfo
+from fly_ruler_core.model.layout import VariableInfo
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.libs.units import Force, Pressure
 

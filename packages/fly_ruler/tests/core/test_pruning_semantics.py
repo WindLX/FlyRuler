@@ -148,10 +148,10 @@ def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
     assert pruned.optimization.enabled
     assert any(
         item.path.endswith("::dead_branch")
-        for item in pruned.optimization.removed_branches
+        for item in pruned.optimization.removed_roots
     )
     assert not full.optimization.enabled
-    assert not full.optimization.removed_branches
+    assert not full.optimization.removed_roots
     assert (
         full.x.keys
         == pruned.x.keys
@@ -213,7 +213,7 @@ def test_pruning_keeps_state_update_constraint_effect_and_output_roots(
     assert sum(e.retained for e in pruned.optimization.entries) < sum(
         e.retained for e in full.optimization.entries
     )
-    assert pruned.optimization.removed_branches
+    assert pruned.optimization.removed_roots
     assert all(entry.retained <= entry.total for entry in pruned.optimization.entries)
 
 
@@ -238,7 +238,7 @@ def test_dead_backend_unsupported_branch_is_skipped_but_live_branch_errors() -> 
     )
     assert any(
         item.path.endswith("::unsupported_dead")
-        for item in pruned.optimization.removed_branches
+        for item in pruned.optimization.removed_roots
     )
 
     with pytest.raises(BackendCapabilityError) as full_captured:
@@ -298,7 +298,7 @@ def test_unused_jacobian_is_pruned_but_live_jacobian_remains_a_root() -> None:
     )
     assert len(unused.program.plan.jacobian_plans) == 1
     assert any(
-        "unused_query" in item.path for item in unused.optimization.removed_branches
+        "unused_query" in item.path for item in unused.optimization.removed_roots
     )
     assert "_block_Root_unused_query" not in unused.artifact.file(
         ArtifactFile.BACKEND_SOURCE

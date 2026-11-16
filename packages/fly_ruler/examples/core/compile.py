@@ -176,8 +176,8 @@ def run(output: Path) -> None:
     unpruned_report = unpruned_model.optimization
     print(
         f"裁切开关：enabled={pruned_report.enabled} -> {unpruned_report.enabled}; "
-        f"removed_branches={len(pruned_report.removed_branches)} -> "
-        f"{len(unpruned_report.removed_branches)}"
+        f"removed_roots={len(pruned_report.removed_roots)} -> "
+        f"{len(unpruned_report.removed_roots)}"
     )
     # 两个报告的入口顺序相同，可以逐项对照裁剪前后的表达式根数量。
     for pruned_entry, unpruned_entry in zip(
@@ -187,8 +187,8 @@ def run(output: Path) -> None:
             f"入口 {pruned_entry.entry}: 保留根 {pruned_entry.retained}/"
             f"{pruned_entry.total} -> {unpruned_entry.retained}/{unpruned_entry.total}"
         )
-    for branch in pruned_report.removed_branches:
-        print(f"被裁切的根 {branch.path}：{branch.reason}")
+    for root in pruned_report.removed_roots:
+        print(f"移除的根 {root.path} ({root.kind})：未被任何执行入口保留")
     # 裁切减少实际计算；函数封装和策略报告也占源码空间，字节数不作为根数的代理。
     pruned_source = casadi_model.artifact.file(ArtifactFile.BACKEND_SOURCE).read_text(
         encoding="utf-8"
@@ -197,7 +197,7 @@ def run(output: Path) -> None:
         ArtifactFile.BACKEND_SOURCE
     ).read_text(encoding="utf-8")
     print(f"生成源码长度：pruned={len(pruned_source)}，unpruned={len(unpruned_source)}")
-    assert pruned_report.removed_branches
+    assert pruned_report.removed_roots
     assert sum(e.retained for e in pruned_report.entries) < sum(
         e.retained for e in unpruned_report.entries
     )
@@ -229,11 +229,11 @@ def show_model[ArrayT](name: str, model: fr.runtime.RuntimeInstance[ArrayT]) -> 
     ]
     print(
         f"  pruning enabled={optimization.enabled}; "
-        f"removed_branches={len(optimization.removed_branches)}; "
+        f"removed_roots={len(optimization.removed_roots)}; "
         f"entries={entry_counts}"
     )
-    for branch in optimization.removed_branches:
-        print(f"  pruned {branch.path}: {branch.reason}")
+    for root in optimization.removed_roots:
+        print(f"  pruned {root.path} ({root.kind}): 未被任何执行入口保留")
     # 报告只在启用了进度上报的后端生成；缺失时报错，避免悄悄少打信息。
     if report is None:
         raise RuntimeError("compiler.compile returned no compilation report")

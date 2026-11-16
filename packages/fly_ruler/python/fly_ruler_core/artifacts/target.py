@@ -13,6 +13,8 @@ from typing_extensions import TypeVar
 
 from fly_ruler_core.model.program import ModelProgram
 
+from .generation import BlockRepresentation
+from .optimization import OptimizationReport
 from .types import Artifact
 
 if TYPE_CHECKING:
@@ -45,7 +47,7 @@ class ArgumentContract:
     name: str
     """调用参数名或结果字段名。"""
     space: str | None
-    """ModelDescription.spaces 中的键；时间参数为 None。"""
+    """ModelLayout.spaces 中的键；时间参数为 None。"""
     shape: tuple[int, ...]
     """规范数组形状；时间标量为 ()，批量变量为 (B, N)。"""
     shared_shape: tuple[int, ...] | None = None
@@ -84,6 +86,8 @@ class TargetDescription:
     """生成函数所用的数组 backend 名称。"""
     key: str
     """确定目标 artifact 的语义内容键。"""
+    optimization: OptimizationReport
+    """生成时固定的逐入口裁切事实。"""
     batch_size: int | None = None
     """批量目标的固定大小；非批量目标为 `None`。"""
 
@@ -93,16 +97,27 @@ class TargetDescription:
     """native 的构建类型、资源模式、线程等目标设置。"""
     abi: Mapping[str, str] = field(default_factory=dict)
     """保存的运行平台、机器架构与 Python ABI 要求。"""
-    observe_available: bool = True
-    """该目标是否提供当前输出观测入口。"""
-
-    prune_unused: bool = True
-    """实际生成所用的裁切选择，不是可重新解释的生成请求。"""
     entries: Mapping[str, EntryContract] = field(default_factory=dict)
     """五类实际入口的不可变执行契约。"""
+    block_decisions: tuple[BlockRepresentation, ...] = ()
+    """实际生成的 Block 决策，包括被裁切项；不包含操作耗时。"""
 
-    block_modes: Mapping[str, Literal["mx", "sx"]] = field(default_factory=dict)
-    """实际参与执行的 Block 表示；不包含被裁切 Block 或 auto 请求。"""
+    @property
+    def observe_available(self) -> bool:
+        """从实际入口契约读取观测能力，不另存一份能力真相。"""
+        return self.entries["observe"].available
+
+    @property
+    def prune_unused(self) -> bool:
+        """返回生成时的全局裁切选择。"""
+        return self.optimization.enabled
+
+    @property
+    def block_modes(self) -> Mapping[str, Literal["mx", "sx"]]:
+        """从完整决策投影实际参与执行的 Block 表示。"""
+        return MappingProxyType(
+            {item.path: item.mode for item in self.block_decisions if not item.pruned}
+        )
 
     def __post_init__(self) -> None:
         """快照后端选项、原生有效设置和 ABI 顶层映射，固定恢复后的目标事实。"""
@@ -114,9 +129,6 @@ class TargetDescription:
         )
         object.__setattr__(self, "abi", MappingProxyType(dict(self.abi)))
         object.__setattr__(self, "entries", MappingProxyType(dict(self.entries)))
-        object.__setattr__(
-            self, "block_modes", MappingProxyType(dict(self.block_modes))
-        )
         if self.kind in (TargetKind.NATIVE_BATCH,):
             if self.batch_size is None or self.batch_size < 1:
                 raise ValueError("native batch provenance requires batch_size >= 1")
@@ -147,7 +159,7 @@ class TargetProgram(Generic[_RuntimeT]):
         return self.artifact.path
 
 
-_TARGET_PROGRAM_VERSION = 2
+_TARGET_PROGRAM_VERSION = 3
 
 
 def _entry_contracts(
@@ -174,7 +186,7 @@ def _entry_contracts(
         )
     ]
     for name, space in (("x0", "x"), ("xd0", "xd"), ("u", "u"), ("p", "p")):
-        size = program.description.spaces[space].total_size
+        size = program.layout.spaces[space].total_size
         shape = (
             (batch_size, size)
             if batch_size is not None
@@ -207,7 +219,7 @@ def _entry_contracts(
     ):
         results = []
         for result, space in outputs:
-            size = program.description.spaces[space].total_size
+            size = program.layout.spaces[space].total_size
             shape = (
                 (batch_size, size)
                 if batch_size is not None
