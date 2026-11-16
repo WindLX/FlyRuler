@@ -168,6 +168,7 @@ def _entry_contracts(
     backend: str,
     batch_size: int | None = None,
     observe_available: bool,
+    source_project: bool = False,
 ) -> dict[str, EntryContract]:
     """为内置生成器固定规范函数 ABI，向量引用模型空间，时间以秒计。
 
@@ -264,6 +265,13 @@ def _entry_contracts(
             name + "_fn",
             "nonnegative" if name == "flow" else "none",
         )
+    if source_project:
+        entries = {
+            name: replace(
+                entry, symbol=name, available=entry.available and name != "flow"
+            )
+            for name, entry in entries.items()
+        }
     return entries
 
 
@@ -281,14 +289,8 @@ def _execution_metadata(
         backend=backend,
         batch_size=batch_size,
         observe_available=observe_available,
+        source_project=source_project,
     )
-    if source_project:
-        entries = {
-            name: replace(
-                entry, symbol=name, available=entry.available and name != "flow"
-            )
-            for name, entry in entries.items()
-        }
     return {
         "program_key": program.program_key,
         "entries": {name: asdict(entry) for name, entry in entries.items()},

@@ -3,7 +3,7 @@ px4_add_module(
     MAIN {{ MODULE_NAME }}
     STACK_MAIN 4096
     SRCS
-        {{ MODULE_NAME }}.cpp
+        {{ MODULE_NAME }}_main.cpp
         flyruler_model.cpp
 {% for source in C_SOURCES %}
         generated/{{ source }}
@@ -14,6 +14,7 @@ px4_add_module(
         third_party/casadi/include
     EXTERNAL
 )
+target_compile_features(modules__{{ MODULE_NAME }} PUBLIC cxx_std_17)
 {% if HAS_RESOURCES|default(false) %}
 set(FR_RESOURCE_MODE {{ RESOURCE_MODE }})
 include(resources/resources.cmake)

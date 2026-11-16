@@ -239,6 +239,42 @@ native 目标生成沿用明确的生成选项，并以该设置区分转换产�
 
 `targets.CppTarget(project_name=...)` 与 `targets.Px4Target(project_name=..., module_name=...)` 分别描述两种工程形态；`projects.export(model.program, target=..., output_dir=...)` 的结果里，`output_dir` 是工程目录，`artifact.files` 列出生成的文件，`artifact.cache_hit` 说明是否复用了已有产物，`build_hint` 给出构建命令，`compilation_report` 与普通编译一样按阶段记账。C++ 工程用 CMake 构建（示例 `--build-cpp` 走 `cmake -S … -B …` 加 `cmake --build …`），PX4 模块用 `make px4_sitl EXTERNAL_MODULES_LOCATION=<工程目录>` 在 PX4 checkout 里构建（示例 `--px4-root`）。
 
+### 从 C++ 读取设置与初值
+
+生成的包装类直接提供模型设置，不必在 ROS2 参数或 CMake 中重复写步长：
+
+```cpp
+#include "flyruler_model.hpp"
+#include <array>
+
+FlyRulerModel model(flyruler::LoadDefaults{});
+std::array<double, FlyRulerModel::N_X> x{};
+std::array<double, FlyRulerModel::N_XD> xd{};
+std::array<double, FlyRulerModel::N_P> p{};
+model.initialize(x, xd, p);
+const double dt = FlyRulerModel::settings().dt;
+```
+
+`settings()` 返回 `dt`、规范积分器名和 SO(3) 积分方式；`layout()` 返回变量空间、完整路径、维度、偏移、单位、说明、逻辑类型、流形和状态／切空间配对；`execution()` 返回实际入口、形状和时间契约；`generation()` 提供模型／工程身份、构建要求、资源方式、来源版本与优化决策。这四个入口都是静态只读查询，不需要先构造实例，不解析 JSON。
+
+按空间和完整路径读取参数矩阵：
+
+```cpp
+using flyruler::VariableSpace;
+const auto& parameters = FlyRulerModel::layout().space(VariableSpace::p);
+// 使用你自己的变量完整路径；矩阵切片按行优先展开。
+auto matrix = parameters.read("Root.plant::matrix", p);
+const auto& info = FlyRulerModel::variable(VariableSpace::p, "Root.plant::matrix");
+```
+
+`LoadDefaults{}` 在构造时显式装入初始化数据。原来的默认构造只加载数值内核所需资源；只有初值、没有内核资源的模型仍可在不部署初值包时使用原指针接口。未装入必需初值就调用 initialize 会抛出 `std::logic_error`，不静默填零，也不在调用中读文件。
+
+`initialize(x, xd, p)` 按模型默认值打包初态，缺失切片填零，保留矩阵行优先和有符号零，不隐式归一化姿态。也可用 `initialize(VariableSpace::p, p)` 单独重置参数。非零初值复用资源包，不展开成大型 C++ 数组；参数仍是可变的调用输入。
+
+`Buffer(ptr, count)` 和 `ConstBuffer(ptr, count)` 不拥有内存，可直接从 `std::array` 构造。数值函数保留原来的指针接口，并增加带长度检查的视图重载。长度不符或初始化非 x/xd/p 空间抛出 `std::invalid_argument`，未知路径／空间抛出 `std::out_of_range`。空空间接受空视图。缓冲区必须活到调用结束，数值输入输出不重叠；仿真时间仍由调用方按 `dt` 推进。
+
+构造时一次性加载资源、分配本实例工作区；有效的查询、初始化和数值调用不分配内存、不读 JSON 或资源文件。并行运行使用不同实例，不能同时调用同一实例。公开头文件不暴露 CasADi 或资源适配器类型。`examples/smoke.cpp` 展示默认初始化和带长度检查的一步调用；重新导出工程后才能使用这些新增 C++ 接口。
+
 ### 保存、搬迁并恢复工程
 
 把 `SourceProject` 交给 `artifacts.save` 可以再交付一份完整工程。它保留相对目录，只复制生成库存内的文件，不收集后续构建的 `build/install/log`。移动整个保存目录后，用 `artifacts.read_project(新目录)` 恢复，再在该目录运行 CMake。
@@ -297,7 +333,7 @@ project = projects.export(
 ## 这一章用到的 API
 
 - [后端与目标](/api/core/targets)：`DenormalMode`、`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget`、`CppTarget`、`Px4Target`
-- [编译产物](/api/core/artifacts/index)：`_save`、`open`、`_read_program`、`_read_target` 与 artifact 元数据
+- [编译产物](/api/core/artifacts/index)：`save`、`open`、`read_program`、`read_target`、`read_project` 与 artifact 元数据
 - [代码生成接口](/api/core/codegen/index)：`ResourceMap`、`BackendCapabilityError`
 - [运行期与变量视图](/api/core/runtime/index)：`NativeModel`、`BatchModel`、`BatchVariableView`
 - [算子契约](/api/core/model/operators)：`OperatorDefinition`、`TensorSpec`、`AttributeSpec`；[提供者](/api/core/operators/)：`BackendImplementation`、`register`

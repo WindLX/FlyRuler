@@ -131,7 +131,7 @@ def test_export_px4_module_generates_external_module_layout(tmp_path: Path) -> N
     module_dir = output_dir / "src" / "modules" / "flyruler_demo"
     root_cmake = output_dir / "CMakeLists.txt"
     module_cmake = module_dir / "CMakeLists.txt"
-    module_cpp = module_dir / "flyruler_demo.cpp"
+    module_cpp = module_dir / "flyruler_demo_main.cpp"
 
     assert project.target == "px4_module"
     assert root_cmake.exists()

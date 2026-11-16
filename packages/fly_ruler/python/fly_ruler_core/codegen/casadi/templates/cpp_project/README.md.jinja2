@@ -16,6 +16,29 @@ Use `FlyRulerModel` from `include/flyruler_model.hpp`.
 
 The generated wrapper exposes `continuous`, `constrain`, `observe`, and `discrete` functions with flat vector pointers. Model settings, vector layout, defaults and execution contracts are described in `flyruler_model.json`. Build-specific details are in `metadata/model_info.json`.
 
+### Settings and initialization
+
+```cpp
+FlyRulerModel model(flyruler::LoadDefaults{});
+std::array<double, FlyRulerModel::N_X> x{};
+std::array<double, FlyRulerModel::N_XD> xd{};
+std::array<double, FlyRulerModel::N_P> p{};
+model.initialize(x, xd, p);
+const double dt = FlyRulerModel::settings().dt;
+```
+
+`settings()`, `layout()`, `execution()` and `generation()` return read-only model facts with library lifetime. They require no instance, resources or JSON parser. `variable(flyruler::VariableSpace::x, "Root.plant::state")` looks up the full path within one space; use your model's actual path from `layout()`.
+
+`LoadDefaults{}` explicitly loads defaults at construction. The existing default constructor loads numerical resources only; a model with only initialization data still supports raw numerical calls without a sidecar file. `initialize` raises `std::logic_error` if required defaults were not loaded; it never silently uses zeros or reads a file during execution.
+
+`initialize(space, buffer)` initializes x, xd or p separately. Missing defaults become positive zero; explicit defaults preserve row-major matrix order and signed zero. Initialization does not normalize manifold states, advance time or commit a simulation step. Each call writes caller-owned buffers; changing one instance's buffers cannot modify the saved defaults.
+
+`flyruler::Buffer` and `ConstBuffer` are non-owning pointer/length views and accept `std::array`. All numerical methods have length-checked view overloads; existing raw-pointer overloads are unchecked. Unknown spaces/paths raise `std::out_of_range`; incorrect lengths or initialization of another space raise `std::invalid_argument` before execution. Empty spaces accept empty views. Keep buffers alive and do not overlap numerical inputs/outputs.
+
+For a named matrix, use `layout().space(flyruler::VariableSpace::p).read(path, p)` or `.set(path, p, value)`. Slices are flat row-major values; logical dtype/shape/unit/manifold metadata remain on the variable. Physical numerical buffers always contain doubles, including Bool variables/effects.
+
+Each model instance owns its CasADi handles and workspace behind a private implementation, allocated at construction. Use one instance per execution thread. Valid initialization/query/numerical calls do not allocate, parse JSON or load resources. The caller advances simulation time explicitly using the model dt.
+
 ## Generated C sources
 
 `generated/units/plan.json` lists the computation and data units compiled by CMake.
@@ -25,12 +48,12 @@ Cross-unit IPO is disabled by default. `generated/combined.c` remains a single-u
 
 ## Read-only resources
 
-Resource mode: `{{ RESOURCE_MODE }}`. Models with no fixed resources need no resource adapter.
+Resource mode: `{{ RESOURCE_MODE }}`. Fixed mathematical arrays and explicit nonzero defaults share this package. Models with neither need no resource adapter.
 
 - `external_npz`: C++ loads and validates `native_resources.npz` once. CMake copies it next to the built library/executable; deploy it next to your executable, or construct `FlyRulerModel(resource_path)` with its explicit location. Paths are not resolved from the current working directory.
 - `embedded`: build-time `resources/native_resources.bin` is converted with the target objcopy into a 64-byte-aligned read-only object. The linked program needs no sidecar data file and does not link the NPZ reader.
 
-Resource packages belong to this model; do not replace them with a different table. User parameters remain ordinary mutable `p` inputs.
+Resource packages belong to this model; do not replace them with a different table. The package supplies parameter defaults only; parameters remain ordinary mutable `p` inputs.
 
 ## Floating-point policy
 

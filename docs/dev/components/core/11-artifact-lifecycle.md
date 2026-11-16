@@ -134,6 +134,8 @@ artifacts.save(model.program, output_dir="saved-program")
 
 仅 CasADi `TargetProgram` 可以直接复用保存函数图。选中图没有活资源，且没有元素数大于零的固定 literal 载荷时，导出不重新解析表达式，也不要求原算子提供者。存在这些载荷时，native 资源绑定需要重新 lowering，仍须注册匹配提供者并满足 `codegen` 能力。native `TargetProgram` 不属于这条图复用入口。复用目标的有效裁切选择与实际 Block 表示；不重新解释历史 auto 策略或原请求。工程从来源模型程序写入规范模型源闭包，生成 C 时消费已有函数图，不绑定数值 runtime。图中实际外部函数若不能生成 C，仍由 CasADi 发射器报错。
 
+工程生成先固定 `ProjectDescription`，再把同一描述用于编译进库的 C++ 元数据和产物 JSON，发布编排不重建另一份决策。初始化数据扩展目标资源包，不改变模型身份、原资源前缀或图函数输入。生成的 smoke 显式 initialize 后调用离散入口，Python 对照也使用同一模型初值。
+
 `artifacts/project.py` 定义 `SourceProject(program, description, artifact)` 与 `ProjectDescription`。模型从交付工程自身闭包恢复，资产不指向原缓存。工程描述固定实际名称、库目标、PX4 模块名、构建系统、CMake/C++ 要求、资源和浮点方式、执行契约、优化和 Block 决策，以及生成器/CasADi 版本和复用图来源；不把导出机 Python ABI 当作部署 ABI。
 
 `artifacts.read_project(path)` 校验 `source_project_version=1`、模型格式、执行契约和库存，返回正式工程对象；不导入 codegen、CasADi/JAX 或原提供者，不调用 CMake，不改写文件。`compilation_report` 从路径恢复时为 `None`。`output_dir` 来自 `artifact.path`，`build_hint` 按当前位置派生，README 只使用相对目录。

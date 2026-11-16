@@ -99,3 +99,13 @@ CasADi 流以 MX 短路条件调用包裹积分图，并在 SX 组合中保留�
 | batch/native ABI | `cd packages/fly_ruler && just test-python-one tests/core/test_runtime_batch.py` |
 
 Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教程可参考[运行模型](../../../guide/components/core/04-run.md)与[表达式教程](../../../guide/components/core/02-expressions.md)。
+
+## C++ 模型事实与初始化
+
+`codegen/casadi/_project_model.py` 从 `ModelProgram` 和同一份有效 `ProjectDescription` 生成静态 C++ 表。`flyruler_model_types.hpp` 定义非拥有 `ArrayView`、变量与调用契约类型，`FlyRulerModel::settings/layout/execution/generation` 返回库生命周期内的 const 引用。查询不解析部署 JSON；单位、UTF-8 说明、逻辑 dtype、形状、默认值标记和流形表示与 Python 布局一致。状态配对引用静态变量表中的存储和切空间条目；路径查找始终由空间限定。
+
+初始化消费 `program.initialization.defaults`，不自行解释默认值。显式非零值追加到既有 native 资源存储，保留内核资源前缀和原图输入维数；包装层可以拥有初始化数据而内核没有资源参数。缺省和全正零切片由 fill 补齐，负零保持原位模式。`LoadDefaults` 构造入口经 external_npz/embedded 适配器装入初值；默认构造保留原数值资源条件，不因新增初值功能要求原指针调用者部署侧文件。缺少必需初值的 initialize 明确失败，initialize 仅复制到调用者缓冲区，不投影状态、不推进时间。
+
+工作数组、内存句柄和资源所有者放在私有 `Impl` 中，公开头文件不包含 CasADi C 头。构造阶段分配，数值阶段复用。带长度视图的重载在进入原始指针接口前核对全部形状；三空间初始化先检查全部长度，失败时不部分重置。指针入口保持原契约，不额外推断长度或允许原地输入输出别名。
+
+真实 CMake 回归通过同一个 C++ 消费者查询事实、初始化、按路径读写与调用数值入口，再和 Python 比对。覆盖两资源模式、无内核资源但有初值、空空间、大默认值、非单位四元数初态、Bool 诊断、有符号零、UTF-8／NUL 说明、边界错误、实例隔离和有效调用的分配计数。

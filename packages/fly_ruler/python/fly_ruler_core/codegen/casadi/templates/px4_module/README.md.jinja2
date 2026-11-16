@@ -24,7 +24,7 @@ The generated module is `modules__{{ MODULE_NAME }}` and exports:
 {{ MODULE_NAME }} stop
 ```
 
-The module intentionally does not choose a uORB controller interface for you. Edit `src/modules/{{ MODULE_NAME }}/{{ MODULE_NAME }}.cpp` and connect the generated `FlyRulerModel` step function to the PX4 topics appropriate for your controller level.
+The module intentionally does not choose a uORB controller interface for you. Edit `src/modules/{{ MODULE_NAME }}/{{ MODULE_NAME }}_main.cpp` and connect the generated `FlyRulerModel` step function to the PX4 topics appropriate for your controller level.
 
 ## Generated C sources
 

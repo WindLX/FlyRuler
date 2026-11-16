@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from fly_ruler_core.artifacts.project import _SOURCE_PROJECT_VERSION, SourceProject
 from fly_ruler_core.artifacts.store import _ArtifactStore
@@ -168,6 +168,7 @@ def export(
             analysis=analysis,
             casadi_block_plan=decisions,
             reporter=reporter,
+            source_target_key=source_graph_key,
         )
 
     artifact, report = _publish_project(
@@ -304,20 +305,6 @@ def _publish_project(
                     draft = emit(stage, key, reporter)
                     report = draft.report
                     metadata.update(draft.metadata)
-                    from fly_ruler_core.artifacts.optimization import OptimizationReport
-
-                    metadata["optimization"] = asdict(
-                        OptimizationReport._from_analysis(
-                            program.analysis, enabled=options.prune_unused
-                        )
-                    )
-                    project = dict(cast("dict[str, object]", metadata["project"]))
-                    project.update(
-                        generator_version=importlib.metadata.version("fly-ruler"),
-                        casadi_version=importlib.metadata.version("casadi"),
-                        source_target_key=source_graph_key,
-                    )
-                    metadata["project"] = project
                     from fly_ruler_core.artifacts.codec import _project_description
 
                     _project_description(program, metadata)

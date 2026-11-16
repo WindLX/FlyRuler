@@ -1,0 +1,146 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <stdexcept>
+#include <string_view>
+#include <type_traits>
+
+namespace flyruler {
+
+// Non-owning views. The caller keeps buffers alive; metadata views have library lifetime.
+template<class T> class ArrayView {
+public:
+    constexpr ArrayView() noexcept : data_(nullptr), size_(0) {}
+    constexpr ArrayView(T* data, std::size_t size) : data_(data), size_(size) {
+        if (size && !data) throw std::invalid_argument("nonempty view requires data");
+    }
+    template<class U, std::size_t N, std::enable_if_t<std::is_convertible_v<U*, T*>, int> = 0>
+    constexpr ArrayView(std::array<U, N>& data) : ArrayView(data.data(), N) {}
+    template<class U, std::size_t N, std::enable_if_t<std::is_convertible_v<const U*, T*>, int> = 0>
+    constexpr ArrayView(const std::array<U, N>& data) : ArrayView(data.data(), N) {}
+    template<class U, std::enable_if_t<std::is_convertible_v<U*, T*>, int> = 0>
+    constexpr ArrayView(ArrayView<U> data) : ArrayView(data.data(), data.size()) {}
+    constexpr T* data() const noexcept { return data_; }
+    constexpr std::size_t size() const noexcept { return size_; }
+    constexpr T* begin() const noexcept { return data_; }
+    constexpr T* end() const noexcept { return size_ ? data_ + size_ : data_; }
+    T& operator[](std::size_t index) const {
+        if (index >= size_) throw std::out_of_range("view index");
+        return data_[index];
+    }
+    ArrayView slice(std::size_t start, std::size_t count) const {
+        if (start > size_ || count > size_ - start) throw std::out_of_range("view slice");
+        return {start ? data_ + start : data_, count};
+    }
+private:
+    T* data_;
+    std::size_t size_;
+};
+// Explicit constructor tag: load initialization data before entering realtime calls.
+struct LoadDefaults {};
+
+using Buffer = ArrayView<double>;
+using ConstBuffer = ArrayView<const double>;
+
+enum class VariableSpace { none, x, xdot, xd, u, p, y, effects };
+
+struct ModelSettings {
+    double dt;                       // Seconds; finite and positive.
+    std::string_view integrator;     // Canonical integration method.
+    std::string_view so3_integrator;
+};
+
+struct VariableInfo {
+    VariableSpace space;
+    std::string_view name, path, kind;
+    ArrayView<const std::size_t> shape; // Row-major logical shape.
+    std::size_t start, size;
+    std::string_view dtype, unit, description; // Logical dtype; buffers store double.
+    bool has_default;
+    std::string_view manifold, representation; // Empty means no declaration.
+};
+struct StatePairInfo { const VariableInfo* storage; const VariableInfo* tangent; };
+
+struct VariableSpaceLayout {
+    VariableSpace id;
+    std::string_view kind;
+    std::size_t total_size;
+    ArrayView<const VariableInfo> variables;
+    const VariableInfo& variable(std::string_view path) const {
+        for (const auto& info : variables) if (info.path == path) return info;
+        throw std::out_of_range("unknown variable path in space");
+    }
+    ConstBuffer read(std::string_view path, ConstBuffer values) const {
+        if (values.size() != total_size) throw std::invalid_argument("space buffer size");
+        const auto& info = variable(path);
+        return values.slice(info.start, info.size);
+    }
+    void set(std::string_view path, Buffer values, ConstBuffer value) const {
+        if (values.size() != total_size) throw std::invalid_argument("space buffer size");
+        const auto& info = variable(path);
+        if (value.size() != info.size) throw std::invalid_argument("variable value size");
+        if (info.size) std::copy(value.begin(), value.end(), values.data() + info.start);
+    }
+};
+struct ModelLayout {
+    std::string_view name;
+    ArrayView<const std::string_view> execution_order;
+    ArrayView<const VariableSpaceLayout> spaces;
+    ArrayView<const StatePairInfo> state_pairs;
+    const VariableSpaceLayout& space(VariableSpace id) const {
+        for (const auto& value : spaces) if (value.id == id) return value;
+        throw std::out_of_range("unknown variable space");
+    }
+};
+
+struct ArgumentContract {
+    std::string_view name;
+    VariableSpace space; // none denotes time/duration rather than a vector space.
+    ArrayView<const std::size_t> shape, shared_shape;
+    bool accepts_shared_shape;
+    std::string_view dtype, unit;
+};
+struct EntryContract {
+    std::string_view name;
+    bool available;
+    std::string_view symbol;
+    ArrayView<const ArgumentContract> arguments, results;
+    std::string_view time_semantics, duration_constraint;
+};
+struct ExecutionContract {
+    ArrayView<const EntryContract> entries;
+    const EntryContract& entry(std::string_view name) const {
+        for (const auto& value : entries) if (value.name == name) return value;
+        throw std::out_of_range("unknown execution entry");
+    }
+};
+struct ExpressionRoot { std::string_view block_path, kind, name; };
+struct EntryOptimization {
+    std::string_view entry, strategy;
+    std::size_t total;
+    ArrayView<const ExpressionRoot> roots;
+    std::size_t retained() const noexcept { return roots.size(); }
+};
+struct OptimizationReport {
+    bool enabled;
+    ArrayView<const ExpressionRoot> removed_roots;
+    ArrayView<const EntryOptimization> entries;
+};
+struct BlockRepresentation {
+    std::string_view path, mode, source, reason;
+    int cost, budget; // cost == -1 means unknown.
+    bool pruned;
+};
+struct GenerationInfo {
+    std::string_view program_key, plan_key, project_key;
+    std::string_view kind, name, library_target, module_name, build_system, cmake_minimum;
+    int cxx_standard;
+    std::string_view resource_mode, denormal_mode;
+    int resource_abi_version;
+    std::string_view generator_version, casadi_version, source_target_key;
+    OptimizationReport optimization;
+    ArrayView<const BlockRepresentation> block_decisions;
+};
+} // namespace flyruler

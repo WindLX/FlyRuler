@@ -116,8 +116,8 @@ exe = path / "build" / (project.description.name + "_smoke")
 result = subprocess.run([str(exe)], check=True, capture_output=True, text=True)
 values = {row.split()[0]: [float(v) for v in row.split()[1:]]
           for row in result.stdout.splitlines()}
-assert abs(values["x_next"][0] - 0.02) < 1e-12, values
-assert abs(values["y"][0] - 0.02) < 1e-12, values
+assert abs(values["x_next"][0] - 1.52) < 1e-12, values
+assert abs(values["y"][0] - 6.52) < 1e-12, values
 """
     subprocess.run(
         [sys.executable, "-c", script, str(moved)],

@@ -1,0 +1,325 @@
+"""通过真实 C++ 程序核对模型设置、布局、初始化和执行契约。"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from dataclasses import asdict
+from pathlib import Path
+
+import fly_ruler_core as fr
+import numpy as np
+import pytest
+
+
+@fr.block
+def Plant() -> None:
+    x = fr.state("x", 2, default=[1.5, -2.0], unit="m")
+    missing = fr.state("missing", 1)
+    q = fr.state(
+        "q",
+        4,
+        default=[2.0, 0.0, 0.0, 0.0],
+        manifold="SO3",
+    )
+    memory = fr.dstate("memory", 2, default=[3.0, 4.0])
+    matrix = fr.param(
+        "matrix", default=[[1.0, 2.0], [3.0, 4.0]], description="矩阵🚀\x00gain"
+    )
+    sign = fr.param("sign", default=[-0.0])
+    table = fr.resource.interpolator("table", [[0.0, 1.0]], [1.0, 2.0])
+    fr.dynamics(
+        {x: matrix @ x, missing: table(x[0]), q: fr.math.vector([0.0, 0.0, 0.5])}
+    )
+    fr.next_step({memory: memory + 1.0})
+    fr.output("value", x[0] + memory[0] + sign)
+    fr.effect("positive", x[0] > 0.0, description="位移为正")
+
+
+@fr.system
+def System() -> None:
+    plant = Plant("plant")
+    fr.export(value=plant.value)
+
+
+def _build_inspection(
+    project, *, driver: str = "inspect.cpp", remove_resources: bool = False
+) -> dict:
+    root = project.output_dir
+    if project.description.kind == "px4_module":
+        module = root / "src/modules" / project.description.module_name
+        root = root / "host-wrapper-check"
+        root.mkdir()
+        # Build the shared generated wrapper, not the PX4-specific main/board code.
+        (root / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.20)\n"
+            "project(wrapper_check LANGUAGES C CXX)\n"
+            "set(CMAKE_CXX_STANDARD 17)\n"
+            f"add_library({project.description.library_target} STATIC "
+            f'"{module}/flyruler_model.cpp" "{module}/generated/combined.c")\n'
+            f"target_include_directories({project.description.library_target} PUBLIC "
+            f'"{module}" "{module}/generated" "{module}/third_party/casadi/include")\n'
+            f"set(FR_RESOURCE_MODE {project.description.resource_mode})\n"
+            f'include("{module}/resources/resources.cmake")\n'
+            f"flyruler_resources({project.description.library_target})\n"
+        )
+    shutil.copyfile(
+        Path(__file__).parent / "data/cpp-model-contract" / driver,
+        root / "inspect.cpp",
+    )
+    with (root / "CMakeLists.txt").open("a") as stream:
+        stream.write(
+            "\nadd_executable(inspect inspect.cpp)\n"
+            "target_link_libraries(inspect PRIVATE "
+            f"{project.description.library_target})\n"
+        )
+    if project.description.entries["observe"].available:
+        with (root / "CMakeLists.txt").open("a") as stream:
+            stream.write(
+                "target_compile_definitions(inspect PRIVATE TEST_HAS_OBSERVE)\n"
+            )
+    build = root / "build"
+    for command in (
+        ["cmake", "-S", str(root), "-B", str(build), "-DCMAKE_BUILD_TYPE=Debug"],
+        ["cmake", "--build", str(build), "--target", "inspect", "--parallel", "2"],
+    ):
+        subprocess.run(command, check=True, capture_output=True, text=True)
+    if remove_resources:
+        (build / "native_resources.npz").unlink()
+        (project.output_dir / "resources/native_resources.npz").unlink()
+    result = subprocess.run(
+        [str(build / "inspect")], check=True, capture_output=True, text=True
+    )
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize(
+    ("mode", "kind"),
+    [("external_npz", "cpp"), ("embedded", "cpp"), ("embedded", "px4")],
+)
+def test_cpp_model_facts_and_initialization_match_python(
+    tmp_path: Path, mode: str, kind: str
+) -> None:
+    with fr.build_options(fr.BuildOptions(externalize_threshold=0)):
+        program = fr.compiler.prepare(
+            System.build("Model事实"),
+            settings=fr.ModelSettings(dt=0.02, integrator="rk4"),
+        )
+    generated = fr.compiler.compile(program, target=fr.targets.casadi)
+    model = fr.runtime.bind(generated)
+    project = fr.projects.export(
+        generated,
+        target=(
+            fr.targets.CppTarget(resource_mode=mode)
+            if kind == "cpp"
+            else fr.targets.Px4Target(resource_mode=mode)
+        ),
+        output_dir=tmp_path / "cpp",
+    )
+    actual = _build_inspection(project)
+    assert actual["settings"] == asdict(program.settings)
+    assert actual["name"] == program.name
+    assert actual["order"] == list(program.layout.execution_order)
+    ids = {
+        name: index
+        for index, name in enumerate(
+            ("none", "x", "xdot", "xd", "u", "p", "y", "effects")
+        )
+    }
+    for (key, space), cpp in zip(
+        program.layout.spaces.items(), actual["spaces"], strict=True
+    ):
+        assert (cpp["id"], cpp["kind"], cpp["size"]) == (
+            ids[key],
+            space.kind,
+            space.total_size,
+        )
+        assert cpp["variables"] == [
+            {
+                "name": v.name,
+                "path": v.path,
+                "kind": v.kind,
+                "shape": list(v.dim),
+                "start": v.start,
+                "size": v.size,
+                "dtype": v.dtype,
+                "unit": v.unit,
+                "description": v.description,
+                "has_default": v.has_default,
+                "manifold": v.manifold or "",
+                "representation": v.representation or "",
+            }
+            for v in space.infos
+        ]
+    assert actual["pairs"] == [
+        [pair.storage.path, list(pair.storage.dim), list(pair.tangent.dim)]
+        for pair in program.layout.state_pairs
+    ]
+    cpp_entries = {value["name"]: value for value in actual["entries"]}
+    for name, entry in project.description.entries.items():
+        cpp = cpp_entries[name]
+        assert (
+            cpp["name"],
+            cpp["available"],
+            cpp["symbol"],
+            cpp["time"],
+            cpp["duration"],
+        ) == (
+            name,
+            entry.available,
+            entry.symbol,
+            entry.time_semantics,
+            entry.duration_constraint,
+        )
+        for group, values in (
+            ("arguments", entry.arguments),
+            ("results", entry.results),
+        ):
+            assert cpp[group] == [
+                {
+                    "name": value.name,
+                    "space": ids[value.space or "none"],
+                    "shape": list(value.shape),
+                    "dtype": value.dtype,
+                    "unit": value.unit or "",
+                    "accepts_shared": value.shared_shape is not None,
+                }
+                for value in values
+            ]
+    facts = actual["generation"]
+    description = project.description
+    for key, value in {
+        "kind": description.kind,
+        "name": description.name,
+        "library_target": description.library_target,
+        "resource_mode": description.resource_mode,
+        "denormal_mode": description.denormal_mode,
+        "generator_version": description.generator_version,
+        "casadi_version": description.casadi_version,
+        "source_target_key": description.source_target_key or "",
+        "module_name": description.module_name or "",
+        "cmake_minimum": description.cmake_minimum or "",
+        "build_system": description.build_system,
+        "cxx_standard": description.cxx_standard,
+        "resource_abi_version": description.resource_abi_version,
+    }.items():
+        assert facts[key] == value
+    assert facts["program_key"] == program.program_key
+    assert facts["plan_key"] == program.plan_key
+    assert facts["project_key"] == project.artifact.key
+    report = project.description.optimization
+    assert facts["enabled"] == report.enabled
+    assert facts["removed"] == [
+        [r.block_path, r.kind, r.name] for r in report.removed_roots
+    ]
+    assert facts["entries"] == [
+        [
+            e.entry,
+            e.strategy,
+            e.total,
+            e.retained,
+            [[r.block_path, r.kind, r.name] for r in e.roots],
+        ]
+        for e in report.entries
+    ]
+    assert facts["blocks"] == [
+        [b.path, b.mode, b.source, b.reason, b.cost, b.budget, b.pruned]
+        for b in project.description.block_decisions
+    ]
+    for kind, cpp in zip(("x", "xd", "p"), actual["initial"], strict=True):
+        expected = program.initialization.vector(kind)
+        np.testing.assert_array_equal(cpp, expected)
+        np.testing.assert_array_equal(np.signbit(cpp), np.signbit(expected))
+    arguments = (
+        0.0,
+        model.x.build(),
+        model.xd.build(),
+        model.u.build(),
+        model.p.default(),
+    )
+    np.testing.assert_allclose(
+        actual["xdot"], model.to_numpy(model.continuous_fn(*arguments).xdot).reshape(-1)
+    )
+    for value, expected in zip(
+        actual["step"], model.discrete_fn(*arguments), strict=True
+    ):
+        np.testing.assert_allclose(
+            value, model.to_numpy(expected).reshape(-1), rtol=1e-12, atol=1e-12
+        )
+    np.testing.assert_allclose(
+        actual["observe"], model.to_numpy(model.observe_fn(*arguments)).reshape(-1)
+    )
+    assert actual["allocations"] == 0
+
+
+def test_cpp_empty_spaces_and_initialization_without_kernel_resources(
+    tmp_path: Path,
+) -> None:
+    @fr.system
+    def Empty() -> None:
+        pass
+
+    project = fr.projects.export(
+        fr.compiler.prepare(Empty.build("Empty")),
+        target=fr.targets.CppTarget(),
+        output_dir=tmp_path / "empty",
+    )
+    actual = _build_inspection(project)
+    assert actual["initial"] == [[], [], []]
+    assert actual["allocations"] == 0
+
+
+def test_large_defaults_use_resource_storage_without_source_growth(
+    tmp_path: Path,
+) -> None:
+    sizes = []
+    for count in (8, 8192):
+
+        @fr.block
+        def Memory(count: int = count) -> None:
+            state = fr.dstate("memory", count, default=np.arange(count, dtype=float))
+            fr.next_step({state: state})
+            fr.output("value", state[0])
+
+        @fr.system
+        def Root() -> None:
+            block = Memory("memory")
+            fr.export(value=block.value)
+
+        program = fr.compiler.prepare(Root.build("Defaults"))
+        project = fr.projects.export(
+            program, target=fr.targets.CppTarget(), output_dir=tmp_path / str(count)
+        )
+        sizes.append(
+            project.artifact.file(fr.artifacts.ArtifactFile.WRAPPER_SOURCE)
+            .stat()
+            .st_size
+        )
+        actual = _build_inspection(project)
+        np.testing.assert_array_equal(actual["initial"][1], np.arange(count))
+        np.testing.assert_array_equal(actual["step"][1], np.arange(count))
+        assert actual["allocations"] == 0
+    assert sizes[1] - sizes[0] < 1024
+
+
+def test_raw_numerical_calls_do_not_require_initialization_data(tmp_path: Path) -> None:
+    @fr.block
+    def Plant() -> None:
+        x = fr.state("x", 1, default=[7.0])
+        gain = fr.param("gain", default=[2.0])
+        fr.dynamics({x: gain * x})
+        fr.output("y", x)
+
+    @fr.system
+    def Root() -> None:
+        plant = Plant("plant")
+        fr.export(y=plant.y)
+
+    project = fr.projects.export(
+        fr.compiler.prepare(Root.build("Raw")),
+        target=fr.targets.CppTarget(),
+        output_dir=tmp_path / "raw",
+    )
+    actual = _build_inspection(project, driver="raw.cpp", remove_resources=True)
+    assert actual["raw"] == pytest.approx(1.03)

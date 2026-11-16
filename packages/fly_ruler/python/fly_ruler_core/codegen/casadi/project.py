@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 import json
 import re
 import shutil
@@ -15,6 +16,9 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.artifacts.casadi import CasadiGraph
 from fly_ruler_core.artifacts.generation import BlockRepresentation
+from fly_ruler_core.artifacts.optimization import OptimizationReport
+from fly_ruler_core.artifacts.project import ProjectDescription, _project_metadata
+from fly_ruler_core.artifacts.target import _entry_contracts
 from fly_ruler_core.artifacts.types import ArtifactDraft
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
@@ -22,6 +26,7 @@ from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operation import _CompilationReporter
 from fly_ruler_core.targets import CppTarget, Px4Target
 
+from ._project_model import _cpp_model_values, _initialization_resources
 from .native_lowering import _lower_native_program
 from .native_resources import _emit_resource_adapter
 from .units import _emit_c_units
@@ -40,6 +45,7 @@ def _emit_project(
     analysis: _PythonPlanAnalysis | None,
     casadi_block_plan: tuple[BlockRepresentation, ...],
     reporter: _CompilationReporter,
+    source_target_key: str | None,
 ) -> ArtifactDraft:
     """发射工程目录及 ABI 事实，不管理缓存、锁或交付复制。"""
     description, settings, plan = program.layout, program.settings, program.plan
@@ -81,6 +87,35 @@ def _emit_project(
         function_set,
         analysis=analysis,
         options=options,
+    )
+    has_kernel_resources = resource_plan is not None
+    resource_plan, initial_copies = _initialization_resources(program, resource_plan)
+    project_description = ProjectDescription(
+        kind="cpp_project" if isinstance(target, CppTarget) else "px4_module",
+        name=project_name,
+        library_target=project_name
+        if isinstance(target, CppTarget)
+        else f"modules__{module_name}",
+        module_name=None if isinstance(target, CppTarget) else module_name,
+        build_system="cmake" if isinstance(target, CppTarget) else "px4",
+        cmake_minimum="3.20" if isinstance(target, CppTarget) else None,
+        cxx_standard=17,
+        resource_mode=target.resource_mode,
+        denormal_mode=target.denormal_mode,
+        resource_abi_version=1 if resource_plan is not None else 0,
+        generator_version=importlib.metadata.version("fly-ruler"),
+        casadi_version=importlib.metadata.version("casadi"),
+        source_target_key=source_target_key,
+        entries=_entry_contracts(
+            program,
+            backend="numpy",
+            observe_available=lowered.observe is not None,
+            source_project=True,
+        ),
+        optimization=OptimizationReport._from_analysis(
+            program.analysis, enabled=options.prune_unused
+        ),
+        block_decisions=casadi_block_plan,
     )
     continuous, constrain, discrete = (
         lowered.continuous,
@@ -142,6 +177,7 @@ def _emit_project(
         if lowered.observe is not None
         else 1,
         "HAS_RESOURCES": resource_plan is not None,
+        "HAS_KERNEL_RESOURCES": has_kernel_resources,
         "RESOURCE_MODE": target.resource_mode,
         "C_SOURCES": unit_plan.sources,
         "PROJECT_NAME": project_name,
@@ -166,6 +202,9 @@ def _emit_project(
         "DISC_IW": max(1, unit_plan.workspaces[discrete.name()][2]),
         "DISC_W": max(1, unit_plan.workspaces[discrete.name()][3]),
     }
+    values.update(
+        _cpp_model_values(program, project_description, identity, initial_copies)
+    )
     model_info: dict[str, object] = {
         "resource_mode": target.resource_mode,
         "denormal_mode": target.denormal_mode,
@@ -268,11 +307,19 @@ def _emit_project(
             ),
             (
                 "px4_module/module.cpp.jinja2",
-                module_dir / f"{module_name}.cpp",
+                module_dir / f"{module_name}_main.cpp",
             ),
             ("px4_module/README.md.jinja2", cached_project / "README.md"),
         )
 
+    template_files = (
+        *template_files,
+        (
+            "cpp_project/flyruler_model_types.hpp.jinja2",
+            (include_dir if project_target == "cpp_project" else module_dir)
+            / "flyruler_model_types.hpp",
+        ),
+    )
     resource_root = cached_project if project_target == "cpp_project" else module_dir
     if resource_plan is not None:
         _emit_resource_adapter(
@@ -321,7 +368,8 @@ def _emit_project(
             ArtifactFile.GENERATED_C_HEADER: published_module_dir
             / "generated"
             / "combined.h",
-            ArtifactFile.WRAPPER_SOURCE: published_module_dir / f"{module_name}.cpp",
+            ArtifactFile.WRAPPER_SOURCE: published_module_dir
+            / f"{module_name}_main.cpp",
             ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
             ArtifactFile.DEPLOYMENT_INFO: published_module_dir
             / "metadata"
@@ -341,31 +389,7 @@ def _emit_project(
                 resource_root / "resources" / "native_resources.npz"
             )
 
-    from fly_ruler_core.artifacts.target import _execution_metadata
-
     return ArtifactDraft(
         published_files,
-        {
-            "project": {
-                "kind": project_target,
-                "name": project_name,
-                "library_target": project_name
-                if project_target == "cpp_project"
-                else f"modules__{module_name}",
-                "module_name": None if project_target == "cpp_project" else module_name,
-                "build_system": "cmake" if project_target == "cpp_project" else "px4",
-                "cmake_minimum": "3.20" if project_target == "cpp_project" else None,
-                "cxx_standard": 17,
-                "resource_mode": target.resource_mode,
-                "denormal_mode": target.denormal_mode,
-                "resource_abi_version": 1 if resource_plan is not None else 0,
-            },
-            "execution": _execution_metadata(
-                program,
-                backend="numpy",
-                observe_available=lowered.observe is not None,
-                source_project=True,
-            ),
-            "casadi_blocks": [decision._metadata() for decision in casadi_block_plan],
-        },
+        _project_metadata(project_description, program_key=program.program_key),
     )

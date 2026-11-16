@@ -1,11 +1,8 @@
 #pragma once
 
-#include "combined.h"
-
-#include <array>
-{% if HAS_RESOURCES|default(false) %}
-#include "native_resources.hpp"
-{% endif %}
+#include "flyruler_model_types.hpp"
+#include <memory>
+#include <string>
 
 struct FlyRulerModel {
     static constexpr int N_X = {{ N_X }};
@@ -17,6 +14,7 @@ struct FlyRulerModel {
     static constexpr int N_E = {{ N_E }};
 
     FlyRulerModel();
+    explicit FlyRulerModel(flyruler::LoadDefaults);
 {% if HAS_RESOURCES|default(false) %}
     explicit FlyRulerModel(const std::string& resource_path);
 {% endif %}
@@ -61,31 +59,23 @@ struct FlyRulerModel {
                   double* y,
                   double* effects);
 
-private:
-{% if HAS_RESOURCES|default(false) %}
-    const flyruler::NativeResources resources_;
-{% endif %}
-    int continuous_mem_ = -1;
-{% if HAS_OBSERVE|default(false) %}
-    int observe_mem_ = -1;
-    std::array<const casadi_real*, {{ OBSERVE_ARG }}> observe_arg_{};
-    std::array<casadi_real*, {{ OBSERVE_RES }}> observe_res_{};
-    std::array<casadi_int, {{ OBSERVE_IW }}> observe_iw_{};
-    std::array<casadi_real, {{ OBSERVE_W }}> observe_w_{};
-{% endif %}
-    int constrain_mem_ = -1;
-    int discrete_mem_ = -1;
+    // Read-only model facts have library lifetime; no JSON parsing is required.
+    static const flyruler::ModelSettings& settings() noexcept;
+    static const flyruler::ModelLayout& layout() noexcept;
+    static const flyruler::ExecutionContract& execution() noexcept;
+    static const flyruler::GenerationInfo& generation() noexcept;
+    static const flyruler::VariableInfo& variable(flyruler::VariableSpace space,
+                                                 std::string_view path);
 
-    std::array<const casadi_real*, {{ CONT_ARG }}> continuous_arg_{};
-    std::array<casadi_real*, {{ CONT_RES }}> continuous_res_{};
-    std::array<casadi_int, {{ CONT_IW }}> continuous_iw_{};
-    std::array<casadi_real, {{ CONT_W }}> continuous_w_{};
-    std::array<const casadi_real*, {{ CONSTRAIN_ARG }}> constrain_arg_{};
-    std::array<casadi_real*, {{ CONSTRAIN_RES }}> constrain_res_{};
-    std::array<casadi_int, {{ CONSTRAIN_IW }}> constrain_iw_{};
-    std::array<casadi_real, {{ CONSTRAIN_W }}> constrain_w_{};
-    std::array<const casadi_real*, {{ DISC_ARG }}> discrete_arg_{};
-    std::array<casadi_real*, {{ DISC_RES }}> discrete_res_{};
-    std::array<casadi_int, {{ DISC_IW }}> discrete_iw_{};
-    std::array<casadi_real, {{ DISC_W }}> discrete_w_{};
+    // Explicit initialization, not a simulation checkpoint or a hidden state reset.
+    void initialize(flyruler::Buffer x, flyruler::Buffer xd, flyruler::Buffer p) const;
+    void initialize(flyruler::VariableSpace space, flyruler::Buffer values) const;
+{% for entry in CHECKED_ENTRIES %}
+    // Checked views/arrays overload; raw-pointer overloads retain the existing ABI.
+    void {{ entry.name }}(double t, flyruler::ConstBuffer x, flyruler::ConstBuffer xd,
+        flyruler::ConstBuffer u, flyruler::ConstBuffer p{% for output in entry.outputs %}, flyruler::Buffer out_{{ output.name }}{% endfor %});
+{% endfor %}
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };

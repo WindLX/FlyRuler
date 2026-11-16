@@ -223,15 +223,14 @@ def _cpp_project_check(model, work: Path) -> dict[str, object]:
         )
     if not np.isfinite(x_next).all() or not np.isfinite(y).all():
         raise AssertionError(f"C++ smoke output is non-finite: {result.stdout!r}")
-    # C++ smoke 显式零初始化全部调用向量；Python 对照采用同一组输入，
-    # 不把变量视图的默认初态误当成 C ABI 的隐式初始化行为。
+    # C++ smoke 显式调用 initialize；Python 对照使用同一份模型初值。
     runtime = model.backend.runtime_factory()
     expected_x, _expected_xd, expected_y, _expected_effects = model.discrete_fn(
         0.0,
-        runtime.zeros((model.n_x,)),
-        runtime.zeros((model.n_xd,)),
+        model.x.build(),
+        model.xd.build(),
         runtime.zeros((model.n_u,)),
-        runtime.zeros((model.n_p,)),
+        model.p.default(),
     )
     np.testing.assert_allclose(
         x_next,

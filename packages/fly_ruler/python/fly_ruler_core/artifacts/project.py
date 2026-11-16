@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
@@ -110,3 +110,36 @@ class SourceProject:
         return "make px4_sitl EXTERNAL_MODULES_LOCATION=" + shlex.quote(
             str(self.output_dir)
         )
+
+
+def _project_metadata(
+    description: ProjectDescription, *, program_key: str
+) -> dict[str, object]:
+    """把同一份有效工程事实投影给模板和产物，不再由发布编排重组决策。"""
+    return {
+        "target": description.kind,
+        "project": {
+            "kind": description.kind,
+            "name": description.name,
+            "library_target": description.library_target,
+            "module_name": description.module_name,
+            "build_system": description.build_system,
+            "cmake_minimum": description.cmake_minimum,
+            "cxx_standard": description.cxx_standard,
+            "resource_mode": description.resource_mode,
+            "denormal_mode": description.denormal_mode,
+            "resource_abi_version": description.resource_abi_version,
+            "generator_version": description.generator_version,
+            "casadi_version": description.casadi_version,
+            "source_target_key": description.source_target_key,
+        },
+        "prune_unused": description.optimization.enabled,
+        "optimization": asdict(description.optimization),
+        "casadi_blocks": [asdict(item) for item in description.block_decisions],
+        "execution": {
+            "program_key": program_key,
+            "entries": {
+                name: asdict(entry) for name, entry in description.entries.items()
+            },
+        },
+    }

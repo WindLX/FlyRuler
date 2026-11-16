@@ -85,6 +85,17 @@ class _NativeResourcePlan:
         self._size = offset + array.size
         return entry
 
+    def copy_unsealed(self) -> "_NativeResourcePlan":
+        """复制存储布局以追加工程初值，既有内核的资源前缀和符号不变。
+
+        原图继续读取原前缀，新增条目仅供包装层初始化；不修改已生成的数学图。
+        """
+        result = _NativeResourcePlan()
+        result.entries = list(self.entries)
+        result._arrays = list(self._arrays)
+        result._size = self._size
+        return result
+
     def seal(self) -> None:
         """确定不可再增长的低层输入尺寸。"""
         if not self._sealed:

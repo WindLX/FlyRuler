@@ -25,4 +25,4 @@ C++ continuous/discrete/constrain/observe/flow 与 Python 语义对齐。flow(t0
 
 ## 当前下一步
 
-等待 C 完成；复用现有积分数学，不改积分公式。
+C（IM-315）已完成，依赖已就绪；等待下一轮启动，复用既有积分数学，不改积分公式。
