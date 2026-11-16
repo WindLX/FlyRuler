@@ -13,16 +13,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import casadi as ca
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core.artifacts import TargetDescription, TargetKind
 from fly_ruler_core.model.description import (
     ModelDescription,
@@ -81,18 +73,18 @@ def SpringMassSystem() -> None:
 def run(output: Path) -> None:
     """编译 CasADi 模型，并逐一展示变量视图与执行契约。"""
     # #region 04-run-2
-    program = compiler.prepare(
+    program = fr.compiler.prepare(
         SpringMassSystem.build("Root"),
-        settings=ModelSettings(integrator="rk4", dt=0.01),
-        context=OperationContext(store=output / "cache"),
+        settings=fr.ModelSettings(integrator="rk4", dt=0.01),
+        context=fr.OperationContext(store=output / "cache"),
     )
-    target_program = compiler.compile(
+    target_program = fr.compiler.compile(
         program,
-        target=targets.casadi,
-        options=CompileOptions(),
-        context=OperationContext(store=output / "cache"),
+        target=fr.targets.casadi,
+        options=fr.CompileOptions(),
+        context=fr.OperationContext(store=output / "cache"),
     )
-    model = runtime.bind(target_program)
+    model = fr.runtime.bind(target_program)
     # 变量视图把「命名空间」和「扁平缓冲」两套寻址方式同时暴露出来。
     print(
         f"x keys={model.x.keys}; names={model.x.names}; total_size={model.x.total_size}"
@@ -119,7 +111,7 @@ def run(output: Path) -> None:
     casadi_value: CasadiArray = dm_value
     runtime_input: RuntimeInput[CasadiDMArray] = dm_value
     build_value: BuildValue[CasadiDMArray] = [2.0, -0.5]
-    numpy_value: runtime.NumpyArray = model.to_numpy(dm_value)
+    numpy_value: fr.runtime.NumpyArray = model.to_numpy(dm_value)
     # read 把扁平的 DM 还原成按路径索引的字典，大小应与声明一致。
     x_values = model.x.read(x, by="path")
     assert np.asarray(x_values[state_info.path]).size == state_info.size

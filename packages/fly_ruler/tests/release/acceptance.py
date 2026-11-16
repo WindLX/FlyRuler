@@ -21,7 +21,7 @@ from fly_ruler_core.runtime import jax_config as jax_runtime
 
 
 def _system():
-    from fly_ruler_core import api as fr
+    import fly_ruler_core as fr
 
     @fr.block
     def Plant():
@@ -272,7 +272,7 @@ def _matrix_order_values[ArrayT](
 
 def _matrix_order_acceptance(backends: tuple[str, ...]) -> dict[str, object]:
     import fly_ruler_core as core
-    from fly_ruler_core import api as fr
+    import fly_ruler_core as fr
     from fly_ruler_std.libs.rotation import RotationMatrix
 
     @fr.system
@@ -717,7 +717,7 @@ def main() -> None:
 from fly_ruler_core import runtime
 from fly_ruler_core import targets
 import fly_ruler_core as core
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 import sys, json, numpy as np
 
 m = runtime.bind(sys.argv[1])

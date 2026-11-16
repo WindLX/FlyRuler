@@ -14,7 +14,7 @@
 
 ```python
 import numpy as np
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core import compiler, runtime, targets
 from fly_ruler_core.codegen import BackendCapabilityError
 ```
@@ -39,7 +39,7 @@ from fly_ruler_core.codegen import BackendCapabilityError
 
 ```python
 import numpy as np
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core import compiler, operators, runtime, targets
 from fly_ruler_core.model.operators import OperatorDefinition, OperatorError, TensorSpec
 ```

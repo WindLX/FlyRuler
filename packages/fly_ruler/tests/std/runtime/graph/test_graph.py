@@ -124,12 +124,13 @@ def test_topology_does_not_require_assets_or_backend(tmp_path: Path) -> None:
         artifacts.open(path).topology()
 
 
-def test_disk_graph_imports_no_numerical_engine(tmp_path: Path) -> None:
+def test_disk_graph_loads_no_backend_after_core_entry(tmp_path: Path) -> None:
     path = artifact(tmp_path / "program")
     source = """
 import importlib.abc
 import json
 import sys
+import fly_ruler_core
 
 class BlockEngines(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path, target=None):
@@ -141,7 +142,7 @@ class BlockEngines(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, BlockEngines())
 from fly_ruler_std.runtime.graph.source import _snapshot
 assert json.loads(_snapshot(ARTIFACT))['name'] == 'Root'
-assert not {'numpy', 'casadi', 'fly_ruler_core._core'} & sys.modules.keys()
+assert not {'casadi', 'jax', 'fly_ruler_core.runtime.providers'} & sys.modules.keys()
 """.replace("ARTIFACT", repr(str(path)))
     result = subprocess.run(
         [sys.executable, "-c", source], capture_output=True, text=True, timeout=10

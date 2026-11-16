@@ -12,15 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
 
@@ -84,7 +76,7 @@ def RootSystem() -> None:
 # #endregion 01-declare-3
 
 
-def show_model[ArrayT](model: runtime.RuntimeInstance[ArrayT]) -> None:
+def show_model[ArrayT](model: fr.runtime.RuntimeInstance[ArrayT]) -> None:
     """用固定输入执行一次，打印输出与 effects。"""
     # 状态初值为零，命令取 [1, 2]，因此 response = 0 + 2*[1, 2] = [2, 4]。
     u = model.u.build({"Root::command": [1.0, 2.0]})
@@ -109,16 +101,16 @@ def run(backend: Literal["casadi", "jax"], artifact_dir: Path) -> None:
     assert GainBlock.description.startswith("跟踪命令的**增益块**。")
     assert RootSystem.description == "组合增益子系统，并计算响应对命令的 Jacobian。"
     # dt 只影响离散函数的时间步；本例不做积分，仅提供一份统一的编译规格。
-    settings = ModelSettings(dt=0.1)
-    options = CompileOptions()
-    context = OperationContext(store=artifact_dir, cache="refresh")
+    settings = fr.ModelSettings(dt=0.1)
+    options = fr.CompileOptions()
+    context = fr.OperationContext(store=artifact_dir, cache="refresh")
     builder = RootSystem.build("Root")
     if backend == "casadi":
-        program = compiler.prepare(builder, settings=settings, context=context)
+        program = fr.compiler.prepare(builder, settings=settings, context=context)
         show_model(
-            runtime.bind(
-                compiler.compile(
-                    program, target=targets.casadi, options=options, context=context
+            fr.runtime.bind(
+                fr.compiler.compile(
+                    program, target=fr.targets.casadi, options=options, context=context
                 )
             )
         )
@@ -127,11 +119,11 @@ def run(backend: Literal["casadi", "jax"], artifact_dir: Path) -> None:
         configure_jax_runtime(
             JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
         )
-        program = compiler.prepare(builder, settings=settings, context=context)
+        program = fr.compiler.prepare(builder, settings=settings, context=context)
         show_model(
-            runtime.bind(
-                compiler.compile(
-                    program, target=targets.jax, options=options, context=context
+            fr.runtime.bind(
+                fr.compiler.compile(
+                    program, target=fr.targets.jax, options=options, context=context
                 )
             )
         )

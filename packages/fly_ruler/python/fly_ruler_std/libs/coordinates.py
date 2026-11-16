@@ -7,7 +7,7 @@ SI：速度用 m/s、角度用 rad；地理坐标字段 `[lat, lon, alt]` 中经
 
 from __future__ import annotations
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core.api.types import Signal
 
 __all__ = [
@@ -40,7 +40,7 @@ def body_vel_to_aero(uvw: Signal) -> tuple[Signal, Signal, Signal]:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import body_vel_to_aero
 
         @fr.block
@@ -74,7 +74,7 @@ def body_vel_to_aero_regularized(
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import body_vel_to_aero_regularized
 
         @fr.block
@@ -111,7 +111,7 @@ def horizontal_velocity_direction(
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import horizontal_velocity_direction
 
         @fr.block
@@ -138,7 +138,7 @@ def aero_to_body_vel(v_tas: Signal, alpha: Signal, beta: Signal) -> Signal:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import aero_to_body_vel
 
         @fr.block
@@ -189,7 +189,7 @@ def ned_position_to_geodetic(pos_ned: Signal, ref_lla: Signal) -> Signal:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import ned_position_to_geodetic
 
         @fr.block
@@ -230,7 +230,7 @@ def geodetic_to_ned_position(lla: Signal, ref_lla: Signal) -> Signal:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import geodetic_to_ned_position
 
         @fr.block
@@ -275,7 +275,7 @@ def ned_to_body(q_bn: Signal, v_ned: Signal) -> Signal:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import ned_to_body
 
         @fr.block
@@ -306,7 +306,7 @@ def body_to_ned(q_bn: Signal, v_body: Signal) -> Signal:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.coordinates import body_to_ned
 
         @fr.block

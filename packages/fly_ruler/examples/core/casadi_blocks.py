@@ -13,17 +13,8 @@ import argparse
 from pathlib import Path
 
 import casadi as ca
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core.codegen.options import CasadiOptions
 
 
@@ -59,14 +50,14 @@ def run(output: Path) -> None:
     default_policy = CasadiOptions()
     overridden = CasadiOptions(overrides={"Root.matrix": "sx"})
     for config in (default_policy, overridden):
-        settings = ModelSettings()
-        options = CompileOptions(casadi=config)
-        context = OperationContext(store=output / "cache")
-        program = compiler.prepare(source, settings=settings, context=context)
-        target_program = compiler.compile(
-            program, target=targets.casadi, options=options, context=context
+        settings = fr.ModelSettings()
+        options = fr.CompileOptions(casadi=config)
+        context = fr.OperationContext(store=output / "cache")
+        program = fr.compiler.prepare(source, settings=settings, context=context)
+        target_program = fr.compiler.compile(
+            program, target=fr.targets.casadi, options=options, context=context
         )
-        model = runtime.bind(target_program)
+        model = fr.runtime.bind(target_program)
         assert model.compilation_report is not None
         for event in model.compilation_report.events:
             if event.stage == "casadi_block":
@@ -86,10 +77,10 @@ def run(output: Path) -> None:
         value, jac = evaluate(u)
         np.testing.assert_allclose(value, np.sin([0.1, 0.2, 0.3])[:, None])
         np.testing.assert_allclose(jac, np.diag(np.cos([0.1, 0.2, 0.3])))
-    saved = artifacts.save(
+    saved = fr.artifacts.save(
         models[-1].target_program, output_dir=output / "saved", overwrite=True
     )
-    restored = runtime.bind(saved)
+    restored = fr.runtime.bind(saved)
     assert restored.compilation_report is not None
     assert any(e.stage == "casadi_block" for e in restored.compilation_report.events)
 

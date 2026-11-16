@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import fly_ruler_core as fr
 import numpy as np
 import pytest
 from fly_ruler_core import OperationContext, artifacts, compiler, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_std.runtime.record import Loader, Recorder
 
 

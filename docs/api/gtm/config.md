@@ -10,7 +10,7 @@ FlyRuler GTM 模型的配置对象。
 
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
-| [`Mode`](components/aero.md#mode) | 类 | [fr_gtm.components.aero](components/aero.md) |
+| [`Mode`](#mode) | 类 | 本页 |
 | [`AircraftConfig`](#aircraftconfig) | 类 | 本页 |
 | [`ActuatorConfig`](#actuatorconfig) | 类 | 本页 |
 | [`GTMConfig`](#gtmconfig) | 类 | 本页 |
@@ -24,6 +24,67 @@ FlyRuler GTM 模型的配置对象。
 | [`WindConfig`](components/wind.md#windconfig) | 类 | [fr_gtm.components.wind](components/wind.md) |
 
 ## 定义
+
+<a id="mode"></a>
+
+### `Mode`
+
+```python
+class Mode(str, Enum)
+```
+
+GTM 襟翼与起落架气动构型。
+
+**属性**
+
+| 名称                             | 类型 | 说明                           |
+| -------------------------------- | ---- | ------------------------------ |
+| <code>NORMAL</code>              | —    | 光洁构型，无襟翼、起落架收起。 |
+| <code>HALF_FLAP_GEAR_UP</code>   | —    | 半襟翼、起落架收起。           |
+| <code>FULL_FLAP_GEAR_UP</code>   | —    | 全襟翼、起落架收起。           |
+| <code>FULL_FLAP_GEAR_DOWN</code> | —    | 全襟翼、起落架放下。           |
+
+<a id="mode-normal"></a>
+
+#### `NORMAL`
+
+```python
+NORMAL = 'normal'
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:30`
+
+<a id="mode-half_flap_gear_up"></a>
+
+#### `HALF_FLAP_GEAR_UP`
+
+```python
+HALF_FLAP_GEAR_UP = '0.5_flap_gear_up'
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:31`
+
+<a id="mode-full_flap_gear_up"></a>
+
+#### `FULL_FLAP_GEAR_UP`
+
+```python
+FULL_FLAP_GEAR_UP = '1_flap_gear_up'
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:32`
+
+<a id="mode-full_flap_gear_down"></a>
+
+#### `FULL_FLAP_GEAR_DOWN`
+
+```python
+FULL_FLAP_GEAR_DOWN = '1_flap_gear_down'
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:33`
+
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:20`
 
 <a id="aircraftconfig"></a>
 

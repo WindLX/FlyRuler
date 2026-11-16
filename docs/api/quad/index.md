@@ -11,7 +11,7 @@ FlyRuler X 型四旋翼被控对象的公开 API。
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
 | [`ExternalWind`](blocks/wind.md#externalwind) | 函数 | [fr_quad.blocks.wind](blocks/wind.md) |
-| [`GroundContact`](#groundcontact) | 函数 | 本页 |
+| [`GroundContact`](blocks/index.md#groundcontact) | 函数 | [fr_quad.blocks](blocks/index.md) |
 | [`GroundContactConfig`](#groundcontactconfig) | 类 | 本页 |
 | [`GroundContactPointConfig`](#groundcontactpointconfig) | 类 | 本页 |
 | [`MassProperties`](blocks/mass.md#massproperties) | 函数 | [fr_quad.blocks.mass](blocks/mass.md) |
@@ -26,28 +26,6 @@ FlyRuler X 型四旋翼被控对象的公开 API。
 | [`load_config`](config.md#load_config) | 函数 | [fr_quad.config](config.md) |
 
 ## 定义
-
-<a id="groundcontact"></a>
-
-### `GroundContact`
-
-```python
-def GroundContact(cfg: GroundContactConfig) -> None
-```
-
-聚合并配置任意数量的轮、滑橇或着陆接触点。
-
-**参数**
-
-| 名称 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| <code>cfg</code> | <code>GroundContactConfig</code> | <code>—</code> | 地面接触配置，含启用开关、摩擦尺度与接触点列表。 |
-
-> [!NOTE]
->
-> 输入为质心 NED 位置 `position`、机体系速度 `velocity_body`、体到 NED 的 `dcm` 与机体系角速度 `omega_body`。每个接触点实例以配置中的 `name` 命名。导出 `force_body`、`moment_body`、 `penetrations`、`normal_forces`、`longitudinal_forces`、 `lateral_forces` 与 `contact_count`。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_std/blocks/physics/ground_contact.py:331`
 
 <a id="groundcontactconfig"></a>
 

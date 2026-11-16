@@ -101,17 +101,30 @@ def page_path(module: Module) -> Path:
     return path.with_suffix(".md")
 
 
-def defining_module(module: Module, name: str) -> str | None:
-    """Return the dotted path of the module that defines an exported name."""
+def defining_module(module: Module, name: str, documented: dict[str, Module]) -> str:
+    """Find the reference page that owns an export's detailed contract.
+
+    Follow public re-exports only when the destination documents the same name.
+    A private implementation or an external package leaves the contract on the
+    last public page, rather than linking to a missing anchor.
+    """
+    owner = module
     member = module.members[name]
     if isinstance(member, Module):
         return member.path
-    target = member.target if isinstance(member, Alias) else member
-    if isinstance(target, Module):
-        return target.path
-    if target is not None and target.module is not None:
-        return target.module.path
-    return None
+    while isinstance(member, Alias):
+        target = member.target
+        if isinstance(target, Module):
+            return target.path
+        path = member.target_path.rpartition(".")[0]
+        if path not in documented or name not in public_names(documented[path]):
+            target = member.final_target
+            path = target.module.path if target.module is not None else ""
+        if path not in documented or name not in public_names(documented[path]):
+            break
+        owner = documented[path]
+        member = owner.members[name]
+    return owner.path
 
 
 def resolved(member: Member) -> Member | None:

@@ -9,9 +9,8 @@
 import argparse
 from pathlib import Path
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_std.runtime import plot
 
 
@@ -43,10 +42,10 @@ def _main() -> None:
     args = parser.parse_args()
 
     dt, steps = 0.1, 50
-    program = compiler.prepare(
-        System.build("Root"), settings=ModelSettings(integrator="euler", dt=dt)
+    program = fr.compiler.prepare(
+        System.build("Root"), settings=fr.ModelSettings(integrator="euler", dt=dt)
     )
-    model = runtime.bind(compiler.compile(program, target=targets.numpy))
+    model = fr.runtime.bind(fr.compiler.compile(program, target=fr.targets.numpy))
     times = np.arange(steps + 1) * dt
     view = plot.View(columns=1)
     panel = view.panel("response", title="一阶响应", x_label="时间 / s", y_label="x")

@@ -10,15 +10,8 @@ import zipfile
 from pathlib import Path
 from time import perf_counter
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.artifacts import ArtifactFile
 
@@ -54,15 +47,17 @@ def main():
         fr.export(y=b.y)
 
     started = perf_counter()
-    compiler_settings = ModelSettings(dt=0.001)
-    compiler_options = CompileOptions()
-    compiler_context = OperationContext(store=args.output / "cache")
-    program = compiler.prepare(
+    compiler_settings = fr.ModelSettings(dt=0.001)
+    compiler_options = fr.CompileOptions()
+    compiler_context = fr.OperationContext(store=args.output / "cache")
+    program = fr.compiler.prepare(
         S.build("Root"), settings=compiler_settings, context=compiler_context
     )
-    native_program = compiler.compile(
+    native_program = fr.compiler.compile(
         program,
-        target=targets.NativeTarget(build=targets.NativeBuildOptions(parallel_jobs=2)),
+        target=fr.targets.NativeTarget(
+            build=fr.targets.NativeBuildOptions(parallel_jobs=2)
+        ),
         options=compiler_options,
         context=compiler_context,
     )

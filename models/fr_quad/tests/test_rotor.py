@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core.api.types import ModelDeclaration, SubsystemHandle
 from fly_ruler_core.runtime.instance import RuntimeInstance
 
@@ -20,10 +19,12 @@ def rotor_config() -> QuadRotorConfig:
 def _compile(ir: ModelDeclaration | SubsystemHandle):
     if not isinstance(ir, ModelDeclaration):
         raise TypeError("expected a top-level system builder")
-    return runtime.bind(
-        compiler.compile(
-            compiler.prepare(ir, settings=ModelSettings(integrator="euler", dt=0.01)),
-            target=targets.numpy,
+    return fr.runtime.bind(
+        fr.compiler.compile(
+            fr.compiler.prepare(
+                ir, settings=fr.ModelSettings(integrator="euler", dt=0.01)
+            ),
+            target=fr.targets.numpy,
         )
     )
 
@@ -192,10 +193,10 @@ class TestQuadRotorAerodynamics:
 
         builder = Sys.build("Root")
         assert isinstance(builder, ModelDeclaration)
-        model = runtime.bind(
-            compiler.compile(
-                compiler.prepare(builder, settings=ModelSettings()),
-                target=targets.casadi,
+        model = fr.runtime.bind(
+            fr.compiler.compile(
+                fr.compiler.prepare(builder, settings=fr.ModelSettings()),
+                target=fr.targets.casadi,
             )
         )
         velocity = ca.SX.sym("velocity", 3)

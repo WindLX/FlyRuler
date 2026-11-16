@@ -52,7 +52,7 @@ Rust 的 `CURRENT_BUILDER` 是线程局部槽位。`begin_system` 设置它，`e
 ## 贯穿例子：一阶 plant 与父级接口
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 
 @fr.block

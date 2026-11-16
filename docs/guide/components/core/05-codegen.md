@@ -179,7 +179,7 @@ native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力�
 from fly_ruler_core import runtime
 
 from fly_ruler_core import artifacts, compiler
-from fly_ruler_core.api import BuildOptions, build_options
+from fly_ruler_core import BuildOptions, build_options
 
 with build_options(BuildOptions(externalize_threshold=256)):
     builder = System.build("Root")

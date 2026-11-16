@@ -6,7 +6,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `python/fly_ruler_core/api/_declarations.py` | 用户可见的声明函数：`input`、`state`、`dstate`、`param`、`output`、`effects`、`jacobian`、`dynamics`、`next_step`、`constrain`、`export`、`connect` |
+| `python/fly_ruler_core/api/_declarations.py` | 用户可见的声明函数：`input`、`state`、`dstate`、`param`、`output`、`effect`、`jacobian`、`dynamics`、`next_step`、`constrain`、`export`、`connect` |
 | `python/fly_ruler_core/api/_definitions.py` | `@fr.block` 与 `@fr.system`：`BlockDefinition`、`ConfiguredBlockDefinition`、`SystemDefinition`、`ConfiguredSystemDefinition` |
 | `python/fly_ruler_core/api/_values.py` | 形状与 dtype 推断：`_normalize_dim`、`_numeric_array`、`_as_signal` |
 

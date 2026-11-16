@@ -52,7 +52,7 @@
 下面故意将三维根输入接到二维块输入，然后重新声明为匹配的二维输入。将导入和片段存为 `connection_error.py`，末尾调用 `_connection()`：
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core import compiler
 from pydantic import BaseModel
 ```

@@ -16,16 +16,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypedDict
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core.api.types import BlockHandle, Signal, SubsystemHandle
 from fly_ruler_core.model.declaration import ModelDeclaration
 from pydantic import BaseModel
@@ -230,18 +222,18 @@ def run(output: Path) -> tuple[dict[str, list[float]], AuthoringEvidence]:
     """把同一份 IR 编译到 CasADi 目标并执行一次，返回数值结果与证据。"""
     declaration, evidence = build_model()
     # refresh策略不复用缓存，产物写入 output/cache，保证每次示例都真编译一遍。
-    program = compiler.prepare(
+    program = fr.compiler.prepare(
         declaration,
-        settings=ModelSettings(),
-        context=OperationContext(store=output / "cache", cache="refresh"),
+        settings=fr.ModelSettings(),
+        context=fr.OperationContext(store=output / "cache", cache="refresh"),
     )
-    target_program = compiler.compile(
+    target_program = fr.compiler.compile(
         program,
-        target=targets.casadi,
-        options=CompileOptions(),
-        context=OperationContext(store=output / "cache", cache="refresh"),
+        target=fr.targets.casadi,
+        options=fr.CompileOptions(),
+        context=fr.OperationContext(store=output / "cache", cache="refresh"),
     )
-    model = runtime.bind(target_program)
+    model = fr.runtime.bind(target_program)
     # 连续函数签名固定为 (t, x, xd, u, p)；纯代数模型没有状态，因此只给输入赋值。
     result = model.continuous_fn(
         0.0,

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core.api.types import Signal
 
 __all__ = [
@@ -54,7 +54,7 @@ def atmos76(altitude: Signal) -> AtmResult:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fly_ruler_std.libs.atmosphere import atmos76
 
         @fr.block

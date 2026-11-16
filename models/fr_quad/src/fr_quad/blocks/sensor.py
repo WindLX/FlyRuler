@@ -1,6 +1,6 @@
 """外部驱动噪声的确定性 19 通道观测向量。"""
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 from fr_quad.config import SensorNoiseConfig
 

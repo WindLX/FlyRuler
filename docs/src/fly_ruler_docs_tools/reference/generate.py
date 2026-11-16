@@ -721,7 +721,7 @@ def render_page(
         ]
         inline: list[str] = []
         for name in names:
-            owner = defining_module(module, name)
+            owner = defining_module(module, name, documented)
             member = module.members[name]
             if isinstance(member, Module):
                 link = relative_link(pages[module.path], pages[owner]) if owner else ""

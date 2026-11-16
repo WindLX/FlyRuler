@@ -15,15 +15,8 @@ import subprocess
 from pathlib import Path
 from time import perf_counter
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.codegen.options import CasadiOptions
@@ -52,26 +45,26 @@ def main() -> None:
             u >> kernel.u
             fr.export(**{f"y{index}": kernel.y})
 
-    compiler_settings = ModelSettings()
-    compiler_options = CompileOptions(casadi=CasadiOptions(block_mode="sx"))
-    compiler_context = OperationContext(store=directory / "cache", parallel_jobs=2)
+    compiler_settings = fr.ModelSettings()
+    compiler_options = fr.CompileOptions(casadi=CasadiOptions(block_mode="sx"))
+    compiler_context = fr.OperationContext(store=directory / "cache", parallel_jobs=2)
     before = perf_counter()
-    program = compiler.prepare(
+    program = fr.compiler.prepare(
         System.build("Root"), settings=compiler_settings, context=compiler_context
     )
-    symbolic_program = compiler.compile(
+    symbolic_program = fr.compiler.compile(
         program,
-        target=targets.casadi,
+        target=fr.targets.casadi,
         options=compiler_options,
         context=compiler_context,
     )
     symbolic = execution.bind(symbolic_program)
-    target = targets.NativeTarget(
-        build=targets.NativeBuildOptions(
+    target = fr.targets.NativeTarget(
+        build=fr.targets.NativeBuildOptions(
             cmake_args=("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",)
         )
     )
-    native_program = compiler.compile(
+    native_program = fr.compiler.compile(
         symbolic.program,
         target=target,
         options=compiler_options,

@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import api as fr
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     ConstantGravity,

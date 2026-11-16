@@ -13,8 +13,7 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_std.runtime.linearize import (
     LinearizationResult,
@@ -56,17 +55,17 @@ def run(output: Path) -> None:
     """打印配平与线性化规格字段，并展示两者的求解结果。"""
     # #region 06-analysis-1
     # 配平与线性化都要求可微模型，故固定编译到 CasADi 目标。
-    compiler_settings = ModelSettings(integrator="rk4", dt=0.01)
-    compiler_context = OperationContext(store=output / "cache")
+    compiler_settings = fr.ModelSettings(integrator="rk4", dt=0.01)
+    compiler_context = fr.OperationContext(store=output / "cache")
     model_program = compilation.prepare(
         FirstOrderSystem.build("Root"),
         settings=compiler_settings,
         context=compiler_context,
     )
     model_target = compilation.compile(
-        model_program, target=targets.casadi, context=compiler_context
+        model_program, target=fr.targets.casadi, context=compiler_context
     )
-    model = runtime.bind(model_target)
+    model = fr.runtime.bind(model_target)
 
     # #endregion 06-analysis-1
     # None 表示该项自由，配平求解器自行选择输入值。

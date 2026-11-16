@@ -2,8 +2,8 @@
 
 from typing import Literal, Self
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import api as fr
 from fly_ruler_core.api.types import Signal
 from numpy.typing import NDArray
 from pydantic import BaseModel, Field, field_validator, model_validator

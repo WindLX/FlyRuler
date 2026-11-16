@@ -3,10 +3,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
+import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core._core import PyCompiler
 from fly_ruler_core.api.types import ModelDeclaration, SubsystemHandle
 from fly_ruler_core.model.description import VariableInfo
@@ -27,12 +26,12 @@ from fr_f16 import (
 def _compile(cfg: F16Config) -> RuntimeInstance:
     builder = F16System.build("Root", cfg)
     assert isinstance(builder, ModelDeclaration)
-    return runtime.bind(
-        compiler.compile(
-            compiler.prepare(
-                builder, settings=ModelSettings(integrator="euler", dt=0.01)
+    return fr.runtime.bind(
+        fr.compiler.compile(
+            fr.compiler.prepare(
+                builder, settings=fr.ModelSettings(integrator="euler", dt=0.01)
             ),
-            target=targets.numpy,
+            target=fr.targets.numpy,
         )
     )
 

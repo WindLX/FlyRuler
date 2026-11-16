@@ -4,8 +4,8 @@
 `H(s) = (b0 s^n + ... + bn) / (s^n + a1 s^{n-1} + ... + an)`。
 """
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import api as fr
 from pydantic import BaseModel, Field
 
 from fly_ruler_std.libs.linear_system import controllable_canonical_form

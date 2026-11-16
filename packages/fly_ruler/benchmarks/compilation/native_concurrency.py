@@ -14,15 +14,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 
 
@@ -49,17 +42,17 @@ def main() -> None:
         fr.export(value=kernel.value)
 
     with TemporaryDirectory(prefix="fr-concurrency-benchmark-") as directory:
-        compiler_settings = ModelSettings()
-        compiler_options = CompileOptions()
-        compiler_context = OperationContext(store=Path(directory))
-        program = compiler.prepare(
+        compiler_settings = fr.ModelSettings()
+        compiler_options = fr.CompileOptions()
+        compiler_context = fr.OperationContext(store=Path(directory))
+        program = fr.compiler.prepare(
             System.build("Benchmark"),
             settings=compiler_settings,
             context=compiler_context,
         )
-        a_program = compiler.compile(
+        a_program = fr.compiler.compile(
             program,
-            target=targets.NativeTarget(),
+            target=fr.targets.NativeTarget(),
             options=compiler_options,
             context=compiler_context,
         )

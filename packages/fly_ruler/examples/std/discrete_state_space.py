@@ -12,9 +12,8 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
@@ -117,8 +116,8 @@ def verify[ArrayT](name: str, model: RuntimeInstance[ArrayT]) -> None:
 
 def run(name: str, output: Path) -> None:
     """按指定后端编译，并实际验证第二次构建的缓存命中。"""
-    compiler_settings = ModelSettings(dt=DT)
-    compiler_context = OperationContext(store=output / name / "artifacts")
+    compiler_settings = fr.ModelSettings(dt=DT)
+    compiler_context = fr.OperationContext(store=output / name / "artifacts")
     hit = False
     if name == "numpy":
         model_program = compilation.prepare(
@@ -127,18 +126,18 @@ def run(name: str, output: Path) -> None:
             context=compiler_context,
         )
         model_target = compilation.compile(
-            model_program, target=targets.numpy, context=compiler_context
+            model_program, target=fr.targets.numpy, context=compiler_context
         )
-        model = runtime.bind(model_target)
+        model = fr.runtime.bind(model_target)
         warm_program = compilation.prepare(
             DiscreteBlocks.build("Root"),
             settings=compiler_settings,
             context=compiler_context,
         )
         warm_target = compilation.compile(
-            warm_program, target=targets.numpy, context=compiler_context
+            warm_program, target=fr.targets.numpy, context=compiler_context
         )
-        warm = runtime.bind(warm_target)
+        warm = fr.runtime.bind(warm_target)
         verify(name, model)
         verify(name, warm)
         hit = warm.artifact is not None and warm.artifact.cache_hit
@@ -149,18 +148,18 @@ def run(name: str, output: Path) -> None:
             context=compiler_context,
         )
         ca_model_target = compilation.compile(
-            ca_model_program, target=targets.casadi, context=compiler_context
+            ca_model_program, target=fr.targets.casadi, context=compiler_context
         )
-        ca_model = runtime.bind(ca_model_target)
+        ca_model = fr.runtime.bind(ca_model_target)
         ca_warm_program = compilation.prepare(
             DiscreteBlocks.build("Root"),
             settings=compiler_settings,
             context=compiler_context,
         )
         ca_warm_target = compilation.compile(
-            ca_warm_program, target=targets.casadi, context=compiler_context
+            ca_warm_program, target=fr.targets.casadi, context=compiler_context
         )
-        ca_warm = runtime.bind(ca_warm_target)
+        ca_warm = fr.runtime.bind(ca_warm_target)
         verify(name, ca_model)
         verify(name, ca_warm)
         hit = ca_warm.artifact is not None and ca_warm.artifact.cache_hit
@@ -171,18 +170,18 @@ def run(name: str, output: Path) -> None:
             context=compiler_context,
         )
         jax_model_target = compilation.compile(
-            jax_model_program, target=targets.jax, context=compiler_context
+            jax_model_program, target=fr.targets.jax, context=compiler_context
         )
-        jax_model = runtime.bind(jax_model_target)
+        jax_model = fr.runtime.bind(jax_model_target)
         jax_warm_program = compilation.prepare(
             DiscreteBlocks.build("Root"),
             settings=compiler_settings,
             context=compiler_context,
         )
         jax_warm_target = compilation.compile(
-            jax_warm_program, target=targets.jax, context=compiler_context
+            jax_warm_program, target=fr.targets.jax, context=compiler_context
         )
-        jax_warm = runtime.bind(jax_warm_target)
+        jax_warm = fr.runtime.bind(jax_warm_target)
         verify(name, jax_model)
         verify(name, jax_warm)
         hit = jax_warm.artifact is not None and jax_warm.artifact.cache_hit

@@ -14,14 +14,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core import runtime as execution
 from fr_gtm import GTMConfig, GTMSystem
 
@@ -35,25 +28,25 @@ def main() -> None:
     config = GTMConfig.fullscale()
     config.aero.interpolation_method = "cubic"
     builder = GTMSystem.build("Root", config)
-    target = targets.numpy if args.backend == "numpy" else targets.casadi
+    target = fr.targets.numpy if args.backend == "numpy" else fr.targets.casadi
     with TemporaryDirectory(prefix="flyruler-architecture-") as temporary:
-        compiler_settings = ModelSettings(integrator="rk4", dt=0.01)
-        compiler_options = CompileOptions()
-        compiler_context = OperationContext(store=Path(temporary))
+        compiler_settings = fr.ModelSettings(integrator="rk4", dt=0.01)
+        compiler_options = fr.CompileOptions()
+        compiler_context = fr.OperationContext(store=Path(temporary))
         started = perf_counter()
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             builder, settings=compiler_settings, context=compiler_context
         )
-        model_program = compiler.compile(
+        model_program = fr.compiler.compile(
             program, target=target, options=compiler_options, context=compiler_context
         )
         model = execution.bind(model_program)
         cold = perf_counter() - started
         started = perf_counter()
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             builder, settings=compiler_settings, context=compiler_context
         )
-        cached_program = compiler.compile(
+        cached_program = fr.compiler.compile(
             program, target=target, options=compiler_options, context=compiler_context
         )
         cached = execution.bind(cached_program)

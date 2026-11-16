@@ -16,16 +16,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    projects,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 # ResourceMap 则将完整资源路径映射到固定 payload 数据。
 from fly_ruler_core.codegen import BackendCapabilityError, ResourceMap
@@ -55,17 +46,17 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     """导出 C++ 与 PX4 工程，并按需触发真实构建。"""
     output.mkdir(parents=True, exist_ok=True)
     # dt=0.01 与 rk4 组合用于飞行控制这类高频回路；这里只生成源码，不做积分。
-    settings = ModelSettings(integrator="rk4", dt=0.01)
-    options = CompileOptions()
-    context = OperationContext(
+    settings = fr.ModelSettings(integrator="rk4", dt=0.01)
+    options = fr.CompileOptions()
+    context = fr.OperationContext(
         store=output / "cache", cache="reuse", verbosity="summary", color=False
     )
     source = RateSystem.build("Root")
-    program = compiler.prepare(source, settings=settings, context=context)
-    casadi_target_program = compiler.compile(
-        program, target=targets.casadi, options=options, context=context
+    program = fr.compiler.prepare(source, settings=settings, context=context)
+    casadi_target_program = fr.compiler.compile(
+        program, target=fr.targets.casadi, options=options, context=context
     )
-    model = runtime.bind(casadi_target_program)
+    model = fr.runtime.bind(casadi_target_program)
     # 这个积分器没有查表或稀疏模式资源，因此实际映射为空。
     resource_map: ResourceMap = {}
     # 生成闭包与绑定资源分开查看，不构造第二份“后端模型”。
@@ -79,11 +70,11 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     # #region 05-codegen-1
     # CppTarget 生成独立 CMake 工程，project_name 决定工程与目标名。
     # inherit 不设置线程浮点模式；需要 FTZ/DAZ 的 x86_64 应显式改为 flush_to_zero。
-    cpp_target = targets.CppTarget(
+    cpp_target = fr.targets.CppTarget(
         project_name="rate_controller", denormal_mode="inherit"
     )
     assert cpp_target.resource_mode == "external_npz"
-    cpp = projects.export(
+    cpp = fr.projects.export(
         model.program, target=cpp_target, output_dir=cpp_dir, context=context
     )
     # 导出结果必须带 artifact，否则调用方拿不到落盘的文件清单。
@@ -118,13 +109,13 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     px4_dir = output / "px4-module"
     # #region 05-codegen-2
     # Px4Target 额外要求 module_name，生成可放进 EXTERNAL_MODULES_LOCATION 的模块。
-    px4_target = targets.Px4Target(
+    px4_target = fr.targets.Px4Target(
         project_name="rate_controller_px4",
         module_name="rate_controller",
         denormal_mode="inherit",  # PX4 当前只允许 inherit。
     )
     assert px4_target.resource_mode == "embedded"
-    px4 = projects.export(
+    px4 = fr.projects.export(
         model.program, target=px4_target, output_dir=px4_dir, context=context
     )
     if px4.artifact is None:
@@ -172,15 +163,15 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     try:
         # #region 05-codegen-3
         # 这一步预期抛出 BackendCapabilityError，属于演示内容而不是失败。
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             UnsupportedCallSystem.build("unsupported"),
             settings=settings,
             context=context,
         )
-        target_program = compiler.compile(
-            program, target=targets.casadi, options=options, context=context
+        target_program = fr.compiler.compile(
+            program, target=fr.targets.casadi, options=options, context=context
         )
-        runtime.bind(target_program)
+        fr.runtime.bind(target_program)
     except BackendCapabilityError as error:
         # 结构化错误带有 code/backend/operation/path/reason，便于定位到具体声明。
         print(

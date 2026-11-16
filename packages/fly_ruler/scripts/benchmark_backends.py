@@ -14,14 +14,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Literal, cast
 
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core import runtime as rt
 from fly_ruler_core.targets import _BuiltinTarget
@@ -82,25 +75,25 @@ def main() -> None:
     target_specs: list[
         _BuiltinTarget[Literal["numpy"]]
         | _BuiltinTarget[Literal["casadi"]]
-        | targets.NativeTarget
+        | fr.targets.NativeTarget
     ] = [
-        targets.numpy,
-        targets.casadi,
-        targets.NativeTarget(),
+        fr.targets.numpy,
+        fr.targets.casadi,
+        fr.targets.NativeTarget(),
     ]
     with TemporaryDirectory(prefix="flyruler-benchmark-") as temporary:
         for index, target in enumerate(target_specs):
-            compiler_settings = ModelSettings(integrator="rk4")
-            compiler_options = CompileOptions()
-            compiler_context = OperationContext(store=Path(temporary) / str(index))
+            compiler_settings = fr.ModelSettings(integrator="rk4")
+            compiler_options = fr.CompileOptions()
+            compiler_context = fr.OperationContext(store=Path(temporary) / str(index))
             started = perf_counter()
             builder = BenchmarkSystem.build("Root")
             graph_seconds = perf_counter() - started
             started = perf_counter()
-            program = compiler.prepare(
+            program = fr.compiler.prepare(
                 builder, settings=compiler_settings, context=compiler_context
             )
-            model_program = compiler.compile(
+            model_program = fr.compiler.compile(
                 program,
                 target=target,
                 options=compiler_options,
@@ -113,10 +106,10 @@ def main() -> None:
             )
             cold_seconds = perf_counter() - started
             started = perf_counter()
-            program = compiler.prepare(
+            program = fr.compiler.prepare(
                 builder, settings=compiler_settings, context=compiler_context
             )
-            target_program = compiler.compile(
+            target_program = fr.compiler.compile(
                 program,
                 target=target,
                 options=compiler_options,
@@ -137,12 +130,12 @@ def main() -> None:
                 if size is None:
                     runtime = model
                 else:
-                    program = compiler.prepare(
+                    program = fr.compiler.prepare(
                         builder, settings=compiler_settings, context=compiler_context
                     )
-                    runtime_program = compiler.compile(
+                    runtime_program = fr.compiler.compile(
                         program,
-                        target=targets.NativeBatchTarget(
+                        target=fr.targets.NativeBatchTarget(
                             batch_size=size, num_threads=args.native_threads
                         ),
                         options=compiler_options,

@@ -12,8 +12,7 @@ import json
 from pathlib import Path
 from urllib.request import urlopen
 
-from fly_ruler_core import api as fr
-from fly_ruler_core import artifacts
+import fly_ruler_core as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_std.runtime import graph
 
@@ -49,7 +48,9 @@ def main() -> None:
     if args.artifact is None:
         # 拓扑只需要模型程序，不生成数值后端或加载运行时。
         program = compilation.prepare(Example.build("GraphExample"))
-        source = artifacts.save(program, output_dir=args.save) if args.save else program
+        source = (
+            fr.artifacts.save(program, output_dir=args.save) if args.save else program
+        )
     else:
         source = args.artifact
     if args.serve:

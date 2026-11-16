@@ -14,17 +14,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core import operators as operator_providers
 from fly_ruler_core.model import operators as ops
 from fly_ruler_core.model.operators import StaticValue
@@ -179,35 +170,35 @@ def run(
     register_provider()
     if backend == "jax":
         configure_jax_runtime(JaxRuntimePolicy(platforms=("cpu",), enable_x64=True))
-    settings = ModelSettings()
-    options = CompileOptions()
-    context = OperationContext(store=output / "cache")
+    settings = fr.ModelSettings()
+    options = fr.CompileOptions()
+    context = fr.OperationContext(store=output / "cache")
     # 路径恢复只绑定已经保存的目标，不借 --backend 隐式转换或重新编译。
     if load is not None:
-        model = runtime.bind(load)
+        model = fr.runtime.bind(load)
         if model.backend.name != backend:
             raise ValueError(
                 f"保存目标为 {model.backend.name}，与 --backend {backend} 不同"
             )
     else:
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             SquareSystem.build("Root"), settings=settings, context=context
         )
         if backend == "numpy":
-            numpy_program = compiler.compile(
-                program, target=targets.numpy, options=options, context=context
+            numpy_program = fr.compiler.compile(
+                program, target=fr.targets.numpy, options=options, context=context
             )
-            model = runtime.bind(numpy_program)
+            model = fr.runtime.bind(numpy_program)
         elif backend == "jax":
-            jax_program = compiler.compile(
-                program, target=targets.jax, options=options, context=context
+            jax_program = fr.compiler.compile(
+                program, target=fr.targets.jax, options=options, context=context
             )
-            model = runtime.bind(jax_program)
+            model = fr.runtime.bind(jax_program)
         elif backend == "casadi":
-            casadi_program = compiler.compile(
-                program, target=targets.casadi, options=options, context=context
+            casadi_program = fr.compiler.compile(
+                program, target=fr.targets.casadi, options=options, context=context
             )
-            model = runtime.bind(casadi_program)
+            model = fr.runtime.bind(casadi_program)
         else:
             raise ValueError("Example backend must be numpy, jax or casadi")
     host = (0.0, np.zeros(0), np.zeros(0), np.array([1.0, 2.0, 3.0]), np.zeros(0))
@@ -219,7 +210,7 @@ def run(
         import jax
         import jax.numpy as jnp
 
-        jax_model = cast(runtime.RuntimeInstance[JaxArray], model)
+        jax_model = cast(fr.runtime.RuntimeInstance[JaxArray], model)
 
         def evaluate(u: JaxArray) -> JaxArray:
             return jax_model.continuous_fn(
@@ -239,39 +230,39 @@ def run(
         print(f"custom JVP directions: {np.asarray(directions).tolist()}")
     if load is None:
         if backend == "numpy":
-            artifacts.save(
-                cast(runtime.RuntimeInstance[NumpyArray], model).target_program,
+            fr.artifacts.save(
+                cast(fr.runtime.RuntimeInstance[NumpyArray], model).target_program,
                 output_dir=output / "saved",
             )
         elif backend == "jax":
-            artifacts.save(
-                cast(runtime.RuntimeInstance[JaxArray], model).target_program,
+            fr.artifacts.save(
+                cast(fr.runtime.RuntimeInstance[JaxArray], model).target_program,
                 output_dir=output / "saved",
             )
         else:
-            artifacts.save(
-                cast(runtime.CasadiModel, model).target_program,
+            fr.artifacts.save(
+                cast(fr.runtime.CasadiModel, model).target_program,
                 output_dir=output / "saved",
             )
     print(f"{backend} call: [2.5, 8.5, 18.5]")
     if native:
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             SquareSystem.build("Root"), settings=settings, context=context
         )
-        symbolic_program = compiler.compile(
-            program, target=targets.casadi, options=options, context=context
+        symbolic_program = fr.compiler.compile(
+            program, target=fr.targets.casadi, options=options, context=context
         )
-        symbolic = runtime.bind(symbolic_program)
-        compiled_program = compiler.compile(
+        symbolic = fr.runtime.bind(symbolic_program)
+        compiled_program = fr.compiler.compile(
             symbolic.program,
-            target=targets.NativeTarget(build=targets.NativeBuildOptions()),
+            target=fr.targets.NativeTarget(build=fr.targets.NativeBuildOptions()),
             options=options,
             context=context,
         )
-        compiled = runtime.bind(compiled_program)
+        compiled = fr.runtime.bind(compiled_program)
         host = (0.0, np.zeros(0), np.zeros(0), np.array([1.0, 2.0, 3.0]), np.zeros(0))
         np.testing.assert_allclose(compiled.continuous_fn(*host).y, [2.5, 8.5, 18.5])
-        artifacts.save(compiled.target_program, output_dir=output / "native")
+        fr.artifacts.save(compiled.target_program, output_dir=output / "native")
         print("native call: [2.5, 8.5, 18.5]")
 
 

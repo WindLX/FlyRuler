@@ -6,7 +6,12 @@
 // `utils/payload.ts`，因此这里不需要知道 IR 以外的任何应用概念。
 import { computed } from 'vue'
 import type { MetaChip } from '../types'
-import { formatIrValue, isComplexIrValue } from '../utils/payload'
+import {
+  formatIrValue,
+  isComplexIrValue,
+  isExpandableIrValue,
+  previewDefaultValue,
+} from '../utils/payload'
 
 /**
  * 组件对外属性。
@@ -103,8 +108,17 @@ const hasDefaultValue = computed(() => props.defaultValue !== undefined)
     </div>
 
     <div v-if="hasDefaultValue" class="mt-0.5">
+      <details v-if="isExpandableIrValue(defaultValue)" class="rounded bg-(--card-bg-soft)">
+        <summary class="cursor-pointer px-1 py-px font-mono text-[10px] text-(--text-muted)">
+          {{ previewDefaultValue(defaultValue) }}
+        </summary>
+        <pre
+          class="max-h-36 overflow-y-auto p-1.5 font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
+          >{{ formatIrValue(defaultValue) }}</pre
+        >
+      </details>
       <pre
-        v-if="isComplexIrValue(defaultValue)"
+        v-else-if="isComplexIrValue(defaultValue)"
         class="max-h-36 overflow-y-auto rounded bg-(--card-bg-soft) p-1.5 font-mono text-[10px] wrap-anywhere whitespace-pre-wrap text-(--text-secondary)"
         >{{ formatIrValue(defaultValue) }}</pre
       >

@@ -10,6 +10,8 @@
 
 一个公开概念只有一个推荐导入路径。独立模块可以直接作为入口，功能包则在 `__init__.py` 提供入口；不要求所有对象都聚合到发行包根目录。包的公开入口负责表达支持范围，不通过一层层原样包装增加调用链。
 
+FlyRuler core 的用户代码统一推荐 `import fly_ruler_core as fr`。声明函数和声明选项直接使用 `fr.block`、`fr.state`、`fr.BuildOptions` 等；准备与生成、目标选择、执行、产物和工程交付分别使用 `fr.compiler`、`fr.targets`、`fr.runtime`、`fr.artifacts`、`fr.projects`。顶层显式引用所属模块的同一对象，不新增包装函数，也不平铺 `compile`、`bind`、`save` 等阶段操作。`fr.api` 保留声明职责的公开接口；core 内部仍从对象所属模块导入，不反向依赖包根。API 参考在所属公开模块说明详细契约，顶层只提供摘要和链接。统一入口默认加载声明与运行模块，因此导入 core 会加载 Rust 扩展和 NumPy；CasADi/JAX 执行提供者仍在需要时加载，导入入口、读取产物和生成代码不创建运行实例。
+
 例如，用户用 `ModelSettings(integrator="rk4")` 选择积分方法。`integrator` 仅供 core 代码生成内部使用，不提供用户构造系数或注册算法的接口。包入口只说明职责，不声明导出：
 
 ```python
@@ -63,7 +65,7 @@ from fly_ruler_core.model.assets import _PAYLOADS
 
 ### 函数内 import 必须有真实加载条件
 
-函数内导入用于可选后端、重型依赖或明确的阶段隔离。例如纯 JSON 描述读取不加载 Rust/NumPy，调用模型解码时才加载计划与数组能力。Python 通常复用已导入模块，不会因函数再次执行就重新初始化模块。
+函数内导入用于可选后端、重型依赖或明确的阶段隔离。例如产物模块的 JSON 描述读取只处理保存事实，调用模型解码时才使用计划与数组能力；这不等于导入统一包入口时完全不加载 Rust/NumPy。Python 通常复用已导入模块，不会因函数再次执行就重新初始化模块。
 
 | 使用条件 | 位置 |
 | --- | --- |

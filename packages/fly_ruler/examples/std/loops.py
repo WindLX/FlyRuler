@@ -15,9 +15,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_std.runtime.loop import (
     AsyncRealtimeLoop,
@@ -75,15 +74,15 @@ def run(output: Path) -> None:
     # 固定用 CasADi 后端与 0.01 s 步长；cache_policy="reuse" 复用已有编译缓存。
     model_program = compilation.prepare(
         IntegratorSystem.build("Root"),
-        settings=ModelSettings(integrator="euler", dt=0.01),
-        context=OperationContext(store=output / "cache"),
+        settings=fr.ModelSettings(integrator="euler", dt=0.01),
+        context=fr.OperationContext(store=output / "cache"),
     )
     model_target = compilation.compile(
         model_program,
-        target=targets.casadi,
-        context=OperationContext(store=output / "cache"),
+        target=fr.targets.casadi,
+        context=fr.OperationContext(store=output / "cache"),
     )
-    model = runtime.bind(model_target)
+    model = fr.runtime.bind(model_target)
     # #region 02-loops-2
     # state 按约定键名存放模型变量：x 连续状态、xd 离散状态、u 输入、p 参数。
     sync_context = SimulationContext(dt=model.dt)

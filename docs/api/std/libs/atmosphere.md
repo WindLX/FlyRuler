@@ -149,7 +149,7 @@ def atmos76(altitude: Signal) -> AtmResult
 | <code>AtmResult</code> | 无量纲比值随高度变化的信号。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.atmosphere import atmos76
 
 @fr.block

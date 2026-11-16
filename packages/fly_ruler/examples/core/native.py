@@ -15,17 +15,8 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core.artifacts import ArtifactFile, TargetDescription, TargetKind
 
 # BatchModel/NativeModel 是 convert 之后的具体模型类型，TargetKind 标识来源。
@@ -71,17 +62,17 @@ def ResourceSystem() -> None:
     fr.export(value=lookup.value)
 
 
-def run_resource_modes(context: OperationContext) -> None:
+def run_resource_modes(context: fr.OperationContext) -> None:
     """两种部署共用数学；输入和模型求值入口不增加资源参数。"""
-    settings = ModelSettings()
-    options = CompileOptions()
-    program = compiler.prepare(
+    settings = fr.ModelSettings()
+    options = fr.CompileOptions()
+    program = fr.compiler.prepare(
         ResourceSystem.build("Resources"), settings=settings, context=context
     )
-    reference_program = compiler.compile(
-        program, target=targets.casadi, options=options, context=context
+    reference_program = fr.compiler.compile(
+        program, target=fr.targets.casadi, options=options, context=context
     )
-    reference = runtime.bind(reference_program)
+    reference = fr.runtime.bind(reference_program)
     q = np.array([0.41])
     empty = np.empty(0)
     expected = reference.to_numpy(
@@ -90,13 +81,13 @@ def run_resource_modes(context: OperationContext) -> None:
     # #region native-resources
     # 外置模式初始化时由 C++ 加载 NPZ；内嵌模式直接读取链接后的只读数据。
     for target in (
-        targets.NativeTarget(resource_mode="external_npz"),
-        targets.NativeTarget(resource_mode="embedded"),
+        fr.targets.NativeTarget(resource_mode="external_npz"),
+        fr.targets.NativeTarget(resource_mode="embedded"),
     ):
-        target_program = compiler.compile(
+        target_program = fr.compiler.compile(
             reference.program, target=target, options=options, context=context
         )
-        model = runtime.bind(target_program)
+        model = fr.runtime.bind(target_program)
         actual = model.continuous_fn(0.0, empty, empty, q, empty).y
         np.testing.assert_allclose(actual, expected)
         print(f"resources: {target.resource_mode}; first channel={actual[0]:.8f}")
@@ -107,17 +98,17 @@ def run(output: Path) -> None:
     """编译 CasADi 基准，再生成 scalar 和 batch native artifact。"""
     # 先用 CasADi 目标得到参考模型，native 转换以它为输入。
     cache_dir = output / "cache"
-    settings = ModelSettings(integrator="rk4", dt=0.02)
-    options = CompileOptions()
-    context = OperationContext(
+    settings = fr.ModelSettings(integrator="rk4", dt=0.02)
+    options = fr.CompileOptions()
+    context = fr.OperationContext(
         store=cache_dir, cache="reuse", verbosity="summary", color=False
     )
     source = DampedSystem.build("Root")
-    program = compiler.prepare(source, settings=settings, context=context)
-    target_program = compiler.compile(
-        program, target=targets.casadi, options=options, context=context
+    program = fr.compiler.prepare(source, settings=settings, context=context)
+    target_program = fr.compiler.compile(
+        program, target=fr.targets.casadi, options=options, context=context
     )
-    model = runtime.bind(target_program)
+    model = fr.runtime.bind(target_program)
     # 初值 state=1.0、command=0.25；下面把数组转成 NumPy 供 native 函数消费。
     x = model.x.build({"Root.plant::state": [1.0]})
     xd = model.xd.build()
@@ -130,14 +121,14 @@ def run(output: Path) -> None:
     # Release 用于得到优化后的单样本算子。
     # 构建并发作用于多个 C 运算单元和包装层；默认不启用跨单元 LTO。
     context = replace(context, parallel_jobs=2, build_verbose=True, stream_output=True)
-    native_build = targets.NativeBuildOptions(
+    native_build = fr.targets.NativeBuildOptions(
         cmake_args=("-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF",)
     )
-    native_target = targets.NativeTarget(build_type="Release", build=native_build)
-    scalar_program = compiler.compile(
+    native_target = fr.targets.NativeTarget(build_type="Release", build=native_build)
+    scalar_program = fr.compiler.compile(
         model.program, target=native_target, options=options, context=context
     )
-    scalar = runtime.bind(scalar_program)
+    scalar = fr.runtime.bind(scalar_program)
     assert isinstance(scalar, NativeModel)
     # provenance 记录这个模型从哪种目标转换而来，kind 应为 NATIVE。
     scalar_provenance: TargetDescription = scalar.target_program.description
@@ -172,12 +163,12 @@ def run(output: Path) -> None:
             assert "units/plan.json" in bundle.namelist()
         # #endregion c-units
         # inspect 读取落盘元信息，load 再从磁盘恢复一个可执行的 native 模型。
-        info = artifacts.open(scalar.artifact.path).describe()
+        info = fr.artifacts.open(scalar.artifact.path).describe()
         print(
             f"native inspect: name={info['name']}; target={info['target']}; "
             f"settings={info['settings']}; files={scalar.artifact.files}"
         )
-        restored_scalar = runtime.bind(scalar.artifact.path)
+        restored_scalar = fr.runtime.bind(scalar.artifact.path)
         assert isinstance(restored_scalar, NativeModel)
         # 恢复后的模型用同一组输入应给出与 scalar 相同的 x_next。
         restored_result = restored_scalar.discrete_fn(
@@ -207,17 +198,17 @@ def run(output: Path) -> None:
     # #region 05-codegen-2
     # 批量目标一次算 4 个样本，num_threads=2 控制运行线程，build 复用编译设置。
     batch_size = 4
-    batch_target = targets.NativeBatchTarget(
+    batch_target = fr.targets.NativeBatchTarget(
         batch_size=batch_size,
         num_threads=2,
         build_type="Release",
         build=native_build,
         resource_mode="external_npz",
     )
-    batch_program = compiler.compile(
+    batch_program = fr.compiler.compile(
         model.program, target=batch_target, options=options, context=context
     )
-    batch = runtime.bind(batch_program)
+    batch = fr.runtime.bind(batch_program)
     assert isinstance(batch, BatchModel)
     assert batch.target_program.description.kind is TargetKind.NATIVE_BATCH
     # 批量状态下每一行是一个样本，因此形状是 (batch_size, 1)。
@@ -296,11 +287,11 @@ def main() -> None:
     if args.output is not None:
         args.output.mkdir(parents=True, exist_ok=True)
         run(args.output)
-        run_resource_modes(OperationContext(store=args.output / "cache"))
+        run_resource_modes(fr.OperationContext(store=args.output / "cache"))
         return
     with TemporaryDirectory(prefix="flyruler-native-example-") as directory:
         run(Path(directory))
-        run_resource_modes(OperationContext(store=Path(directory) / "cache"))
+        run_resource_modes(fr.OperationContext(store=Path(directory) / "cache"))
 
 
 if __name__ == "__main__":

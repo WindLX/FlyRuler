@@ -17,17 +17,8 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 from typing import Literal, cast
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core.runtime import BatchModel, NativeModel, NumpyArray, RuntimeInstance
 from fly_ruler_core.targets import DenormalMode
 
@@ -143,76 +134,86 @@ def run(
     benchmark: bool = False,
 ) -> dict[str, object]:
     """非native后端只测现有行为，不配置或修改其线程/设备浮点环境。"""
-    settings = ModelSettings(dt=0.01)
-    options = CompileOptions()
-    context = OperationContext(store=output / "cache")
+    settings = fr.ModelSettings(dt=0.01)
+    options = fr.CompileOptions()
+    context = fr.OperationContext(store=output / "cache")
     if backend not in ("native", "native-batch") and mode != "inherit":
         raise ValueError("This backend does not expose a scoped denormal policy")
     source = ProbeSystem.build("Root")
     match backend:
         case "numpy":
-            program = compiler.prepare(source, settings=settings, context=context)
+            program = fr.compiler.prepare(source, settings=settings, context=context)
             report = evaluate(
-                runtime.bind(
-                    compiler.compile(
-                        program, target=targets.numpy, options=options, context=context
+                fr.runtime.bind(
+                    fr.compiler.compile(
+                        program,
+                        target=fr.targets.numpy,
+                        options=options,
+                        context=context,
                     )
                 ),
                 benchmark=benchmark,
             )
         case "casadi":
-            program = compiler.prepare(source, settings=settings, context=context)
+            program = fr.compiler.prepare(source, settings=settings, context=context)
             report = evaluate(
-                runtime.bind(
-                    compiler.compile(
-                        program, target=targets.casadi, options=options, context=context
+                fr.runtime.bind(
+                    fr.compiler.compile(
+                        program,
+                        target=fr.targets.casadi,
+                        options=options,
+                        context=context,
                     )
                 ),
                 benchmark=benchmark,
             )
         case "jax":
-            program = compiler.prepare(source, settings=settings, context=context)
+            program = fr.compiler.prepare(source, settings=settings, context=context)
             report = evaluate(
-                runtime.bind(
-                    compiler.compile(
-                        program, target=targets.jax, options=options, context=context
+                fr.runtime.bind(
+                    fr.compiler.compile(
+                        program, target=fr.targets.jax, options=options, context=context
                     )
                 ),
                 benchmark=benchmark,
             )
         case "native" | "native-batch":
-            program = compiler.prepare(source, settings=settings, context=context)
-            symbolic_program = compiler.compile(
-                program, target=targets.casadi, options=options, context=context
+            program = fr.compiler.prepare(source, settings=settings, context=context)
+            symbolic_program = fr.compiler.compile(
+                program, target=fr.targets.casadi, options=options, context=context
             )
-            symbolic = runtime.bind(symbolic_program)
+            symbolic = fr.runtime.bind(symbolic_program)
             # #region denormal-mode
             native: NativeModel | BatchModel[NumpyArray]
             if backend == "native":
-                scalar_program = compiler.compile(
+                scalar_program = fr.compiler.compile(
                     symbolic.program,
-                    target=targets.NativeTarget(denormal_mode=mode),
+                    target=fr.targets.NativeTarget(denormal_mode=mode),
                     options=options,
                     context=context,
                 )
-                native = runtime.bind(scalar_program)
+                native = fr.runtime.bind(scalar_program)
             else:
-                batch_program = compiler.compile(
+                batch_program = fr.compiler.compile(
                     symbolic.program,
-                    target=targets.NativeBatchTarget(
+                    target=fr.targets.NativeBatchTarget(
                         batch_size=4, num_threads=2, denormal_mode=mode
                     ),
                     options=options,
                     context=context,
                 )
-                native = runtime.bind(batch_program)
+                native = fr.runtime.bind(batch_program)
             report = evaluate(native, benchmark=benchmark)
             # #endregion denormal-mode
             report["denormal_mode"] = mode
             # 保存的执行策略属于归档契约；恢复时直接绑定已有目标，不重编译。
-            bundle = artifacts.save(native.target_program, output_dir=output / "bundle")
+            bundle = fr.artifacts.save(
+                native.target_program, output_dir=output / "bundle"
+            )
             # 路径加载返回后端联合；这个路径刚由上述native目标保存。
-            restored = cast(NativeModel | BatchModel[NumpyArray], runtime.bind(bundle))
+            restored = cast(
+                NativeModel | BatchModel[NumpyArray], fr.runtime.bind(bundle)
+            )
             np.testing.assert_array_equal(evaluate(restored)["probe"], report["probe"])
     backend_package = {
         "numpy": "numpy",

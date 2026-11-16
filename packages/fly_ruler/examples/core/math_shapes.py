@@ -12,15 +12,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 
 # 块内不声明输入端口，所有张量都是编译期常量，用来穷举形状算子。
@@ -101,18 +93,18 @@ def main() -> None:
     with TemporaryDirectory(prefix="flyruler-math-shapes-") as temporary:
         artifact_dir = args.output or Path(temporary)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             ShapeSystem.build("Root"),
-            settings=ModelSettings(),
-            context=OperationContext(store=artifact_dir, cache="refresh"),
+            settings=fr.ModelSettings(),
+            context=fr.OperationContext(store=artifact_dir, cache="refresh"),
         )
-        target_program = compiler.compile(
+        target_program = fr.compiler.compile(
             program,
-            target=targets.numpy,
-            options=CompileOptions(),
-            context=OperationContext(store=artifact_dir, cache="refresh"),
+            target=fr.targets.numpy,
+            options=fr.CompileOptions(),
+            context=fr.OperationContext(store=artifact_dir, cache="refresh"),
         )
-        model = runtime.bind(target_program)
+        model = fr.runtime.bind(target_program)
         # 无状态、无输入，直接求值即可拿到全部输出。
         result = model.continuous_fn(
             0.0, model.x.build(), model.xd.build(), model.u.build(), model.p.build()

@@ -14,17 +14,9 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    backends,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
+from fly_ruler_core import backends
 
 # 下面这批是扩展点所在的公开位置：计划对象、后端规格、工件与运行时协议。
 from fly_ruler_core.artifacts import ArtifactFile
@@ -95,7 +87,7 @@ class NumpyGeneratorAdapter:
 
     # 生成器只交付文件草稿，不能创建执行函数。
     def emit(
-        self, program: ModelProgram, stage: Path, *, options: CompileOptions
+        self, program: ModelProgram, stage: Path, *, options: fr.CompileOptions
     ) -> ArtifactDraft:
         return self._delegate.emit(program, stage, options=options)
 
@@ -165,14 +157,19 @@ def run(output: Path) -> None:
         + ", ".join(role.value for role in optional_roles)
     )
     # #region 06-extend-5
-    settings = ModelSettings()
-    options = CompileOptions(prune_unused=True)
-    context = OperationContext(store=output / "artifacts", cache="refresh")
-    program = compiler.prepare(System.build("Root"), settings=settings, context=context)
-    target_program = compiler.compile(
-        program, target=targets.PythonTarget(backend), options=options, context=context
+    settings = fr.ModelSettings()
+    options = fr.CompileOptions(prune_unused=True)
+    context = fr.OperationContext(store=output / "artifacts", cache="refresh")
+    program = fr.compiler.prepare(
+        System.build("Root"), settings=settings, context=context
     )
-    model = runtime.bind(target_program, backend=backend.runtime_factory())
+    target_program = fr.compiler.compile(
+        program,
+        target=fr.targets.PythonTarget(backend),
+        options=options,
+        context=context,
+    )
+    model = fr.runtime.bind(target_program, backend=backend.runtime_factory())
     artifact = model.artifact
     # 纯 Python 目标也应发布 artifact，否则后续无法读取布局文件。
     if artifact is None:

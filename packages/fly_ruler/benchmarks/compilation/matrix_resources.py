@@ -19,15 +19,8 @@ from pathlib import Path
 from time import perf_counter
 
 import casadi as ca
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
@@ -112,9 +105,9 @@ def main() -> None:
     started = perf_counter()
     source = S.build("Root")
     declaration = perf_counter() - started
-    compiler_settings = ModelSettings()
-    compiler_options = CompileOptions()
-    compiler_context = OperationContext(store=out / "cache")
+    compiler_settings = fr.ModelSettings()
+    compiler_options = fr.CompileOptions()
+    compiler_context = fr.OperationContext(store=out / "cache")
     if args.backend == "jax":
         # 本基准的 GPU 目标是 NVIDIA；JAX 的 gpu 别名还会强制探测 ROCm。
         if args.jax_platform == "gpu":
@@ -127,16 +120,16 @@ def main() -> None:
             )
         )
     target = {
-        "numpy": targets.numpy,
-        "casadi": targets.casadi,
-        "native": targets.casadi,
-        "jax": targets.jax,
+        "numpy": fr.targets.numpy,
+        "casadi": fr.targets.casadi,
+        "native": fr.targets.casadi,
+        "jax": fr.targets.jax,
     }[args.backend]
     started = perf_counter()
-    program = compiler.prepare(
+    program = fr.compiler.prepare(
         source, settings=compiler_settings, context=compiler_context
     )
-    model_program = compiler.compile(
+    model_program = fr.compiler.compile(
         program, target=target, options=compiler_options, context=compiler_context
     )
     model = execution.bind(model_program)
@@ -144,9 +137,9 @@ def main() -> None:
     native_seconds = None
     if args.backend == "native":
         started = perf_counter()
-        model_program = compiler.compile(
+        model_program = fr.compiler.compile(
             model.program,
-            target=targets.NativeTarget(),
+            target=fr.targets.NativeTarget(),
             options=compiler_options,
             context=compiler_context,
         )

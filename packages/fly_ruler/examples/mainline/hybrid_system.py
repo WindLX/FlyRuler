@@ -11,9 +11,8 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
@@ -179,29 +178,33 @@ def run(backend: str, output: Path) -> None:
     """准备一次模型程序，再分别生成各执行目标并加载运行时。"""
     # #region compile
     program = compilation.prepare(
-        System.build("Root"), settings=ModelSettings(integrator="euler", dt=DT)
+        System.build("Root"), settings=fr.ModelSettings(integrator="euler", dt=DT)
     )
     for name in ("numpy", "casadi", "jax"):
         if backend not in (name, "all"):
             continue
-        context = OperationContext(store=output / name / "artifacts", cache="refresh")
+        context = fr.OperationContext(
+            store=output / name / "artifacts", cache="refresh"
+        )
         recording_dir = output / name / "recording"
         if name == "numpy":
-            target = compilation.compile(program, target=targets.numpy, context=context)
-            run_model(name, runtime.bind(target), recording_dir)
+            target = compilation.compile(
+                program, target=fr.targets.numpy, context=context
+            )
+            run_model(name, fr.runtime.bind(target), recording_dir)
         elif name == "casadi":
             casadi_target = compilation.compile(
-                program, target=targets.casadi, context=context
+                program, target=fr.targets.casadi, context=context
             )
-            run_model(name, runtime.bind(casadi_target), recording_dir)
+            run_model(name, fr.runtime.bind(casadi_target), recording_dir)
         else:
             configure_jax_runtime(
                 JaxRuntimePolicy(platforms=("cpu",), enable_x64=True, preallocate=False)
             )
             jax_target = compilation.compile(
-                program, target=targets.jax, context=context
+                program, target=fr.targets.jax, context=context
             )
-            run_model(name, runtime.bind(jax_target), recording_dir)
+            run_model(name, fr.runtime.bind(jax_target), recording_dir)
     # #endregion
 
 

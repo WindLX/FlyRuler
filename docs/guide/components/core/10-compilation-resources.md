@@ -10,7 +10,7 @@
 from fly_ruler_core import runtime
 
 from fly_ruler_core import ModelSettings, artifacts, compiler, targets
-from fly_ruler_core.api import BuildOptions, build_options
+from fly_ruler_core import BuildOptions, build_options
 
 with build_options(BuildOptions(max_expression_nodes=200_000)):
     source = Aircraft.build("Root", cfg)

@@ -43,7 +43,7 @@ uv add "fly-ruler[jax]"
 from fly_ruler_core import runtime
 
 from fly_ruler_core import ModelSettings, artifacts, compiler, targets
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 
 @fr.block

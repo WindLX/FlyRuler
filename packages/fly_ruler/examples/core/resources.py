@@ -13,17 +13,8 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core.runtime import CasadiModel
 
 
@@ -80,7 +71,7 @@ def LookupSystem() -> None:
 
 
 def evaluate[ArrayT](
-    model: runtime.RuntimeInstance[ArrayT], command: list[float]
+    model: fr.runtime.RuntimeInstance[ArrayT], command: list[float]
 ) -> dict[str, list[float]]:
     """执行一次编译模型，把输出整理成 名称 → 列表 的映射。"""
     # 输入按端口路径赋值，command 是长度 2 的向量。
@@ -103,24 +94,24 @@ def run(artifact_dir: Path) -> dict[str, list[float]]:
     """编译、保存、搬迁并在删除缓存后重新加载，验证资源包自包含。"""
     cache = artifact_dir / "cache"
     # 第一次编译写入 cache/，产物的二进制里已经嵌入四张查找表的全部数据。
-    settings = ModelSettings()
-    options = CompileOptions()
-    context = OperationContext(store=cache, cache="refresh")
-    program = compiler.prepare(
+    settings = fr.ModelSettings()
+    options = fr.CompileOptions()
+    context = fr.OperationContext(store=cache, cache="refresh")
+    program = fr.compiler.prepare(
         LookupSystem.build("Root"), settings=settings, context=context
     )
-    target_program = compiler.compile(
-        program, target=targets.casadi, options=options, context=context
+    target_program = fr.compiler.compile(
+        program, target=fr.targets.casadi, options=options, context=context
     )
-    model = runtime.bind(target_program)
+    model = fr.runtime.bind(target_program)
     # save 把模型与资源打包到 saved/ 目录，供其它进程或机器直接加载。
-    saved = artifacts.save(model.target_program, output_dir=artifact_dir / "saved")
+    saved = fr.artifacts.save(model.target_program, output_dir=artifact_dir / "saved")
     relocated = artifact_dir / "relocated"
     # 把整个包移动到 relocated/，再删掉编译缓存，排除对构建现场的依赖。
     shutil.move(str(saved), relocated)
     shutil.rmtree(cache, ignore_errors=True)
     # load 只读搬迁后的包，不需要重新编译，也不需要原来的 cache 目录。
-    restored = runtime.bind(relocated)
+    restored = fr.runtime.bind(relocated)
     assert isinstance(restored, CasadiModel)
     # 用搬迁后的模型求值，结果应与原地编译完全一致。
     return evaluate(restored, [1.5, 1.0])

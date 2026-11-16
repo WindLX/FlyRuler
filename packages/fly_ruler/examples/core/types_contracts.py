@@ -16,16 +16,9 @@ from pathlib import Path
 # assert_type 在运行时是恒等函数，在 mypy 下才承担类型断言的作用。
 from typing import assert_type
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    ModelSettings,
-    artifacts,
-    backends,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
+from fly_ruler_core import backends
 from fly_ruler_core.api.types import BlockHandle, SubsystemHandle
 from fly_ruler_core.artifacts import ArtifactFile, TargetProgram
 from fly_ruler_core.artifacts.types import ArtifactDraft
@@ -71,7 +64,8 @@ def backend_protocol_contract(
     assert_type(runtime.slice(runtime.zeros((2,)), 0, 1), NumpyArray)
     assert_type(runtime.size(runtime.zeros((2,))), int)
     assert_type(
-        runtime.concatenate([runtime.zeros((1,)), runtime.zeros((1,))]), NumpyArray
+        runtime.concatenate([runtime.zeros((1,)), runtime.zeros((1,))]),
+        NumpyArray,
     )
     assert_type(runtime.to_numpy(runtime.zeros((1,))), NumpyArray)
     return draft
@@ -209,37 +203,37 @@ def compiler_return_contract(
 ) -> None:
     """模型数据、目标文件与运行绑定是三个不同的返回契约。"""
     # 新编译接口返回可保存的目标程序，而不是随目标改变类型的活动模型。
-    program = compiler.prepare(source, settings=ModelSettings(dt=0.02))
+    program = fr.compiler.prepare(source, settings=fr.ModelSettings(dt=0.02))
     assert_type(program, ModelProgram)
-    target_program = compiler.compile(
-        program, target=targets.PythonTarget(custom_backend)
+    target_program = fr.compiler.compile(
+        program, target=fr.targets.PythonTarget(custom_backend)
     )
     assert_type(target_program, TargetProgram[RuntimeInstance[NDArray[np.float64]]])
     assert_type(
-        runtime.bind(target_program, backend=custom_backend.runtime_factory()),
+        fr.runtime.bind(target_program, backend=custom_backend.runtime_factory()),
         RuntimeInstance[NDArray[np.float64]],
     )
-    numpy_program = compiler.compile(program, target=targets.numpy)
-    casadi_program = compiler.compile(program, target=targets.casadi)
-    jax_program = compiler.compile(program, target=targets.jax)
-    native_program = compiler.compile(program, target=targets.NativeTarget())
-    batch_program = compiler.compile(
-        program, target=targets.NativeBatchTarget(batch_size=2)
+    numpy_program = fr.compiler.compile(program, target=fr.targets.numpy)
+    casadi_program = fr.compiler.compile(program, target=fr.targets.casadi)
+    jax_program = fr.compiler.compile(program, target=fr.targets.jax)
+    native_program = fr.compiler.compile(program, target=fr.targets.NativeTarget())
+    batch_program = fr.compiler.compile(
+        program, target=fr.targets.NativeBatchTarget(batch_size=2)
     )
-    assert_type(runtime.bind(numpy_program), RuntimeInstance[NumpyArray])
-    assert_type(runtime.bind(casadi_program), runtime.CasadiModel)
-    assert_type(runtime.bind(jax_program), RuntimeInstance[runtime.JaxArray])
-    assert_type(runtime.bind(native_program), runtime.NativeModel)
-    assert_type(runtime.bind(batch_program), runtime.BatchModel[NumpyArray])
+    assert_type(fr.runtime.bind(numpy_program), RuntimeInstance[NumpyArray])
+    assert_type(fr.runtime.bind(casadi_program), fr.runtime.CasadiModel)
+    assert_type(fr.runtime.bind(jax_program), RuntimeInstance[fr.runtime.JaxArray])
+    assert_type(fr.runtime.bind(native_program), fr.runtime.NativeModel)
+    assert_type(fr.runtime.bind(batch_program), fr.runtime.BatchModel[NumpyArray])
     # 路径不携带静态后端类型；调用方先按实际运行类型收窄，再调用具体接口。
-    restored = runtime.bind(Path(artifact))
-    if isinstance(restored, runtime.CasadiModel):
-        assert_type(restored, runtime.CasadiModel)
-        assert_type(restored.sx.continuous_fn, StepFn[runtime.CasadiSXArray])
-    elif isinstance(restored, runtime.NativeModel):
-        assert_type(restored, runtime.NativeModel)
-    assert_type(artifacts.read_program(artifact), ModelProgram)
-    assert_type(artifacts.save(target_program, output_dir=Path("target")), Path)
+    restored = fr.runtime.bind(Path(artifact))
+    if isinstance(restored, fr.runtime.CasadiModel):
+        assert_type(restored, fr.runtime.CasadiModel)
+        assert_type(restored.sx.continuous_fn, StepFn[fr.runtime.CasadiSXArray])
+    elif isinstance(restored, fr.runtime.NativeModel):
+        assert_type(restored, fr.runtime.NativeModel)
+    assert_type(fr.artifacts.read_program(artifact), ModelProgram)
+    assert_type(fr.artifacts.save(target_program, output_dir=Path("target")), Path)
 
 
 def resource_alias_contract(

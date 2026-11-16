@@ -1,6 +1,6 @@
 """可在运行时调整的质量特性，用于鲁棒性与蒙特卡洛研究。"""
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 from fr_quad.config import QuadRotorConfig
 

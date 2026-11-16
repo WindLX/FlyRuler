@@ -11,10 +11,16 @@ from fly_ruler_docs_tools.reference.generate import (
     render_internal_types,
     render_object,
     render_operator_table,
+    render_page,
     render_signature,
 )
 from fly_ruler_docs_tools.reference.packages import load_package_roots
-from fly_ruler_docs_tools.reference.public_surface import resolved
+from fly_ruler_docs_tools.reference.public_surface import (
+    collect_modules,
+    documented_modules,
+    page_path,
+    resolved,
+)
 
 
 class ReferenceRenderTests(unittest.TestCase):
@@ -36,6 +42,23 @@ class ReferenceRenderTests(unittest.TestCase):
         self.assertIn("OperationContext", compile)
         self.assertIn("target=targets.casadi", compile)
         self.assertNotIn(r"target=targets.casadi \| None = None", compile)
+
+    def test_root_reference_links_to_declaration_contract_without_duplicating_it(
+        self,
+    ) -> None:
+        """聚合入口链接到公开声明页，签名与详细说明只在所属页展开。"""
+        found: dict[str, Module] = {}
+        collect_modules(self.core, found)
+        documented = documented_modules(self.core, found)
+        pages = {name: page_path(module) for name, module in documented.items()}
+        root = render_page(self.core, documented, pages)
+        api = render_page(documented["fly_ruler_core.api"], documented, pages)
+        self.assertIn("[`block`](api/index.md#block)", root)
+        self.assertIn("[`math`](api/index.md#math)", root)
+        self.assertNotIn("### `block`", root)
+        self.assertNotIn("#### `sin`", root)
+        self.assertIn("### `block`", api)
+        self.assertIn("#### `sin`", api)
 
     def test_runtime_loading_documents_target_or_path(self) -> None:
         runtime = self.core.members["runtime"]

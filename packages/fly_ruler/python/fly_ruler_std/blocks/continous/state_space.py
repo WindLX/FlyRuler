@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Self
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import api as fr
 from fly_ruler_core.api.types import Signal
 from numpy.typing import NDArray
 from pydantic import BaseModel, Field, model_validator

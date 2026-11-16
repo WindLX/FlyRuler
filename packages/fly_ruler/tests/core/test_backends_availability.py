@@ -19,18 +19,23 @@ class MissingJax(importlib.abc.MetaPathFinder):
         if fullname == "jax" or fullname.startswith("jax."):
             raise ModuleNotFoundError("JAX blocked by dependency probe", name="jax")
 sys.meta_path.insert(0, MissingJax())
-from fly_ruler_core import api as fr, artifacts, compiler, runtime, targets
+import fly_ruler_core as fr
 @fr.system
 def System():
     u = fr.input("u", 1)
     fr.export(y=2*u)
-program = compiler.prepare(System.build("Root"))
-target = compiler.compile(program, target=targets.jax)
-restored = artifacts.read_target(target.path)
+program = fr.compiler.prepare(System.build("Root"))
+numpy_model = fr.runtime.bind(fr.compiler.compile(program, target=fr.targets.numpy))
+result = numpy_model.continuous_fn(
+    0.0, numpy_model.x.build(), numpy_model.xd.build(),
+    numpy_model.u.build({"Root::u": [3.0]}), numpy_model.p.default())
+assert result.y.tolist() == [6.0]
+target = fr.compiler.compile(program, target=fr.targets.jax)
+restored = fr.artifacts.read_target(target.path)
 assert restored.description.backend == "jax"
 assert "jax" not in sys.modules
 try:
-    runtime.bind(restored)
+    fr.runtime.bind(restored)
 except ModuleNotFoundError as error:
     assert error.name == "jax"
 else:

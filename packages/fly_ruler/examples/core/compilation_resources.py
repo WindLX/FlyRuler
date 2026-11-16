@@ -10,17 +10,8 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core.api import BuildBudgetError, BuildOptions, build_options
 from fly_ruler_core.artifacts import ArtifactFile
 
@@ -80,14 +71,14 @@ def demonstrate_payload_policy(output: Path) -> None:
     policy = BuildOptions(externalize_threshold=8)
     with build_options(policy):
         source = CalibrationSystem.build("Calibration")
-    settings = ModelSettings()
-    options = CompileOptions()
-    context = OperationContext(store=output / "payload-cache")
-    program = compiler.prepare(source, settings=settings, context=context)
-    target_program = compiler.compile(
-        program, target=targets.numpy, options=options, context=context
+    settings = fr.ModelSettings()
+    options = fr.CompileOptions()
+    context = fr.OperationContext(store=output / "payload-cache")
+    program = fr.compiler.prepare(source, settings=settings, context=context)
+    target_program = fr.compiler.compile(
+        program, target=fr.targets.numpy, options=options, context=context
     )
-    model = runtime.bind(target_program)
+    model = fr.runtime.bind(target_program)
     # #endregion payload-policy
     # 16 元素固定向量外置，2×1 参数默认值内联；两者都有资产身份。
     np.testing.assert_allclose(
@@ -104,8 +95,10 @@ def demonstrate_payload_policy(output: Path) -> None:
         ).y,
         np.array([150.0]),
     )
-    artifact = artifacts.save(model.target_program, output_dir=output / "payload-saved")
-    assets = artifacts.open(artifact).file(ArtifactFile.ASSETS)
+    artifact = fr.artifacts.save(
+        model.target_program, output_dir=output / "payload-saved"
+    )
+    assets = fr.artifacts.open(artifact).file(ArtifactFile.ASSETS)
     assert assets.is_file()
     print(f"payload threshold={policy.externalize_threshold}; assets={assets}")
 
@@ -116,18 +109,18 @@ def run(output: Path) -> None:
     demonstrate_payload_policy(output)
     # 预算不改变积分器、数值行为或缓存身份。
     source = Root.build("Root", 4)
-    program = compiler.prepare(
+    program = fr.compiler.prepare(
         source,
-        settings=ModelSettings(),
-        context=OperationContext(store=output / "cache"),
+        settings=fr.ModelSettings(),
+        context=fr.OperationContext(store=output / "cache"),
     )
-    target_program = compiler.compile(
+    target_program = fr.compiler.compile(
         program,
-        target=targets.numpy,
-        options=CompileOptions(),
-        context=OperationContext(store=output / "cache"),
+        target=fr.targets.numpy,
+        options=fr.CompileOptions(),
+        context=fr.OperationContext(store=output / "cache"),
     )
-    model = runtime.bind(target_program)
+    model = fr.runtime.bind(target_program)
     result = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -139,7 +132,7 @@ def run(output: Path) -> None:
     for _ in range(4):
         expected = np.sin(expected) + np.cos(expected)
     np.testing.assert_allclose(result.y, [expected])
-    artifact = artifacts.save(model.target_program, output_dir=output / "saved")
+    artifact = fr.artifacts.save(model.target_program, output_dir=output / "saved")
     # 创建量包含临时节点，保留量只统计 IR 中的节点；artifact 保持紧凑 DAG。
     print(f"budget-stats={source.build_stats}")
     for block_program in model.program.plan.block_programs.values():

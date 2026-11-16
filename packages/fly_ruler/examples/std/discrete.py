@@ -16,9 +16,8 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
@@ -214,47 +213,47 @@ def run(backend: str, output: Path) -> None:
     # NumPy 与 CasADi 分支共享这份 IR；普通运行默认使用 CasADi。
     if backend in ("numpy", "all"):
         numpy_output = output / "numpy"
-        compiler_settings = ModelSettings(integrator="euler", dt=DT)
-        compiler_context = OperationContext(
+        compiler_settings = fr.ModelSettings(integrator="euler", dt=DT)
+        compiler_context = fr.OperationContext(
             store=numpy_output / "artifacts", cache="refresh"
         )
         numpy_model_program = compilation.prepare(
             source, settings=compiler_settings, context=compiler_context
         )
         numpy_model_target = compilation.compile(
-            numpy_model_program, target=targets.numpy, context=compiler_context
+            numpy_model_program, target=fr.targets.numpy, context=compiler_context
         )
-        numpy_model = runtime.bind(numpy_model_target)
+        numpy_model = fr.runtime.bind(numpy_model_target)
         run_backend("numpy", numpy_model, numpy_output)
     # CasADi 后端需要安装 CasADi；配平与线性化也依赖它。
     if backend in ("casadi", "all"):
         casadi_output = output / "casadi"
-        compiler_settings = ModelSettings(integrator="euler", dt=DT)
-        compiler_context = OperationContext(
+        compiler_settings = fr.ModelSettings(integrator="euler", dt=DT)
+        compiler_context = fr.OperationContext(
             store=casadi_output / "artifacts", cache="refresh"
         )
         casadi_model_program = compilation.prepare(
             source, settings=compiler_settings, context=compiler_context
         )
         casadi_model_target = compilation.compile(
-            casadi_model_program, target=targets.casadi, context=compiler_context
+            casadi_model_program, target=fr.targets.casadi, context=compiler_context
         )
-        casadi_model = runtime.bind(casadi_model_target)
+        casadi_model = fr.runtime.bind(casadi_model_target)
         run_backend("casadi", casadi_model, casadi_output)
     # JAX 后端需要 CPU JAX，并在 main 中先配置运行时。
     if backend in ("jax", "all"):
         jax_output = output / "jax"
-        compiler_settings = ModelSettings(integrator="euler", dt=DT)
-        compiler_context = OperationContext(
+        compiler_settings = fr.ModelSettings(integrator="euler", dt=DT)
+        compiler_context = fr.OperationContext(
             store=jax_output / "artifacts", cache="refresh"
         )
         jax_model_program = compilation.prepare(
             source, settings=compiler_settings, context=compiler_context
         )
         jax_model_target = compilation.compile(
-            jax_model_program, target=targets.jax, context=compiler_context
+            jax_model_program, target=fr.targets.jax, context=compiler_context
         )
-        jax_model = runtime.bind(jax_model_target)
+        jax_model = fr.runtime.bind(jax_model_target)
         run_backend("jax", jax_model, jax_output)
 
 

@@ -12,9 +12,8 @@ import argparse
 from pathlib import Path
 from typing import TypedDict, cast
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core.runtime import CasadiArray, CasadiDMArray, CasadiModel, NumpyArray
 from fly_ruler_std.blocks.continous import StateSpace
@@ -100,15 +99,15 @@ def compile_model(artifact_dir: Path) -> CasadiModel:
     # euler 积分、步长为 DT；reuse 按声明与编译规格的身份复用产物。
     model_program = compilation.prepare(
         declaration,
-        settings=ModelSettings(integrator="euler", dt=DT),
-        context=OperationContext(store=artifact_dir),
+        settings=fr.ModelSettings(integrator="euler", dt=DT),
+        context=fr.OperationContext(store=artifact_dir),
     )
     model_target = compilation.compile(
         model_program,
-        target=targets.casadi,
-        context=OperationContext(store=artifact_dir),
+        target=fr.targets.casadi,
+        context=fr.OperationContext(store=artifact_dir),
     )
-    model = runtime.bind(model_target)
+    model = fr.runtime.bind(model_target)
 
     # #endregion
     if model.artifact is None:

@@ -38,7 +38,7 @@ NASA Generic Transport Model（GTM）的 FlyRuler 实现。
 | [`Y_DIM`](layout.md#y_dim) | 属性 | [fr_gtm.layout](layout.md) |
 | [`N_INDEX`](layout.md#n_index) | 属性 | [fr_gtm.layout](layout.md) |
 | [`N_DIM`](layout.md#n_dim) | 属性 | [fr_gtm.layout](layout.md) |
-| [`Mode`](components/aero.md#mode) | 类 | [fr_gtm.components.aero](components/aero.md) |
+| [`Mode`](config.md#mode) | 类 | [fr_gtm.config](config.md) |
 | [`SensorConfig`](components/sensor.md#sensorconfig) | 类 | [fr_gtm.components.sensor](components/sensor.md) |
 | [`SensorSingleConfig`](components/sensor.md#sensorsingleconfig) | 类 | [fr_gtm.components.sensor](components/sensor.md) |
 | [`WindConfig`](components/wind.md#windconfig) | 类 | [fr_gtm.components.wind](components/wind.md) |

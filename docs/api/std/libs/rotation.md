@@ -42,7 +42,7 @@ def identity() -> Signal
 | <code>Signal</code> | 单位四元数 (4,)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -77,7 +77,7 @@ def normalize(q: Signal) -> Signal
 | <code>Signal</code> | 单位四元数 (4,)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -111,7 +111,7 @@ def conjugate(q: Signal) -> Signal
 | <code>Signal</code> | 共轭四元数 (4, scalar-first)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -146,7 +146,7 @@ def multiply(q1: Signal, q2: Signal) -> Signal
 | <code>Signal</code> | 乘积四元数 (4, scalar-first)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -181,7 +181,7 @@ def inverse(q: Signal) -> Signal
 | <code>Signal</code> | 逆四元数 (4, scalar-first)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -216,7 +216,7 @@ def derivative(q: Signal, omega: Signal) -> Signal
 | <code>Signal</code> | 四元数导数 (4, scalar-first)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -254,7 +254,7 @@ def rotate_vector(q_ab: Signal, v_a: Signal) -> Signal
 | <code>Signal</code> | B 系中的向量 (3,)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -289,7 +289,7 @@ def from_euler(rpy: Signal) -> Signal
 | <code>Signal</code> | 单位四元数 (4, scalar-first)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -327,7 +327,7 @@ def to_euler(q: Signal) -> Signal
 > 返回 RPY 主值。俯仰 ±π/2 时欧拉角表示不唯一，Jacobian 奇异；梯度类算法应使用四元数或旋转矩阵。
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -365,7 +365,7 @@ def from_matrix(dcm: Signal) -> Signal
 > 输入必须是有效 SO(3) 矩阵。由对角线元素可得 `c_w = 1 + tr(R)`、`c_x = 1 + R00 - R11 - R22`、 `c_y = 1 - R00 + R11 - R22`、`c_z = 1 - R00 - R11 + R22`，分别等于 `4w²`、`4x²`、`4y²`、`4z²`。算法选择最大候选分量，再由矩阵的对称/反对称元素求出其余分量，从而避免在半转附近除以趋近于零的分量。输出符号规范为 `w >= 0`；当 `w == 0` 时，`x/y/z` 中首个非零分量为正。符号切换边界不保证连续或可导，候选最大值切换处也不保证可导。该稳定分支法与 [Shepperd (1978)](https://ntrs.nasa.gov/citations/19780048191) 摘要描述的矩阵转四元数算法思路一致；符号规范可参照 [SciPy `as_quat`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.as_quat.html)。
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -399,7 +399,7 @@ def to_matrix(q: Signal) -> Signal
 | <code>Signal</code> | 旋转矩阵 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block
@@ -439,7 +439,7 @@ def identity() -> Signal
 | <code>Signal</code> | 单位旋转矩阵 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -472,7 +472,7 @@ def transpose(rotation_matrix: Signal) -> Signal
 | <code>Signal</code> | 转置旋转矩阵 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -506,7 +506,7 @@ def inverse(rotation_matrix: Signal) -> Signal
 | <code>Signal</code> | 逆旋转矩阵 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -541,7 +541,7 @@ def multiply(rotation_matrix1: Signal, rotation_matrix2: Signal) -> Signal
 | <code>Signal</code> | 乘积旋转矩阵 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -577,7 +577,7 @@ def derivative(rotation_matrix: Signal, omega: Signal) -> Signal
 | <code>Signal</code> | 旋转矩阵导数 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -613,7 +613,7 @@ def rotate_vector(rotation_matrix: Signal, vector: Signal) -> Signal
 | <code>Signal</code> | NED 系中的向量 (3,)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -648,7 +648,7 @@ def from_euler(rpy: Signal) -> Signal
 | <code>Signal</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -686,7 +686,7 @@ def to_euler(rotation_matrix: Signal) -> Signal
 > 返回 RPY 主值。俯仰 ±π/2 时欧拉角表示不唯一，Jacobian 奇异；梯度类算法应使用四元数或旋转矩阵。
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -720,7 +720,7 @@ def from_quaternion(q: Signal) -> Signal
 | <code>Signal</code> | 机体系到 NED 的旋转矩阵 (3, 3)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import RotationMatrix
 
 @fr.block
@@ -754,7 +754,7 @@ def to_quaternion(rotation_matrix: Signal) -> Signal
 | <code>Signal</code> | 单位四元数 (4, scalar-first)。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.rotation import Quaternion
 
 @fr.block

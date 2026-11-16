@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from pydantic import BaseModel, Field, model_validator
 
 _NO_LIMIT = 1.0e12

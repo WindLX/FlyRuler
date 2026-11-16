@@ -4,6 +4,20 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
+## 0.3.1 发行内容
+
+本版本采用本地门禁和手动 GitHub/PyPI 发行，不触发 Actions。发行附件为 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist；Windows 采用交叉构建与包库存、PE 检查，不执行 Windows 宿主或虚拟机运行验收。
+
+- 统一用户入口为 `import fly_ruler_core as fr`：声明函数、数学与资源命名空间、声明选项直接从包根使用；编译、目标、运行、产物与工程交付保留 `fr.compiler`、`fr.targets`、`fr.runtime`、`fr.artifacts`、`fr.projects` 命名空间。
+- 保留声明所属的 `fr.api` 公开入口，包根引用同一对象，不新增包装函数。统一入口默认加载 Rust 扩展与 NumPy；可选后端仍在需要时加载，读取产物和生成代码不创建运行实例。
+- 声明统一使用 `fr.effect`，运行结果的 `effects` 向量及 C++ ABI 保持不变。
+- 修复 Graph 状态/参数默认值将内联数组的存储对象显示成 JSON 的问题。Graph/Plot 共享卡片直接显示内联数值，短向量单行展示，超过 12 个元素的数组可由短预览展开完整数值，外置数组仍显示摘要。
+- 同步标准库、模型、教学脚本与文档的顶层入口写法；API 根页面链接到所属公开模块的详细契约，避免重复展开或无效锚点。
+
+### 从 0.3.0 升级
+
+用户代码可将 `from fly_ruler_core import api as fr` 改为 `import fly_ruler_core as fr`，随后在同一命名空间使用声明与各执行阶段。新入口写法需要 0.3.1；使用该写法的下游同步更新依赖与锁文件。Graph/Plot 修复随包内网页分发，升级后重新启动阅读或图形服务，并刷新浏览器页面。
+
 ## 0.3.0 发行内容
 
 本版本采用本地门禁和手动 GitHub 发行，不触发 Actions。目标为 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist；Windows 采用交叉构建与包库存校验，不要求 Windows 虚拟机或宿主运行核验。
@@ -169,12 +183,12 @@ Linux 主机已有 `cargo-xwin` 与匹配 SDK/CRT 时，可通过 PyO3 生成导
 ```bash
 uv run --no-sync maturin build --release --locked \
   --target x86_64-pc-windows-msvc --features pyo3/generate-import-lib \
-  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.0
+  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.1
 ```
 
 `generate-import-lib` 是本次交叉构建选项，不改变默认运行依赖。Windows 包在 Linux 上只做归档、平台标签和 PE 库检查；Linux 安装结果不能代替 Windows 运行证据。
 
-v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0 与 v0.3.0 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0 与 v0.3.1 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 

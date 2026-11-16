@@ -14,18 +14,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypeVar
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    backends,
-    compiler,
-    runtime,
-    targets,
-)
-from fly_ruler_core import api as fr
+from fly_ruler_core import backends
 from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.runtime.jax_config import (
     JaxAllocator,
@@ -81,50 +72,50 @@ def run(output: Path) -> None:
     )
     # #region 03-compile-1
     # 数值设置属于模型；裁切属于生成；目录与日志只属于本次操作。
-    settings = ModelSettings(dt=0.02, integrator="rk4", so3_integrator="rkmk")
-    options = CompileOptions(prune_unused=True)
-    context = OperationContext(
+    settings = fr.ModelSettings(dt=0.02, integrator="rk4", so3_integrator="rkmk")
+    options = fr.CompileOptions(prune_unused=True)
+    context = fr.OperationContext(
         store=output / "cache", verbosity="detailed", color=False
     )
-    program = compiler.prepare(
+    program = fr.compiler.prepare(
         FirstOrderSystem.build("Root"), settings=settings, context=context
     )
     # #endregion 03-compile-1
     # PythonTarget 把后端对象包装成可编译目标，用于演示自定义目标的写法。
-    numpy_target: targets.PythonTarget[runtime.NumpyArray] = targets.PythonTarget(
-        backends.numpy
+    numpy_target: fr.targets.PythonTarget[fr.runtime.NumpyArray] = (
+        fr.targets.PythonTarget(backends.numpy)
     )
     # #region 03-compile-2
     # 三个内置目标各编译一份；JAX 目标的数组类型是 JaxArray，与 NumPy 不同。
-    numpy_target_program = compiler.compile(
-        program, target=targets.numpy, options=options, context=context
+    numpy_target_program = fr.compiler.compile(
+        program, target=fr.targets.numpy, options=options, context=context
     )
-    numpy_model: runtime.RuntimeInstance[runtime.NumpyArray] = runtime.bind(
+    numpy_model: fr.runtime.RuntimeInstance[fr.runtime.NumpyArray] = fr.runtime.bind(
         numpy_target_program
     )
-    casadi_target_program = compiler.compile(
-        program, target=targets.casadi, options=options, context=context
+    casadi_target_program = fr.compiler.compile(
+        program, target=fr.targets.casadi, options=options, context=context
     )
-    casadi_model = runtime.bind(casadi_target_program)
-    jax_target_program = compiler.compile(
-        program, target=targets.jax, options=options, context=context
+    casadi_model = fr.runtime.bind(casadi_target_program)
+    jax_target_program = fr.compiler.compile(
+        program, target=fr.targets.jax, options=options, context=context
     )
-    jax_model: runtime.RuntimeInstance[runtime.JaxArray] = runtime.bind(
+    jax_model: fr.runtime.RuntimeInstance[fr.runtime.JaxArray] = fr.runtime.bind(
         jax_target_program
     )
     # #endregion 03-compile-2
     assert numpy_target.backend is backends.numpy
     # 同一个 IR 再交给 PythonTarget[numpy] 编译，结果应与内置 numpy 目标一致。
-    python_target_program = compiler.compile(
+    python_target_program = fr.compiler.compile(
         program, target=numpy_target, options=options, context=context
     )
-    python_target_model: runtime.RuntimeInstance[runtime.NumpyArray] = runtime.bind(
-        python_target_program
+    python_target_model: fr.runtime.RuntimeInstance[fr.runtime.NumpyArray] = (
+        fr.runtime.bind(python_target_program)
     )
     print(
-        f"builtin targets: numpy={targets.numpy.name}; "
-        f"casadi={targets.casadi.name}; "
-        f"jax={targets.jax.name}; PythonTarget backend={numpy_target.backend.name}"
+        f"builtin targets: numpy={fr.targets.numpy.name}; "
+        f"casadi={fr.targets.casadi.name}; "
+        f"jax={fr.targets.jax.name}; PythonTarget backend={numpy_target.backend.name}"
     )
     # 四个模型执行同一步离散更新，初值与参数相同，输出应逐位一致。
     show_model("numpy", numpy_model)
@@ -134,10 +125,10 @@ def run(output: Path) -> None:
     # #region 03-compile-3
     # 重复编译同一目标；第二次应从缓存恢复，事件里出现 cache_hit。
     first_report = casadi_model.compilation_report
-    cached_target_program = compiler.compile(
-        program, target=targets.casadi, options=options, context=context
+    cached_target_program = fr.compiler.compile(
+        program, target=fr.targets.casadi, options=options, context=context
     )
-    cached_model = runtime.bind(cached_target_program)
+    cached_model = fr.runtime.bind(cached_target_program)
     cached_report = cached_model.compilation_report
     # 进度报告可能为空，缺失时跳过缓存统计而不是静默假定命中。
     if first_report is not None and cached_report is not None:
@@ -150,10 +141,10 @@ def run(output: Path) -> None:
     # #region 03-compile-4
     # save 保存目标及模型依赖闭包；open 只读描述；runtime.bind 只绑定已有目标。
     saved_path = output / "casadi-artifact"
-    artifact = artifacts.save(casadi_model.target_program, output_dir=saved_path)
-    info = artifacts.open(saved_path).describe()
-    restored = runtime.bind(saved_path)
-    assert isinstance(restored, runtime.CasadiModel)
+    artifact = fr.artifacts.save(casadi_model.target_program, output_dir=saved_path)
+    info = fr.artifacts.open(saved_path).describe()
+    restored = fr.runtime.bind(saved_path)
+    assert isinstance(restored, fr.runtime.CasadiModel)
     # 恢复后的模型用同一组初值再走一步，y 应与原模型完全一致。
     restored_result = restored.discrete_fn(
         0.0,
@@ -163,24 +154,24 @@ def run(output: Path) -> None:
         restored.p.default(),
     )
     print(
-        f"保存并恢复：{artifact}; kind={artifacts.open(artifact).kind}; "
+        f"保存并恢复：{artifact}; kind={fr.artifacts.open(artifact).kind}; "
         f"target={info['target']}; settings={info['settings']}; y={restored_result.y}"
     )
     # #endregion 03-compile-4
 
     # #region 03-compile-5
     # 同一份 IR 关掉依赖裁切再编一次，对照优化报告与生成源码的差别。
-    unpruned_options = CompileOptions(prune_unused=False)
-    unpruned_context = OperationContext(
+    unpruned_options = fr.CompileOptions(prune_unused=False)
+    unpruned_context = fr.OperationContext(
         store=output / "cache-unpruned", cache="refresh", color=False
     )
-    unpruned_target_program = compiler.compile(
+    unpruned_target_program = fr.compiler.compile(
         program,
-        target=targets.casadi,
+        target=fr.targets.casadi,
         options=unpruned_options,
         context=unpruned_context,
     )
-    unpruned_model = runtime.bind(unpruned_target_program)
+    unpruned_model = fr.runtime.bind(unpruned_target_program)
     pruned_report = casadi_model.optimization
     unpruned_report = unpruned_model.optimization
     print(
@@ -217,7 +208,7 @@ def run(output: Path) -> None:
     # #endregion 03-compile-5
 
 
-def show_model[ArrayT](name: str, model: runtime.RuntimeInstance[ArrayT]) -> None:
+def show_model[ArrayT](name: str, model: fr.runtime.RuntimeInstance[ArrayT]) -> None:
     """执行一步离散更新，并把编译报告的每个事件打印出来。"""
     # 初值 state=1.0、command=0.5，gain 取默认 2.0。
     x = model.x.build({"Root.plant::state": [1.0]})

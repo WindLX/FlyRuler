@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.libs.units import Angle
 
 from fr_f16.config import F16Config

@@ -7,9 +7,9 @@
 
 import argparse
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import api as fr
-from fly_ruler_core import compiler, operators, runtime, targets
+from fly_ruler_core import operators
 from fly_ruler_core.codegen import BackendCapabilityError
 from fly_ruler_core.model.operators import OperatorDefinition, OperatorError, TensorSpec
 from pydantic import BaseModel
@@ -41,13 +41,13 @@ def Connected(settings: _ConnectionConfig) -> None:
 def _connection() -> None:
     """prepare失败后重新声明，修复连接两端的维度。"""
     try:
-        compiler.prepare(Connected.build("Root", _ConnectionConfig(input_size=3)))
+        fr.compiler.prepare(Connected.build("Root", _ConnectionConfig(input_size=3)))
     except ValueError as error:
         assert "Dim mismatch" in str(error)
         print(error)
     else:
         raise AssertionError("不匹配的连接意外通过")
-    compiler.prepare(Connected.build("Root", _ConnectionConfig(input_size=2)))
+    fr.compiler.prepare(Connected.build("Root", _ConnectionConfig(input_size=2)))
     print("连接维度已修复")
 
 
@@ -73,16 +73,16 @@ def Capability() -> None:
 
 def _capability() -> None:
     """CasADi拒绝stop_gradient；改用支持它的NumPy目标验证前向值。"""
-    program = compiler.prepare(Capability.build("Root"))
+    program = fr.compiler.prepare(Capability.build("Root"))
     try:
-        compiler.compile(program, target=targets.casadi)
+        fr.compiler.compile(program, target=fr.targets.casadi)
     except BackendCapabilityError as error:
         assert error.code == "flyruler.codegen.backend_capability"
         assert error.operation == "stop_gradient"
         print(error)
     else:
         raise AssertionError("CasADi意外接受stop_gradient")
-    model = runtime.bind(compiler.compile(program, target=targets.numpy))
+    model = fr.runtime.bind(fr.compiler.compile(program, target=fr.targets.numpy))
     result = model.continuous_fn(
         0.0,
         model.x.build(),
@@ -125,9 +125,9 @@ def Custom() -> None:
 
 def _operator() -> None:
     """缺提供者时生成失败；注册后对同一模型程序再次生成并运行。"""
-    program = compiler.prepare(Custom.build("Root"))
+    program = fr.compiler.prepare(Custom.build("Root"))
     try:
-        compiler.compile(program, target=targets.numpy)
+        fr.compiler.compile(program, target=fr.targets.numpy)
     except OperatorError as error:
         assert error.code == "flyruler.operator.contract"
         assert error.operator_id == _DEFINITION.id
@@ -143,7 +143,7 @@ def _operator() -> None:
             ),
         },
     )
-    model = runtime.bind(compiler.compile(program, target=targets.numpy))
+    model = fr.runtime.bind(fr.compiler.compile(program, target=fr.targets.numpy))
     result = model.continuous_fn(
         0.0,
         model.x.build(),

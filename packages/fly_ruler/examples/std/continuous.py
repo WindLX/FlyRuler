@@ -16,9 +16,8 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core.runtime import RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
@@ -202,41 +201,41 @@ def run(backend: str, output: Path) -> None:
     if backend in ("numpy", "all"):
         # numpy 后端无额外依赖，因此是默认后端。
         numpy_output = output / "numpy"
-        compiler_settings = ModelSettings(integrator="euler", dt=DT)
-        compiler_context = OperationContext(store=numpy_output / "artifacts")
+        compiler_settings = fr.ModelSettings(integrator="euler", dt=DT)
+        compiler_context = fr.OperationContext(store=numpy_output / "artifacts")
         numpy_model_program = compilation.prepare(
             source, settings=compiler_settings, context=compiler_context
         )
         numpy_model_target = compilation.compile(
-            numpy_model_program, target=targets.numpy, context=compiler_context
+            numpy_model_program, target=fr.targets.numpy, context=compiler_context
         )
-        numpy_model = runtime.bind(numpy_model_target)
+        numpy_model = fr.runtime.bind(numpy_model_target)
         run_backend("numpy", numpy_model, numpy_output)
     if backend in ("casadi", "all"):
         # casadi 后端需要可选依赖 CasADi。
         casadi_output = output / "casadi"
-        compiler_settings = ModelSettings(integrator="euler", dt=DT)
-        compiler_context = OperationContext(store=casadi_output / "artifacts")
+        compiler_settings = fr.ModelSettings(integrator="euler", dt=DT)
+        compiler_context = fr.OperationContext(store=casadi_output / "artifacts")
         casadi_model_program = compilation.prepare(
             source, settings=compiler_settings, context=compiler_context
         )
         casadi_model_target = compilation.compile(
-            casadi_model_program, target=targets.casadi, context=compiler_context
+            casadi_model_program, target=fr.targets.casadi, context=compiler_context
         )
-        casadi_model = runtime.bind(casadi_model_target)
+        casadi_model = fr.runtime.bind(casadi_model_target)
         run_backend("casadi", casadi_model, casadi_output)
     if backend in ("jax", "all"):
         # jax 后端需要可选依赖 JAX，并要求在 main 中先配置运行策略。
         jax_output = output / "jax"
-        compiler_settings = ModelSettings(integrator="euler", dt=DT)
-        compiler_context = OperationContext(store=jax_output / "artifacts")
+        compiler_settings = fr.ModelSettings(integrator="euler", dt=DT)
+        compiler_context = fr.OperationContext(store=jax_output / "artifacts")
         jax_model_program = compilation.prepare(
             source, settings=compiler_settings, context=compiler_context
         )
         jax_model_target = compilation.compile(
-            jax_model_program, target=targets.jax, context=compiler_context
+            jax_model_program, target=fr.targets.jax, context=compiler_context
         )
-        jax_model = runtime.bind(jax_model_target)
+        jax_model = fr.runtime.bind(jax_model_target)
         run_backend("jax", jax_model, jax_output)
 
 
@@ -300,23 +299,23 @@ def DataBlocks() -> None:
 
 def run_data(output: Path) -> None:
     """用第二次真实构建验证缓存和响应，矩阵数据不进入运行参数。"""
-    compiler_settings = ModelSettings(integrator="euler", dt=DT)
-    compiler_context = OperationContext(store=output / "data" / "artifacts")
+    compiler_settings = fr.ModelSettings(integrator="euler", dt=DT)
+    compiler_context = fr.OperationContext(store=output / "data" / "artifacts")
     # build 每次重新执行声明；第二次 compile 从统一 artifact 恢复程序。
     first_program = compilation.prepare(
         DataBlocks.build("Root"), settings=compiler_settings, context=compiler_context
     )
     first_target = compilation.compile(
-        first_program, target=targets.numpy, context=compiler_context
+        first_program, target=fr.targets.numpy, context=compiler_context
     )
-    first = runtime.bind(first_target)
+    first = fr.runtime.bind(first_target)
     second_program = compilation.prepare(
         DataBlocks.build("Root"), settings=compiler_settings, context=compiler_context
     )
     second_target = compilation.compile(
-        second_program, target=targets.numpy, context=compiler_context
+        second_program, target=fr.targets.numpy, context=compiler_context
     )
-    second = runtime.bind(second_target)
+    second = fr.runtime.bind(second_target)
     assert second.artifact is not None and second.artifact.cache_hit
     for model in (first, second):
         assert model.p.keys == ["Root.schedule::reference_velocity"]

@@ -36,7 +36,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None
 | <code>cfg</code> | <code>F16Config</code> | <code>_DEFAULT_CONFIG</code> | 完整 F-16 配置，默认使用模块级 <code>_DEFAULT_CONFIG</code>。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fr_f16 import F16Config, F16System
 
 cfg = F16Config.default()
@@ -84,7 +84,7 @@ def build_ground_initial_state(model: RuntimeInstance[ArrayT], cfg: F16Config, *
 | <code>ValueError</code> | 任一标量输入非有限或为负。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fr_f16 import F16Config, F16System, build_ground_initial_state
 
 cfg = F16Config.default(enable_ground=True)
@@ -123,7 +123,7 @@ def build_initial_state(model: RuntimeInstance[ArrayT], cfg: F16Config = _DEFAUL
 | <code>np.ndarray</code> | <code>Root.wind.dryden::u_gw/v_gw/w_gw/p_gw/q_gw/r_gw</code> 六个 Dryden 内部状态。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fr_f16 import F16Config, F16System, build_initial_state
 
 cfg = F16Config.default()
@@ -162,7 +162,7 @@ def build_input(model: RuntimeInstance[ArrayT], command: list[float] | np.ndarra
 | <code>np.ndarray</code> | 按 <code>model.u</code> 布局拼接的 <code>u/d/n</code> 向量。 |
 
 ```python
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fr_f16 import F16Config, F16System, build_input
 
 cfg = F16Config.default()

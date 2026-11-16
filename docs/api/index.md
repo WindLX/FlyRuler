@@ -51,6 +51,8 @@
 | 步初/步末离散更新 | [`next_step`](./core/api/index.md#next_step)：每条规则的 `sample_at` |
 | 固定表与动态稀疏乘积 | [`matrix_table`](./core/api/index.md#resource-matrix_table)、[`matrix`](./core/api/index.md#math-matrix)、[`interpolator`](./core/api/index.md#resource-interpolator) |
 
+用户代码统一使用 `import fly_ruler_core as fr`：声明直接调用 `fr.block`、`fr.state`、`fr.effect` 等，后续操作使用 `fr.compiler`、`fr.targets`、`fr.runtime`、`fr.artifacts` 与 `fr.projects`。包根提供常用入口，详细契约仍链接到所属模块。
+
 ## 错误与诊断
 
 - [`BackendCapabilityError`](core/codegen/index.md#backendcapabilityerror)：目标无法实现合法算子的语义；[复现与修复](../errors/python.md#目标不支持算子语义)。

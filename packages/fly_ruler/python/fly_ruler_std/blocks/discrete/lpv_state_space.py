@@ -1,6 +1,6 @@
 """仅通过 rho 输入调度、直接消费离散节点表的 LPV Block。"""
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 from fly_ruler_std.blocks.continous.lpv_state_space import (
     LPVStateSpaceConfig,

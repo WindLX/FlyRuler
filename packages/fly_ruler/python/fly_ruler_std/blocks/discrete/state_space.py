@@ -1,6 +1,6 @@
 """直接消费离散矩阵的普通离散状态空间 Block。"""
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 
 from fly_ruler_std.blocks.continous.state_space import (
     StateSpaceConfig,

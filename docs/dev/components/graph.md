@@ -95,6 +95,8 @@ Python 的 `source` 接受编译模型或 `str | Path`，必须显式提供；CL
 
 Graph 前端源码位于 `packages/fly_ruler/graph/`。`src/utils/description.ts` 配置 MarkdownIt 和 `@mdit/plugin-katex`，声明原文不做 HTML 预转义；HTML 由解析器生成，原生 HTML 输入关闭，KaTeX 使用 `trust: false`，保留 MathML 以供辅助技术读取。统一组件 `src/components/base/MarkdownDescription.vue` 用计算属性渲染文本，并管理段落、代码、表格和公式的局部滚动样式。组件默认限制内容高度为 144px，并用 ResizeObserver 检查实际溢出，为长说明显示带有 `aria-expanded` 和 `aria-controls` 的展开/收起按钮；文本、字体或侧栏宽度变化会重新测量，切换描述时恢复折叠。KaTeX 样式和字体随 Vite 产物打包，无需 CDN。支持的公式分隔符见[插件语法](https://mdit-plugins.github.io/katex.html)，数学信任与错误处理选项见[KaTeX 配置](https://katex.org/docs/options)。
 
+默认值由共享 UI 的 `utils/payload.ts` 格式化：`inline_array` 只展示 `values`，保留标量、向量和矩阵形状；`external_array` 保持轻量摘要，不请求外置资源。`MetaCard` 对超过 12 个元素的数组使用原生 `details` 展开，摘要只包含前三个数值，存储身份、校验字段不作为默认值展示。Graph 和 Plot 复用相同规则。
+
 Block 和 System 的描述分别来自检视面板与系统概览。`PortCard.vue` 通过共享 UI `MetaCard` 的 `description` 插槽接入同一渲染组件；共享卡片没有绑定 Markdown 依赖，未提供插槽的消费方继续显示文本。暴露端口的独立检视分支也复用相同组件。
 
 `src/composables/useAutoLayout.ts` 先用 dagre 布置语义节点，再把系统输入、输出放在语义区域两侧。系统端口的目标中心高度取相连 handle 高度的中位数；普通节点按端口行估算 handle 位置，紧凑节点使用其等分 handle 位置，并按实际测量高度校正。多连接端口的排序同样使用中位高度，避免由最后一条连接决定顺序。

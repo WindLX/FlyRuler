@@ -7,7 +7,7 @@ scalar-first 顺序存储为 `[w, x, y, z]`。RPY (rad) 表示机体系到 NED �
 
 from __future__ import annotations
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_core.api.types import Signal
 
 __all__ = [
@@ -28,7 +28,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -52,7 +52,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -75,7 +75,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -99,7 +99,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -132,7 +132,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -157,7 +157,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -186,7 +186,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -214,7 +214,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -255,7 +255,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -293,7 +293,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -405,7 +405,7 @@ class Quaternion:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block
@@ -448,7 +448,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -470,7 +470,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -493,7 +493,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -517,7 +517,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -542,7 +542,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -574,7 +574,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -598,7 +598,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -635,7 +635,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -662,7 +662,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import RotationMatrix
 
             @fr.block
@@ -685,7 +685,7 @@ class RotationMatrix:
 
         Examples:
             ```python
-            from fly_ruler_core import api as fr
+            import fly_ruler_core as fr
             from fly_ruler_std.libs.rotation import Quaternion
 
             @fr.block

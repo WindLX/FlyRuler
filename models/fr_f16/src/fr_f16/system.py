@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import cast
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import api as fr
 from fly_ruler_core.api.types import SubsystemHandle
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
@@ -48,7 +48,7 @@ def F16System(cfg: F16Config = _DEFAULT_CONFIG) -> None:
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fr_f16 import F16Config, F16System
 
         cfg = F16Config.default()
@@ -226,7 +226,7 @@ def build_initial_state[ArrayT](
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fr_f16 import F16Config, F16System, build_initial_state
 
         cfg = F16Config.default()
@@ -291,7 +291,7 @@ def build_input[ArrayT](
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fr_f16 import F16Config, F16System, build_input
 
         cfg = F16Config.default()
@@ -352,7 +352,7 @@ def build_ground_initial_state[ArrayT](
 
     Examples:
         ```python
-        from fly_ruler_core import api as fr
+        import fly_ruler_core as fr
         from fr_f16 import F16Config, F16System, build_ground_initial_state
 
         cfg = F16Config.default(enable_ground=True)

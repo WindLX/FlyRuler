@@ -20,16 +20,9 @@ from pathlib import Path
 from time import perf_counter
 
 import casadi as ca
+import fly_ruler_core as fr
 import numpy as np
 import pybind11
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core.codegen.casadi.native import _cmake_path
 from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
@@ -114,14 +107,14 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         q >> lookup.q
         fr.export(y=lookup.y)
 
-    program = compiler.prepare(
-        System.build("Root"), settings=ModelSettings(), context=OperationContext()
+    program = fr.compiler.prepare(
+        System.build("Root"), settings=fr.ModelSettings(), context=fr.OperationContext()
     )
-    model_program = compiler.compile(
+    model_program = fr.compiler.compile(
         program,
-        target=targets.casadi,
-        options=CompileOptions(),
-        context=OperationContext(),
+        target=fr.targets.casadi,
+        options=fr.CompileOptions(),
+        context=fr.OperationContext(),
     )
     model = execution.bind(model_program)
     source = root / "src"
@@ -208,8 +201,8 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
     )
     event("build")
     started = perf_counter()
-    native_target = targets.NativeTarget(
-        build=targets.NativeBuildOptions(
+    native_target = fr.targets.NativeTarget(
+        build=fr.targets.NativeBuildOptions(
             cmake_args=("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",)
         )
     )
@@ -220,7 +213,7 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         configuration=_resolve_native_configuration(
             native_target.build, native_target.build_type
         ),
-        context=OperationContext(parallel_jobs=2),
+        context=fr.OperationContext(parallel_jobs=2),
         reporter=_CompilationReporter("benchmark", "Root", "native", "quiet", False),
     )
     build = perf_counter() - started

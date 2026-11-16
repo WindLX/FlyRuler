@@ -21,15 +21,8 @@ from time import perf_counter
 from typing import Literal, cast
 
 import casadi as ca
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import (
-    CompileOptions,
-    ModelSettings,
-    OperationContext,
-    compiler,
-    targets,
-)
-from fly_ruler_core import api as fr
 from fly_ruler_core import runtime as execution
 from fly_ruler_core import runtime as rt
 from fly_ruler_core.model.declaration import ModelDeclaration
@@ -326,9 +319,9 @@ def main() -> None:
         else np.arange(int(args.dimension)) * 0.1 + 0.31,
         dtype=np.float64,
     )
-    compiler_settings = ModelSettings(integrator="rk4", dt=0.01)
-    compiler_options = CompileOptions()
-    compiler_context = OperationContext(
+    compiler_settings = fr.ModelSettings(integrator="rk4", dt=0.01)
+    compiler_options = fr.CompileOptions()
+    compiler_context = fr.OperationContext(
         store=output.parent / (output.stem + "-artifacts"), cache="refresh"
     )
     started = perf_counter()
@@ -348,12 +341,12 @@ def main() -> None:
                 "jax_default_device", jax.devices("gpu")[0]
             )
 
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             builder, settings=compiler_settings, context=compiler_context
         )
-        model_program = compiler.compile(
+        model_program = fr.compiler.compile(
             program,
-            target=targets.jax,
+            target=fr.targets.jax,
             options=compiler_options,
             context=compiler_context,
         )
@@ -520,21 +513,21 @@ def main() -> None:
         if memory_stats is not None:
             result["device_memory_stats"] = memory_stats
     else:
-        program = compiler.prepare(
+        program = fr.compiler.prepare(
             builder, settings=compiler_settings, context=compiler_context
         )
-        symbolic_program = compiler.compile(
+        symbolic_program = fr.compiler.compile(
             program,
-            target=targets.casadi,
+            target=fr.targets.casadi,
             options=compiler_options,
             context=compiler_context,
         )
         symbolic = execution.bind(symbolic_program)
         runtime = (
             execution.bind(
-                compiler.compile(
+                fr.compiler.compile(
                     symbolic.program,
-                    target=targets.NativeTarget(),
+                    target=fr.targets.NativeTarget(),
                     options=compiler_options,
                     context=compiler_context,
                 )
@@ -641,17 +634,17 @@ def main() -> None:
             result["value_only_hot_samples_s"] = times
         started = perf_counter()
         cached = execution.bind(
-            compiler.compile(
-                compiler.prepare(
+            fr.compiler.compile(
+                fr.compiler.prepare(
                     builder,
-                    settings=ModelSettings(integrator="rk4", dt=0.01),
-                    context=OperationContext(store=compiler_context.store),
+                    settings=fr.ModelSettings(integrator="rk4", dt=0.01),
+                    context=fr.OperationContext(store=compiler_context.store),
                 ),
-                target=targets.NativeTarget()
+                target=fr.targets.NativeTarget()
                 if args.target == "native"
-                else targets.casadi,
-                options=CompileOptions(),
-                context=OperationContext(store=compiler_context.store),
+                else fr.targets.casadi,
+                options=fr.CompileOptions(),
+                context=fr.OperationContext(store=compiler_context.store),
             )
         )
         assert isinstance(cached, rt.CasadiModel | rt.NativeModel)

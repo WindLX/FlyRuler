@@ -19,9 +19,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, runtime, targets
-from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
 from fly_ruler_core.model.description import VariableInfo
 from fly_ruler_core.runtime import BuildValue, RuntimeInstance
@@ -145,8 +144,8 @@ def run(backend: BackendName, output: Path) -> None:
         )
 
     # OperationContext(cache="refresh") 强制每次重新编译，便于观察完整编译链路。
-    compiler_settings = ModelSettings()
-    compiler_context = OperationContext(store=output / "cache", cache="refresh")
+    compiler_settings = fr.ModelSettings()
+    compiler_context = fr.OperationContext(store=output / "cache", cache="refresh")
     declaration = CoordinateFunctions.build("Root")
     # 绕 NED 天向轴偏航 30°：四元数为 [cos(psi/2), 0, 0, sin(psi/2)]，
     # scalar-first 顺序下只改动 w 与 z 两个分量。
@@ -202,14 +201,14 @@ def run(backend: BackendName, output: Path) -> None:
     # 按后端选择编译目标；三个分支共用同一份 builder 与输入。
     if backend == "numpy":
         numeric = evaluate(
-            runtime.bind(
+            fr.runtime.bind(
                 compilation.compile(
                     compilation.prepare(
                         declaration,
                         settings=compiler_settings,
                         context=compiler_context,
                     ),
-                    target=targets.numpy,
+                    target=fr.targets.numpy,
                     context=compiler_context,
                 )
             ),
@@ -218,14 +217,14 @@ def run(backend: BackendName, output: Path) -> None:
         )
     elif backend == "casadi":
         numeric = evaluate(
-            runtime.bind(
+            fr.runtime.bind(
                 compilation.compile(
                     compilation.prepare(
                         declaration,
                         settings=compiler_settings,
                         context=compiler_context,
                     ),
-                    target=targets.casadi,
+                    target=fr.targets.casadi,
                     context=compiler_context,
                 )
             ),
@@ -234,14 +233,14 @@ def run(backend: BackendName, output: Path) -> None:
         )
     else:
         numeric = evaluate(
-            runtime.bind(
+            fr.runtime.bind(
                 compilation.compile(
                     compilation.prepare(
                         declaration,
                         settings=compiler_settings,
                         context=compiler_context,
                     ),
-                    target=targets.jax,
+                    target=fr.targets.jax,
                     context=compiler_context,
                 )
             ),

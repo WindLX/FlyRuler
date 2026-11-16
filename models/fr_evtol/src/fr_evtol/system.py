@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from fly_ruler_core import api as fr
+import fly_ruler_core as fr
 from fly_ruler_std.blocks.physics import RigidBody6DOFConfig, RigidBody6DOFQuaternion
 
 from .blocks import eVTOLActuator
