@@ -3,9 +3,9 @@ id: IM-311
 kind: work
 group: workspace
 title: 本地门禁并手动发布fly-ruler0.3.1
-status: in_progress
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: fly-ruler0.3.1已手动正式发布GitHub与PyPI，Linux manylinux2.28/Windows AMD64 wheel及sdist三附件核对通过。发行源码b7ec83d、下游同步提交及不可变标签v0.3.1指向3963108；Windows为交叉构建/静态验收。根pre-commit首轮2422项Python与233项Rust通过、1项旧导入前提失败，修正后Graph20项及全部剩余门禁通过，复用无变化慢测。最终产物及官方PyPI独立安装、fr-docs无Node启动/页面/退出验收通过；模型/ROS2正式依赖与锁/独立环境已切换0.3.1。
+completion_evidence: 公开GitHub https://github.com/WindLX/FlyRuler/releases/tag/v0.3.1 （release id446733423，draft=false/prerelease=false/latest），PyPI https://pypi.org/project/fly-ruler/0.3.1/ 。v0.3.1源码39631083a24e64809a7ea971effe6aaabb528a03，包代码与b7ec83d完全一致；GTM217635a已推送并由根gitlink引用。三附件名称/大小：Linux14237516字节、Windows13939959字节、sdist11477046字节；/tmp/fr031-final-sizes.json、/tmp/fr031-pypi-published.json、/tmp/fr031-github-public-check.json一致。根门禁/tmp/fr031-pre-commit.log、Graph修正/tmp/fr031-graph-contract-test.log、全部余项/tmp/fr031-package-gates-rest.log与/tmp/fr031-pre-commit-rest.log；Linux最终完整release验收/tmp/fr031-final-linux-acceptance/evidence.json、GLIBC2.28/tmp/fr031-final-manylinux-abi/evidence.json、Windows库存/PE /tmp/fr031-final-windows-inventory.json与/tmp/fr031-final-windows-pe.log、sdist重建/安装行为/tmp/fr031-final-sdist-rebuild.log与/tmp/fr031-final-sdist-acceptance-ready.log。官方PyPI无缓存独立安装/tmp/fr031-pypi-install.log，fr-docs实际CLI/4页面/JS/404/SIGINT退出0/无Node /tmp/fr031-pypi-check/evidence.json；十步模型/RecorderLoader/Graph CLI/Plot XY/Docs六入口、搜索字体图片 /tmp/fr031-published-acceptance.log。GitHub公开Linux附件下载并通过库存检查/tmp/fr031-github-download-inventory.json。版本tag同源check --expect通过/tmp/fr031-tag-version-check.log，远程refs/tmp/fr031-published-refs.txt，发行源码Actions查询[] /tmp/fr031-actions.json。下游锁/环境/14、9、5项行为分别/tmp/fr031-{gtm,flexop,ros2}-{lock,sync,test}.log。
 ---
 
 ## 目标
@@ -18,7 +18,7 @@ completion_evidence: ''
 
 ## 当前下一步
 
-更新版本与发行说明，排除v0.3.1的Actions标签触发；运行门禁与最终产物构建/验收，再提交发行源码并手动发布。
+0.3.1发布及验收完成，后续记录跟随main提交；v0.3.1标签不移动。用户升级后重启已有Graph/Plot/Docs服务并刷新浏览器。ROS2与FLEXOP的既有未提交工作保留在所属仓，不纳入core发行提交。
 
 ## 进展
 
@@ -30,3 +30,4 @@ completion_evidence: ''
 2026-11-16：旧Graph导入契约修正后该文件20项通过；std静态/类型通过。复用初轮2422项Python与233项Rust有效结果，补全发行工具50项、示例66项（3项显式环境skip，native/C++已在最终wheel验收，PX4不在本次平台范围）、quad/F16/eVTOL53/27/6项、Graph40单元+10浏览器、Plot17单元+5浏览器、文档21单元/图示/32教学脚本/API漂移及CI14项，全部通过。证据/tmp/fr031-pre-commit.log、/tmp/fr031-graph-contract-test.log、/tmp/fr031-package-gates-rest.log、/tmp/fr031-pre-commit-rest.log。最终sdist重建安装后十步与Graph/Plot/Docs真实服务/CLI通过（/tmp/fr031-final-sdist-acceptance-ready.log）。门禁后两wheel的Python/类型/模板/网页与最终输入仍逐文件一致。
 2026-11-16：发行源码提交b7ec83d已推送main（skip-ci）。Twine通过既有.pypirc直接上传正式PyPI成功，未读取或输出凭据；公开https://pypi.org/project/fly-ruler/0.3.1/，官方JSON三附件名称/大小与最终候选一致（/tmp/fr031-pypi-published.json、/tmp/fr031-pypi-upload.log）。独立Python3.12从官方PyPI无缓存按包名安装，core/std/docs来自site-packages且无direct_url；fr-docs --version、无Node启动、四页面/JS/404/SIGINT退出0通过（/tmp/fr031-pypi-install.log、/tmp/fr031-pypi-check/evidence.json）。GTM/FLEXOP/ROS2锁均从0.3.0升级至正式0.3.1，日常独立环境已同步，定向14/9/5项通过；不替换为本地源码。
 2026-11-16：官方PyPI独立安装后补跑真实十步、Recorder/Loader、Graph CLI/网页、Plot二进制XY和Docs六入口/深层页/搜索字体图片/CLI通过，证据/tmp/fr031-published-acceptance.log。GTM迁移与正式0.3.1依赖提交217635a并推送其main；根仓将记录该可获取gitlink。ROS2保留既有未提交业务/学习内容，仅本地迁移与依赖/锁同步；FLEXOP保留用户inspect_model图形修改与独立仓边界。
+2026-11-16：v0.3.1标签已创建并推送，GitHub先草稿上传三附件并核对uploaded/名称/大小后发布正式latest；公开tag API和最新版本API复核通过。精确发行提交Actions查询为空，未触发Actions。已从GitHub公开下载Linux wheel并核验库存，PyPI安装与模型/服务验收已完成。Windows未做宿主/VM运行，未发布macOS/arm64，未移动旧标签。
