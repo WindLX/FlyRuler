@@ -35,7 +35,7 @@ class Loader:
     """读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
     通过保存的 spaces 可独立按完整路径访问变量与元数据，支持索引、时间区间与
-    批次过滤；旧记录可显式提供匹配的 RuntimeInstance。
+    批次过滤；也可显式提供匹配的 RuntimeInstance 解析模型路径。
 
     Examples:
         ```python
@@ -60,7 +60,7 @@ class Loader:
         Args:
             data_dir: 存放 parquet 与元数据的目录。
             filename: 数据文件名（不含扩展名），默认 `simulation_data`。
-            model: 可选匹配模型；旧记录缺少 spaces 时，路径解析需要此参数。
+            model: 可选匹配模型；提供时按其变量视图解析路径。
         """
         self._data_dir = Path(data_dir)
         self._model = model
@@ -87,7 +87,7 @@ class Loader:
         if model is not None:
             self._build_column_map()
         elif self._spaces:
-            # 旧列名使用显示名；身份和形状从记录保存的规范描述解析，不猜路径。
+            # 列名可用显示名；身份和形状从记录保存的规范描述解析，不猜路径。
             recorded_infos: dict[tuple[str, str], VariableInfo] = {}
             for space, infos in self._spaces.items():
                 kind = "effect" if space == "effects" else space

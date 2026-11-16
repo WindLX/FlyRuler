@@ -48,8 +48,7 @@ int main() {
     std::array<double, FlyRulerModel::N_P> p{};
     std::array<double, FlyRulerModel::N_Y> y{};
     std::array<double, FlyRulerModel::N_E> effects{};
-    model.discrete(0.0, x.data(), xd.data(), u.data(), p.data(),
-                   next.data(), nextd.data(), y.data(), effects.data());
+    model.discrete(0.0, x, xd, u, p, next, nextd, y, effects);
     std::cout << std::setprecision(17) << next[0] << '\\n';
 }
 """)
@@ -169,22 +168,6 @@ print(json.dumps({"dt": description["settings"]["dt"], "name": topology["name"]}
     assert json.loads(result.stdout) == {"dt": 0.02, "name": "SameName"}
 
 
-def test_removed_compiler_interface_is_not_importable() -> None:
-    script = """
-from fly_ruler_core import compiler
-for name in ('Compiler', 'CompilerSpec'):
-    try:
-        exec('from fly_ruler_core.compiler import ' + name)
-    except ImportError:
-        pass
-    else:
-        raise AssertionError('removed interface remains importable: ' + name)
-"""
-    subprocess.run(
-        [sys.executable, "-c", script], check=True, capture_output=True, text=True
-    )
-
-
 def test_description_initial_values_match_runtime_buffers(tmp_path: Path) -> None:
     @fr.block
     def Defaults() -> None:
@@ -234,8 +217,8 @@ def test_project_describes_deployed_capabilities_and_validates_real_files(
     )
     description = fr.artifacts.open(project.output_dir).describe()
     assert description["model_capabilities"]["flow"]
-    assert description["functions"]["flow"]["available"]
-    assert description["functions"]["discrete"]["available"]
+    assert description["execution"]["entries"]["flow"]["available"]
+    assert description["execution"]["entries"]["discrete"]["available"]
     for role in (
         ArtifactFile.GENERATED_C_SOURCE,
         ArtifactFile.GENERATED_C_HEADER,
@@ -640,9 +623,7 @@ def test_saved_execution_contract_drives_real_calls(tmp_path: Path, kind: str) -
         assert restored.description.block_modes
 
 
-@pytest.mark.parametrize(
-    "damage", ["contract", "layout", "old_format", "execution_version"]
-)
+@pytest.mark.parametrize("damage", ["contract", "layout", "execution_version"])
 def test_target_contract_damage_rejected_without_losing_model(
     tmp_path: Path,
     damage: str,
@@ -662,8 +643,6 @@ def test_target_contract_damage_rejected_without_losing_model(
         manifest["metadata"]["execution"]["version"] = 999
     elif damage == "layout":
         manifest["metadata"]["execution"]["program_key"] = "another-model"
-    else:
-        del manifest["metadata"]["target_program_version"]
     manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(
         ValueError, match="execution contract|Unsupported TargetProgram format"

@@ -61,7 +61,7 @@ def _bind_source[ArrayT](target: TargetProgram[object]) -> BoundProgram[ArrayT]:
             discrete_fn=cast(DiscreteFn[ArrayT], discrete),
             constrain_fn=cast(ConstrainFn[ArrayT], namespace["constrain_fn"]),
             default_p_fn=cast(DefaultPFn[ArrayT], namespace["default_p"]),
-            flow_fn=cast(FlowFn[ArrayT] | None, namespace.get("flow_fn")),
+            flow_fn=cast(FlowFn[ArrayT], namespace["flow_fn"]),
             observe_fn=cast(
                 ObserveFn[ArrayT] | None,
                 namespace.get("observe_fn")

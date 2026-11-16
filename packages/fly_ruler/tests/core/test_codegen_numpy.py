@@ -60,17 +60,6 @@ def _call_continuous(model, x0, xd0, u0, p0):
     return model.continuous_fn(0.0, x0, xd0, u0, p0)
 
 
-def _assert_values_close(result, expected, rtol=1e-10):
-    """Assert numerical results match expected values."""
-    if len(expected) == 2:
-        xdot_expected, y_expected = expected
-        np.testing.assert_allclose(result[0], xdot_expected, rtol=rtol)
-        np.testing.assert_allclose(result[2], y_expected, rtol=rtol)
-    elif len(expected) == 4:
-        for actual, exp in zip(result, expected, strict=True):
-            np.testing.assert_allclose(actual, exp, rtol=rtol)
-
-
 class TestPathKeyedCodegen:
     """Regression tests for full-path bus keys in generated code."""
 

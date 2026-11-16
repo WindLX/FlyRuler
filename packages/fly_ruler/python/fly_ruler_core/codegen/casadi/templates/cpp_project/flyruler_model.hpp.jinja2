@@ -2,7 +2,9 @@
 
 #include "flyruler_model_types.hpp"
 #include <memory>
-#include <string>
+{% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
+#include <filesystem>
+{% endif %}
 
 struct FlyRulerModel {
     static constexpr int N_X = {{ N_X }};
@@ -13,59 +15,16 @@ struct FlyRulerModel {
     static constexpr int N_Y = {{ N_Y }};
     static constexpr int N_E = {{ N_E }};
 
+{% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
+    explicit FlyRulerModel(const std::filesystem::path& resource_path);
+{% else %}
     FlyRulerModel();
-    explicit FlyRulerModel(flyruler::LoadDefaults);
-{% if HAS_RESOURCES|default(false) %}
-    explicit FlyRulerModel(const std::string& resource_path);
 {% endif %}
     ~FlyRulerModel();
 
     FlyRulerModel(const FlyRulerModel&) = delete;
     FlyRulerModel& operator=(const FlyRulerModel&) = delete;
 
-    void continuous(double t,
-                    const double* x,
-                    const double* xd,
-                    const double* u,
-                    const double* p,
-                    double* xdot,
-                    double* xd_next,
-                    double* y,
-                    double* effects);
-
-    void constrain(double t,
-                   const double* x,
-                   const double* xd,
-                   const double* u,
-                   const double* p,
-                   double* x_constrained);
-
-{% if HAS_OBSERVE|default(false) %}
-    void observe(double t,
-                   const double* x,
-                   const double* xd,
-                   const double* u,
-                   const double* p,
-                   double* y);
-
-{% endif %}
-    void discrete(double t,
-                  const double* x,
-                  const double* xd,
-                  const double* u,
-                  const double* p,
-                  double* x_next,
-                  double* xd_next,
-                  double* y,
-                  double* effects);
-
-{% if HAS_FLOW %}
-    // One variable-duration integrator step; holds xd/u/p and returns only x.
-    // duration_s must be finite and nonnegative; zero is an exact identity.
-    void flow(double t0, const double* x, const double* xd, const double* u,
-              const double* p, double duration_s, double* x_flow);
-
-{% endif %}
     // Read-only model facts have library lifetime; no JSON parsing is required.
     static const flyruler::ModelSettings& settings() noexcept;
     static const flyruler::ModelLayout& layout() noexcept;
@@ -78,7 +37,7 @@ struct FlyRulerModel {
     void initialize(flyruler::Buffer x, flyruler::Buffer xd, flyruler::Buffer p) const;
     void initialize(flyruler::VariableSpace space, flyruler::Buffer values) const;
 {% for entry in CHECKED_ENTRIES %}
-    // Checked views/arrays overload; raw-pointer overloads retain the existing ABI.
+    // Non-owning views validate every input and output length before evaluation.
     void {{ entry.name }}(double t, flyruler::ConstBuffer x, flyruler::ConstBuffer xd,
         flyruler::ConstBuffer u, flyruler::ConstBuffer p{% if entry.name == "flow" %}, double duration_s{% endif %}{% for output in entry.outputs %}, flyruler::Buffer out_{{ output.name }}{% endfor %});
 {% endfor %}

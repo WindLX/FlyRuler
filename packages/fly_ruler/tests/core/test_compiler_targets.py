@@ -152,7 +152,6 @@ def test_cpp_export_stages_output_and_requires_overwrite(tmp_path: Path) -> None
     assert project.target == "cpp_project"
     assert project.artifact is not None
     assert (output_dir / "generated" / "combined.c").is_file()
-    assert (output_dir / "metadata" / "model_info.json").is_file()
     subprocess.run(
         ["cmake", "-S", str(output_dir), "-B", str(tmp_path / "cpp-build")],
         check=True,
@@ -261,5 +260,4 @@ def test_px4_export_separates_module_generated_and_metadata_files(
 
     assert project.target == "px4_module"
     assert (module_dir / "generated" / "combined.c").is_file()
-    assert (module_dir / "metadata" / "model_info.json").is_file()
     assert (module_dir / "flyruler_model.cpp").is_file()

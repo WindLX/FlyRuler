@@ -289,10 +289,3 @@ def test_to_numpy_rejects_symbolic_casadi_values() -> None:
         model.to_numpy(ca.SX.sym("symbolic", 2))
 
     np.testing.assert_array_equal(model.to_numpy(ca.MX([1.0, 2.0])), [[1.0], [2.0]])
-
-
-def test_old_runtime_symbols_are_not_public() -> None:
-    assert not hasattr(fr, "SymbolGroup")
-    assert not hasattr(fr, "VariableRef")
-    assert not hasattr(fr, "VariableSpace")
-    assert not hasattr(fr, "ModelMixin")

@@ -25,7 +25,7 @@ C++ continuous/discrete/constrain/observe/flow 与 Python 语义对齐。flow(t0
 
 ## 当前下一步
 
-D 已完成，尚未提交；E（IM-317）依赖已就绪，等待用户启动。保留用户手写 ROS2 节点边界，不在本阶段改写节点或启动 Docker。
+D 已提交 bf01912；E（IM-317）正在验收下游与 ROS2 手写学习包。
 
 ## 进展
 

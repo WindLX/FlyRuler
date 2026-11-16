@@ -64,7 +64,7 @@ Python 声明层只把声明写进 Rust 的 `PyIrBuilder`，不维护第二套�
 2. **模型与 IR**：Rust 侧把声明固定成系统结构（`PySystemIr`）、表达式节点（`PyExprNode`）与实例接口（`PyBlockInterface`），并把结构问题记成诊断（`PyDiagnostic`）。
 3. **编译与准备**：`compiler.prepare` 解析模型数值设置、完成资源数学准备，并把封口系统 IR 编译成 `PyCompiledPlan`，其中包含变量空间、向量布局、切片计划、雅可比计划与派生量布局。`ModelProgram.resources` 保存完整准备结果，`program_key` 区分数值设置、实际布局和数学资源，`plan_key` 只标识底层计划。默认开启的依赖裁切在这一步算出 `full`、`continuous`、`dynamics`、`transition`、`start_transition`、`end_transition`、`constraint`、`observation` 八个执行切片，记录每个执行入口依赖哪些表达式根。诊断按阶段收集并格式化为错误清单；前置失败会阻止依赖它的后续处理。
 4. **lowering 与代码生成**：`compiler.compile` 消费已准备的 `ModelProgram`、目标与 `CompileOptions`，生成源码、符号图或已构建扩展，不创建数值运行实例。`prune_unused` 开启时只生成切片选中的活根与它们引用到的资源，关闭时按完整计划生成；`model.optimization` 的只读报告也从同一份切片数据算出。
-5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `OperationContext.store`，维护 manifest、文件角色与校验和，并按内容键和 `OperationContext.cache` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 7；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 9，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 11。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
+5. **产物落盘**：内部 `_ArtifactStore` 把系统 IR、编译计划、后端源码与 native 产物写进 `OperationContext.store`，维护 manifest、文件角色与校验和，并按内容键和 `OperationContext.cache` 决定复用还是重建。这里有三层独立版本：外层 artifact manifest 为 schema 8；Python plan artifact 的 metadata 与 `plan_summary.json` 为 schema 9，其中摘要包含变量布局；压缩的 Rust `CompiledPlan` envelope 为 schema 11。后端程序布局另存为 `layout.json`，bundle 保存时也会携带布局。
 6. **运行绑定**：`runtime.bind` 从 `TargetProgram` 加载文件，创建 `BoundProgram` 和独立执行工作区；`RuntimeInstance` 引用该目标，对外暴露变量视图与执行函数。
 
 ### 语义边界

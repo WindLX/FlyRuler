@@ -4,9 +4,13 @@
 #include <cfenv>
 #include <iostream>
 
-int main() {
+int main(int argc, char** argv) {
     using Model = FlyRulerModel;
-    Model model(flyruler::LoadDefaults{});
+#ifdef TEST_EXTERNAL_RESOURCES
+    Model model(argv[1]);
+#else
+    Model model;
+#endif
     std::array<double, Model::N_X> x{}, result{};
     std::array<double, Model::N_XD> xd{};
     std::array<double, Model::N_P> p{};

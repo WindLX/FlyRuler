@@ -22,7 +22,7 @@ class CasadiGraph:
     continuous: ca.Function
     constrain: ca.Function
     discrete: ca.Function
-    flow: ca.Function | None = None
+    flow: ca.Function
     observe: ca.Function | None = None
 
 
@@ -32,55 +32,21 @@ def _persist_graph(functions: CasadiGraph, directory: Path) -> dict[ArtifactFile
 
     directory = _filesystem_path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    raw_functions: list[tuple[ArtifactFile, str, ca.Function]] = [
-        (ArtifactFile.CONTINUOUS_FUNCTION, "continuous.casadi", functions.continuous),
-        (ArtifactFile.CONSTRAIN_FUNCTION, "constrain.casadi", functions.constrain),
-        (ArtifactFile.DISCRETE_FUNCTION, "discrete.casadi", functions.discrete),
+    roots = [
+        functions.continuous,
+        functions.constrain,
+        functions.discrete,
+        functions.flow,
     ]
-    if functions.flow is not None:
-        raw_functions.append(
-            (ArtifactFile.FLOW_FUNCTION, "flow.casadi", functions.flow)
-        )
     if functions.observe is not None:
-        raw_functions.append(
-            (ArtifactFile.OBSERVE_FUNCTION, "observe.casadi", functions.observe)
-        )
-    files: dict[ArtifactFile, Path] = {}
-    for role, name, function in raw_functions:
-        path = directory / name
-        staging = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-        serializer = ca.StringSerializer()
-        serializer.pack(function)
-        staging.write_text(serializer.encode(), encoding="ascii")
-        staging.replace(path)
-        files[role] = path
+        roots.append(functions.observe)
     graph_path = directory / "function_graph.casadi"
     graph_staging = graph_path.with_name(f".{graph_path.name}.{os.getpid()}.tmp")
     serializer = ca.StringSerializer()
-    serializer.pack([function for _, _, function in raw_functions])
+    serializer.pack(roots)
     graph_staging.write_text(serializer.encode(), encoding="ascii")
     graph_staging.replace(graph_path)
-    files[ArtifactFile.CASADI_FUNCTION_GRAPH] = graph_path
-    return files
-
-
-def _graph_serializations(
-    functions: CasadiGraph,
-) -> tuple[str, ...]:
-    """按稳定入口顺序序列化符号函数，用于记录完整图身份及依赖。"""
-    serializations: tuple[str, ...] = (
-        functions.continuous.serialize(),
-        functions.constrain.serialize(),
-        functions.discrete.serialize(),
-    )
-    if functions.flow is not None:
-        serializations = (*serializations, functions.flow.serialize())
-    if functions.observe is not None:
-        serializations = (
-            *serializations,
-            functions.observe.serialize(),
-        )
-    return serializations
+    return {ArtifactFile.CASADI_FUNCTION_GRAPH: graph_path}
 
 
 def _read_graph(
@@ -100,15 +66,18 @@ def _read_graph(
     if not isinstance(raw, list) or not all(isinstance(f, ca.Function) for f in raw):
         raise ValueError("CasADi function graph must contain a Function vector")
     roots = cast(list[ca.Function], raw)
-    has_flow = ArtifactFile.FLOW_FUNCTION in files
-    has_observe = ArtifactFile.OBSERVE_FUNCTION in files
-    expected_count = 3 + int(has_flow) + int(has_observe)
-    if len(roots) != expected_count:
-        raise ValueError("CasADi function graph has an invalid entry count")
+    entries = {function.name(): function for function in roots}
+    required = {"continuous_fn", "constrain_fn", "discrete_fn", "flow_fn"}
+    if (
+        len(entries) != len(roots)
+        or not required <= entries.keys()
+        or entries.keys() - required - {"observe_fn"}
+    ):
+        raise ValueError("CasADi graph requires four entries and optional observe")
     return CasadiGraph(
-        roots[0],
-        roots[1],
-        roots[2],
-        roots[3] if has_flow else None,
-        roots[3 + int(has_flow)] if has_observe else None,
+        entries["continuous_fn"],
+        entries["constrain_fn"],
+        entries["discrete_fn"],
+        entries["flow_fn"],
+        entries.get("observe_fn"),
     )

@@ -38,8 +38,6 @@ private:
     T* data_;
     std::size_t size_;
 };
-// Explicit constructor tag: load initialization data before entering realtime calls.
-struct LoadDefaults {};
 
 using Buffer = ArrayView<double>;
 using ConstBuffer = ArrayView<const double>;

@@ -158,7 +158,7 @@ class RuntimeInstance(Generic[ArrayT]):
     def observe_fn(self) -> ObserveFn[ArrayT]:
         """只求当前输出；不推进状态或求无关动力学和效应。
 
-        输入沿用 t/x/xd/u/p，返回值沿用 y 的布局。旧产物缺少此入口时需重新编译。
+        输入为 t/x/xd/u/p，返回值使用 y 的布局；入口可用性由执行契约声明。
         """
         if self.functions.observe_fn is None:
             raise RuntimeError("This artifact has no observe_fn; recompile the model")
@@ -380,7 +380,6 @@ class NativeModel(RuntimeInstance[NumpyArray]):
         新编译产物每次编译/加载模型均拥有独立执行上下文，代码和只读资源共享。
         不同实例可在线程中并行计算，同一实例的全部 native 入口内部串行。
         计算期间释放 GIL；调用者不得同时修改输入数组。仿真状态仍显式传入。
-        旧产物维持原有模块级工作区行为；重新编译后获得实例并发能力。
         自定义原生算子及其依赖需自行保证跨实例可重入。
     """
 
@@ -454,7 +453,7 @@ class CasadiFunctionView[ArrayT]:
     def observe_fn(self) -> ObserveFn[ArrayT]:
         """只求当前输出；不推进状态或求无关动力学和效应。
 
-        输入沿用 t/x/xd/u/p，返回值沿用 y 的布局。旧产物缺少此入口时需重新编译。
+        输入为 t/x/xd/u/p，返回值使用 y 的布局；入口可用性由执行契约声明。
         """
         if self.functions.observe_fn is None:
             raise RuntimeError("This artifact has no observe_fn; recompile the model")

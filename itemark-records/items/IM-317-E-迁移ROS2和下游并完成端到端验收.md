@@ -3,7 +3,7 @@ id: IM-317
 kind: work
 group: core
 title: E 迁移ROS2和下游并完成端到端验收
-status: todo
+status: in_progress
 completion_note: ''
 completion_evidence: ''
 parent: IM-312
@@ -25,4 +25,12 @@ ROS2 节点从新生成 C++ 库读取模型 dt、布局与初值，移除重复�
 
 ## 当前下一步
 
-D（IM-316）已完成，依赖已就绪。等待用户启动；使用 TargetProgram v4 / SourceProject v2 的新生成产物，按实际受影响消费者完成迁移验收，不代写完整 ROS2 业务节点。
+先按当前生成器重导出学习native（清理前的已生成文件不自动升级）。用户修正model_node.cpp的Qos为QoS，embedded模型直接构造后initialize；数值入口直接传std::array，不再传.data()，从settings().dt派生timer和simulation_time。步骤在本仓docs/cpp-ros2-layout.md。用户完成后再复测colcon与10步轨迹；本轮未改手写节点、未提交ROS2，E保持进行中。
+
+## 进展
+
+2026-11-16：D 已提交 bf01912。独立临时环境 /tmp/fr-im317-env 安装本地候选 core、GTM、FLEXOP、ROS2 export；未修改任何下游日常环境、正式依赖或锁文件。GTM init/trim 和相关测试、FLEXOP sensor/FM 测试的旧 model.description.VariableInfo 引用迁为公开 model.VariableInfo；FLEXOP Block 决策验收改读 description.block_decisions，本地状态见 models/fr_flexop 的 IM-45。
+2026-11-16：GTM 25状态、FLEXOP LPV 680状态均完成实际 SourceProject 导出/保存搬迁/恢复、从 program 再生成和 CasADi flow 对拍；两者搬迁后的 C++ 工程用真实 CMake 构建、运行 flow 与 Python 比对通过。证据脚本 /tmp/fr-im317-model-project.py、/tmp/fr-im317-cpp-project.py；日志 /tmp/fr-im317-{gtm,flexop}-{project,cpp}.log。GTM 物理初值/布局/嵌套实例与系统有限性回归通过，FLEXOP 三类模型缓存真实响应、两种覆盖真实响应通过。
+2026-11-16：ROS2 新增 examples/export_learning_native.py，仅复用原一阶声明生成嵌入资源的 native 工程，不覆盖外层包。旧 native 备份至本仓 build/im317/native-before；新 SourceProject 已保存到 ros2_ws/src/integrator_model/native。实际 smoke、带路径读写/默认gain/设置查询/discrete/flow 消费者通过：dt=.02、gain=.5，x=2/u=2 的一步为2.0199003325，h=.0037流为2.0036965796095654。
+2026-11-16：ROS2 无ROS工程测试16项通过（包含真实CMake/CLI/初始化与flow）；修正测试对 CasADi 列向量与 C++ 扁平形状的比较，实际恢复 SourceProject 后核对模型事实与入口；SDK类型签名仅更新为 TargetProgram[object]，不改业务实现。受影响Python Ruff/format/mypy通过。共享quad/F16/eVTOL窄行为回归、std loader/graph 51项通过，根 check-models/check-docs通过。
+2026-11-16：复用已经运行的 fly_ruler_ros2-dev-1 容器，在 /tmp/fr-im317-{build,install,log} 隔离构建；colcon明确失败于用户源码46行 rclcpp::Qos，不存在该类型，编译器建议 QoS。没有启动/重启容器、改写节点或冒充ROS运行通过；日志 /tmp/fr-im317-colcon.log。文档补齐逐步接入 dt/initialize/路径/flow 与重生成入口，等待用户完成节点迁移。

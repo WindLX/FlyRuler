@@ -207,8 +207,8 @@ class CasadiFunctionSet:
         return self.graph.discrete
 
     @property
-    def flow(self) -> ca.Function | None:
-        """返回可选的物理时间段流符号入口。"""
+    def flow(self) -> ca.Function:
+        """返回物理时间段流符号入口。"""
         return self.graph.flow
 
     @property

@@ -431,7 +431,7 @@ class Loader(data_dir: Path | str, filename: str = 'simulation_data', *, model: 
 
 读取 `Recorder` 写出的 parquet 与 JSON 元数据。
 
-通过保存的 spaces 可独立按完整路径访问变量与元数据，支持索引、时间区间与批次过滤；旧记录可显式提供匹配的 RuntimeInstance。
+通过保存的 spaces 可独立按完整路径访问变量与元数据，支持索引、时间区间与批次过滤；也可显式提供匹配的 RuntimeInstance 解析模型路径。
 
 ```python
 loader = Loader("./results_step", model=compiled_model)
@@ -456,7 +456,7 @@ def __init__(data_dir: Path | str, filename: str = 'simulation_data', *, model: 
 | --- | --- | --- | --- |
 | <code>data_dir</code> | <code>Path \| str</code> | <code>—</code> | 存放 parquet 与元数据的目录。 |
 | <code>filename</code> | <code>str</code> | <code>'simulation_data'</code> | 数据文件名（不含扩展名），默认 <code>simulation_data</code>。 |
-| <code>model</code> | <code>RuntimeInstance \| BatchModel \| None</code> | <code>None</code> | 可选匹配模型；旧记录缺少 spaces 时，路径解析需要此参数。 |
+| <code>model</code> | <code>RuntimeInstance \| BatchModel \| None</code> | <code>None</code> | 可选匹配模型；提供时按其变量视图解析路径。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/record/loader.py:51`
 

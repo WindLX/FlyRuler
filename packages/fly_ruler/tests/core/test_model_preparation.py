@@ -2,7 +2,6 @@
 
 import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -201,13 +200,6 @@ def test_prepared_resource_projection_cannot_change_model(tmp_path):
         model.p.default(),
     )
     np.testing.assert_allclose(model.to_numpy(model.y.read(result.y)["table"]), [0.25])
-
-
-def test_old_incomplete_program_remains_inspectable_but_requires_regeneration():
-    path = Path(__file__).parent / "data/effects-layout-v0.2.0/legacy-a"
-    assert artifacts.open(path).topology()
-    with pytest.raises(ValueError, match="format version 4"):
-        artifacts.read_program(path)
 
 
 def test_saved_program_rejects_stale_identity_after_resource_change(tmp_path):

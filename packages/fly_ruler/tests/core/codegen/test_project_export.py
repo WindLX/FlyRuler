@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -73,11 +72,9 @@ def test_export_cpp_project_generates_expected_layout(tmp_path: Path) -> None:
     assert (output_dir / "generated" / "combined.c").exists()
     assert (output_dir / "generated" / "combined.h").exists()
     assert (output_dir / "examples" / "smoke.cpp").exists()
-    info = json.loads((output_dir / "metadata" / "model_info.json").read_text())
-    assert info["target"] == "cpp_project"
-    assert info["n_x"] == model.n_x
-    assert info["n_u"] == model.n_u
-    assert info["n_e"] == model.n_e == 1
+    restored = core.artifacts.read_project(output_dir)
+    assert restored.program.layout == model.program.layout
+    assert restored.description == project.description
     assert "cmake -S" in project.build_hint
 
 
@@ -139,24 +136,14 @@ def test_export_px4_module_generates_external_module_layout(tmp_path: Path) -> N
     assert module_cpp.exists()
     assert (module_dir / "generated" / "combined.c").exists()
     assert (module_dir / "generated" / "combined.h").exists()
-    assert (module_dir / "metadata" / "model_info.json").exists()
     assert (module_dir / "flyruler_model.hpp").exists()
     assert (module_dir / "flyruler_model.cpp").exists()
 
     assert "make px4_sitl EXTERNAL_MODULES_LOCATION" in project.build_hint
 
-    info = json.loads((module_dir / "metadata" / "model_info.json").read_text())
-    assert info["target"] == "px4_module"
-    assert info["module_name"] == "flyruler_demo"
-    assert info["n_e"] == model.n_e == 1
-
-
-def test_export_accepts_project_target(tmp_path: Path) -> None:
-    model = _make_model()
-    project = core.projects.export(
-        model.target_program, target=targets.CppTarget(), output_dir=tmp_path / "cpp"
-    )
-    assert project.target == "cpp_project"
+    restored = core.artifacts.read_project(output_dir)
+    assert restored.description.module_name == "flyruler_demo"
+    assert restored.program.layout == model.program.layout
 
 
 def test_project_codegen_reports_cold_and_warm_stages(

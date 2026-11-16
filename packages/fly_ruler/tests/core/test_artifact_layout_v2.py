@@ -30,29 +30,16 @@ def test_model_settings_change_target_identity(tmp_path):
     assert core.artifacts.read_program(second.path).settings.dt == 0.02
 
 
-@pytest.mark.parametrize("version", [5, 6])
-def test_legacy_manifest_is_rejected_even_when_selected_explicitly(tmp_path, version):
-    import pytest
-
-    store = _ArtifactStore(tmp_path)
-    old = tmp_path / "old_model" / ("a" * 64) / "system"
-    store.write_json(
-        old / "manifest.json", {"schema_version": version, "kind": "system"}
-    )
-    with pytest.raises(ValueError, match="schema/layout.*recompile"):
-        store.open(old)
-
-
 def test_failed_publication_preserves_existing_artifact_and_logs(tmp_path):
     import pytest
 
     store = _ArtifactStore(tmp_path)
-    target = store.locate("Model", "system", "a" * 64)
+    target = store.locate("Model", "plan", "a" * 64)
     original = target / "system_ir.json"
     store.write_json(original, {"version": "original"})
     store.publish(
         target,
-        kind="system",
+        kind="plan",
         key="a" * 64,
         metadata={},
         dependencies={},
@@ -74,12 +61,12 @@ def test_failed_publication_preserves_existing_artifact_and_logs(tmp_path):
 
 def test_successful_stage_preserves_relative_dependency_graph(tmp_path):
     store = _ArtifactStore(tmp_path)
-    upstream = store.locate("Model", "system", "a" * 64)
+    upstream = store.locate("Model", "plan", "a" * 64)
     data = upstream / "system_ir.json"
     store.write_json(data, {"name": "Model"})
     system = store.publish(
         upstream,
-        kind="system",
+        kind="plan",
         key="a" * 64,
         metadata={},
         dependencies={},
@@ -92,10 +79,10 @@ def test_successful_stage_preserves_relative_dependency_graph(tmp_path):
             kind="plan",
             key="b" * 64,
             metadata={},
-            dependencies={"system": system},
+            dependencies={"plan": system},
             files={},
         )
-    assert store.open(target).dependency("system").path == upstream
+    assert store.open(target).dependency("plan").path == upstream
 
 
 def test_same_name_models_coexist_and_restore_correct_outputs(tmp_path):
@@ -173,7 +160,7 @@ def test_concurrent_native_publication_builds_once(tmp_path):
 
     store = _ArtifactStore(tmp_path)
     key = "a" * 64
-    target = store.locate("Concurrent", "native", key)
+    target = store.locate("Concurrent", "target-program", key)
     builds = []
 
     def publish():
@@ -184,7 +171,7 @@ def test_concurrent_native_publication_builds_once(tmp_path):
                     store.write_bytes(module, b"complete module")
                     store.publish(
                         stage,
-                        kind="native",
+                        kind="target-program",
                         key=key,
                         metadata={},
                         dependencies={},

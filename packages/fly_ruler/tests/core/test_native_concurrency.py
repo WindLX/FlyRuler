@@ -90,7 +90,6 @@ public:
         DENORMAL_MODE="inherit",
         HAS_RESOURCES=resources,
         HAS_OBSERVE=True,
-        HAS_FLOW=True,
         FLOW_NAME="flow_fn",
         N_X=1,
         N_XDOT=1,

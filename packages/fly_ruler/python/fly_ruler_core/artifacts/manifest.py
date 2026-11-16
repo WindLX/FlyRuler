@@ -8,7 +8,7 @@ from typing import cast
 
 from fly_ruler_core._filesystem import _filesystem_path
 
-_SCHEMA_VERSION = 7
+_SCHEMA_VERSION = 8
 _LAYOUT_VERSION = 2
 
 
@@ -27,12 +27,7 @@ def _read_manifest(path: Path) -> dict[str, object]:
         not isinstance(raw.get("kind"), str)
         or raw.get("kind")
         not in {
-            "system",
             "plan",
-            "program",
-            "native",
-            "project",
-            "bundle",
             "model-program",
             "target-program",
             "source-project",

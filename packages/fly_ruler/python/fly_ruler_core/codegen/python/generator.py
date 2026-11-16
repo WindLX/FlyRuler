@@ -297,11 +297,8 @@ class _PythonModuleGenerator:
                         prune_unused=prune_unused,
                     )
                 )
-        block_decisions = (
+        if block_compilation is not None:
             block_compilation.finish([q.block_path for q in jacobian_plans])
-            if block_compilation is not None
-            else ()
-        )
         for query in jacobian_plans:
             self._emit_jacobian_functions(
                 block_lines.append,
@@ -350,7 +347,6 @@ class _PythonModuleGenerator:
             operator_requirements=repr(
                 tuple(item.metadata() for item in analysis.operator_requirements)
             ),
-            casadi_block_plan=repr(tuple(d._metadata() for d in block_decisions)),
             imports=self.lowering.imports,
             module_initialization=(
                 self.lowering.initialization_source()
@@ -461,7 +457,7 @@ class _PythonModuleGenerator:
                 "operators": [
                     item.metadata() for item in analysis.operator_requirements
                 ],
-                "casadi_blocks": [decision._metadata() for decision in decisions],
+                "block_decisions": [decision._metadata() for decision in decisions],
             },
         )
 

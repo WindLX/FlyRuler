@@ -30,10 +30,15 @@ int {{ MODULE_NAME }}_main(int argc, char* argv[]) {
 
         PX4_INFO("{{ MODULE_NAME }} started");
 
-{% if HAS_RESOURCES|default(false) and RESOURCE_MODE == "external_npz" %}
-        FlyRulerModel model(argc > 2 ? argv[2] : "");
+{% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
+        if (argc < 3) {
+            PX4_ERR("start requires a native resource NPZ path");
+            g_running = false;
+            return 1;
+        }
+        FlyRulerModel model(argv[2]);
 {% else %}
-        FlyRulerModel model(flyruler::LoadDefaults{});
+        FlyRulerModel model;
 {% endif %}
         std::array<double, FlyRulerModel::N_X> x{};
         std::array<double, FlyRulerModel::N_XD> xd{};
@@ -48,8 +53,7 @@ int {{ MODULE_NAME }}_main(int argc, char* argv[]) {
 
         // TODO: subscribe to uORB input topics, fill x/xd/u/p, call discrete(),
         // then publish outputs to the controller or actuator topic you choose.
-        model.discrete(0.0, x.data(), xd.data(), u.data(), p.data(),
-                       x_next.data(), xd_next.data(), y.data(), effects.data());
+        model.discrete(0.0, x, xd, u, p, x_next, xd_next, y, effects);
 
         PX4_INFO("{{ MODULE_NAME }} one-step smoke run completed");
         g_running.store(false);

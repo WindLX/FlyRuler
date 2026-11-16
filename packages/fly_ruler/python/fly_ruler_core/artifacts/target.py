@@ -159,7 +159,7 @@ class TargetProgram(Generic[_RuntimeT]):
         return self.artifact.path
 
 
-_TARGET_PROGRAM_VERSION = 4
+_TARGET_PROGRAM_VERSION = 5
 _EXECUTION_CONTRACT_VERSION = 1
 
 
@@ -169,7 +169,6 @@ def _entry_contracts(
     backend: str,
     batch_size: int | None = None,
     observe_available: bool,
-    flow_available: bool = True,
     source_project: bool = False,
 ) -> dict[str, EntryContract]:
     """为内置生成器固定规范函数 ABI，向量引用模型空间，时间以秒计。
@@ -263,8 +262,6 @@ def _entry_contracts(
         available = True
         if name == "observe":
             available = observe_available
-        elif name == "flow":
-            available = flow_available
         entries[name] = EntryContract(
             available,
             inputs,
@@ -284,7 +281,6 @@ def _execution_metadata(
     backend: str,
     batch_size: int | None = None,
     observe_available: bool,
-    flow_available: bool = True,
     source_project: bool = False,
 ) -> dict[str, object]:
     """由生成器保存显式入口、规范形状和完整模型身份；不是运行时能力探测。"""
@@ -293,7 +289,6 @@ def _execution_metadata(
         backend=backend,
         batch_size=batch_size,
         observe_available=observe_available,
-        flow_available=flow_available,
         source_project=source_project,
     )
     return {

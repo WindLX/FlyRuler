@@ -327,7 +327,6 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
         pytest.skip("CasADi is not installed")
     import casadi as ca
     from fly_ruler_core.artifacts.casadi import (
-        _graph_serializations,
         _persist_graph,
         _read_graph,
     )
@@ -374,8 +373,6 @@ def test_casadi_flow_duration_jacobian_matches_central_difference(
         automatic, finite_difference.reshape(-1), rtol=1e-9, atol=1e-9
     )
 
-    serializations = _graph_serializations(model.function_set.graph)
-    assert len(serializations) == 5
     files = _persist_graph(model.function_set.graph, tmp_path)
     from fly_ruler_core.runtime.casadi import _bind_graph
 

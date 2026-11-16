@@ -316,14 +316,19 @@ def test_other_backends_same_synthetic_probe(backend, tmp_path):
 def test_cpp_deployment_all_public_entries(compiled, tmp_path, mode, resource):
     context, symbolic, _ = compiled
     directory = tmp_path / "cpp"
-    core.projects.export(
+    project = core.projects.export(
         symbolic.target_program,
         target=targets.CppTarget(denormal_mode=mode, resource_mode=resource),
         output_dir=directory,
         context=context,
     )
-    info = json.loads((directory / "metadata/model_info.json").read_text())
-    assert info["denormal_mode"] == mode
+    assert project.description.denormal_mode == mode
+    resource_path = json.dumps(str(directory / "resources/native_resources.npz"))
+    constructor = (
+        f"FlyRulerModel model({resource_path});"
+        if resource == "external_npz" and project.description.resource_abi_version
+        else "FlyRulerModel model;"
+    )
     p = symbolic.to_numpy(symbolic.p.default()).ravel()
     params = ",".join(float(v).hex() for v in p)
     consumer = directory / "examples/smoke.cpp"
@@ -335,7 +340,7 @@ def test_cpp_deployment_all_public_entries(compiled, tmp_path, mode, resource):
 int main() {{
   std::atomic<int> failure{{0}};
   auto evaluate = [&]() {{
-    FlyRulerModel model;
+    {constructor}
     const auto original = _mm_getcsr();
     _mm_setcsr((original & ~0xe07fu) | 0x2000u);
     const auto before = _mm_getcsr();
@@ -343,13 +348,13 @@ int main() {{
     double p[]={{{params}}};
     double dx[FlyRulerModel::N_XDOT]={{}}, xn[FlyRulerModel::N_X]={{}},
       mn[FlyRulerModel::N_XD]={{}}, y[FlyRulerModel::N_Y]={{}}, e[1]={{}};
-    model.continuous(0,x,xd,u,p,dx,mn,y,e);
+    model.continuous(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{dx,FlyRulerModel::N_XDOT}},{{mn,FlyRulerModel::N_XD}},{{y,FlyRulerModel::N_Y}},{{e,FlyRulerModel::N_E}});
     if ({"mn[0]!=0" if mode == "flush_to_zero" else "mn[0]<.009"}) failure=1;
-    model.observe(0,x,xd,u,p,y);
+    model.observe(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{y,FlyRulerModel::N_Y}});
     if ({"y[0]!=0" if mode == "flush_to_zero" else "y[0]<.009"}) failure=2;
-    model.constrain(0,x,xd,u,p,xn);
+    model.constrain(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{xn,FlyRulerModel::N_X}});
     if ({"xn[0]!=0" if mode == "flush_to_zero" else "xn[0]<=0"}) failure=3;
-    model.discrete(0,x,xd,u,p,xn,mn,y,e);
+    model.discrete(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{xn,FlyRulerModel::N_X}},{{mn,FlyRulerModel::N_XD}},{{y,FlyRulerModel::N_Y}},{{e,FlyRulerModel::N_E}});
     if ({"mn[0]!=0" if mode == "flush_to_zero" else "mn[0]<.009"}) failure=4;
     if ((_mm_getcsr() & ~0x3fu)!=(before & ~0x3fu)) failure=5;
     _mm_setcsr(original);

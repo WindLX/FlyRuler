@@ -57,7 +57,7 @@ Native 路径以现有 CasADi 函数集为中间层，随后导出 C 并构建�
 
 Python generator 负责变量解包、block phase 调度、系统函数、积分入口及模板上下文；表达式 lowering 负责把单个计划节点拼为 `np`、`jnp` 或 `ca` 表达式。结构问题（块次序、布局、入口根）应查 generator 和模板；算子值及导数语义应查对应 lowering 和能力矩阵。模板生成的模块同时携带资源初始化、向量 pack/unpack 和连续/离散/约束函数。
 
-`codegen/casadi/functions.py` 从同一计划构造 continuous、constrain、discrete、flow 和 observe 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 `model_info.json`、pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `_native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
+`codegen/casadi/functions.py` 从同一计划构造 continuous、constrain、discrete、flow 和 observe 函数。Native 生成器先从同一 plan 将 cubic 降低为模板融合节点，保留其他算子的原图，再通过公共 C 发射计划生成 `units/*.c` 与单文件汇总入口 `combined.c`，创建 pybind11 `wrapper.cpp` 和 `CMakeLists.txt`，然后编译成由 `_native_module_name` 确定名称的扩展。batch target 把固定 `batch_size`、线程数与构建类型注入 wrapper 和工程参数。独立 C++ target 走 `codegen/casadi/project.py` 的 CMake 工程模板；PX4 target 走 module 模板并采用 PX4 外部模块布局，这两者的构建入口与依赖不同于 Python runtime。
 
 ## 编译分析与资源的生命周期
 
@@ -115,7 +115,7 @@ CasADi 以 `never_inline` 的 MX Function 保留向量和局部读取，通道�
 
 生成模块提供独立的 dynamics dependency slice。CasADi 将其构造为一个 `dynamics_fn`，将约束构造为 `constrain_fn`，再把两者作为函数依赖传入原有 tableau 装配。RK4 的四个 stage 各调用同一 RHS，但输入是各自的绝对时间和阶段状态。RHS 不消费观测切片，也不缓存上次状态结果；全量参数向量作为原有 ABI 输入传递，不在每次阶段重新按路径打包。
 
-`flow_integrated(t,x,xd,u,p,h)` 只有一份积分函数体；`flow_fn` 用真正的 MX switch 在 $h=0$ 时返回未经投影的 $x$，不计算 RHS 或约束。`discrete_fn` 调用同一 `flow_fn(...,dt)`，然后按原规则合并步初与步末采样。端点输出仍在离散历史提交前、使用旧 `xd` 计算。函数调用结构随 CasADi 序列化和 C/native 发射保存，不只是在 Python helper 层复用。函数持久化由 `artifacts/casadi.py` 统一负责：可用入口由同一个 `StringSerializer` 编码为标准 CasADi 向量流，显式写完临时文件后替换 `function_graph.casadi`，不依靠析构触发刷盘。`StringDeserializer` 恢复共同依赖的对象身份；缓存命中与 bundle 加载不再执行生成源码或重建局部内核。原来的单入口文件仍按原签名保存，既有 artifact 文件校验覆盖 `CASADI_FUNCTION_GRAPH` 角色。
+`flow_integrated(t,x,xd,u,p,h)` 只有一份积分函数体；`flow_fn` 用真正的 MX switch 在 $h=0$ 时返回未经投影的 $x$，不计算 RHS 或约束。`discrete_fn` 调用同一 `flow_fn(...,dt)`，然后按原规则合并步初与步末采样。端点输出仍在离散历史提交前、使用旧 `xd` 计算。函数调用结构随 CasADi 序列化和 C/native 发射保存，不只是在 Python helper 层复用。函数持久化由 `artifacts/casadi.py` 统一负责：可用入口由同一个 `StringSerializer` 编码为标准 CasADi 向量流，显式写完临时文件后替换 `function_graph.casadi`，不依靠析构触发刷盘。`StringDeserializer` 恢复共同依赖的对象身份；缓存命中与 bundle 加载不再执行生成源码或重建局部内核。只保存一份共享入口图，按函数名恢复 continuous/constrain/discrete/flow 及可选 observe，不另存单入口文件。
 
 资源、RHS、积分体与零时长 switch 保留调用边界；最外层四输出装配不强制 `never_inline`，让 SX 调用方消除未消费的输出。否则，对某个输出求高阶导数时可能连带生成其他观测 Jacobian 的导数，显著扩大 C 函数。
 
@@ -208,7 +208,7 @@ $$
 
 ## native 执行上下文与 GIL 边界
 
-扩展模块复用已编译内核和 `shared_ptr<const NativeResources>`。加载器读取模块声明的 `NATIVE_RUNTIME_ABI=1`，每次加载调用 `_create_runtime()`；返回对象的绑定方法由 `RuntimeFunctions` 闭包持有，生命周期跟随模型而非模块退出事件。旧模块未声明此 ABI 时仍使用原入口，不增加旧产物的加载前提。wrapper 模板本身进入既有 native 实现指纹，修改后不会命中旧 native 构建身份。
+扩展模块复用已编译内核和 `shared_ptr<const NativeResources>`。加载器读取模块声明的 `NATIVE_RUNTIME_ABI=1`，每次加载调用 `_create_runtime()`；返回对象的绑定方法由 `RuntimeFunctions` 闭包持有，生命周期跟随模型而非模块退出事件。所有绑定都使用独立实例工作区，扩展不创建默认实例或发布模块级数值入口。wrapper 模板本身进入既有 native 实现指纹，修改后不会命中旧 native 构建身份。
 
 每个 `NativeRuntime` 拥有五个入口的 `CasadiFnContext`、batch worker 池及一个实例锁。`arg/res` 包含生成子函数使用的指针工作区，必须与 `iw/w` 一样按 `*_work()` 的尺寸配置。OpenMP team 显式使用该池的 worker 数量，不修改调用线程的默认 OpenMP 线程设置；两个实例的 team 中相同 tid 不共享存储。内存 checkout/refcount 的生命周期操作使用模块级短锁，计算不持有此锁；工作区和已取得的 memory slot 由 RAII 释放，初始化失败也回收已取得的资源。
 
@@ -345,7 +345,7 @@ linear 策略在 wrapper 中设 $t=\min(\max(q,a),b)$，同一通用递推函数
 
 `build_shared_cubic_axis` 仍返回 index 与四个权重，`build_shared_cubic_prepared_interpolant` 复用局部四点张量收缩；存储与查询仍分别为 $O(M\prod_d n_d)$ 与 $O(M4^D)$。不使用全局截断幂：它虽然具有结构性 C²，但长轴的高维张量收缩会产生明显消去误差。共享递推保留局部支撑与 B-spline 的数值尺度。
 
-构图保留 MX/SX 函数边界及 forward AD，支持嵌套 AD、序列化与 C 生成。旧 `build_cubic_axis`、`build_cubic_prepared_interpolant` 与显式旧 fused 对照入口保留原局部多项式语义；旧保存源码不因导入同名函数而变成新图。新图必须从声明重新编译。精确实数图的 C¹/C² 与浮点数值误差是两项性质，原节点、非节点、域外与所需导数仍须独立数值对照。
+构图保留 MX/SX 函数边界及 forward AD，支持嵌套 AD、序列化与 C 生成。局部多项式实现使用 `_build_cubic_axis` 和 `_build_cubic_prepared_interpolant`，共享基函数实现使用独立的 de Boor 内核；两者表示不同的数学求值路径，不能靠更换同名函数改写已经保存的图。精确实数图的 C¹/C² 与浮点数值误差是两项性质，原节点、非节点、域外与所需导数仍须独立数值对照。
 
 整数读取保留默认 AD 设置。CasADi 3.8.1 的 `is_diff_in=False` 和 `stop_diff(..., 1)` 在 SX 嵌套 AD 探针下会产生 NaN；这里不使用这些选项或 `custom_jacobian`。模板传入持久化系数，不调用独立 bspline 拟合插件，其默认表外零值不符合端片延拓合同。
 
@@ -375,7 +375,7 @@ native 派生图由 `codegen/casadi/native_lowering.py` 与 `native_resources.py
 
 两种部署 adapter 共用相同布局和计算函数。`external_npz` 随工程交付固定版本 miniz 3.1.0；C++ 流式解压到对齐缓冲，核对精确数值 NPY 头、字节长度、标准 ZIP CRC 及模型身份。`embedded` 将原始数据转为目标 ELF/COFF 对象，显式对齐、只读属性和模型唯一符号，不链接 ZIP reader。资源对象和原始数据均进入 CMake 依赖，数据改变必须重建对象及最终程序。ABI v1 使用小端 IEEE-754 binary64，其他字节序明确拒绝。
 
-native wrapper 的求值闭包持有不可变资源所有者，batch 共用资源但保留每线程工作区；不使用可变的“当前模型表地址”全局变量。运行表由 C++ 持有。新 native bundle 恢复只解析 Python 参数/状态默认值；原始系统表通过按需诊断映射访问，不因启动 native 再长期解压一份。保存 bundle 或显式检查表时可以读取源资产。只加载当前 schema 7 / layout_version 2 的归档。
+native wrapper 的求值闭包持有不可变资源所有者，batch 共用资源但保留每线程工作区；不使用可变的“当前模型表地址”全局变量。运行表由 C++ 持有。新 native bundle 恢复只解析 Python 参数/状态默认值；原始系统表通过按需诊断映射访问，不因启动 native 再长期解压一份。保存 bundle 或显式检查表时可以读取源资产。只加载当前 schema 8 / layout_version 2 的归档。
 
 布局描述、运行 NPZ 与可重建输入分别通过 `NATIVE_RESOURCE_DESCRIPTION`、`NATIVE_RESOURCES`、`NATIVE_RESOURCE_BUILD` 进入现有 artifact 文件角色与校验。模式、ABI、布局版本和 adapter 源码参与原内容身份；system artifact 仍是数学数据的权威来源。
 

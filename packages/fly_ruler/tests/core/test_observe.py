@@ -11,10 +11,6 @@ import numpy as np
 import pytest
 from fly_ruler_core import api as fr
 from fly_ruler_core import runtime, targets
-from fly_ruler_core.artifacts.casadi import (
-    _persist_graph,
-    _read_graph,
-)
 from fly_ruler_core.codegen.options import CompileOptions
 
 
@@ -97,7 +93,7 @@ def test_observe_only_roots_and_restore(target, prune, tmp_path):
     )
 
 
-def test_observe_symbolic_high_order_and_legacy_archive(tmp_path):
+def test_observe_symbolic_high_order(tmp_path):
     model = runtime.bind(
         core.compiler.compile(
             core.compiler.prepare(system()),
@@ -113,16 +109,6 @@ def test_observe_symbolic_high_order_and_legacy_archive(tmp_path):
             np.testing.assert_allclose(actual, expected)
             y = ca.jacobian(ca.vec(y), z)
             ref = ca.jacobian(ca.vec(ref), z)
-    # Old function sets genuinely lack observation; no full continuous fallback.
-    from dataclasses import replace
-
-    old = replace(model.function_set.graph, observe=None)
-    files = _persist_graph(old, tmp_path)
-    from fly_ruler_core.runtime.casadi import _bind_graph
-
-    restored = _bind_graph(_read_graph(files), None)
-    assert restored.observe is None and restored.numeric.observe_fn is None
-    assert restored.continuous.name() == "continuous_fn"
 
 
 @pytest.mark.parametrize("mode", ["external_npz", "embedded"])
@@ -212,15 +198,25 @@ def test_observe_cpp_offline_relocation_and_px4_export(mode, tmp_path):
     )
     moved = tmp_path / "moved project"
     project.output_dir.rename(moved)
-    (moved / "examples" / "smoke.cpp").write_text("""#include "flyruler_model.hpp"
+    resource_path = json.dumps(str(moved / "resources/native_resources.npz"))
+    constructor = (
+        f"FlyRulerModel model({resource_path});"
+        if mode == "external_npz" and project.description.resource_abi_version
+        else "FlyRulerModel model;"
+    )
+    (moved / "examples" / "smoke.cpp").write_text(
+        (
+            """#include "flyruler_model.hpp"
 #include <array>
 int main() {
     FlyRulerModel model;
-    double x[] = {2.}, xd[] = {7.}, u[] = {0.}, p[] = {3.}, y[] = {0.};
+    std::array<double, 1> x{2.}, xd{7.}, u{0.}, p{3.}, y{};
     model.observe(0., x, xd, u, p, y);
     return y[0] == 11. ? 0 : 1;
 }
-""")
+"""
+        ).replace("FlyRulerModel model;", constructor)
+    )
     build = tmp_path / "build"
     subprocess.run(
         ["cmake", "-S", str(moved), "-B", str(build)],
@@ -246,8 +242,11 @@ int main() {
         output_dir=tmp_path / "px4",
         context=compiler_context,
     )
-    headers = list(px4.output_dir.rglob("flyruler_model.hpp"))
-    assert headers and "void observe(" in headers[0].read_text()
+    assert (
+        core.artifacts.read_project(px4.output_dir)
+        .description.entries["observe"]
+        .available
+    )
 
 
 def test_observe_jax_jit_vmap_scan_and_third_ad():

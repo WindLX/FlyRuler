@@ -142,9 +142,7 @@ def run(output: Path) -> None:
         raise RuntimeError("Backend.create_codegen returned an unexpected generator")
     # 这些是可能存在的 artifact 角色，是否真的发布取决于目标后端能力。
     optional_roles = (
-        ArtifactFile.CONTINUOUS_FUNCTION,
-        ArtifactFile.DISCRETE_FUNCTION,
-        ArtifactFile.CONSTRAIN_FUNCTION,
+        ArtifactFile.CASADI_FUNCTION_GRAPH,
         ArtifactFile.GENERATED_C_SOURCE,
         ArtifactFile.GENERATED_C_HEADER,
         ArtifactFile.README,

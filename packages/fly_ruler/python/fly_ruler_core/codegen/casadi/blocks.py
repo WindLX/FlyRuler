@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from math import prod
-from typing import TYPE_CHECKING, Callable, Literal, cast
+from typing import TYPE_CHECKING, Callable, cast
 
 from fly_ruler_core._core import PyExprNode
 from fly_ruler_core.artifacts.generation import BlockRepresentation
@@ -381,42 +381,6 @@ def _initialize_block_functions(
         "Callable[[], tuple[ca.Function, ...]]", namespace["_initialize_casadi_blocks"]
     )
     return initialize()
-
-
-def _restore_block_decisions(raw: object) -> tuple[BlockRepresentation, ...]:
-    """只在持久化/生成源码 seam 将无类型记录还原为决策。"""
-    if not isinstance(raw, (list, tuple)):
-        raise ValueError("Invalid CasADi Block decision records")
-    result = []
-    for entry in raw:
-        if not isinstance(entry, dict):
-            raise ValueError("Invalid CasADi Block decision")
-        path, mode, source, reason = (
-            entry.get(key) for key in ("path", "mode", "source", "reason")
-        )
-        cost, budget, pruned = (entry.get(key) for key in ("cost", "budget", "pruned"))
-        if not (
-            isinstance(path, str)
-            and mode in ("mx", "sx")
-            and isinstance(source, str)
-            and isinstance(reason, str)
-            and type(cost) is int
-            and type(budget) is int
-            and type(pruned) is bool
-        ):
-            raise ValueError("Invalid CasADi Block decision fields")
-        result.append(
-            BlockRepresentation(
-                path,
-                cast(Literal["mx", "sx"], mode),
-                source,
-                reason,
-                cost,
-                budget=budget,
-                pruned=pruned,
-            )
-        )
-    return tuple(result)
 
 
 def _phase_dependencies(

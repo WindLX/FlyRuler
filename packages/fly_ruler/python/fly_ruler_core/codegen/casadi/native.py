@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
 
@@ -105,8 +103,7 @@ def _generate_native_code(
     reporter.event("casadi_c", "started")
 
     functions = [graph.continuous, graph.constrain, graph.discrete]
-    if graph.flow is not None:
-        functions.append(graph.flow)
+    functions.append(graph.flow)
     if graph.observe is not None:
         functions.append(graph.observe)
     unit_plan = _emit_c_units(
@@ -131,27 +128,6 @@ def _generate_native_code(
     batch_size = 1 if isinstance(target, NativeTarget) else target.batch_size
     num_threads = None if isinstance(target, NativeTarget) else target.num_threads
     build_type = target.build_type
-    dimensions = {
-        "resource_abi_version": 1 if resource_plan is not None else 0,
-        "resource_mode": target.resource_mode,
-        "denormal_mode": target.denormal_mode,
-        "target": _native_target_name(target),
-        "n_x": spaces["x"].total_size,
-        "n_xdot": spaces["xdot"].total_size,
-        "n_xd": spaces["xd"].total_size,
-        "n_u": spaces["u"].total_size,
-        "n_p": spaces["p"].total_size,
-        "n_y": spaces["y"].total_size,
-        "n_e": spaces["effects"].total_size,
-        "batch_size": batch_size,
-        "num_threads": num_threads,
-        "build_type": build_type,
-        "settings": asdict(settings),
-        "prune_unused": options.prune_unused,
-    }
-    (output_dir / "model_info.json").write_text(
-        json.dumps(dimensions, indent=2), encoding="utf-8"
-    )
     templates = Environment(
         loader=FileSystemLoader(_NATIVE_TEMPLATE_DIR.parent),
         undefined=StrictUndefined,
@@ -174,8 +150,7 @@ def _generate_native_code(
         "NUM_THREADS": num_threads or 0,
         "DT": repr(float(settings.dt)),
         "HAS_OBSERVE": graph.observe is not None,
-        "HAS_FLOW": graph.flow is not None,
-        "FLOW_NAME": graph.flow.name() if graph.flow is not None else "",
+        "FLOW_NAME": graph.flow.name(),
     }
     (output_dir / "wrapper.cpp").write_text(
         templates.get_template("native_python/wrapper.cpp.jinja2").render(**values),

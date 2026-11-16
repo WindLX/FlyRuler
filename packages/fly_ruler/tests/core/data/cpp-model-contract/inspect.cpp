@@ -68,7 +68,7 @@ template<class F> void unknown(F action) {
     try { action(); } catch (const std::out_of_range&) { rejected = true; }
     assert(rejected);
 }
-int main() {
+int main(int argc, char** argv) {
     std::cout << std::boolalpha << std::setprecision(17) << std::showpoint;
     assert(Model::execution().version == 1);
     assert(Model::execution().entry("flow").available);
@@ -146,7 +146,11 @@ int main() {
     });
     std::cout << '}';
 
-    Model left(LoadDefaults{}), right(LoadDefaults{});
+#ifdef TEST_EXTERNAL_RESOURCES
+    Model left(argv[1]), right(argv[1]);
+#else
+    Model left, right;
+#endif
     std::vector<double> x(Model::N_X), xd(Model::N_XD), p(Model::N_P), u(Model::N_U);
     std::vector<double> x_next(Model::N_X), xd_next(Model::N_XD), y(Model::N_Y);
     std::vector<double> effects(Model::N_E), xdot(Model::N_XDOT), constrained(Model::N_X);
@@ -168,11 +172,11 @@ int main() {
     const std::array<double, 3> durations{0.0037, Model::settings().dt, 0.25};
     for (std::size_t i = 0; i < durations.size(); ++i)
         left.flow(0.31, view(x), view(xd), view(u), view(p), durations[i], view(flows[i]));
-    left.flow(0.31, x.data(), xd.data(), u.data(), p.data(), durations[0], raw.data());
+    left.flow(0.31, view(x), view(xd), view(u), view(p), durations[0], view(raw));
     assert(raw == flows[0]);
-    left.flow(0, x.data(), nullptr, nullptr, nullptr, 0.0, zero.data());
+    left.flow(0, view(x), view(xd), view(u), view(p), 0.0, view(zero));
     assert(zero == x); // Includes unnormalized SO3 data; neither RHS nor constraint is run.
-    left.flow(0, x.data(), nullptr, nullptr, nullptr, -0.0, x.data());
+    left.flow(0, view(x), view(xd), view(u), view(p), -0.0, view(zero));
     const auto after = allocations.load();
     assert(before == after);
     assert(x_next == rx_next && y == ry);
@@ -189,7 +193,6 @@ int main() {
                        -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
         std::fill(flowed.begin(), flowed.end(), 123.0);
         invalid([&] { left.flow(0, view(x), view(xd), view(u), view(p), bad, view(flowed)); });
-        invalid([&] { left.flow(0, x.data(), xd.data(), u.data(), p.data(), bad, flowed.data()); });
         for (double value : flowed) assert(value == 123.0);
     }
     // Each thread uses an already constructed instance and caller-owned buffers.

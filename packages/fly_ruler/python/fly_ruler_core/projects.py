@@ -92,9 +92,7 @@ def export(
     if reusable:
         assert isinstance(source, TargetProgram)
         _validate_effects_layout(source.program, source.artifact.metadata)
-        requirements = _restore_requirements(
-            source.artifact.metadata.get("operators", ())
-        )
+        requirements = _restore_requirements(source.artifact.metadata["operators"])
         source_graph_key = source.artifact.key
     else:
         requirements = _requirements(
@@ -308,6 +306,8 @@ def _publish_project(
                     metadata.update(draft.metadata)
                     from fly_ruler_core.artifacts.codec import _project_description
 
+                    metadata.pop("prune_unused")
+                    metadata.pop("project_request")
                     _project_description(program, metadata)
                     files = _write_model(
                         program,

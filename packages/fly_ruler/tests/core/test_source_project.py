@@ -208,7 +208,7 @@ def test_project_restore_rejects_inconsistent_closure(
     elif damage == "version":
         manifest["metadata"].pop("source_project_version")
     elif damage == "kind":
-        manifest["metadata"]["project"]["kind"] = "px4_module"
+        manifest["metadata"]["target"] = "px4_module"
     elif damage == "contract":
         manifest["metadata"]["execution"]["program_key"] = "other-program"
     else:
@@ -219,15 +219,9 @@ def test_project_restore_rejects_inconsistent_closure(
         fr.artifacts.read_project(path)
 
 
-def test_project_read_requires_project_and_rejects_old_model_format(
+def test_project_read_requires_project(
     tmp_path: Path,
 ) -> None:
     saved = fr.artifacts.save(_program(), output_dir=tmp_path / "program")
     with pytest.raises(ValueError, match="source-project"):
         fr.artifacts.read_project(saved)
-    manifest_path = saved / "manifest.json"
-    manifest = json.loads(manifest_path.read_text())
-    manifest["metadata"]["model_program_version"] = 3
-    manifest_path.write_text(json.dumps(manifest))
-    with pytest.raises(ValueError, match="format version 4"):
-        fr.artifacts.read_program(saved)

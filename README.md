@@ -28,11 +28,9 @@
 | `itemark-records/` | 事实、术语与工作接续 |
 | `archive/legacy-docs/` | 原记录、原路径与附件 |
 
-十个子仓以原历史非 squash 导入，旧目录与 ignored 数据保留在外部备份；紧耦合源码由本工作区统一管理，不再依赖十个 gitlink。
-
 ## 依赖与命令
 
-根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.2.0`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std/docs；JAX、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.3.1`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std/docs；JAX、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖

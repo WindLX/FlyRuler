@@ -9,7 +9,7 @@ from typing import cast
 
 from fly_ruler_core.model.program import ModelProgram
 
-_MODEL_PROGRAM_VERSION = 4
+_MODEL_PROGRAM_VERSION = 5
 
 
 def _describe_program(
@@ -42,9 +42,16 @@ def _describe_program(
         }
         for kind, space in description.spaces.items()
     }
+    optimization = (
+        cast(Mapping[str, object], target["optimization"])
+        if target is not None
+        else None
+    )
     calls: object = json.loads(
         plan._operator_calls_json(
-            prune_unused=bool(target and target.get("prune_unused", False))
+            prune_unused=bool(optimization["enabled"])
+            if optimization is not None
+            else False
         )
     )
     target_description = {
@@ -58,6 +65,7 @@ def _describe_program(
             "plan_key",
             "model_program_version",
             "effects_layout",
+            "execution",
         )
     }
     lowered = (
@@ -107,9 +115,6 @@ def _describe_program(
             "observe": plan.has_output_slice,
         },
         "state_pairs": [asdict(pair) for pair in description.state_pairs],
-        "functions": cast(
-            Mapping[str, object], target_description.get("execution", {})
-        ).get("entries", {}),
         "requirements": {
             "generation": {"operators": calls},
             "runtime": {
@@ -117,18 +122,13 @@ def _describe_program(
                 "environment": runtime_environment,
             },
         },
-        "generation_provenance": {
-            key: value
-            for key, value in (target or {}).items()
-            if key in ("casadi_options", "toolchain", "operators", "casadi_blocks")
-        },
         "execution": (target or {}).get("execution"),
         "target": target_description,
     }
 
 
 def _effects_layout(program: ModelProgram) -> list[dict[str, object]]:
-    """投影实际 effects 槽位身份；保留旧模型程序已保存的存储顺序。"""
+    """投影规范 effects 槽位身份及存储顺序。"""
     return [
         {
             "path": info.path,
@@ -143,14 +143,9 @@ def _effects_layout(program: ModelProgram) -> list[dict[str, object]]:
 def _validate_effects_layout(
     program: ModelProgram, metadata: Mapping[str, object]
 ) -> None:
-    """拒绝缺少身份或与当前模型描述错配的 effects 执行目标。
-
-    旧模型程序仍可读取并重新生成；无 effects 的旧目标不受此新增要求影响。
-    """
+    """核对当前格式必须保存的 effects 布局身份，包括空空间。"""
     actual = _effects_layout(program)
     stored = metadata.get("effects_layout")
-    if stored is None and not actual:
-        return
     if stored is None:
         raise ValueError(
             "Target effects ABI has no layout identity; read the model with "

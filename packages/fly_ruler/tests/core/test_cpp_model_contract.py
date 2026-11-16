@@ -47,9 +47,7 @@ def System() -> None:
     fr.export(value=plant.value)
 
 
-def _build_inspection(
-    project, *, driver: str = "inspect.cpp", remove_resources: bool = False
-) -> dict:
+def _build_inspection(project, *, driver: str = "inspect.cpp") -> dict:
     root = project.output_dir
     if project.description.kind == "px4_module":
         module = root / "src/modules" / project.description.module_name
@@ -68,6 +66,18 @@ def _build_inspection(
             f'include("{module}/resources/resources.cmake")\n'
             f"flyruler_resources({project.description.library_target})\n"
         )
+    if project.description.kind == "px4_module":
+        platform = Path(__file__).parent / "data/px4-host"
+        with (root / "CMakeLists.txt").open("a") as stream:
+            stream.write(
+                f'add_executable(px4_entry "{module}/'
+                f'{project.description.module_name}_main.cpp" "{platform}/main.cpp")\n'
+                f'target_include_directories(px4_entry PRIVATE "{platform}")\n'
+                "target_compile_definitions(px4_entry PRIVATE "
+                f"TEST_MODULE_MAIN={project.description.module_name}_main)\n"
+                "target_link_libraries(px4_entry PRIVATE "
+                f"{project.description.library_target})\n"
+            )
     shutil.copyfile(
         Path(__file__).parent / "data/cpp-model-contract" / driver,
         root / "inspect.cpp",
@@ -83,18 +93,34 @@ def _build_inspection(
             stream.write(
                 "target_compile_definitions(inspect PRIVATE TEST_HAS_OBSERVE)\n"
             )
+    external = (
+        project.description.resource_mode == "external_npz"
+        and project.description.resource_abi_version != 0
+    )
+    if external:
+        with (root / "CMakeLists.txt").open("a") as stream:
+            stream.write(
+                "target_compile_definitions(inspect PRIVATE TEST_EXTERNAL_RESOURCES)\n"
+            )
+    if project.description.kind == "px4_module":
+        with (root / "CMakeLists.txt").open("a") as stream:
+            stream.write("add_dependencies(inspect px4_entry)\n")
     build = root / "build"
     for command in (
         ["cmake", "-S", str(root), "-B", str(build), "-DCMAKE_BUILD_TYPE=Debug"],
         ["cmake", "--build", str(build), "--target", "inspect", "--parallel", "2"],
     ):
         subprocess.run(command, check=True, capture_output=True, text=True)
-    if remove_resources:
-        (build / "native_resources.npz").unlink()
-        (project.output_dir / "resources/native_resources.npz").unlink()
-    result = subprocess.run(
-        [str(build / "inspect")], check=True, capture_output=True, text=True
-    )
+    if project.description.kind == "px4_module":
+        subprocess.run(
+            [str(build / "px4_entry")], check=True, capture_output=True, text=True
+        )
+    command = [str(build / "inspect")]
+    if external:
+        command.append(
+            str(project.artifact.file(fr.artifacts.ArtifactFile.NATIVE_RESOURCES))
+        )
+    result = subprocess.run(command, check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
 
 
@@ -322,28 +348,6 @@ def test_large_defaults_use_resource_storage_without_source_growth(
         np.testing.assert_array_equal(actual["step"][1], np.arange(count))
         assert actual["allocations"] == 0
     assert sizes[1] - sizes[0] < 1024
-
-
-def test_raw_numerical_calls_do_not_require_initialization_data(tmp_path: Path) -> None:
-    @fr.block
-    def Plant() -> None:
-        x = fr.state("x", 1, default=[7.0])
-        gain = fr.param("gain", default=[2.0])
-        fr.dynamics({x: gain * x})
-        fr.output("y", x)
-
-    @fr.system
-    def Root() -> None:
-        plant = Plant("plant")
-        fr.export(y=plant.y)
-
-    project = fr.projects.export(
-        fr.compiler.prepare(Root.build("Raw")),
-        target=fr.targets.CppTarget(),
-        output_dir=tmp_path / "raw",
-    )
-    actual = _build_inspection(project, driver="raw.cpp", remove_resources=True)
-    assert actual["raw"] == pytest.approx(1.03)
 
 
 def test_cpp_euler_flow_is_one_step_and_does_not_commit_discrete_state(

@@ -118,7 +118,7 @@ Loader.info(kind, path) 从 spaces 读取只读 VariableInfo，不需要原模�
 
 ## Loader 如何回读
 
-`Loader(data_dir, filename=..., model=model)` 先读取 JSON，再读取 Parquet。当前记录通过 spaces 中的显示名/完整路径映射和声明形状建立列索引，model 可以省略。显式传入 model 时仍使用原有模型路径解析；没有 spaces 的旧记录也保留这条入口。metadata 中存在 spaces 但结构非法时明确报错，不根据列名猜测类型或单位。
+`Loader(data_dir, filename=..., model=model)` 先读取 JSON，再读取 Parquet。当前记录通过 spaces 中的显示名/完整路径映射和声明形状建立列索引，model 可以省略。显式传入 model 时，按该模型的变量视图解析记录路径。metadata 中存在 spaces 但结构非法时明确报错，不根据列名猜测类型或单位。
 
 - `get_dataframe(batch_id=...)` 返回 Polars 表，保持文件行顺序。
 - `get_x` 等方法返回 `(N, D)` 的宿主数组，矩阵也保持展平，不恢复为 `(N, rows, cols)`。

@@ -50,7 +50,7 @@ Windows 编译使用独立的短临时工作区，完成后将扩展直接发布
 
 `CMAKE_OBJCOPY` 仅在 embedded 资源打包时需要。当前 Windows 资源构建使用 GNU binary→COFF 路径；不能仅凭名称将 llvm-objcopy 当作等价替代。w64devkit 可单独提供 objcopy，不要把其 GCC 目录加入 MSVC 的 PATH。external_npz 的 ZIP reader 随生成工程提供，不要求另装系统 zlib。
 
-缓存与归档只支持当前 schema 7 / layout_version 2；升级前生成的产物须从模型声明重新编译，不提供旧布局迁移或兼容加载。新归档仍可通过 `artifacts.save` 保存并搬迁。
+缓存与归档只支持当前 schema 8 / layout_version 2；升级前生成的产物须从模型声明重新编译，不提供旧布局迁移或兼容加载。新归档仍可通过 `artifacts.save` 保存并搬迁。
 
 Windows 下仍传普通 `Path` 或字符串；FlyRuler 自动规范化相对段，在文件读写、复制、锁和扩展/NPZ 装载处处理 extended 路径，不要求开启系统 `LongPathsEnabled`。CMake/MSVC 继续使用短工作区，不能据此推断任意外部工具也支持长路径。单个文件名或目录名仍须满足文件系统限制。
 
@@ -165,7 +165,7 @@ native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力�
 
 `NativeTarget`、`NativeBatchTarget` 和 `CppTarget` 默认 `external_npz`，`Px4Target` 默认 `embedded`。模式只影响这些 CasADi 派生目标，普通 CasADi、NumPy、JAX 不变。模式改变会产生不同缓存身份；资源不是可任意替换或热更新的用户参数，`p` 仍保持可变。
 
-外置 C++ 工程的无参构造从可执行文件所在目录寻找 `native_resources.npz`，生成的 CMake 会复制该文件到构建产物目录；也可用 `FlyRulerModel(resource_path)` 显式指定。搬迁时同时带上对应 NPZ，或直接保存/搬迁完整模型 bundle。缺失、损坏或与模型不匹配的资源会在初始化时报错。
+外置 C++ 模型通过 `FlyRulerModel(resource_path)` 显式指定资源 NPZ。生成的 CMake 把资源复制到构建目录，smoke 应用自行选择可执行文件旁的路径；库不推断资源位置。搬迁时部署对应 NPZ，或选择 embedded。缺失、损坏或与模型不匹配的资源在构造阶段报错。
 
 内嵌工程要求目标工具链具有可用的 binary-to-object 工具；不支持的架构或模式会明确报错。PX4 必须按实际板卡检查 flash、RAM、链接映射和启动行为：只读段的位置取决于链接脚本，不能仅从 embedded 模式推断零 RAM 占用。NuttX 工程使用 embedded；需要文件系统的 external_npz 不能直接用于该目标。
 
@@ -247,7 +247,7 @@ native 目标生成沿用明确的生成选项，并以该设置区分转换产�
 #include "flyruler_model.hpp"
 #include <array>
 
-FlyRulerModel model(flyruler::LoadDefaults{});
+FlyRulerModel model("/path/to/native_resources.npz");
 std::array<double, FlyRulerModel::N_X> x{};
 std::array<double, FlyRulerModel::N_XD> xd{};
 std::array<double, FlyRulerModel::N_P> p{};
@@ -267,13 +267,13 @@ auto matrix = parameters.read("Root.plant::matrix", p);
 const auto& info = FlyRulerModel::variable(VariableSpace::p, "Root.plant::matrix");
 ```
 
-`LoadDefaults{}` 在构造时显式装入初始化数据。原来的默认构造只加载数值内核所需资源；只有初值、没有内核资源的模型仍可在不部署初值包时使用原指针接口。未装入必需初值就调用 initialize 会抛出 `std::logic_error`，不静默填零，也不在调用中读文件。
+external_npz 且存在资源的模型要求显式传入非空资源路径；embedded 或无资源模型使用 `FlyRulerModel model;`。构造完成即表示全部数值资源、初值资源和工作区齐备，initialize 不再具有“未加载默认值”的中间状态。上例是外置资源模型的用法。
 
 `initialize(x, xd, p)` 按模型默认值打包初态，缺失切片填零，保留矩阵行优先和有符号零，不隐式归一化姿态。也可用 `initialize(VariableSpace::p, p)` 单独重置参数。非零初值复用资源包，不展开成大型 C++ 数组；参数仍是可变的调用输入。
 
-`Buffer(ptr, count)` 和 `ConstBuffer(ptr, count)` 不拥有内存，可直接从 `std::array` 构造。数值函数保留原来的指针接口，并增加带长度检查的视图重载。长度不符或初始化非 x/xd/p 空间抛出 `std::invalid_argument`，未知路径／空间抛出 `std::out_of_range`。空空间接受空视图。缓冲区必须活到调用结束，数值输入输出不重叠；仿真时间仍由调用方按 `dt` 推进。
+`Buffer(ptr, count)` 和 `ConstBuffer(ptr, count)` 不拥有内存，可直接从 `std::array` 构造。所有数值函数只接收带长度视图；`std::array` 可直接传入，其他内存使用 `{pointer, count}`。长度不符或初始化非 x/xd/p 空间抛出 `std::invalid_argument`，未知路径／空间抛出 `std::out_of_range`。空空间接受空视图。缓冲区必须活到调用结束，数值输入输出不重叠；仿真时间仍由调用方按 `dt` 推进。
 
-构造时一次性加载资源、分配本实例工作区；有效的查询、初始化和数值调用不分配内存、不读 JSON 或资源文件。并行运行使用不同实例，不能同时调用同一实例。公开头文件不暴露 CasADi 或资源适配器类型。`examples/smoke.cpp` 展示默认初始化和带长度检查的一步调用；重新导出工程后才能使用这些新增 C++ 接口。
+构造时一次性加载资源、分配本实例工作区；有效的查询、初始化和数值调用不分配内存、不读 JSON 或资源文件。并行运行使用不同实例，不能同时调用同一实例。公开头文件不暴露 CasADi 或资源适配器类型。`examples/smoke.cpp` 展示资源构造、显式初始化和一步调用；重新导出工程后才能使用这些新增 C++ 接口。
 
 ### C++ 可变时长流
 
@@ -288,7 +288,7 @@ model.flow(t, x, xd, u, p, 0.0037, x_flow);
 
 `continuous` 在当前时刻返回导数和离散更新候选，`constrain` 只投影状态，`observe` 仅求当前观测；`discrete` 仍固定推进 `settings().dt`，按规则合并离散候选，输出使用端点新 x 和提交前的旧 xd。通过 `execution().entry("observe").available` 检查纯观测能力；未交付的入口不生成方法，不能回退到完整求值。PX4 的共享模型包装具有相同接口，模块调度仍由你的主循环负责。
 
-目标格式为 TargetProgram v4、SourceProject v2，执行契约版本为 1。旧目标／工程需要从 `artifacts.read_program` 恢复模型后重新生成；仅加载旧工程不会补入新 C++ 方法。
+目标格式为 TargetProgram v5、SourceProject v3，执行契约版本为 1。只接受当前格式；格式不符时从模型声明重新 prepare 和生成。
 
 ### 保存、搬迁并恢复工程
 

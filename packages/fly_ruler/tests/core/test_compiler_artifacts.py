@@ -430,7 +430,7 @@ def test_artifact_dependency_cycle_is_rejected(tmp_path: Path) -> None:
         {
             "schema_version": _SCHEMA_VERSION,
             "layout_version": _LAYOUT_VERSION,
-            "kind": "system",
+            "kind": "plan",
             "key": "first",
             "metadata": {},
             "dependencies": {"second": "../second/manifest.json"},
@@ -461,7 +461,7 @@ def test_missing_artifact_dependency_is_rejected(tmp_path: Path) -> None:
         {
             "schema_version": _SCHEMA_VERSION,
             "layout_version": _LAYOUT_VERSION,
-            "kind": "program",
+            "kind": "target-program",
             "key": "program",
             "metadata": {},
             "dependencies": {"system": "../missing/manifest.json"},
@@ -479,7 +479,7 @@ def test_duplicate_artifact_file_role_is_rejected(tmp_path: Path) -> None:
     store.write_bytes(first_file, b"{}")
     system = store.publish(
         system_path,
-        kind="system",
+        kind="plan",
         key="system",
         metadata={},
         dependencies={},
@@ -658,28 +658,3 @@ def test_project_identity_is_independent_of_delivery_directory(
         np.testing.assert_allclose(result.x_next, [0.02])
     if isinstance(target, targets.Px4Target):
         assert str(second.output_dir) in second.build_hint
-
-
-@pytest.mark.parametrize("legacy_target", ["python", "python_batch"])
-def test_withdrawn_target_stays_inspectable_without_binding(
-    tmp_path: Path, legacy_target: str
-) -> None:
-    """A withdrawn execution target still carries portable model facts."""
-    program = core.compiler.prepare(ArtifactSystem.build("Root"))
-    target = core.compiler.compile(program, target=targets.numpy)
-    saved = core.artifacts.save(target, output_dir=tmp_path / "legacy")
-    manifest = saved / "manifest.json"
-    content = json.loads(manifest.read_text())
-    content["metadata"].update(
-        backend="torch",
-        target=legacy_target,
-        backend_options={"device": "cpu", "dtype": "float64"},
-    )
-    manifest.write_text(json.dumps(content))
-    reader = core.artifacts.open(saved)
-    assert reader.describe()["name"] == program.name
-    assert reader.topology() == program.system_ir
-    recovered = core.artifacts.read_program(saved)
-    assert recovered.settings == program.settings
-    with pytest.raises(ValueError, match="Torch support has been withdrawn"):
-        execution.bind(saved)

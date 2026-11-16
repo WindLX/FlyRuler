@@ -63,23 +63,6 @@ def _compile_source(
     )
 
 
-def _make_simple_resource_data(
-    grid: list | np.ndarray | None = None,
-    values: list | np.ndarray | None = None,
-    method: str = "linear",
-) -> dict:
-    """Create a standard resource_data dict for testing."""
-    if grid is None:
-        grid = [0.0, 1.0, 2.0]
-    if values is None:
-        values = [10.0, 20.0, 30.0]
-    return {
-        "grid_points": [np.asarray(grid)],
-        "values": np.asarray(values),
-        "method": method,
-    }
-
-
 # =============================================================================
 # Basic resource system using interpolator
 # =============================================================================

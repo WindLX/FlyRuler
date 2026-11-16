@@ -331,6 +331,5 @@ def _cpp_model_values(
     return {
         "MODEL_METADATA": "\n".join(emit.lines),
         "INITIAL_COPIES": copies,
-        "HAS_INITIAL_DATA": any(copies.values()),
         "CHECKED_ENTRIES": checked,
     }

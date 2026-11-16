@@ -4,7 +4,7 @@ Graph 属于 `fly_ruler_std.runtime.graph`，使用 Starlette 路由与静态文
 
 ## 架构原理
 
-`core.artifacts.manifest` 定义当前 schema 7 / layout 2 的共用清单读取规则；完整运行产物加载继续递归校验全部文件，`core.artifacts.open(path).topology()` 则只沿依赖找到唯一系统拓扑并校验声明的大小与 SHA-256，不读取其它资产。构建搜索目录的自动发现位于 std Graph，而不进入 core 格式解释层。
+`core.artifacts.manifest` 定义当前 schema 8 / layout 2 的共用清单读取规则；完整运行产物加载继续递归校验全部文件，`core.artifacts.open(path).topology()` 则只沿依赖找到唯一系统拓扑并校验声明的大小与 SHA-256，不读取其它资产。构建搜索目录的自动发现位于 std Graph，而不进入 core 格式解释层。
 
 `fly_ruler_std/runtime/graph/` 的模块分工：
 

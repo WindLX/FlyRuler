@@ -89,9 +89,7 @@ def artifact_file_role_contract() -> None:
     """ArtifactFile 的可请求角色保持精确枚举类型。"""
     # 元组元素类型必须收窄到 ArtifactFile，而不是泛化的 Enum。
     roles: tuple[ArtifactFile, ...] = (
-        ArtifactFile.CONTINUOUS_FUNCTION,
-        ArtifactFile.DISCRETE_FUNCTION,
-        ArtifactFile.CONSTRAIN_FUNCTION,
+        ArtifactFile.CASADI_FUNCTION_GRAPH,
         ArtifactFile.GENERATED_C_SOURCE,
         ArtifactFile.GENERATED_C_HEADER,
         ArtifactFile.NATIVE_RESOURCES,

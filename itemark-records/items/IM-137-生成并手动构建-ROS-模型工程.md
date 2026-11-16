@@ -46,7 +46,8 @@ depends_on: ''
 - 2026-11-10：用户完成native单步节点后授权配置C++格式化。新增.clang-format（LLVM/4空格/100列/Allman），保留VSCode既有IntelliSense配置并增加C++保存格式化与/usr/bin/clang-format，Dockerfile加入clang-format；为不重建正在使用的容器，已在当前dev容器实际安装clang-format18，后续镜像按Dockerfile重建。新增显式just fmt-cpp，格式化ros2_ws/src手写C++并剪枝native，不改变原Python fmt前置。已执行格式化及clang-format --dry-run --Werror通过，节点只改格式；真实colcon构建成功，以native_step_check独立节点名运行得到x_next/y=2.019900332500，timer10次后自动退出。根just check-docs、README/VSCode设置格式与git diff --check通过。后续用户将一次discrete调用移入20ms timer、每步提交状态并推进模型时间，助手继续讲解不代写逻辑。
 - 2026-11-11：复核用户实现的20ms native循环：真实colcon构建成功，以native_loop_check独立节点名运行10次后正常退出，第10步x_next/y=2.190325163913，与解析解约2.190325163928一致。发现simulation_time捕获后从未增加，discrete每次t仍为0；当前一阶自治模型掩盖该问题。日志Time实际是steady经过时间而非模型时间。x/xd在下一回调的间隔统计else分支才提交，导致第10次结束时x仍是第9步，建议移到每次discrete成功后统一提交并增加dt，区分wall_elapsed与sim_time。业务未修改；先由用户修正状态/时间语义，再进入LifecycleNode管理的学习切片。
 2026-11-16：根据用户要求，以ROS2独立环境中正式PyPI core0.3.1重新准备一阶模型dt=0.02、rk4并导出CppTarget(project_name=first_order_node_model)至packages/fly_ruler_ros2/build/first_order_v031，不覆盖手写ros2_ws工程。实际flyruler_model.json.settings为{dt:0.02,integrator:rk4,so3_integrator:rkmk}；include/flyruler_model.hpp仍仅暴露维度和执行函数，没有settings或DT访问接口。此前“元数据已导出”只完成JSON交付，不能等同C++类可直接读取。下一步先讨论并补core只读设置访问，不先推进publisher。
+- 2026-11-16：新 native 学习工程已重生成（原目录备份 build/im317/native-before），设置/布局/初值/flow 的独立 C++ 消费通过。已有容器隔离 colcon 构建失败于用户 model_node.cpp:46 的 rclcpp::Qos，应为 QoS；节点仍由用户修改。同时按 docs/cpp-ros2-layout.md 手写学习包章节迁移 settings().dt、LoadDefaults/initialize 和仿真时间捕获。当前未做节点运行验收；详见 IM-317。
 
 ## 当前下一步
 
-用户继续手工节点练习；先解决从重新导出工程读取模型步长的问题，再增加输出topic。0.3.1已有flyruler_model.json的完整settings，但生成C++类没有类型化settings/DT成员；建议在core模板补齐只读编译期设置接口，ROS2不重复维护数值设置。尚未实施该core接口。
+core无兼容清理已完成。用户先重导出学习native，再按docs/cpp-ros2-layout.md修改手写节点：Qos改QoS、读取settings().dt、embedded模型默认构造并initialize、数值入口直接传std::array。助手在用户完成后复测colcon与10步轨迹；不提交ROS2。当前节点运行尚未验收，详见IM-317/IM-323。

@@ -136,7 +136,6 @@ def _emit_native(
         ArtifactFile.GENERATED_C_HEADER: source / "combined.h",
         ArtifactFile.WRAPPER_SOURCE: source / "wrapper.cpp",
         ArtifactFile.CMAKE_PROJECT: source / "CMakeLists.txt",
-        ArtifactFile.DEPLOYMENT_INFO: source / "model_info.json",
         ArtifactFile.CONFIGURE_LOG: stage / "configure.log",
         ArtifactFile.BUILD_LOG: stage / "build.log",
     }
@@ -164,7 +163,6 @@ def _emit_native(
                 if isinstance(target, NativeBatchTarget)
                 else None,
                 observe_available=graph.observe is not None,
-                flow_available=graph.flow is not None,
             ),
             "native_build": {
                 "configure_args": list(configuration.args),
@@ -174,7 +172,7 @@ def _emit_native(
             },
             "module_name": module_name,
             "operators": [item.metadata() for item in analysis.operator_requirements],
-            "casadi_blocks": [d._metadata() for d in decisions],
+            "block_decisions": [d._metadata() for d in decisions],
         },
     )
 
@@ -285,7 +283,6 @@ def _publish_target(
             )
             metadata.update(_model_metadata(program))
             metadata.update(
-                prune_unused=options.prune_unused,
                 casadi_options=options.casadi._metadata(),
             )
             from fly_ruler_core.artifacts.codec import _target_description

@@ -12,11 +12,11 @@ cd "$PX4_CHECKOUT"
 make px4_sitl EXTERNAL_MODULES_LOCATION="$project_dir"
 ```
 
-Any PX4 board target can be used if your toolchain supports it.
+The wrapper requires C++17 and C++ exception support in the selected toolchain configuration.
 
 ## Module
 
-The generated module is `modules__{{ MODULE_NAME }}` and exports:
+The generated module is `modules__{{ MODULE_NAME }}`. Its command entry performs a single initialized model step and returns; it exposes:
 
 ```bash
 {{ MODULE_NAME }} start
@@ -28,9 +28,9 @@ The module intentionally does not choose a uORB controller interface for you. Ed
 
 ## Model execution
 
-The shared `FlyRulerModel` wrapper provides continuous/discrete/constrain/flow and the graph's available observe method. Query `settings().dt` and `execution()` instead of copying model constants. `flow(t0,x,xd,u,p,duration_s,x_flow)` executes one variable-duration step without observation, effects or history updates. Zero duration is an exact identity; non-finite or negative durations raise `std::invalid_argument`. The PX4 module loop still chooses when to execute and commit state.
+The shared `FlyRulerModel` wrapper provides continuous/discrete/constrain/flow and the graph's available observe method. Query `settings().dt` and `execution()` instead of copying model constants. Numerical methods accept length-checked Buffer/ConstBuffer views; pass std::array directly. Construction prepares resources, then initialize writes model defaults to the caller-owned x/xd/p arrays. `flow(t0,x,xd,u,p,duration_s,x_flow)` executes one variable-duration step without observation, effects or history updates. Zero duration is an exact identity; non-finite or negative durations raise `std::invalid_argument`. The PX4 module loop still chooses when to execute and commit state.
 
-Use one instance and separate input/output buffers per execution thread. This wrapper capability does not select a board scheduler or automatically enable variable-step simulation in the module main.
+Use one instance and separate input/output buffers per execution thread. Implement periodic task scheduling and uORB input/output handling in the module entry for a continuous simulation.
 
 ## Generated C sources
 
@@ -41,8 +41,19 @@ Cross-unit IPO is disabled by default. `generated/combined.c` remains a single-u
 
 ## Read-only resources
 
-Resource mode: `{{ RESOURCE_MODE }}`. `embedded` is the default: target objcopy links the raw aligned resource block into a read-only data section, without ZIP/decompression code. Validate the actual board's linker map, flash capacity, RAM load image and startup before deployment.
+{% if HAS_RESOURCES %}
+Resource mode: `{{ RESOURCE_MODE }}`.
+{% if RESOURCE_MODE == "embedded" %}
+Target objcopy links aligned resource data into a read-only section. Check the selected board's linker map and flash/RAM layout before deployment. Construct the model without a path, then initialize x/xd/p before evaluation.
+{% else %}
+This deployment requires a filesystem and C++17 filesystem support; MCU/NuttX builds reject external NPZ mode. Start with the explicit package path:
 
-`external_npz` requires a supported filesystem and C++17 filesystem implementation; MCU/NuttX builds reject that mode. With filesystem targets, initialize from the matching resource NPZ before scheduling numerical execution. Neither mode changes the public state/input/parameter layout.
+```bash
+{{ MODULE_NAME }} start /path/to/native_resources.npz
+```
 
-On filesystem targets, use `{{ MODULE_NAME }} start /path/to/native_resources.npz` to supply the package explicitly; without that argument, place it next to the PX4 executable.
+Construction loads the matching NPZ before model evaluation. Library callers also pass the resource path explicitly.
+{% endif %}
+{% else %}
+This model has no packaged fixed resources. Start without a resource path; initialize writes zero for missing defaults.
+{% endif %}

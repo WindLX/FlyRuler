@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import importlib.metadata
-import json
 import re
 import shutil
-from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
 
@@ -108,7 +106,6 @@ def _emit_project(
             program,
             backend="numpy",
             observe_available=lowered.observe is not None,
-            flow_available=lowered.flow is not None,
             source_project=True,
         ),
         optimization=OptimizationReport._from_analysis(
@@ -138,7 +135,7 @@ def _emit_project(
             constrain,
             discrete,
             *([lowered.observe] if lowered.observe is not None else []),
-            *([lowered.flow] if lowered.flow is not None else []),
+            lowered.flow,
         ],
         cached_project,
         resource_abi_version=1 if resource_plan is not None else 0,
@@ -205,26 +202,6 @@ def _emit_project(
     values.update(
         _cpp_model_values(program, project_description, identity, initial_copies)
     )
-    model_info: dict[str, object] = {
-        "resource_mode": target.resource_mode,
-        "denormal_mode": target.denormal_mode,
-        "resource_abi_version": 1 if resource_plan is not None else 0,
-        "casadi_options": options.casadi._metadata(),
-        "casadi_blocks": [decision._metadata() for decision in casadi_block_plan],
-        "target": project_target,
-        "prune_unused": options.prune_unused,
-        "settings": asdict(settings),
-        "n_x": spaces["x"].total_size,
-        "n_xdot": spaces["xdot"].total_size,
-        "n_xd": spaces["xd"].total_size,
-        "n_u": spaces["u"].total_size,
-        "n_p": spaces["p"].total_size,
-        "n_y": spaces["y"].total_size,
-        "n_e": spaces["effects"].total_size,
-        "batch_size": 1,
-        "num_threads": None,
-    }
-
     started = perf_counter()
     casadi_headers = Path(ca.__file__).parent / "include" / "casadi"
     template_files: tuple[tuple[str, Path], ...]
@@ -236,12 +213,10 @@ def _emit_project(
         generated_dir = cached_project / "generated"
         include_dir = cached_project / "include"
         example_dir = cached_project / "examples"
-        metadata_dir = cached_project / "metadata"
         source_dir.mkdir(parents=True, exist_ok=True)
         generated_dir.mkdir(parents=True, exist_ok=True)
         include_dir.mkdir(parents=True, exist_ok=True)
         example_dir.mkdir(parents=True, exist_ok=True)
-        metadata_dir.mkdir(parents=True, exist_ok=True)
         shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
         shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
         shutil.move(cached_project / "units", generated_dir / "units")
@@ -266,17 +241,14 @@ def _emit_project(
             ("cpp_project/smoke.cpp.jinja2", example_dir / "smoke.cpp"),
             ("cpp_project/README.md.jinja2", cached_project / "README.md"),
         )
-        metadata_path = metadata_dir / "model_info.json"
     else:
         # PX4 外部模块必须位于 src/modules/<name> 之下，
         # 并同时提供根级 EXTERNAL_MODULES_LOCATION 工程
         # 与模块内的 px4_add_module 声明。
         module_dir = cached_project / "src" / "modules" / module_name
         generated_dir = module_dir / "generated"
-        metadata_dir = module_dir / "metadata"
         module_dir.mkdir(parents=True, exist_ok=True)
         generated_dir.mkdir(parents=True, exist_ok=True)
-        metadata_dir.mkdir(parents=True, exist_ok=True)
         shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
         shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
         shutil.move(cached_project / "units", generated_dir / "units")
@@ -285,9 +257,6 @@ def _emit_project(
             casadi_headers,
             module_dir / "third_party" / "casadi" / "include" / "casadi",
         )
-        model_info["project_name"] = project_name
-        model_info["module_name"] = module_name
-        metadata_path = metadata_dir / "model_info.json"
         template_files = (
             (
                 "cpp_project/flyruler_model.hpp.jinja2",
@@ -333,12 +302,11 @@ def _emit_project(
             templates.get_template(template_name).render(**values),
             encoding="utf-8",
         )
-    metadata_path.write_text(json.dumps(model_info, indent=2), encoding="utf-8")
     reporter.event(
         "templates",
         "completed",
         elapsed_seconds=perf_counter() - started,
-        details={"files": len(template_files) + 1},
+        details={"files": len(template_files)},
     )
 
     # 阶段 3：只发布稳定且有类型的入口。随附的 CasADi
@@ -354,9 +322,6 @@ def _emit_project(
             / "combined.h",
             ArtifactFile.WRAPPER_SOURCE: cached_project / "src" / "flyruler_model.cpp",
             ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
-            ArtifactFile.DEPLOYMENT_INFO: cached_project
-            / "metadata"
-            / "model_info.json",
             ArtifactFile.README: cached_project / "README.md",
         }
     else:
@@ -371,9 +336,6 @@ def _emit_project(
             ArtifactFile.WRAPPER_SOURCE: published_module_dir
             / f"{module_name}_main.cpp",
             ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
-            ArtifactFile.DEPLOYMENT_INFO: published_module_dir
-            / "metadata"
-            / "model_info.json",
             ArtifactFile.README: cached_project / "README.md",
         }
     published_files[ArtifactFile.GENERATED_C_UNITS] = generated_dir / "c_units.zip"

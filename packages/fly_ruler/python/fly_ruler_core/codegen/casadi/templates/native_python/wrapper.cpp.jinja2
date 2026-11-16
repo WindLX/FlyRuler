@@ -2,7 +2,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include "combined.h"
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
 #include "resources/native_resources.hpp"
 {% endif %}
 
@@ -112,7 +112,7 @@ void init_casadi_context(CasadiFnContext& ctx, IncRef incref, DecRef decref, Wor
 class NativeRuntime {
 public:
     std::mutex call_mutex;
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
     std::shared_ptr<const flyruler::NativeResources> resources_owner;
     explicit NativeRuntime(std::shared_ptr<const flyruler::NativeResources> owner)
         : resources_owner(std::move(owner)) { init_functions(); }
@@ -121,36 +121,36 @@ public:
 {% endif %}
     CasadiFnContext continuous_ctx;
     CasadiFnContext constrain_ctx;
-{% if HAS_OBSERVE|default(false) %}
+{% if HAS_OBSERVE %}
     CasadiFnContext observe_ctx;
 {% endif %}
     CasadiFnContext discrete_ctx;
-{% if HAS_FLOW %}
+
     CasadiFnContext flow_ctx;
-{% endif %}
+
 
     void init_functions() {
         init_casadi_context(continuous_ctx,
             continuous_fn_incref, continuous_fn_decref, continuous_fn_work,
-            continuous_fn_checkout, continuous_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 4);
+            continuous_fn_checkout, continuous_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 4);
         init_casadi_context(constrain_ctx,
             constrain_fn_incref, constrain_fn_decref, constrain_fn_work,
-            constrain_fn_checkout, constrain_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
-{% if HAS_OBSERVE|default(false) %}
+            constrain_fn_checkout, constrain_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 1);
+{% if HAS_OBSERVE %}
         init_casadi_context(observe_ctx,
             observe_fn_incref, observe_fn_decref, observe_fn_work,
-            observe_fn_checkout, observe_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 1);
+            observe_fn_checkout, observe_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 1);
 {% endif %}
         init_casadi_context(discrete_ctx,
             discrete_fn_incref, discrete_fn_decref, discrete_fn_work,
-            discrete_fn_checkout, discrete_fn_release, {% if HAS_RESOURCES|default(false) %}6{% else %}5{% endif %}, 4);
-{% if HAS_FLOW %}
+            discrete_fn_checkout, discrete_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 4);
+
         // 可变时长流有六个公开入参（t, x, xd, u, p, duration）与一个状态出参，
         // 使用独立上下文，工作区大小仍由生成函数的 *_work() 报告。
         init_casadi_context(flow_ctx,
             {{ FLOW_NAME }}_incref, {{ FLOW_NAME }}_decref, {{ FLOW_NAME }}_work,
-            {{ FLOW_NAME }}_checkout, {{ FLOW_NAME }}_release, {% if HAS_RESOURCES|default(false) %}7{% else %}6{% endif %}, 1);
-{% endif %}
+            {{ FLOW_NAME }}_checkout, {{ FLOW_NAME }}_release, {% if HAS_RESOURCES %}7{% else %}6{% endif %}, 1);
+
     }
 
     // -------------------------------------------------------------------------
@@ -194,7 +194,7 @@ public:
         double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
         double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
 
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
         const auto& resources = *resources_owner;
 {% endif %}
         { // Python buffers are pinned by the arguments; no Python API in this scope.
@@ -226,7 +226,7 @@ public:
                     arg[2] = xd_ptr + b * N_XD;
                     arg[3] = u_ptr + b * N_U;
                     arg[4] = p_ptr + b * N_P;
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
                     arg[5] = resources.data();
 {% endif %}
                     res[0] = x_dot_ptr + b * N_XDOT;
@@ -269,7 +269,7 @@ public:
         py::array_t<double> out_arr(out_shape);
         double* out_ptr = static_cast<double*>(out_arr.request().ptr);
 
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
         const auto& resources = *resources_owner;
 {% endif %}
         { // Python buffers are pinned by the arguments; no Python API in this scope.
@@ -298,7 +298,7 @@ public:
                     arg[2] = xd_ptr + b * N_XD;
                     arg[3] = u_ptr + b * N_U;
                     arg[4] = p_ptr + b * N_P;
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
                     arg[5] = resources.data();
 {% endif %}
                     res[0] = out_ptr + b * N_X;
@@ -313,7 +313,7 @@ public:
         return out_arr;
     }
 
-{% if HAS_OBSERVE|default(false) %}
+{% if HAS_OBSERVE %}
     py::array_t<double> observe_fn_py(
         py::array_t<double> t_arr,
         py::array_t<double> x_arr,
@@ -336,7 +336,7 @@ public:
         py::array_t<double> out_arr(out_shape);
         double* out_ptr = static_cast<double*>(out_arr.request().ptr);
 
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
         const auto& resources = *resources_owner;
 {% endif %}
         { // Python buffers are pinned by the arguments; no Python API in this scope.
@@ -365,7 +365,7 @@ public:
                     arg[2] = xd_ptr + b * N_XD;
                     arg[3] = u_ptr + b * N_U;
                     arg[4] = p_ptr + b * N_P;
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
                     arg[5] = resources.data();
 {% endif %}
                     res[0] = out_ptr + b * N_Y;
@@ -422,7 +422,7 @@ public:
         double* y_ptr_out = static_cast<double*>(y_arr.request().ptr);
         double* effects_ptr = static_cast<double*>(effects_arr.request().ptr);
 
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
         const auto& resources = *resources_owner;
 {% endif %}
         { // Python buffers are pinned by the arguments; no Python API in this scope.
@@ -451,7 +451,7 @@ public:
                     arg[2] = xd_ptr + b * N_XD;
                     arg[3] = u_ptr + b * N_U;
                     arg[4] = p_ptr + b * N_P;
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
                     arg[5] = resources.data();
 {% endif %}
                     res[0] = x_next_ptr + b * N_X;
@@ -469,7 +469,7 @@ public:
         return py::make_tuple(x_next_arr, xd_next_arr, y_arr, effects_arr);
     }
 
-{% if HAS_FLOW %}
+
     // -------------------------------------------------------------------------
     // flow_fn
     // -------------------------------------------------------------------------
@@ -498,7 +498,7 @@ public:
         py::array_t<double> x_next_arr(x_next_shape);
         double* x_next_ptr = static_cast<double*>(x_next_arr.request().ptr);
 
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
         const auto& resources = *resources_owner;
 {% endif %}
         { // Python buffers are pinned by the arguments; no Python API in this scope.
@@ -527,11 +527,8 @@ public:
                     arg[2] = xd_ptr + b * N_XD;
                     arg[3] = u_ptr + b * N_U;
                     arg[4] = p_ptr + b * N_P;
-{% if HAS_RESOURCES|default(false) %}
-                    arg[5] = resources.data();
-{% endif %}
                     arg[5] = duration_ptr + b;
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
                     arg[6] = resources.data();
 {% endif %}
                     res[0] = x_next_ptr + b * N_X;
@@ -545,7 +542,7 @@ public:
 
         return x_next_arr;
     }
-{% endif %}
+
 
 };
 } // namespace
@@ -560,35 +557,19 @@ PYBIND11_MODULE({{ MODULE_NAME }}, m) {
 {% endfor %}
     py::class_<NativeRuntime, std::shared_ptr<NativeRuntime>>(m, "_NativeRuntime", py::module_local())
 {% for function in ["continuous", "constrain", "discrete", "flow", "observe"] %}
-{% if (function != "flow" or HAS_FLOW) and (function != "observe" or HAS_OBSERVE|default(false)) %}
+{% if function != "observe" or HAS_OBSERVE %}
         .def("{{ function }}_fn", &NativeRuntime::{{ function }}_fn_py)
 {% endif %}
 {% endfor %}
         ;
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
     // One immutable resource owner per loaded artifact, shared by all runtimes.
     m.def("_initialize_resources", [](const std::string& path) {
         auto module = py::module_::import("{{ MODULE_NAME }}");
         auto owner = std::make_shared<const flyruler::NativeResources>(path);
         module.def("_create_runtime", [owner]() { return std::make_shared<NativeRuntime>(owner); });
-        auto runtime = std::make_shared<NativeRuntime>(owner);
+    });
 {% else %}
     m.def("_create_runtime", []() { return std::make_shared<NativeRuntime>(); });
-    auto runtime = std::make_shared<NativeRuntime>();
-    auto module = m;
-{% endif %}
-    // Preserve the standalone extension's existing flat entry points using one
-    // explicitly owned default runtime. Model loading creates a fresh runtime.
-{% for function in ["continuous", "constrain", "discrete", "flow", "observe"] %}
-{% if (function != "flow" or HAS_FLOW) and (function != "observe" or HAS_OBSERVE|default(false)) %}
-    module.def("{{ function }}_fn", [runtime](py::array_t<double> t,
-        py::array_t<double> x, py::array_t<double> xd,
-        py::array_t<double> u, py::array_t<double> p{% if function == "flow" %}, py::array_t<double> duration{% endif %}) {
-        return runtime->{{ function }}_fn_py(t, x, xd, u, p{% if function == "flow" %}, duration{% endif %});
-    });
-{% endif %}
-{% endfor %}
-{% if HAS_RESOURCES|default(false) %}
-    });
 {% endif %}
 }

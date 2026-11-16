@@ -218,12 +218,6 @@ def test_callback_business_parameter_named_instance_name_is_preserved() -> None:
     assert named.build("root").name == "root"
 
 
-def test_failure_marker_is_private_to_the_python_api() -> None:
-    builder = PyIrBuilder()
-    assert hasattr(builder, "_mark_failed")
-    assert not hasattr(builder, "mark_failed")
-
-
 @pytest.mark.parametrize("attempt", ["block", "system", "build"])
 def test_caught_scope_misuse_invalidates_the_root(attempt: str) -> None:
     @fr.block

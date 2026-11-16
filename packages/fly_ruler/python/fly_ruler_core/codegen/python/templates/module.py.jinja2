@@ -3,7 +3,6 @@
 {{ module_initialization }}
 _OPERATOR_REQUIREMENTS = {{ operator_requirements }}
 {% if backend == "casadi" %}
-_CASADI_BLOCK_PLAN = {{ casadi_block_plan }}
 _BLOCK_KERNELS = {}
 {% endif %}
 {% if index_helpers %}

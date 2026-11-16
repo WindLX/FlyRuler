@@ -15,12 +15,7 @@ if TYPE_CHECKING:
 
 
 type ArtifactKind = Literal[
-    "system",
     "plan",
-    "program",
-    "native",
-    "project",
-    "bundle",
     "model-program",
     "target-program",
     "source-project",
@@ -49,16 +44,6 @@ class ArtifactFile(StrEnum):
     """状态与输入布局说明。"""
     CASADI_FUNCTION_GRAPH = "casadi_function_graph"
     """统一序列化的 CasADi 入口集合，保留各入口之间的共享函数身份。"""
-    CONTINUOUS_FUNCTION = "continuous_function"
-    """连续部分函数。"""
-    DISCRETE_FUNCTION = "discrete_function"
-    """离散部分函数。"""
-    CONSTRAIN_FUNCTION = "constrain_function"
-    """约束函数。"""
-    OBSERVE_FUNCTION = "observe_function"
-    """纯观测 CasADi 函数。"""
-    FLOW_FUNCTION = "flow_function"
-    """可变时长连续流函数。"""
     NATIVE_MODULE = "native_module"
     """编译好的本地模块。"""
     NATIVE_RESOURCE_DESCRIPTION = "native_resource_description"
@@ -79,8 +64,6 @@ class ArtifactFile(StrEnum):
     """CMake 工程文件。"""
     PROJECT_INVENTORY = "project_inventory"
     """生成工程文件的相对路径、大小和内容校验清单。"""
-    DEPLOYMENT_INFO = "deployment_info"
-    """部署 ABI 的维度与资源条件描述。"""
     MODEL_INFO = "model_info"
     """模型元信息。"""
     README = "readme"

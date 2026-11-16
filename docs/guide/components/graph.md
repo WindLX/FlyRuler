@@ -20,7 +20,7 @@
 | 在源码里调前端 | `just dev-server` 与 `just dev-web` |
 | 对照数据格式 | `packages/fly_ruler/graph/test_data/test_system.json` |
 
-产物清单必须声明 `schema_version=7` 和 `layout_version=2`，公开交付种类为 `model-program`、`target-program` 与 `source-project`。给一个构建目录时，服务按清单 mtime 选择最新的受支持 schema 产物，再沿 `dependencies` 找到系统层产物；模型程序、目标程序与源码工程目录都能作为输入，直接指向其中的 `manifest.json` 也可以。
+产物清单必须声明 `schema_version=8` 和 `layout_version=2`，公开交付种类为 `model-program`、`target-program` 与 `source-project`。给一个构建目录时，服务按清单 mtime 选择最新的受支持 schema 产物，再沿 `dependencies` 找到系统层产物；模型程序、目标程序与源码工程目录都能作为输入，直接指向其中的 `manifest.json` 也可以。
 
 ## 安装
 
@@ -280,7 +280,7 @@ def Motor() -> None:
 | --- | --- |
 | 提示 `No supported FlyRuler artifact under` | `--artifact` 是否指向编译产物或其上层构建目录；模型是否用当前 `fly-ruler` 编译 |
 | 提示 `Artifact checksum mismatch:` | 产物里的 `system_ir.json` 是否被手工改动，或换行、编码被改写 |
-| 提示 `Unsupported FlyRuler artifact schema` | 清单是否声明 `schema_version=7` 和 `layout_version=2`；旧产物须从模型声明重新编译 |
+| 提示 `Unsupported FlyRuler artifact schema` | 清单是否声明 `schema_version=8` 和 `layout_version=2`；旧产物须从模型声明重新编译 |
 | 提示 `Expected one system topology` | 该产物的 `dependencies` 是否指向系统产物 |
 | 页面能开但没有图 | `GET /api/system` 是否返回系统描述；产物是否为受支持 schema 的系统产物 |
 | 端口被占用 | 换一个 `--port`，或确认没有另一个 `fr-graph` 在监听 |

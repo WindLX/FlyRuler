@@ -86,6 +86,8 @@ class _NativeModule(_NativeFunctions, Protocol):
 class _NativeRuntimeFactory(Protocol):
     """可创建独立原生工作区的扩展工厂，每次绑定获得独立可写存储。"""
 
+    NATIVE_RUNTIME_ABI: int
+
     def _create_runtime(self) -> _NativeFunctions:
         """创建一个由当前绑定持有、不会与其他实例共享可写缓冲区的原生执行对象。"""
         ...
@@ -160,15 +162,12 @@ def _load_native_functions(
                     destination=resource_path if resource_path is not None else path,
                 )
                 raise
-    native = cast(_NativeFunctions, module)
-
-    # Old artifacts retain their module-level ABI. New wrappers create an
-    # independent execution context for every loaded model, sharing constants.
-    runtime_abi = module.__dict__.get("NATIVE_RUNTIME_ABI", 0)
-    if runtime_abi == 1:
-        native = cast(_NativeRuntimeFactory, module)._create_runtime()
-    elif runtime_abi != 0:
-        raise ValueError(f"Unsupported native runtime ABI: {runtime_abi}")
+    factory = cast(_NativeRuntimeFactory, module)
+    if factory.NATIVE_RUNTIME_ABI != 1:
+        raise ValueError(
+            f"Unsupported native runtime ABI: {factory.NATIVE_RUNTIME_ABI}"
+        )
+    native = factory._create_runtime()
 
     dimensions = description.spaces
     n_x = dimensions["x"].total_size

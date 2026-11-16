@@ -30,7 +30,7 @@ target_include_directories({{ PROJECT_NAME }}
 
 add_executable({{ PROJECT_NAME }}_smoke examples/smoke.cpp)
 target_link_libraries({{ PROJECT_NAME }}_smoke PRIVATE {{ PROJECT_NAME }})
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
 set(FR_RESOURCE_MODE {{ RESOURCE_MODE }})
 include(resources/resources.cmake)
 flyruler_resources({{ PROJECT_NAME }})

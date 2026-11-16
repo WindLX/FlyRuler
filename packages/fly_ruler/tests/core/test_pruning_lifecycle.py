@@ -475,8 +475,7 @@ def test_cpp_build_smoke_and_px4_metadata_keep_both_pruning_policies(
             )
             is prune_unused
         )
-        cpp_info = json.loads((cpp_dir / "metadata" / "model_info.json").read_text())
-        assert cpp_info["prune_unused"] is prune_unused
+        assert cpp_project.description.optimization.enabled is prune_unused
         assert cpp_project.target == "cpp_project"
         build_dir = tmp_path / f"cpp-build-{prune_unused}"
         subprocess.run(
@@ -519,15 +518,5 @@ def test_cpp_build_smoke_and_px4_metadata_keep_both_pruning_policies(
             )
             is prune_unused
         )
-        px4_info = json.loads(
-            (
-                px4_dir
-                / "src"
-                / "modules"
-                / "pruning_module"
-                / "metadata"
-                / "model_info.json"
-            ).read_text()
-        )
         assert px4_project.target == "px4_module"
-        assert px4_info["prune_unused"] is prune_unused
+        assert px4_project.description.optimization.enabled is prune_unused

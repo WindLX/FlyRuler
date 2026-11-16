@@ -1,6 +1,6 @@
 # {{ PROJECT_NAME }}
 
-Generated FlyRuler C++ project.
+Generated FlyRuler C++17 project. State, inputs and simulation time belong to the caller.
 
 ## Build
 
@@ -10,16 +10,18 @@ cmake --build build --parallel 2
 ./build/{{ PROJECT_NAME }}_smoke
 ```
 
-## API
+{% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
+The smoke application chooses its external resource path next to its executable. Applications choose their own explicit resource path.
+{% endif %}
 
-Use `FlyRulerModel` from `include/flyruler_model.hpp`.
-
-The generated wrapper exposes `continuous`, `constrain`, `discrete`, `flow`, and (when available) `observe` functions with flat vector pointers. Model settings, vector layout, defaults and execution contracts are described in `flyruler_model.json`. Build-specific details are in `metadata/model_info.json`.
-
-### Settings and initialization
+## Construct and initialize
 
 ```cpp
-FlyRulerModel model(flyruler::LoadDefaults{});
+{% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
+FlyRulerModel model("/path/to/native_resources.npz");
+{% else %}
+FlyRulerModel model;
+{% endif %}
 std::array<double, FlyRulerModel::N_X> x{};
 std::array<double, FlyRulerModel::N_XD> xd{};
 std::array<double, FlyRulerModel::N_P> p{};
@@ -27,45 +29,43 @@ model.initialize(x, xd, p);
 const double dt = FlyRulerModel::settings().dt;
 ```
 
-`settings()`, `layout()`, `execution()` and `generation()` return read-only model facts with library lifetime. They require no instance, resources or JSON parser. `variable(flyruler::VariableSpace::x, "Root.plant::state")` looks up the full path within one space; use your model's actual path from `layout()`.
+Construction prepares all resources and instance workspaces. External-resource models require a nonempty resource path; embedded and resource-free models have a default constructor. Resource loading failures occur during construction, not during numerical evaluation or initialization.
 
-`LoadDefaults{}` explicitly loads defaults at construction. The existing default constructor loads numerical resources only; a model with only initialization data still supports raw numerical calls without a sidecar file. `initialize` raises `std::logic_error` if required defaults were not loaded; it never silently uses zeros or reads a file during execution.
+`initialize` writes defaults to caller-owned x/xd/p buffers, with missing values filled by positive zero. Matrix defaults use row-major order and preserve signed zero. Initialization does not normalize manifold states, advance time or create hidden simulation state. `initialize(space, buffer)` initializes one of these spaces independently.
 
-`initialize(space, buffer)` initializes x, xd or p separately. Missing defaults become positive zero; explicit defaults preserve row-major matrix order and signed zero. Initialization does not normalize manifold states, advance time or commit a simulation step. Each call writes caller-owned buffers; changing one instance's buffers cannot modify the saved defaults.
+## Query model facts
 
-`flyruler::Buffer` and `ConstBuffer` are non-owning pointer/length views and accept `std::array`. All numerical methods have length-checked view overloads; existing raw-pointer overloads are unchecked. Unknown spaces/paths raise `std::out_of_range`; incorrect lengths or initialization of another space raise `std::invalid_argument` before execution. Empty spaces accept empty views. Keep buffers alive and do not overlap numerical inputs/outputs.
+`settings()`, `layout()`, `execution()` and `generation()` return read-only facts with library lifetime, without an instance, resources or JSON parsing. `variable(space, full_path)` scopes lookup by variable space. Use actual paths from `layout()`, not the model display name.
 
-For a named matrix, use `layout().space(flyruler::VariableSpace::p).read(path, p)` or `.set(path, p, value)`. Slices are flat row-major values; logical dtype/shape/unit/manifold metadata remain on the variable. Physical numerical buffers always contain doubles, including Bool variables/effects.
+`layout().space(space).read(path, buffer)` returns a flat variable slice; `.set(path, buffer, value)` assigns one. Variable metadata includes logical shape, dtype, units, defaults and manifold representation; all numerical buffers store doubles. `N_X/N_XDOT/N_XD/N_U/N_P/N_Y/N_E` remain compile-time dimensions, with separate storage and tangent sizes.
 
-Each model instance owns its CasADi handles and workspace behind a private implementation, allocated at construction. Use one instance per execution thread. Valid initialization/query/numerical calls do not allocate, parse JSON or load resources. The caller advances simulation time explicitly using the model dt.
+## Execute
 
-### Variable-duration flow
+Every numerical method accepts non-owning `ConstBuffer` inputs and `Buffer` outputs. `std::array` converts directly; other storage uses `{pointer, count}`. All lengths are checked before execution. Keep buffers alive and numerical inputs/outputs separate. Unknown spaces/paths raise `std::out_of_range`; invalid lengths raise `std::invalid_argument` before changing outputs.
 
-```cpp
-std::array<double, FlyRulerModel::N_X> x_flow{};
-model.flow(t, x, xd, u, p, 0.0037, x_flow);
-```
+- `continuous(t,x,xd,u,p,xdot,xd_next,y,effects)` evaluates at t without advancing x.
+- `constrain(t,x,xd,u,p,x_constrained)` projects x without advancing time.
+- `observe(t,x,xd,u,p,y)` evaluates observations only, when declared available.
+- `discrete(t,x,xd,u,p,x_next,xd_next,y,effects)` advances by `settings().dt`; output uses endpoint x and pre-commit xd.
+- `flow(t,x,xd,u,p,duration_s,x_flow)` executes one integrator step of the specified seconds, holding xd/u/p. It evaluates no observation, effects or discrete update. Nonzero duration applies the endpoint constraint; zero duration copies x exactly without RHS or projection. Negative or non-finite durations raise `std::invalid_argument`.
 
-`flow` performs one integrator step of the given duration in seconds, holding xd/u/p fixed. It only returns x: no observation, effects or discrete-state update is evaluated. A nonzero step applies the model's endpoint constraint. Zero duration copies x exactly without RHS evaluation or projection. Negative, NaN or infinite durations raise `std::invalid_argument` before modifying the output. It does not split the interval into model-dt ticks. Both pointer and length-checked overloads enforce this duration domain.
+Use one instance per execution thread. Valid calls allocate no memory and read no files. The caller commits returned state and advances its own time. `execution().version` is 1; optional observation availability comes from its entry contract, while flow is always provided.
 
-`continuous` evaluates derivatives and update candidates at t; `constrain` only projects x; `observe` only evaluates y when available. `discrete` still advances by `settings().dt`, with output evaluated at the endpoint using new x and pre-commit xd. Inspect `execution().entry("observe").available` before selecting observation-dependent application code. Unavailable methods are not generated. `execution().version` identifies execution contract version 1.
+## Files and deployment
 
-## Generated C sources
+`flyruler_model.json` is the model/deployment description; `manifest.json` and `.flyruler/` hold the recoverable SourceProject closure. Restore with `artifacts.read_project(path)` and save with `artifacts.save(project, output_dir=...)`.
 
-`generated/units/plan.json` lists the computation and data units compiled by CMake.
-Shared kernels and read-only tables have one definition; mutable work arrays remain owned by each model instance.
-Cross-unit IPO is disabled by default. `generated/combined.c` remains a single-unit entry; do not compile it together with the individual units.
-`generated/c_units.zip` contains the complete unit source tree and internal header.
+{% if HAS_RESOURCES %}
+Resource mode: `{{ RESOURCE_MODE }}`. Mathematical arrays and explicit nonzero defaults share this storage. Fixed assets are not mutable parameters: p remains an ordinary input buffer.
+{% if RESOURCE_MODE == "external_npz" %}
+Deploy the matching NPZ and pass its nonempty path to the constructor.
+{% else %}
+Aligned read-only resource data is linked into the model library; deploy no runtime sidecar.
+{% endif %}
+{% else %}
+This model has no packaged fixed resources. Construct it without a resource path; initialization writes zero for missing defaults.
+{% endif %}
 
-## Read-only resources
+`generated/units/plan.json` lists the C units compiled by CMake. Shared kernels have one definition; workspaces are instance-owned. `generated/combined.c` is an alternative single-unit entry: do not compile it together with those units. `generated/c_units.zip` contains the unit sources and internal header. Cross-unit IPO is disabled by default.
 
-Resource mode: `{{ RESOURCE_MODE }}`. Fixed mathematical arrays and explicit nonzero defaults share this package. Models with neither need no resource adapter.
-
-- `external_npz`: C++ loads and validates `native_resources.npz` once. CMake copies it next to the built library/executable; deploy it next to your executable, or construct `FlyRulerModel(resource_path)` with its explicit location. Paths are not resolved from the current working directory.
-- `embedded`: build-time `resources/native_resources.bin` is converted with the target objcopy into a 64-byte-aligned read-only object. The linked program needs no sidecar data file and does not link the NPZ reader.
-
-Resource packages belong to this model; do not replace them with a different table. The package supplies parameter defaults only; parameters remain ordinary mutable `p` inputs.
-
-## Floating-point policy
-
-Denormal mode: `{{ DENORMAL_MODE }}`. `inherit` leaves the calling thread's floating-point controls untouched. `flush_to_zero` requires x86_64 FTZ+DAZ support and applies these bits only within each public numerical call. It restores the original mode bits while retaining new sticky exception flags and other controls. It can change results (for example, a subnormal input multiplied by a large gain becomes zero); it does not enable fast-math or alter the model equations. Use independent instances/workspaces for concurrent callers.
+Denormal mode: `{{ DENORMAL_MODE }}`. `inherit` preserves the calling thread's controls. `flush_to_zero` requires x86_64 FTZ+DAZ and scopes the setting to nonzero numerical evaluation, restoring controls afterward. It can change subnormal results; it does not enable fast-math or change the model equations.

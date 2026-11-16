@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 __all__ = ["SourceProject", "ProjectDescription"]
 
-_SOURCE_PROJECT_VERSION = 2
+_SOURCE_PROJECT_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,6 @@ def _project_metadata(
     return {
         "target": description.kind,
         "project": {
-            "kind": description.kind,
             "name": description.name,
             "library_target": description.library_target,
             "module_name": description.module_name,
@@ -133,9 +132,8 @@ def _project_metadata(
             "casadi_version": description.casadi_version,
             "source_target_key": description.source_target_key,
         },
-        "prune_unused": description.optimization.enabled,
         "optimization": asdict(description.optimization),
-        "casadi_blocks": [asdict(item) for item in description.block_decisions],
+        "block_decisions": [asdict(item) for item in description.block_decisions],
         "execution": {
             "version": _EXECUTION_CONTRACT_VERSION,
             "program_key": program_key,

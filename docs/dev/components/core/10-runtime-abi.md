@@ -16,7 +16,7 @@
 
 ## 已发布目标的执行契约
 
-`TargetProgram.description.entries` 是绑定前可读的入口事实，JSON 描述中的 `functions` 与 `execution.entries` 使用同一投影。每个 `EntryContract` 给出 `available`、`symbol`、按顺序的 `arguments/results`、`time_semantics` 和 `duration_constraint`；每个 `ArgumentContract` 给出名字、规范空间键、shape、共享 shape、dtype 和单位。`space=None` 表示时间参数，不是另一个变量空间。纯 `ModelProgram` 只有数学能力，没有已发布入口。
+`TargetProgram.description.entries` 是绑定前可读的入口事实，JSON 描述中的 入口只通过 `execution.entries` 描述。每个 `EntryContract` 给出 `available`、`symbol`、按顺序的 `arguments/results`、`time_semantics` 和 `duration_constraint`；每个 `ArgumentContract` 给出名字、规范空间键、shape、共享 shape、dtype 和单位。`space=None` 表示时间参数，不是另一个变量空间。纯 `ModelProgram` 只有数学能力，没有已发布入口。
 
 形状描述运行适配层的规范调用边界：NumPy/JAX 和标量 native 为 `(N,)`，CasADi 为 `(N, 1)`，native batch 为 `(B, N)`。批量 u/p 支持 `(N,)` 共享输入，t0 支持共享标量；批量 flow 的 duration_s 严格为 `(B, 1)`，不提供共享形状。JAX 浮点精度由运行环境配置，契约标为 `jax_float`；其他内置入口为 float64。C++ 与 PX4 共享模型包装提供 continuous/discrete/constrain/flow，以及图中实际可用的 observe；工程契约记录 C++ 方法名和扁平缓冲形状。`execution.version=1` 固定执行语义及字段版本，C++ 通过 `execution().version` 读取同一值；能力标志只来自 entries，不另存 observe 标志。
 
@@ -104,9 +104,9 @@ Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教�
 
 `codegen/casadi/_project_model.py` 从 `ModelProgram` 和同一份有效 `ProjectDescription` 生成静态 C++ 表。`flyruler_model_types.hpp` 定义非拥有 `ArrayView`、变量与调用契约类型，`FlyRulerModel::settings/layout/execution/generation` 返回库生命周期内的 const 引用。查询不解析部署 JSON；单位、UTF-8 说明、逻辑 dtype、形状、默认值标记和流形表示与 Python 布局一致。状态配对引用静态变量表中的存储和切空间条目；路径查找始终由空间限定。
 
-初始化消费 `program.initialization.defaults`，不自行解释默认值。显式非零值追加到既有 native 资源存储，保留内核资源前缀和原图输入维数；包装层可以拥有初始化数据而内核没有资源参数。缺省和全正零切片由 fill 补齐，负零保持原位模式。`LoadDefaults` 构造入口经 external_npz/embedded 适配器装入初值；默认构造保留原数值资源条件，不因新增初值功能要求原指针调用者部署侧文件。缺少必需初值的 initialize 明确失败，initialize 仅复制到调用者缓冲区，不投影状态、不推进时间。
+初始化消费 `program.initialization.defaults`，不自行解释默认值。显式非零值追加到既有 native 资源存储，保留内核资源前缀和原图输入维数；包装层可以拥有初始化数据而内核没有资源参数。缺省和全正零切片由 fill 补齐，负零保持原位模式。构造入口一次装入所有资源：外置资源模型要求显式路径，embedded 和无资源模型使用无参构造。实例构造完成后 initialize 总是可用；initialize 仅复制到调用者缓冲区，不投影状态、不推进时间。
 
-工作数组、内存句柄和资源所有者放在私有 `Impl` 中，公开头文件不包含 CasADi C 头。构造阶段分配，数值阶段复用。带长度视图的重载在进入原始指针接口前核对全部形状；三空间初始化先检查全部长度，失败时不部分重置。指针入口保持原契约，不额外推断长度或允许原地输入输出别名。
+工作数组、内存句柄和资源所有者放在私有 `Impl` 中，公开头文件不包含 CasADi C 头。构造阶段分配，数值阶段复用。带长度视图是唯一数值接口，进入 CasADi 求值前核对全部形状；三空间初始化先检查全部长度，失败时不部分重置。内部通过视图地址调用 CasADi，不暴露第二套裸指针接口；输入输出不得重叠。
 
 真实 CMake 回归通过同一个 C++ 消费者查询事实、初始化、按路径读写与调用数值入口，再和 Python 比对。覆盖两资源模式、无内核资源但有初值、空空间、大默认值、非单位四元数初态、Bool 诊断、有符号零、UTF-8／NUL 说明、边界错误、实例隔离和有效调用的分配计数。
 
@@ -114,4 +114,4 @@ Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教�
 
 `codegen/casadi/project.py` 先完成 native lowering，再从实际图的 observe/flow 建立 `ProjectDescription.entries`，同一描述产生 JSON 与 C++ 静态契约。C 单元计划收录全部可用入口；flow 的入参顺序为 t0/x/xd/u/p/duration，存在数值资源时在 duration 后追加资源地址。模板按入口实际的 `*_work()` 尺寸分配指针和数值暂存区，flow 与其他入口的 checkout/release 生命周期均由每个实例的 Impl 管理。PX4 模块使用同一包装，不宣称模块主循环会自动调用 flow。
 
-C++ 的 `flow(t0,x,xd,u,p,duration_s,x_flow)` 只输出连续状态。带长度重载在调用前检查所有缓冲区；原始指针入口和带长度入口都先检查时长。零时长直接复制输入 x（空空间无需访问地址），不进入 CasADi 内核、RHS 或约束，也不改变线程浮点模式。非零时长复用保存图，按所选积分器走一次指定时长，不按 model.dt 拆分；不存在观测、效应或离散候选求值。失败的时长和长度检查不会改写输出。
+C++ 的 `flow(t0,x,xd,u,p,duration_s,x_flow)` 只输出连续状态。带长度重载在调用前检查所有缓冲区；入口先检查时长。零时长直接复制输入 x（空空间无需访问地址），不进入 CasADi 内核、RHS 或约束，也不改变线程浮点模式。非零时长复用保存图，按所选积分器走一次指定时长，不按 model.dt 拆分；不存在观测、效应或离散候选求值。失败的时长和长度检查不会改写输出。

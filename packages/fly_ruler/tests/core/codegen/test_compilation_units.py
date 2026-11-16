@@ -386,6 +386,8 @@ def test_shared_dynamics_remains_single_after_cache_and_bundle_load(tmp_path):
         names = [name for unit in plan.units for name in unit.functions]
         assert names.count("dynamics_fn") == 1
         assert names.count("flow_integrated") == 1
-        # 分别暴露的 .casadi 入口文件仍保留原签名，可由原生 CasADi 直接加载。
-        source = model.artifact.file(artifacts.ArtifactFile.CONTINUOUS_FUNCTION)
-        assert ca.Function.load(str(source)).n_in() == 5
+        from fly_ruler_core.artifacts.casadi import _read_graph
+
+        restored = _read_graph(model.artifact.files)
+        assert restored.continuous.n_in() == 5
+        assert restored.flow.n_in() == 6

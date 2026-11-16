@@ -22,24 +22,24 @@ inline void check_status(int status, const char* name) {
 // CasADi and resource storage are implementation details, allocated once per instance.
 struct FlyRulerModel::Impl {
 
-{% if HAS_RESOURCES|default(false) %}
+{% if HAS_RESOURCES %}
     std::unique_ptr<const flyruler::NativeResources> resources_;
 {% endif %}
     int continuous_mem_ = -1;
-{% if HAS_OBSERVE|default(false) %}
+{% if HAS_OBSERVE %}
     int observe_mem_ = -1;
     std::array<const casadi_real*, {{ OBSERVE_ARG }}> observe_arg_{};
     std::array<casadi_real*, {{ OBSERVE_RES }}> observe_res_{};
     std::array<casadi_int, {{ OBSERVE_IW }}> observe_iw_{};
     std::array<casadi_real, {{ OBSERVE_W }}> observe_w_{};
 {% endif %}
-{% if HAS_FLOW %}
+
     int flow_mem_ = -1;
     std::array<const casadi_real*, {{ FLOW_ARG }}> flow_arg_{};
     std::array<casadi_real*, {{ FLOW_RES }}> flow_res_{};
     std::array<casadi_int, {{ FLOW_IW }}> flow_iw_{};
     std::array<casadi_real, {{ FLOW_W }}> flow_w_{};
-{% endif %}
+
     int constrain_mem_ = -1;
     int discrete_mem_ = -1;
 
@@ -57,7 +57,7 @@ struct FlyRulerModel::Impl {
     std::array<casadi_real, {{ DISC_W }}> discrete_w_{};
 
 
-    Impl({% if HAS_RESOURCES %}std::unique_ptr<const flyruler::NativeResources> resources = {}{% endif %})
+    Impl({% if HAS_RESOURCES %}std::unique_ptr<const flyruler::NativeResources> resources{% endif %})
 {% if HAS_RESOURCES %}
         : resources_(std::move(resources))
 {% endif %}
@@ -68,14 +68,14 @@ struct FlyRulerModel::Impl {
     // is required.
     continuous_fn_incref();
     constrain_fn_incref();
-{% if HAS_OBSERVE|default(false) %}
+{% if HAS_OBSERVE %}
     observe_fn_incref();
     observe_mem_ = observe_fn_checkout();
 {% endif %}
-{% if HAS_FLOW %}
+
     flow_fn_incref();
     flow_mem_ = flow_fn_checkout();
-{% endif %}
+
     discrete_fn_incref();
 
     continuous_mem_ = continuous_fn_checkout();
@@ -89,14 +89,14 @@ struct FlyRulerModel::Impl {
     if (discrete_mem_ >= 0) discrete_fn_release(discrete_mem_);
     continuous_fn_decref();
     constrain_fn_decref();
-{% if HAS_OBSERVE|default(false) %}
+{% if HAS_OBSERVE %}
     if (observe_mem_ >= 0) observe_fn_release(observe_mem_);
     observe_fn_decref();
 {% endif %}
-{% if HAS_FLOW %}
+
     if (flow_mem_ >= 0) flow_fn_release(flow_mem_);
     flow_fn_decref();
-{% endif %}
+
     discrete_fn_decref();
     }
 };
@@ -110,45 +110,53 @@ void require_size(flyruler::ConstBuffer values, std::size_t size, const char* la
 } // namespace
 
 
-{% if HAS_KERNEL_RESOURCES %}
-FlyRulerModel::FlyRulerModel() : FlyRulerModel("") {}
+{% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
+FlyRulerModel::FlyRulerModel(const std::filesystem::path& resource_path) {
+    if (resource_path.empty()) throw std::invalid_argument("resource_path must not be empty");
+    impl_ = std::make_unique<Impl>(std::make_unique<flyruler::NativeResources>(resource_path.string()));
+}
+{% elif HAS_RESOURCES %}
+FlyRulerModel::FlyRulerModel()
+    : impl_(std::make_unique<Impl>(std::make_unique<flyruler::NativeResources>(""))) {}
 {% else %}
 FlyRulerModel::FlyRulerModel() : impl_(std::make_unique<Impl>()) {}
-{% endif %}
-{% if HAS_RESOURCES %}
-FlyRulerModel::FlyRulerModel(flyruler::LoadDefaults) : FlyRulerModel("") {}
-FlyRulerModel::FlyRulerModel(const std::string& resource_path)
-    : impl_(std::make_unique<Impl>(std::make_unique<flyruler::NativeResources>(resource_path))) {}
-{% else %}
-FlyRulerModel::FlyRulerModel(flyruler::LoadDefaults) : FlyRulerModel() {}
 {% endif %}
 FlyRulerModel::~FlyRulerModel() = default;
 
 void FlyRulerModel::continuous(double t,
-                               const double* x,
-                               const double* xd,
-                               const double* u,
-                               const double* p,
-                               double* xdot,
-                               double* xd_next,
-                               double* y,
-                               double* effects) {
+                               flyruler::ConstBuffer x,
+                               flyruler::ConstBuffer xd,
+                               flyruler::ConstBuffer u,
+                               flyruler::ConstBuffer p,
+                               flyruler::Buffer xdot,
+                               flyruler::Buffer xd_next,
+                               flyruler::Buffer y,
+                               flyruler::Buffer effects) {
+    require_size(x, N_X, "x size");
+    require_size(xd, N_XD, "xd size");
+    require_size(u, N_U, "u size");
+    require_size(p, N_P, "p size");
+    require_size(xdot, N_XDOT, "xdot size");
+    require_size(xd_next, N_XD, "xd_next size");
+    require_size(y, N_Y, "y size");
+    require_size(effects, N_E, "effects size");
+
     const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->continuous_arg_.fill(nullptr);
     impl_->continuous_res_.fill(nullptr);
     impl_->continuous_arg_[0] = &t;
-    impl_->continuous_arg_[1] = x;
-    impl_->continuous_arg_[2] = xd;
-    impl_->continuous_arg_[3] = u;
-    impl_->continuous_arg_[4] = p;
+    impl_->continuous_arg_[1] = x.data();
+    impl_->continuous_arg_[2] = xd.data();
+    impl_->continuous_arg_[3] = u.data();
+    impl_->continuous_arg_[4] = p.data();
 {% if HAS_KERNEL_RESOURCES %}
     impl_->continuous_arg_[5] = impl_->resources_->data();
 {% endif %}
-    impl_->continuous_res_[0] = xdot;
-    impl_->continuous_res_[1] = xd_next;
-    impl_->continuous_res_[2] = y;
-    impl_->continuous_res_[3] = effects;
+    impl_->continuous_res_[0] = xdot.data();
+    impl_->continuous_res_[1] = xd_next.data();
+    impl_->continuous_res_[2] = y.data();
+    impl_->continuous_res_[3] = effects.data();
     check_status(
         continuous_fn(impl_->continuous_arg_.data(), impl_->continuous_res_.data(),
                       impl_->continuous_iw_.data(), impl_->continuous_w_.data(),
@@ -157,24 +165,30 @@ void FlyRulerModel::continuous(double t,
 }
 
 void FlyRulerModel::constrain(double t,
-                              const double* x,
-                              const double* xd,
-                              const double* u,
-                              const double* p,
-                              double* x_constrained) {
+                              flyruler::ConstBuffer x,
+                              flyruler::ConstBuffer xd,
+                              flyruler::ConstBuffer u,
+                              flyruler::ConstBuffer p,
+                              flyruler::Buffer x_constrained) {
+    require_size(x, N_X, "x size");
+    require_size(xd, N_XD, "xd size");
+    require_size(u, N_U, "u size");
+    require_size(p, N_P, "p size");
+    require_size(x_constrained, N_X, "x_constrained size");
+
     const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->constrain_arg_.fill(nullptr);
     impl_->constrain_res_.fill(nullptr);
     impl_->constrain_arg_[0] = &t;
-    impl_->constrain_arg_[1] = x;
-    impl_->constrain_arg_[2] = xd;
-    impl_->constrain_arg_[3] = u;
-    impl_->constrain_arg_[4] = p;
+    impl_->constrain_arg_[1] = x.data();
+    impl_->constrain_arg_[2] = xd.data();
+    impl_->constrain_arg_[3] = u.data();
+    impl_->constrain_arg_[4] = p.data();
 {% if HAS_KERNEL_RESOURCES %}
     impl_->constrain_arg_[5] = impl_->resources_->data();
 {% endif %}
-    impl_->constrain_res_[0] = x_constrained;
+    impl_->constrain_res_[0] = x_constrained.data();
     check_status(
         constrain_fn(impl_->constrain_arg_.data(), impl_->constrain_res_.data(),
                      impl_->constrain_iw_.data(), impl_->constrain_w_.data(),
@@ -182,26 +196,32 @@ void FlyRulerModel::constrain(double t,
         "constrain_fn failed");
 }
 
-{% if HAS_OBSERVE|default(false) %}
+{% if HAS_OBSERVE %}
 void FlyRulerModel::observe(double t,
-                              const double* x,
-                              const double* xd,
-                              const double* u,
-                              const double* p,
-                              double* y) {
+                              flyruler::ConstBuffer x,
+                              flyruler::ConstBuffer xd,
+                              flyruler::ConstBuffer u,
+                              flyruler::ConstBuffer p,
+                              flyruler::Buffer y) {
+    require_size(x, N_X, "x size");
+    require_size(xd, N_XD, "xd size");
+    require_size(u, N_U, "u size");
+    require_size(p, N_P, "p size");
+    require_size(y, N_Y, "y size");
+
     const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->observe_arg_.fill(nullptr);
     impl_->observe_res_.fill(nullptr);
     impl_->observe_arg_[0] = &t;
-    impl_->observe_arg_[1] = x;
-    impl_->observe_arg_[2] = xd;
-    impl_->observe_arg_[3] = u;
-    impl_->observe_arg_[4] = p;
+    impl_->observe_arg_[1] = x.data();
+    impl_->observe_arg_[2] = xd.data();
+    impl_->observe_arg_[3] = u.data();
+    impl_->observe_arg_[4] = p.data();
 {% if HAS_KERNEL_RESOURCES %}
     impl_->observe_arg_[5] = impl_->resources_->data();
 {% endif %}
-    impl_->observe_res_[0] = y;
+    impl_->observe_res_[0] = y.data();
     check_status(
         observe_fn(impl_->observe_arg_.data(), impl_->observe_res_.data(),
                      impl_->observe_iw_.data(), impl_->observe_w_.data(),
@@ -211,30 +231,39 @@ void FlyRulerModel::observe(double t,
 
 {% endif %}
 void FlyRulerModel::discrete(double t,
-                             const double* x,
-                             const double* xd,
-                             const double* u,
-                             const double* p,
-                             double* x_next,
-                             double* xd_next,
-                             double* y,
-                             double* effects) {
+                             flyruler::ConstBuffer x,
+                             flyruler::ConstBuffer xd,
+                             flyruler::ConstBuffer u,
+                             flyruler::ConstBuffer p,
+                             flyruler::Buffer x_next,
+                             flyruler::Buffer xd_next,
+                             flyruler::Buffer y,
+                             flyruler::Buffer effects) {
+    require_size(x, N_X, "x size");
+    require_size(xd, N_XD, "xd size");
+    require_size(u, N_U, "u size");
+    require_size(p, N_P, "p size");
+    require_size(x_next, N_X, "x_next size");
+    require_size(xd_next, N_XD, "xd_next size");
+    require_size(y, N_Y, "y size");
+    require_size(effects, N_E, "effects size");
+
     const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->discrete_arg_.fill(nullptr);
     impl_->discrete_res_.fill(nullptr);
     impl_->discrete_arg_[0] = &t;
-    impl_->discrete_arg_[1] = x;
-    impl_->discrete_arg_[2] = xd;
-    impl_->discrete_arg_[3] = u;
-    impl_->discrete_arg_[4] = p;
+    impl_->discrete_arg_[1] = x.data();
+    impl_->discrete_arg_[2] = xd.data();
+    impl_->discrete_arg_[3] = u.data();
+    impl_->discrete_arg_[4] = p.data();
 {% if HAS_KERNEL_RESOURCES %}
     impl_->discrete_arg_[5] = impl_->resources_->data();
 {% endif %}
-    impl_->discrete_res_[0] = x_next;
-    impl_->discrete_res_[1] = xd_next;
-    impl_->discrete_res_[2] = y;
-    impl_->discrete_res_[3] = effects;
+    impl_->discrete_res_[0] = x_next.data();
+    impl_->discrete_res_[1] = xd_next.data();
+    impl_->discrete_res_[2] = y.data();
+    impl_->discrete_res_[3] = effects.data();
     check_status(
         discrete_fn(impl_->discrete_arg_.data(), impl_->discrete_res_.data(),
                     impl_->discrete_iw_.data(), impl_->discrete_w_.data(),
@@ -242,15 +271,21 @@ void FlyRulerModel::discrete(double t,
         "discrete_fn failed");
 }
 
-{% if HAS_FLOW %}
-void FlyRulerModel::flow(double t0, const double* x, const double* xd,
-                        const double* u, const double* p, double duration_s,
-                        double* x_flow) {
+
+void FlyRulerModel::flow(double t0, flyruler::ConstBuffer x, flyruler::ConstBuffer xd,
+                        flyruler::ConstBuffer u, flyruler::ConstBuffer p, double duration_s,
+                        flyruler::Buffer x_flow) {
+    require_size(x, N_X, "x size");
+    require_size(xd, N_XD, "xd size");
+    require_size(u, N_U, "u size");
+    require_size(p, N_P, "p size");
+    require_size(x_flow, N_X, "x_flow size");
+
     if (!std::isfinite(duration_s) || duration_s < 0.0)
         throw std::invalid_argument("flow duration_s must be finite and nonnegative");
     // Identity precedes the numerical kernel, constraints and floating-point policy.
     if (duration_s == 0.0) {
-        if (N_X && x_flow != x) std::copy_n(x, N_X, x_flow);
+        if (N_X && x_flow.data() != x.data()) std::copy_n(x.data(), N_X, x_flow.data());
         return;
     }
     const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
@@ -258,20 +293,20 @@ void FlyRulerModel::flow(double t0, const double* x, const double* xd,
     impl_->flow_arg_.fill(nullptr);
     impl_->flow_res_.fill(nullptr);
     impl_->flow_arg_[0] = &t0;
-    impl_->flow_arg_[1] = x;
-    impl_->flow_arg_[2] = xd;
-    impl_->flow_arg_[3] = u;
-    impl_->flow_arg_[4] = p;
+    impl_->flow_arg_[1] = x.data();
+    impl_->flow_arg_[2] = xd.data();
+    impl_->flow_arg_[3] = u.data();
+    impl_->flow_arg_[4] = p.data();
     impl_->flow_arg_[5] = &duration_s;
 {% if HAS_KERNEL_RESOURCES %}
     impl_->flow_arg_[6] = impl_->resources_->data();
 {% endif %}
-    impl_->flow_res_[0] = x_flow;
+    impl_->flow_res_[0] = x_flow.data();
     check_status(flow_fn(impl_->flow_arg_.data(), impl_->flow_res_.data(),
                         impl_->flow_iw_.data(), impl_->flow_w_.data(), impl_->flow_mem_),
                  "flow_fn failed");
 }
-{% endif %}
+
 
 const flyruler::ModelSettings& FlyRulerModel::settings() noexcept { return model_settings; }
 const flyruler::ModelLayout& FlyRulerModel::layout() noexcept { return model_layout; }
@@ -286,9 +321,6 @@ void FlyRulerModel::initialize(flyruler::Buffer x, flyruler::Buffer xd, flyruler
     require_size(x, N_X, "initial x size");
     require_size(xd, N_XD, "initial xd size");
     require_size(p, N_P, "initial p size");
-{% if HAS_INITIAL_DATA %}
-    if (!impl_->resources_) throw std::logic_error("construct with LoadDefaults or resource_path before initialize");
-{% endif %}
     initialize(flyruler::VariableSpace::x, x);
     initialize(flyruler::VariableSpace::xd, xd);
     initialize(flyruler::VariableSpace::p, p);
@@ -298,9 +330,6 @@ void FlyRulerModel::initialize(flyruler::VariableSpace space, flyruler::Buffer v
 {% for space, copies in INITIAL_COPIES.items() %}
     case flyruler::VariableSpace::{{ space }}:
         require_size(values, {{ 'N_' + space.upper() }}, "initial {{ space }} size");
-{% if copies %}
-        if (!impl_->resources_) throw std::logic_error("construct with LoadDefaults or resource_path before initialize");
-{% endif %}
         if (values.size()) std::fill(values.begin(), values.end(), 0.0);
 {% for start, offset, count in copies %}
         std::copy_n(impl_->resources_->data() + {{ offset }}, {{ count }}, values.data() + {{ start }});
@@ -310,16 +339,3 @@ void FlyRulerModel::initialize(flyruler::VariableSpace space, flyruler::Buffer v
     default: throw std::invalid_argument("only x, xd and p can be initialized");
     }
 }
-{% for entry in CHECKED_ENTRIES %}
-void FlyRulerModel::{{ entry.name }}(double t, flyruler::ConstBuffer x, flyruler::ConstBuffer xd,
-    flyruler::ConstBuffer u, flyruler::ConstBuffer p{% if entry.name == "flow" %}, double duration_s{% endif %}{% for output in entry.outputs %}, flyruler::Buffer out_{{ output.name }}{% endfor %}) {
-    require_size(x, N_X, "x size");
-    require_size(xd, N_XD, "xd size");
-    require_size(u, N_U, "u size");
-    require_size(p, N_P, "p size");
-{% for output in entry.outputs %}
-    require_size(out_{{ output.name }}, {{ output.size }}, "{{ output.name }} size");
-{% endfor %}
-    {{ entry.name }}(t, x.data(), xd.data(), u.data(), p.data(){% if entry.name == "flow" %}, duration_s{% endif %}{% for output in entry.outputs %}, out_{{ output.name }}.data(){% endfor %});
-}
-{% endfor %}

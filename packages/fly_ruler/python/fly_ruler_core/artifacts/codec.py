@@ -36,14 +36,11 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         "model-program",
         "target-program",
         "source-project",
-        "program",
-        "native",
-        "project",
     ):
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
     if reader.metadata.get("model_program_version") != _MODEL_PROGRAM_VERSION:
         raise ValueError(
-            "ModelProgram requires format version 4; regenerate this artifact"
+            "ModelProgram requires format version 5; regenerate this artifact"
         )
     from fly_ruler_core.model.resources import PreparedResources
 
@@ -104,18 +101,11 @@ def _read_target(value: str | Path | ArtifactReader) -> TargetProgram:
         reader.path, expected_kind="target-program"
     )
     metadata = artifact.metadata
-    if metadata.get("backend") == "torch" or metadata.get("target") == "python_batch":
-        raise ValueError(
-            "Unsupported execution target: Torch support has been withdrawn"
-        )
     if metadata.get("target_program_version") != _TARGET_PROGRAM_VERSION:
         raise ValueError(
             "Unsupported TargetProgram format; read the model with "
             "artifacts.read_program() and regenerate with compiler.compile()"
         )
-    prune = metadata.get("prune_unused")
-    if not isinstance(prune, bool):
-        raise ValueError("Target artifact has no pruning policy")
     program = _read_program(reader)
     _validate_effects_layout(program, metadata)
     return TargetProgram(
@@ -163,17 +153,16 @@ def _project_description(
         json.dumps(
             {
                 **raw,
+                "kind": metadata.get("target"),
                 "entries": execution.get("entries"),
                 "optimization": metadata.get("optimization"),
-                "block_decisions": metadata.get("casadi_blocks", []),
+                "block_decisions": metadata.get("block_decisions"),
             }
         ),
         strict=True,
     )
     _decode_execution(program, metadata, batch_size=None)
     _decode_optimization(program, metadata)
-    if description.kind != metadata.get("target"):
-        raise ValueError("SourceProject kind disagrees with its generated target")
     return description
 
 
@@ -186,10 +175,6 @@ def _target_description(
         metadata.get("target"),
         metadata.get("batch_size"),
     )
-    if backend == "torch":
-        raise ValueError(
-            "Unsupported execution target: Torch support has been withdrawn"
-        )
     if not isinstance(backend, str) or kind not in (
         "python",
         "native",
@@ -198,12 +183,12 @@ def _target_description(
         raise ValueError("TargetProgram requires a supported concrete execution target")
     if size is not None and (type(size) is not int or size < 1):
         raise ValueError("TargetProgram has invalid batch size")
-    options = metadata.get("backend_options", {})
+    options = metadata.get("backend_options")
     if not isinstance(options, Mapping) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in options.items()
     ):
         raise ValueError("TargetProgram has invalid backend options")
-    configuration = metadata.get("target_config", {})
+    configuration = metadata.get("target_config") if kind != "python" else {}
     if not isinstance(configuration, Mapping):
         raise ValueError("TargetProgram has invalid native configuration")
     if kind in ("native", "native_batch") and configuration.get(
@@ -236,11 +221,8 @@ def _target_description(
                 raise ValueError(f"TargetProgram has invalid {name}")
             abi[name] = value
     entries = _decode_execution(program, metadata, batch_size=size)
-    prune = metadata.get("prune_unused")
-    if not isinstance(prune, bool):
-        raise ValueError("Target artifact has no effective pruning policy")
     blocks = _BLOCK_ADAPTER.validate_json(
-        json.dumps(metadata.get("casadi_blocks", [])), strict=True
+        json.dumps(metadata.get("block_decisions")), strict=True
     )
     optimization = _decode_optimization(program, metadata)
     return TargetDescription(
@@ -264,8 +246,6 @@ def _decode_optimization(
     optimization = _OPTIMIZATION_ADAPTER.validate_json(
         json.dumps(metadata.get("optimization")), strict=True
     )
-    if optimization.enabled != metadata.get("prune_unused"):
-        raise ValueError("Target optimization disagrees with its pruning policy")
     if tuple(item.entry for item in optimization.entries) != tuple(
         program.analysis.entries
     ):
