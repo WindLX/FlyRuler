@@ -151,14 +151,14 @@ sys.meta_path.insert(0, NoExecutionEngine())
 reader = artifacts.open(sys.argv[1])
 description = reader.describe()
 topology = reader.topology()
-assert description["dt"] == 0.02
+assert description["settings"]["dt"] == 0.02
 assert topology["name"] == "SameName"
 assert not any(
     name.startswith("fly_ruler_core.runtime.providers")
     or name.split(".")[0] in {"casadi", "jax", "torch"}
     for name in sys.modules
 )
-print(json.dumps({"dt": description["dt"], "name": topology["name"]}))
+print(json.dumps({"dt": description["settings"]["dt"], "name": topology["name"]}))
 """
     result = subprocess.run(
         [sys.executable, "-c", script, str(saved)],

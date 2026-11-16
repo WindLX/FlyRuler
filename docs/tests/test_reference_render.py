@@ -115,7 +115,7 @@ class ReferenceRenderTests(unittest.TestCase):
         for module, name, supported_member in (
             (runtime, "RuntimeInstance", "continuous_fn"),
             (self.core.members["artifacts"], "Artifact", "file"),
-            (self.core.members["projects"], "SourceProject", "output_dir"),
+            (self.core.members["artifacts"], "SourceProject", "output_dir"),
             (self.core.members["operation"], "CompilationReport", "events"),
         ):
             result = "\n".join(render_object(module.members[name], 3, ""))

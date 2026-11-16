@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import importlib.metadata
-import shutil
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
+from fly_ruler_core.artifacts.project import _SOURCE_PROJECT_VERSION, SourceProject
 from fly_ruler_core.artifacts.store import _ArtifactStore
 from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
 from fly_ruler_core.artifacts.types import ArtifactDraft, ArtifactFile
@@ -34,23 +34,7 @@ if TYPE_CHECKING:
     from .targets import CppTarget, Px4Target
 
 
-__all__ = ["SourceProject", "export"]
-
-
-@dataclass(frozen=True)
-class SourceProject:
-    """已交付的可独立构建工程、模型闭包和部署描述。"""
-
-    output_dir: Path
-    """交付工程根目录。"""
-    target: str
-    """工程目标种类。"""
-    artifact: Artifact
-    """闭合source-project清单与文件视图。"""
-    build_hint: str
-    """构建工程的命令提示。"""
-    compilation_report: CompilationReport
-    """工程生成和缓存事件报告。"""
+__all__ = ["export"]
 
 
 def export(
@@ -83,7 +67,6 @@ def export(
     import fly_ruler_core.targets as targets
     from fly_ruler_core.artifacts.casadi import _read_graph
     from fly_ruler_core.artifacts.description import _validate_effects_layout
-    from fly_ruler_core.codegen.casadi.blocks import _restore_block_decisions
     from fly_ruler_core.codegen.casadi.project import _emit_project
     from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
@@ -128,9 +111,7 @@ def export(
         if reusable:
             assert isinstance(source, TargetProgram)
             graph = _read_graph(source.artifact.files)
-            decisions = _restore_block_decisions(
-                source.artifact.metadata.get("casadi_blocks", [])
-            )
+            decisions = source.description.block_decisions
             analysis = _analyze_plan(
                 program.plan,
                 "casadi",
@@ -200,14 +181,9 @@ def export(
         requirements=requirements,
         source_graph_key=source_graph_key,
     )
-    hint = (
-        "cmake -S . -B build && cmake --build build"
-        if isinstance(target, targets.CppTarget)
-        else f"make px4_sitl EXTERNAL_MODULES_LOCATION={artifact.path}"
-    )
-    return SourceProject(
-        artifact.path, str(artifact.metadata["target"]), artifact, hint, report
-    )
+    from fly_ruler_core.artifacts.codec import _read_project
+
+    return replace(_read_project(artifact), compilation_report=report)
 
 
 def _cache_entry(
@@ -229,42 +205,6 @@ def _cache_entry(
         return None
 
 
-def _deliver_project(
-    artifact: Artifact, output_dir: Path, *, overwrite: bool
-) -> Artifact:
-    """交付已校验工程目录，保留 CMake 工程原有的文件层级。"""
-    from fly_ruler_core.artifacts._publication import _staged_output, _write_inventory
-
-    with _staged_output(
-        output_dir, overwrite=overwrite, require_manifest=True
-    ) as stage:
-        shutil.copytree(artifact.path, stage, dirs_exist_ok=True)
-        files = {
-            role: stage / path.relative_to(artifact.path)
-            for role, path in artifact.files.items()
-        }
-        readme = files.get(ArtifactFile.README)
-        if readme is not None:
-            readme.write_text(
-                readme.read_text(encoding="utf-8").replace(
-                    "@FLYRULER_OUTPUT_DIR@", str(output_dir)
-                ),
-                encoding="utf-8",
-            )
-        files[ArtifactFile.PROJECT_INVENTORY] = _write_inventory(stage)
-        _ArtifactStore(stage).publish(
-            stage,
-            kind="source-project",
-            key=artifact.key,
-            metadata=artifact.metadata,
-            dependencies={},
-            files=files,
-        )
-    return _ArtifactStore(output_dir).open(
-        output_dir, expected_kind="source-project", cache_hit=artifact.cache_hit
-    )
-
-
 def _publish_project(
     program: ModelProgram,
     target: CppTarget | Px4Target,
@@ -279,6 +219,7 @@ def _publish_project(
 ) -> tuple[Artifact, CompilationReport]:
     """通过共同事务发布并交付完整源码工程。"""
     from fly_ruler_core.artifacts._publication import (
+        _copy_closed,
         _model_metadata,
         _staged_output,
         _write_inventory,
@@ -302,12 +243,11 @@ def _publish_project(
     kind = "cpp_project" if isinstance(target, CppTarget) else "px4_module"
     metadata = {
         **_model_metadata(program),
-        **asdict(target),
+        "project_request": asdict(target),
         "target": kind,
-        "kind": kind,
         "prune_unused": options.prune_unused,
         "casadi_options": options.casadi._metadata(),
-        "generation_facts_version": 1,
+        "source_project_version": _SOURCE_PROJECT_VERSION,
     }
     templates = Path(__file__).resolve().parent / "codegen" / "casadi"
     fingerprints = tuple(
@@ -328,6 +268,7 @@ def _publish_project(
             "artifacts/description.py",
             "artifacts/generation.py",
             "artifacts/optimization.py",
+            "artifacts/project.py",
             "model/initialization.py",
         )
     )
@@ -370,6 +311,16 @@ def _publish_project(
                             program.analysis, enabled=options.prune_unused
                         )
                     )
+                    project = dict(cast("dict[str, object]", metadata["project"]))
+                    project.update(
+                        generator_version=importlib.metadata.version("fly-ruler"),
+                        casadi_version=importlib.metadata.version("casadi"),
+                        source_target_key=source_graph_key,
+                    )
+                    metadata["project"] = project
+                    from fly_ruler_core.artifacts.codec import _project_description
+
+                    _project_description(program, metadata)
                     files = _write_model(
                         program,
                         stage,
@@ -397,5 +348,8 @@ def _publish_project(
                 )
     if artifact.cache_hit:
         reporter.event("project", "cache_hit", message=str(cache_path))
-    delivered = _deliver_project(artifact, destination, overwrite=overwrite)
+    _copy_closed(artifact, destination, overwrite=overwrite)
+    delivered = store.open(
+        destination, expected_kind="source-project", cache_hit=artifact.cache_hit
+    )
     return delivered, report or reporter.finish()

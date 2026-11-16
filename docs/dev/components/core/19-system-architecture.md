@@ -16,19 +16,26 @@ ModelDeclaration：封口声明 + 源资产 + 算子数学契约
     │ compiler.prepare，结合 ModelSettings
     ▼
 ModelProgram：检查后的计划 + 布局/初始化/分析 + 数值设置 + 准备资源
-    │ compiler.compile，结合目标请求与生成选项
-    ▼
-TargetProgram：确定目标 + 执行契约 + 已发布文件闭包
-    │ runtime.bind，检查环境并加载实现
-    ▼
-RuntimeInstance：绑定函数 + 数组操作 + 独立工作区
+    ├ compiler.compile，结合目标请求与生成选项
+    │   ▼
+    │ TargetProgram：确定目标 + 执行契约 + 已发布文件闭包
+    │   │ runtime.bind，检查环境并加载实现
+    │   ▼
+    │ RuntimeInstance：绑定函数 + 数组操作 + 独立工作区
+    │
+    └ projects.export，生成独立工程
+        ▼
+      SourceProject：来源模型 + 工程描述 + 源码文件闭包
+        │ 使用目标 CMake/PX4 工具链构建
+        ▼
+      C++ 库或 PX4 模块：显式状态缓冲区上的执行入口
 ```
 
-`ModelProgram` 和 `TargetProgram` 可以独立保存、恢复。完整模型程序身份由领域函数统一定义，准备流程生成，读取器校验；它覆盖实际布局与准备资源，不仅是底层计划身份。恢复模型后可以生成另一目标；恢复目标后可以直接绑定，不经过声明、准备或生成。工程导出从模型程序生成或从兼容目标复用已有图，交付 `SourceProject`；工程的 CMake、colcon 构建不属于导出操作。
+`ModelProgram`、`TargetProgram` 和 `SourceProject` 都可以独立保存、恢复。完整模型程序身份由领域函数统一定义，准备流程生成，读取器校验；它覆盖实际布局与准备资源，不仅是底层计划身份。恢复模型后可以生成另一目标；恢复目标后可以直接绑定，不经过声明、准备或生成。工程导出从模型程序生成或从兼容目标复用已有图，交付 `SourceProject`；工程的 CMake、colcon 构建不属于导出操作。
 
 Python 编译编排与后端 lowering 保留在 Python。Rust 继续承担模型结构、IR、静态检查、规划与布局，FFI 负责类型转换和调用接入。系统不维护平行的 Python 建模图，也不要求无 Python 编译引擎。
 
-## 三个交接对象
+## 三个交接面的数据对象
 
 ### ModelDeclaration：声明已经完整，解释尚未固定
 
@@ -92,6 +99,14 @@ Rust 计划决定结构、布局与调度；`ModelLayout` 是它的只读投影�
 目标闭包显式声明外部依赖：Python 数值包、运行提供者、平台、架构与 ABI。完整闭包不等于没有环境要求；它意味着加载要求可检查，不依赖生成进程中碰巧存活的对象。
 
 native 目标包含构建完成的模块；独立源码工程是 `SourceProject`，不作为可绑定目标。`TargetProgram` 不持有动态库句柄、已加载函数、可写数组或工作区。其文件所有者负责保持目录有效；读取器或运行实例持有必要引用，临时目录的释放不能使仍然存活的对象失效。
+
+### SourceProject：可恢复的源码交付分支
+
+`artifacts/project.py` 定义 `SourceProject` 与 `ProjectDescription`。`projects.export` 负责生成，`artifacts.save/read_project` 负责保存和恢复。工程组合自己的 `program`、确定 `description` 和完整 `artifact`，不持有另一份 Python 目标或活动生成器。模型资产从工程闭包恢复，删除原缓存不影响交付。
+
+`ProjectDescription` 固定实际工程名、库目标、模块名、构建系统、最低工具与语言要求、资源和浮点方式、执行契约及生成事实。Python ABI 和导出主机平台不成为源码工程的部署要求。路径和构建提示从当前位置派生，README 不写绝对生成路径。
+
+库存定义源码、头文件、资源、模型闭包和构建入口。保存只复制库存文件并保留相对位置，不收集用户后续 build、install、log。恢复验证版本和库存后直接组合对象，不执行声明、lowering、构建或提供者注册。重新生成另一目标则从 `project.program` 出发，重新满足生成依赖。
 
 ## 模块职责与依赖
 
@@ -179,7 +194,8 @@ runtime/
   loading.py                已发布目标的执行绑定
 
 artifacts/
-  __init__.py               open / read_program / read_target / save
+  __init__.py               open / read_program / read_target / read_project / save
+  project.py                SourceProject 与确定工程描述
   target.py                 TargetProgram、描述与执行契约
   optimization.py           固定的逐入口裁切事实
   generation.py             持久化 Block 生成决策

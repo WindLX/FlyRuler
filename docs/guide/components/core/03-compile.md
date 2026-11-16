@@ -8,7 +8,7 @@
 
 `compiler.prepare` 在声明结束后完成结构检查、积分方法解析与资源数学准备，返回 `ModelProgram`。`plan_key` 是底层计划身份，`program_key` 是包括数值设置、实际布局和准备资源的完整身份；不要用计划键代替整个模型程序身份。
 
-保存的模型程序携带资源准备结果，可在没有原建模模块的进程中恢复并生成新目标，不重复求样条。当前模型程序格式为版本 3，包含准备资源文件；旧的不完整外壳需从声明重新准备和保存，轻量 `artifacts.open` 仍可检查其清单与拓扑。
+保存的模型程序携带资源准备结果，可在没有原建模模块的进程中恢复并生成新目标，不重复求样条。当前模型程序格式为版本 4，包含准备资源文件；旧的不完整外壳需从声明重新准备和保存，轻量 `artifacts.open` 仍可检查其清单与拓扑。
 
 ## 最小可运行
 
@@ -104,7 +104,7 @@ CasADi 目标保存共享函数图，恢复时直接反序列化，不重新执�
 - [编译进度与报告](/api/core/operation)：`CompilationReport`、`CompilationEvent`、`CompilationVerbosity`
 - [后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`、`PythonTarget`
 - [后端实现](/api/core/backends)：`backends.numpy` 等后端对象
-- [编译产物](/api/core/artifacts/index)：`_save`、`open`、`_read_program`、`_read_target` 与 artifact 元数据
+- [编译产物](/api/core/artifacts/index)：`save`、`open`、`read_program`、`read_target`、`read_project` 与 artifact 元数据
 - [运行时与模型报告](/api/core/runtime/)：`OptimizationReport`、`EntryOptimization`、`RemovedBranch`
 - [JAX 运行期策略](/api/core/runtime/jax_config)：`JaxRuntimePolicy`、`configure_jax_runtime`
 - 概念页[编译与后端](/guide/concepts/compilation)：缓存策略、产物目录与跨后端差异

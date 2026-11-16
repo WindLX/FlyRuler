@@ -113,6 +113,20 @@ def test_program_snapshot_needs_no_target_compilation() -> None:
         assert json.loads(response(server.url + "/api/system"))["name"] == "ProgramOnly"
 
 
+def test_source_project_snapshot_and_http(model, tmp_path: Path) -> None:
+    import fly_ruler_core.projects as projects
+
+    exported = projects.export(
+        model.program, target=targets.CppTarget(), output_dir=tmp_path / "project"
+    )
+    saved = artifacts.save(exported, output_dir=tmp_path / "saved")
+    restored = artifacts.read_project(saved)
+    for source in (restored, saved):
+        with graph.start(source, open_browser=False) as server:
+            topology = json.loads(response(server.url + "/api/system"))
+            assert topology == dict(model.program.system_ir)
+
+
 def test_topology_does_not_require_assets_or_backend(tmp_path: Path) -> None:
     path = artifact(tmp_path / "bundle")
     assert artifacts.open(path).topology()["name"] == "Root"

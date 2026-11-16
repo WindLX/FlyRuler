@@ -19,7 +19,7 @@ def _program_key(
     return hashlib.sha256(
         json.dumps(
             {
-                "model_program_version": 3,
+                "model_identity_version": 1,
                 "plan_key": plan_key,
                 "settings": asdict(settings),
                 "layout": {

@@ -175,6 +175,7 @@ def test_project_codegen_reports_cold_and_warm_stages(
     )
 
     capsys.readouterr()
+    assert first.compilation_report is not None
     cold_events = {
         (event.stage, event.status) for event in first.compilation_report.events
     }
@@ -194,6 +195,7 @@ def test_project_codegen_reports_cold_and_warm_stages(
         ),
     )
     capsys.readouterr()
+    assert second.compilation_report is not None
     warm_events = {
         (event.stage, event.status) for event in second.compilation_report.events
     }

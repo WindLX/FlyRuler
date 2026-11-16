@@ -13,9 +13,10 @@ from fly_ruler_core.model.analysis import ExpressionRoot
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.settings import ModelSettings
 
-from .description import _model_layout, _validate_effects_layout
+from .description import _MODEL_PROGRAM_VERSION, _model_layout, _validate_effects_layout
 from .generation import BlockRepresentation
 from .optimization import OptimizationReport
+from .project import _SOURCE_PROJECT_VERSION, ProjectDescription, SourceProject
 from .reader import ArtifactReader
 from .target import (
     _TARGET_PROGRAM_VERSION,
@@ -24,6 +25,7 @@ from .target import (
     TargetKind,
     TargetProgram,
 )
+from .types import Artifact
 
 
 def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
@@ -38,9 +40,9 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         "project",
     ):
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
-    if reader.metadata.get("model_program_version") != 3:
+    if reader.metadata.get("model_program_version") != _MODEL_PROGRAM_VERSION:
         raise ValueError(
-            "ModelProgram requires format version 3; regenerate this artifact"
+            "ModelProgram requires format version 4; regenerate this artifact"
         )
     from fly_ruler_core.model.resources import PreparedResources
 
@@ -64,22 +66,12 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         else SourceAssets({})
     )
     metadata = reader.metadata
-    dt, integrator, so3 = (
-        metadata.get("dt"),
-        metadata.get("integrator"),
-        metadata.get("so3_integrator"),
+    settings = _SETTINGS_ADAPTER.validate_json(
+        json.dumps(metadata.get("settings")), strict=True
     )
-    if (
-        not isinstance(dt, int | float)
-        or isinstance(dt, bool)
-        or not isinstance(integrator, str)
-        or so3 not in ("rkmk", "projected")
-    ):
-        raise ValueError("Artifact has invalid model numerical settings")
     plan_key = metadata.get("plan_key")
     if not isinstance(plan_key, str) or not plan_key:
         raise ValueError("Artifact has no semantic plan_key")
-    settings = ModelSettings(float(dt), integrator, so3)
     program = ModelProgram(
         plan_bytes=plan_bytes,
         plan_key=plan_key,
@@ -130,6 +122,58 @@ def _read_target(value: str | Path | ArtifactReader) -> TargetProgram:
         artifact,
         _target_description(artifact.metadata, key=artifact.key, program=program),
     )
+
+
+def _read_project(value: str | Path | Artifact) -> SourceProject:
+    """恢复已校验源码工程闭包；导出路径可复用其刚发布的 Artifact。"""
+    from .store import _ArtifactStore
+
+    artifact = (
+        value
+        if isinstance(value, Artifact)
+        else _ArtifactStore(Path(value).parent).open(
+            value, expected_kind="source-project"
+        )
+    )
+    if artifact.kind != "source-project":
+        raise ValueError(f"read_project requires source-project, got {artifact.kind}")
+    if artifact.metadata.get("source_project_version") != _SOURCE_PROJECT_VERSION:
+        raise ValueError("Unsupported SourceProject format; regenerate this project")
+    if artifact.dependencies:
+        raise ValueError("SourceProject must own its model and source files locally")
+    program = _read_program(artifact.path)
+    _validate_effects_layout(program, artifact.metadata)
+    return SourceProject(
+        program, _project_description(program, artifact.metadata), artifact
+    )
+
+
+def _project_description(
+    program: ModelProgram, metadata: Mapping[str, object]
+) -> ProjectDescription:
+    """恢复工程有效事实，复用目标执行契约与优化结果的校验。"""
+    raw = metadata.get("project")
+    if not isinstance(raw, dict):
+        raise ValueError("SourceProject has no build description")
+    execution = metadata.get("execution")
+    if not isinstance(execution, dict):
+        raise ValueError("SourceProject has no execution contract")
+    description = _PROJECT_ADAPTER.validate_json(
+        json.dumps(
+            {
+                **raw,
+                "entries": execution.get("entries"),
+                "optimization": metadata.get("optimization"),
+                "block_decisions": metadata.get("casadi_blocks", []),
+            }
+        ),
+        strict=True,
+    )
+    _decode_execution(program, metadata, batch_size=None)
+    _decode_optimization(program, metadata)
+    if description.kind != metadata.get("target"):
+        raise ValueError("SourceProject kind disagrees with its generated target")
+    return description
 
 
 def _target_description(
@@ -204,10 +248,29 @@ def _target_description(
     blocks = _BLOCK_ADAPTER.validate_json(
         json.dumps(metadata.get("casadi_blocks", [])), strict=True
     )
+    optimization = _decode_optimization(program, metadata)
+    return TargetDescription(
+        kind=TargetKind(kind),
+        backend=backend,
+        key=key,
+        optimization=optimization,
+        batch_size=size,
+        backend_options=cast(Mapping[str, str], options),
+        native_options=native_options,
+        abi=abi,
+        entries=entries,
+        block_decisions=blocks,
+    )
+
+
+def _decode_optimization(
+    program: ModelProgram, metadata: Mapping[str, object]
+) -> OptimizationReport:
+    """解码并核对保存的生成结果，不根据当前策略重算目标。"""
     optimization = _OPTIMIZATION_ADAPTER.validate_json(
         json.dumps(metadata.get("optimization")), strict=True
     )
-    if optimization.enabled != prune:
+    if optimization.enabled != metadata.get("prune_unused"):
         raise ValueError("Target optimization disagrees with its pruning policy")
     if tuple(item.entry for item in optimization.entries) != tuple(
         program.analysis.entries
@@ -224,19 +287,11 @@ def _target_description(
         retained.update(entry.roots)
     if set(optimization.removed_roots) != program.analysis.roots - retained:
         raise ValueError("Target optimization has invalid removed roots")
-    return TargetDescription(
-        kind=TargetKind(kind),
-        backend=backend,
-        key=key,
-        optimization=optimization,
-        batch_size=size,
-        backend_options=cast(Mapping[str, str], options),
-        native_options=native_options,
-        abi=abi,
-        entries=entries,
-        block_decisions=blocks,
-    )
+    return optimization
 
+
+_SETTINGS_ADAPTER = TypeAdapter(ModelSettings)
+_PROJECT_ADAPTER = TypeAdapter(ProjectDescription)
 
 _BLOCK_ADAPTER = TypeAdapter(tuple[BlockRepresentation, ...])
 _OPTIMIZATION_ADAPTER = TypeAdapter(OptimizationReport)

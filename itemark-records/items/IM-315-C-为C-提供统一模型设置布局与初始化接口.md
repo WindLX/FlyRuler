@@ -25,4 +25,4 @@ CasADi 项目生成器、cpp_project 模板、统一模型描述投影。initial
 
 ## 当前下一步
 
-等待 B 完成；从同一描述生成类型接口。
+前置 [[IM-314]] 已完成。下一步从正式 SourceProject.program/description 生成 C++17 settings/layout/execution/generation 和统一初始化接口；本轮未启动。

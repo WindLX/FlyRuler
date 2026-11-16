@@ -4,12 +4,15 @@
 
 模型程序、生成目标与源码工程的文件闭包入口。
 
-产物层统一角色、描述、文件完整性、闭包保存与发布。编译器返回模型或目标程序，执行实例由 runtime.bind 独立创建。open 提供轻量只读视图；read_program 和 read_target 恢复阶段事实；save 交付可搬迁的完整闭包。
+产物层统一角色、描述、文件完整性、闭包保存与发布。编译器返回模型或目标程序，执行实例由 runtime.bind 独立创建。open 提供轻量只读视图；read_program 和 read_target/read_project 恢复阶段事实；save 交付可搬迁的完整闭包。
 
 ## 公开成员
 
 | 名称 | 类型 | 定义位置 |
 | --- | --- | --- |
+| [`SourceProject`](project.md#sourceproject) | 类 | [fly_ruler_core.artifacts.project](project.md) |
+| [`ProjectDescription`](project.md#projectdescription) | 类 | [fly_ruler_core.artifacts.project](project.md) |
+| [`read_project`](#read_project) | 函数 | 本页 |
 | [`BlockRepresentation`](generation.md#blockrepresentation) | 类 | [fly_ruler_core.artifacts.generation](generation.md) |
 | [`EntryOptimization`](optimization.md#entryoptimization) | 类 | [fly_ruler_core.artifacts.optimization](optimization.md) |
 | [`OptimizationReport`](optimization.md#optimizationreport) | 类 | [fly_ruler_core.artifacts.optimization](optimization.md) |
@@ -29,6 +32,37 @@
 | [`ArtifactFile`](#artifactfile) | 类 | 本页 |
 
 ## 定义
+
+<a id="read_project"></a>
+
+### `read_project`
+
+```python
+def read_project(path: str | Path) -> SourceProject
+```
+
+恢复源码工程及其模型事实，不导入原提供者、不重新生成或构建。
+
+**参数**
+
+| 名称 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| <code>path</code> | <code>str \| Path</code> | <code>—</code> | 工程目录或 manifest.json 路径。 |
+
+**返回**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>SourceProject</code> | 校验通过的 SourceProject，路径与构建提示对应当前目录。 |
+
+**异常**
+
+| 类型                           | 说明                                   |
+| ------------------------------ | -------------------------------------- |
+| <code>ValueError</code>        | 类型、版本、工程事实或文件闭包不一致。 |
+| <code>FileNotFoundError</code> | 库存声明的文件缺失。                   |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:105`
 
 <a id="artifact"></a>
 
@@ -271,7 +305,7 @@ def open(path: str | Path) -> ArtifactReader
 | --------------------------- | ---------------------------------------- |
 | <code>ArtifactReader</code> | 只消费请求文件、不加载执行引擎的读取器。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:61`
 
 <a id="read_program"></a>
 
@@ -295,7 +329,7 @@ def read_program(path: str | Path) -> ModelProgram
 | ------------------------- | -------------------------------------------- |
 | <code>ModelProgram</code> | 不依赖原始Python模型构造函数的ModelProgram。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:69`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:73`
 
 <a id="read_target"></a>
 
@@ -326,23 +360,23 @@ def read_target(path: str | Path) -> TargetProgram
 | <code>ValueError</code>        | 产物不是受支持的目标，或声明的文件损坏。 |
 | <code>FileNotFoundError</code> | 闭包中声明的文件缺失。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:83`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:87`
 
 <a id="save"></a>
 
 ### `save`
 
 ```python
-def save(value: ModelProgram | TargetProgram[object], *, output_dir: str | Path, overwrite: bool = False) -> Path
+def save(value: ModelProgram | TargetProgram[object] | SourceProject, *, output_dir: str | Path, overwrite: bool = False) -> Path
 ```
 
-将模型或目标文件闭包原子保存到可搬迁目录。
+将模型、目标或源码工程文件闭包原子保存到可搬迁目录。
 
 **参数**
 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| <code>value</code> | <code>ModelProgram \| TargetProgram[object]</code> | <code>—</code> | ModelProgram或TargetProgram，不接受当前运行状态。 |
+| <code>value</code> | <code>ModelProgram \| TargetProgram[object] \| SourceProject</code> | <code>—</code> | ModelProgram、TargetProgram 或 SourceProject，不接受当前运行状态。 |
 | <code>output_dir</code> | <code>str \| Path</code> | <code>—</code> | 完整产物输出目录。 |
 | <code>overwrite</code> | <code>bool</code> | <code>False</code> | 是否替换非空输出目录。 |
 
@@ -352,7 +386,7 @@ def save(value: ModelProgram | TargetProgram[object], *, output_dir: str | Path,
 | ----------------- | -------------------- |
 | <code>Path</code> | 保存目录的绝对路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:101`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:123`
 
 <a id="artifactfile"></a>
 

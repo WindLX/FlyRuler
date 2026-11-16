@@ -80,6 +80,7 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     # 导出结果必须带 artifact，否则调用方拿不到落盘的文件清单。
     if cpp.artifact is None:
         raise RuntimeError("C++ project export did not persist its artifact")
+    assert cpp.compilation_report is not None
     print(
         f"C++ project={cpp.output_dir}; project_name={cpp_target.project_name}; "
         f"target={cpp.target}; "
@@ -89,6 +90,18 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
         f"{cpp.compilation_report.total_seconds:.3f}s/"
         f"{len(cpp.compilation_report.events)} events"
     )
+    # #region project-restoration
+    # 工程保留相对目录；恢复不需要原缓存或原 Python 算子提供者。
+    saved_cpp = fr.artifacts.save(cpp, output_dir=output / "saved-cpp", overwrite=True)
+    restored_cpp = fr.artifacts.read_project(saved_cpp)
+    assert restored_cpp.program.settings == program.settings
+    assert restored_cpp.description == cpp.description
+    assert restored_cpp.compilation_report is None
+    print(
+        f"restored project={restored_cpp.output_dir}; "
+        f"dt={restored_cpp.program.settings.dt}"
+    )
+    # #endregion project-restoration
     if build_cpp:
         # #endregion 05-codegen-1
         # 构建是可选项，缺 cmake 时直接报错而不是静默跳过。
@@ -120,6 +133,7 @@ def run(output: Path, *, build_cpp: bool, px4_root: Path | None) -> None:
     )
     if px4.artifact is None:
         raise RuntimeError("PX4 project export did not persist its artifact")
+    assert px4.compilation_report is not None
     print(
         f"PX4 project={px4.output_dir}; project_name={px4_target.project_name}; "
         f"module_name={px4_target.module_name}; target={px4.target}; "

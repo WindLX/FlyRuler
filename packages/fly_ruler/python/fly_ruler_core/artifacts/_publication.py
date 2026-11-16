@@ -3,19 +3,27 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from subprocess import SubprocessError
 from tempfile import mkdtemp
+from typing import cast
 
 from fly_ruler_core._filesystem import _copy_file, _filesystem_path, _normalized_path
 from fly_ruler_core.model.program import ModelProgram
 
 from ._assets import _write_assets
-from .description import _describe_program, _effects_layout, _model_layout
+from .description import (
+    _MODEL_PROGRAM_VERSION,
+    _describe_program,
+    _effects_layout,
+    _model_layout,
+)
+from .project import SourceProject
 from .store import _ArtifactStore
 from .target import TargetProgram
 from .types import Artifact, ArtifactFile
@@ -80,11 +88,29 @@ def _copy_closed(
     with _staged_output(destination, overwrite=overwrite) as stage:
         store = _ArtifactStore(stage)
         files: dict[ArtifactFile, Path] = {}
-        for role, original in artifact.files.items():
-            path = stage / "files" / role.value / original.name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            _copy_file(original, path, stage="save_artifact_closure")
-            files[role] = path
+        if artifact.kind == "source-project":
+            inventory = artifact.file(ArtifactFile.PROJECT_INVENTORY)
+            raw = cast(
+                dict[str, list[dict[str, object]]],
+                json.loads(inventory.read_text(encoding="utf-8")),
+            )
+            for record in raw["files"]:
+                relative = Path(cast(str, record["path"]))
+                path = stage / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                _copy_file(artifact.path / relative, path, stage="save_project_closure")
+            for role, original in artifact.files.items():
+                path = stage / original.relative_to(artifact.path)
+                if role is ArtifactFile.PROJECT_INVENTORY:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    _copy_file(original, path, stage="save_project_inventory")
+                files[role] = path
+        else:
+            for role, original in artifact.files.items():
+                path = stage / "files" / role.value / original.name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                _copy_file(original, path, stage="save_artifact_closure")
+                files[role] = path
         store.publish(
             stage,
             kind=artifact.kind,
@@ -97,17 +123,18 @@ def _copy_closed(
 
 
 def _save(
-    value: ModelProgram | TargetProgram[object],
+    value: ModelProgram | TargetProgram[object] | SourceProject,
     *,
     output_dir: str | Path,
     overwrite: bool = False,
 ) -> Path:
     """保存模型事实或复制已发布目标的完整闭包，不读取当前注册表重新解释实现。"""
-    if isinstance(value, TargetProgram):
+    if isinstance(value, TargetProgram | SourceProject):
         return _copy_closed(value.artifact, output_dir, overwrite=overwrite)
     if not isinstance(value, ModelProgram):
         raise TypeError(
-            "save requires ModelProgram or TargetProgram, not a runtime instance"
+            "save requires ModelProgram, TargetProgram or SourceProject, "
+            "not a runtime instance"
         )
     destination = _normalized_path(output_dir)
     with _staged_output(destination, overwrite=overwrite) as stage:
@@ -131,11 +158,9 @@ def _model_metadata(program: ModelProgram) -> dict[str, object]:
         "name": program.name,
         "plan_key": program.plan_key,
         "program_key": program.program_key,
-        "model_program_version": 3,
+        "model_program_version": _MODEL_PROGRAM_VERSION,
         "effects_layout": _effects_layout(program),
-        "dt": program.settings.dt,
-        "integrator": program.settings.integrator,
-        "so3_integrator": program.settings.so3_integrator,
+        "settings": asdict(program.settings),
     }
 
 

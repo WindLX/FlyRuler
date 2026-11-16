@@ -44,7 +44,7 @@
 | 声明预算与规模诊断 | [编译资源](./core/api/index.md#build_options)：`BuildOptions`、`build_options`、`BuildBudgetError` |
 | 准备模型与生成目标 | [编译](./core/compiler/index.md)：`prepare`、`compile`；[模型设置](./core/model/settings.md)：`ModelSettings`；[生成选项](./core/codegen/options.md)：`CompileOptions`；[操作环境](./core/operation.md)：`OperationContext` |
 | 保存、只读检查与恢复 | [产物](./core/artifacts/index.md)：`save`、`open`、`read_program`、`read_target`；执行绑定用 [runtime.bind](./core/runtime/loading.md#bind) |
-| 导出源码工程 | [工程](./core/projects.md)：`export`、`SourceProject` |
+| 导出源码工程 | [工程导出](./core/projects.md)：`export`；[源码工程](./core/artifacts/project.md)：`SourceProject`、`ProjectDescription` |
 | 选择 Block 表示 | [CasADi 配置](./core/codegen/options.md)：`CasadiOptions` |
 | 控制 native 构建 | [目标与构建选项](./core/targets.md)：`NativeBuildOptions`、`NativeTarget`、`NativeBatchTarget` |
 | 可变时长流、批量与符号视图 | [运行时](./core/runtime/index.md)：`FlowFn`、`RuntimeInstance`、`BatchModel`、`CasadiModel` |

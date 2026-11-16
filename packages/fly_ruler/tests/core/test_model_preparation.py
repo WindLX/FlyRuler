@@ -206,7 +206,7 @@ def test_prepared_resource_projection_cannot_change_model(tmp_path):
 def test_old_incomplete_program_remains_inspectable_but_requires_regeneration():
     path = Path(__file__).parent / "data/effects-layout-v0.2.0/legacy-a"
     assert artifacts.open(path).topology()
-    with pytest.raises(ValueError, match="format version 3"):
+    with pytest.raises(ValueError, match="format version 4"):
         artifacts.read_program(path)
 
 

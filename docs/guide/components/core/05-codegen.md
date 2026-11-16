@@ -239,6 +239,14 @@ native 目标生成沿用明确的生成选项，并以该设置区分转换产�
 
 `targets.CppTarget(project_name=...)` 与 `targets.Px4Target(project_name=..., module_name=...)` 分别描述两种工程形态；`projects.export(model.program, target=..., output_dir=...)` 的结果里，`output_dir` 是工程目录，`artifact.files` 列出生成的文件，`artifact.cache_hit` 说明是否复用了已有产物，`build_hint` 给出构建命令，`compilation_report` 与普通编译一样按阶段记账。C++ 工程用 CMake 构建（示例 `--build-cpp` 走 `cmake -S … -B …` 加 `cmake --build …`），PX4 模块用 `make px4_sitl EXTERNAL_MODULES_LOCATION=<工程目录>` 在 PX4 checkout 里构建（示例 `--px4-root`）。
 
+### 保存、搬迁并恢复工程
+
+把 `SourceProject` 交给 `artifacts.save` 可以再交付一份完整工程。它保留相对目录，只复制生成库存内的文件，不收集后续构建的 `build/install/log`。移动整个保存目录后，用 `artifacts.read_project(新目录)` 恢复，再在该目录运行 CMake。
+
+<<< @/../packages/fly_ruler/examples/core/artifacts.py#project-restoration
+
+`project.program` 提供模型设置、布局、初始化和分析；`project.description` 提供实际工程名、库目标、构建要求、资源方式、入口契约与生成决策。恢复不重新生成源码、不启动构建，也不要求原 Python 算子提供者；从模型再生成另一种工程仍需满足生成依赖。JSON 中通过 `flyruler_model.json.settings.dt` 读取步长，设置只放在 `settings` 内。修改库存源码后应将它作为自己的工程维护，原清单会报告文件不一致。
+
 ### 从保存的 CasADi 目标继续导出
 
 要复用保存图，传入目标程序，而不是先取回模型程序再重新生成：
@@ -258,7 +266,7 @@ project = projects.export(
 
 仅 CasADi `TargetProgram` 可以直接复用保存函数图。选中图没有活资源，且没有元素数大于零的固定 literal 载荷时，导出不重新解析表达式，也不要求原算子提供者。存在这些载荷时，native 资源绑定需要重新 lowering，仍须注册匹配提供者并满足 `codegen` 能力。native `TargetProgram` 不属于这条图复用入口。图复用保留原生成选项和模型闭包；不能生成 C 的实际外部函数仍由 CasADi 发射器报错。
 
-同一模型、工程名和目标选项导出到新目录时可以命中原工程缓存；改变交付目录不会重新生成 C。返回的 `output_dir` 和 PX4 README/构建提示仍指向本次目的目录。目录已有内容时，显式用 `overwrite=True` 替换；不要为了避开旧文件而随意更改工程名。
+同一模型、工程名和目标选项导出到新目录时可以命中原工程缓存；改变交付目录不会重新生成 C。`output_dir` 和 `build_hint` 从当前位置派生，README 使用相对命令，不保存原导出目录。目录已有内容时，显式用 `overwrite=True` 替换；不要为了避开旧文件而随意更改工程名。
 
 ## 生成器读什么
 

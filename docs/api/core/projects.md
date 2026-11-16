@@ -6,84 +6,11 @@
 
 ## 公开成员
 
-| 名称                              | 类型 | 定义位置 |
-| --------------------------------- | ---- | -------- |
-| [`SourceProject`](#sourceproject) | 类   | 本页     |
-| [`export`](#export)               | 函数 | 本页     |
+| 名称                | 类型 | 定义位置 |
+| ------------------- | ---- | -------- |
+| [`export`](#export) | 函数 | 本页     |
 
 ## 定义
-
-<a id="sourceproject"></a>
-
-### `SourceProject`
-
-```python
-class SourceProject
-```
-
-已交付的可独立构建工程、模型闭包和部署描述。
-
-<a id="sourceproject-output_dir"></a>
-
-#### `output_dir`
-
-```python
-output_dir: Path
-```
-
-交付工程根目录。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:44`
-
-<a id="sourceproject-target"></a>
-
-#### `target`
-
-```python
-target: str
-```
-
-工程目标种类。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:46`
-
-<a id="sourceproject-artifact"></a>
-
-#### `artifact`
-
-```python
-artifact: Artifact
-```
-
-闭合source-project清单与文件视图。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:48`
-
-<a id="sourceproject-build_hint"></a>
-
-#### `build_hint`
-
-```python
-build_hint: str
-```
-
-构建工程的命令提示。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:50`
-
-<a id="sourceproject-compilation_report"></a>
-
-#### `compilation_report`
-
-```python
-compilation_report: CompilationReport
-```
-
-工程生成和缓存事件报告。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:52`
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:40`
 
 <a id="export"></a>
 
@@ -121,4 +48,4 @@ def export(source: ModelProgram | TargetProgram[object], *, target: CppTarget | 
 | <code>RuntimeError</code> | 工程lowering或生成失败。 |
 | <code>ValueError</code> | 复用的目标函数图与模型的effects布局身份不一致。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:56`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:40`

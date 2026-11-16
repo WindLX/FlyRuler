@@ -4,10 +4,12 @@ Generated FlyRuler PX4 out-of-tree external module.
 
 ## Build with PX4
 
-From a PX4-Autopilot checkout:
+From this generated project directory, with `PX4_CHECKOUT` pointing to a PX4-Autopilot checkout:
 
 ```bash
-make px4_sitl EXTERNAL_MODULES_LOCATION={{ OUTPUT_DIR }}
+project_dir="$(pwd)"
+cd "$PX4_CHECKOUT"
+make px4_sitl EXTERNAL_MODULES_LOCATION="$project_dir"
 ```
 
 Any PX4 board target can be used if your toolchain supports it.

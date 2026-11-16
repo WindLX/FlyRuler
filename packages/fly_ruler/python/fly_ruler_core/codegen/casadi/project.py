@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
 
@@ -164,7 +165,6 @@ def _emit_project(
         "DISC_RES": unit_plan.workspaces[discrete.name()][1],
         "DISC_IW": max(1, unit_plan.workspaces[discrete.name()][2]),
         "DISC_W": max(1, unit_plan.workspaces[discrete.name()][3]),
-        "OUTPUT_DIR": "@FLYRULER_OUTPUT_DIR@",
     }
     model_info: dict[str, object] = {
         "resource_mode": target.resource_mode,
@@ -174,9 +174,7 @@ def _emit_project(
         "casadi_blocks": [decision._metadata() for decision in casadi_block_plan],
         "target": project_target,
         "prune_unused": options.prune_unused,
-        "dt": settings.dt,
-        "integrator": settings.integrator,
-        "so3_integrator": settings.so3_integrator,
+        "settings": asdict(settings),
         "n_x": spaces["x"].total_size,
         "n_xdot": spaces["xdot"].total_size,
         "n_xd": spaces["xd"].total_size,
@@ -348,25 +346,26 @@ def _emit_project(
     return ArtifactDraft(
         published_files,
         {
+            "project": {
+                "kind": project_target,
+                "name": project_name,
+                "library_target": project_name
+                if project_target == "cpp_project"
+                else f"modules__{module_name}",
+                "module_name": None if project_target == "cpp_project" else module_name,
+                "build_system": "cmake" if project_target == "cpp_project" else "px4",
+                "cmake_minimum": "3.20" if project_target == "cpp_project" else None,
+                "cxx_standard": 17,
+                "resource_mode": target.resource_mode,
+                "denormal_mode": target.denormal_mode,
+                "resource_abi_version": 1 if resource_plan is not None else 0,
+            },
             "execution": _execution_metadata(
                 program,
                 backend="numpy",
                 observe_available=lowered.observe is not None,
                 source_project=True,
             ),
-            "target": project_target,
-            "project_name": project_name,
-            "module_name": module_name,
-            "resource_mode": target.resource_mode,
-            "denormal_mode": target.denormal_mode,
-            "resource_abi_version": 1 if resource_plan is not None else 0,
-            "observe_available": lowered.observe is not None,
             "casadi_blocks": [decision._metadata() for decision in casadi_block_plan],
-            "capabilities": [
-                "continuous",
-                "constrain",
-                "discrete",
-                *(["observe"] if lowered.observe is not None else []),
-            ],
         },
     )

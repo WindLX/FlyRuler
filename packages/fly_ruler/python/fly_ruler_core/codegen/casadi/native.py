@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
 
@@ -146,7 +147,7 @@ def _generate_native_code(
         "batch_size": batch_size,
         "num_threads": num_threads,
         "build_type": build_type,
-        "dt": settings.dt,
+        "settings": asdict(settings),
         "prune_unused": options.prune_unused,
     }
     (output_dir / "model_info.json").write_text(

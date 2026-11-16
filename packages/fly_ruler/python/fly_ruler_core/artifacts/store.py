@@ -334,6 +334,7 @@ class _ArtifactStore:
                     raise ValueError(
                         f"Invalid source project inventory: {inventory_path}"
                     )
+                inventoried: set[Path] = set()
                 for record in inventory["files"]:
                     if not isinstance(record, dict) or not isinstance(
                         record.get("path"), str
@@ -341,8 +342,21 @@ class _ArtifactStore:
                         raise ValueError(
                             f"Invalid project file record: {inventory_path}"
                         )
-                    project_file = _normalized_path(current.parent / record["path"])
+                    relative = Path(record["path"])
+                    if relative.is_absolute() or ".." in relative.parts:
+                        raise ValueError(
+                            f"Project inventory path must be relative: {relative}"
+                        )
+                    project_file = _normalized_path(current.parent / relative)
                     project_file.relative_to(current.parent)
+                    if project_file in inventoried or project_file in (
+                        current,
+                        inventory_path,
+                    ):
+                        raise ValueError(
+                            f"Duplicate or reserved project file: {project_file}"
+                        )
+                    inventoried.add(project_file)
                     data = project_file.read_bytes()
                     if len(data) != record.get("size") or hashlib.sha256(
                         data
@@ -350,6 +364,11 @@ class _ArtifactStore:
                         raise ValueError(
                             f"Project file checksum mismatch: {project_file}"
                         )
+
+                if not (set(files.values()) - {inventory_path}) <= inventoried:
+                    raise ValueError(
+                        "Source project inventory omits declared artifact files"
+                    )
 
             artifact = Artifact(
                 kind=kind,

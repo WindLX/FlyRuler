@@ -9,6 +9,8 @@ from typing import cast
 
 from fly_ruler_core.model.program import ModelProgram
 
+_MODEL_PROGRAM_VERSION = 4
+
 
 def _describe_program(
     program: ModelProgram,
@@ -28,7 +30,7 @@ def _describe_program(
     initial_values = {
         kind: program.initialization.vector(kind).tolist() for kind in ("x", "xd", "p")
     }
-    deployed_project = target is not None and target.get("kind") in (
+    deployed_project = target is not None and target.get("target") in (
         "cpp_project",
         "px4_module",
     )
@@ -45,7 +47,19 @@ def _describe_program(
             prune_unused=bool(target and target.get("prune_unused", False))
         )
     )
-    target_description = dict(target or {})
+    target_description = {
+        key: value
+        for key, value in (target or {}).items()
+        if key
+        not in (
+            "name",
+            "settings",
+            "program_key",
+            "plan_key",
+            "model_program_version",
+            "effects_layout",
+        )
+    }
     lowered = (
         deployed_project
         or target_description.get("target") in ("native", "native_batch")
@@ -72,11 +86,8 @@ def _describe_program(
         "name": program.name,
         "program_key": program.program_key,
         "plan_key": program.plan_key,
-        "model_program_version": 3,
+        "model_program_version": _MODEL_PROGRAM_VERSION,
         "settings": asdict(program.settings),
-        "dt": program.settings.dt,
-        "integrator": program.settings.integrator,
-        "so3_integrator": program.settings.so3_integrator,
         "execution_order": list(description.execution_order),
         "spaces": spaces,
         "analysis": {
@@ -112,7 +123,7 @@ def _describe_program(
             if key in ("casadi_options", "toolchain", "operators", "casadi_blocks")
         },
         "execution": (target or {}).get("execution"),
-        "target": dict(target or {}),
+        "target": target_description,
     }
 
 

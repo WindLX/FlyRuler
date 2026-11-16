@@ -2,7 +2,7 @@
 
 产物层统一角色、描述、文件完整性、闭包保存与发布。编译器返回模型或目标程序，
 执行实例由 runtime.bind 独立创建。open 提供轻量只读视图；read_program 和
-read_target 恢复阶段事实；save 交付可搬迁的完整闭包。
+read_target/read_project 恢复阶段事实；save 交付可搬迁的完整闭包。
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import (
 
 from .generation import BlockRepresentation
 from .optimization import EntryOptimization, OptimizationReport
+from .project import ProjectDescription, SourceProject
 from .reader import ArtifactReader
 from .target import (
     ArgumentContract,
@@ -34,6 +35,9 @@ from .types import (
 )
 
 __all__ = [
+    "SourceProject",
+    "ProjectDescription",
+    "read_project",
     "BlockRepresentation",
     "EntryOptimization",
     "OptimizationReport",
@@ -98,16 +102,34 @@ def read_target(path: str | Path) -> TargetProgram:
     return decode(path)
 
 
+def read_project(path: str | Path) -> SourceProject:
+    """恢复源码工程及其模型事实，不导入原提供者、不重新生成或构建。
+
+    Args:
+        path: 工程目录或 manifest.json 路径。
+
+    Returns:
+        校验通过的 SourceProject，路径与构建提示对应当前目录。
+
+    Raises:
+        ValueError: 类型、版本、工程事实或文件闭包不一致。
+        FileNotFoundError: 库存声明的文件缺失。
+    """
+    from .codec import _read_project as decode
+
+    return decode(path)
+
+
 def save(
-    value: ModelProgram | TargetProgram[object],
+    value: ModelProgram | TargetProgram[object] | SourceProject,
     *,
     output_dir: str | Path,
     overwrite: bool = False,
 ) -> Path:
-    """将模型或目标文件闭包原子保存到可搬迁目录。
+    """将模型、目标或源码工程文件闭包原子保存到可搬迁目录。
 
     Args:
-        value: ModelProgram或TargetProgram，不接受当前运行状态。
+        value: ModelProgram、TargetProgram 或 SourceProject，不接受当前运行状态。
         output_dir: 完整产物输出目录。
         overwrite: 是否替换非空输出目录。
 
