@@ -1,4 +1,4 @@
 interface:
-  display_name: "FlyRuler Aircraft Modeling"
-  short_description: "Build and validate FlyRuler aircraft models"
-  default_prompt: "Use $flyruler-aircraft-modeling to build or review a FlyRuler aircraft model with current conventions and numerical regressions."
+  display_name: "FlyRuler Model Engineering"
+  short_description: "Design, scaffold and validate aircraft model packages"
+  default_prompt: "Use $flyruler-aircraft-modeling to design or update a model package using GTM responsibility patterns and current FlyRuler interfaces."

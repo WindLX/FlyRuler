@@ -11,7 +11,8 @@ from pathlib import Path
 _SLUG = re.compile(r"[a-z][a-z0-9_]*")
 
 
-def parse_args() -> argparse.Namespace:
+def _parse_args() -> argparse.Namespace:
+    """读取新独立模型的名称、标题和输出位置。"""
     parser = argparse.ArgumentParser(
         description="从内置最小模板创建 FlyRuler 飞行器模型项目。"
     )
@@ -28,20 +29,25 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def validate_slug(name: str) -> str:
+def _validate_slug(name: str) -> str:
+    """包名使用小写 Python 标识符片段。"""
     if not _SLUG.fullmatch(name):
         raise ValueError("--name 必须匹配 [a-z][a-z0-9_]*")
     return name
 
 
-def replace_tokens(destination: Path, *, package: str, title: str) -> None:
+def _replace_tokens(destination: Path, *, package: str, title: str) -> None:
+    """只替换文本模板，资源二进制保持原字节；最后重命名包目录。"""
     values = {
         "__MODEL_PACKAGE__": package,
         "__MODEL_DISTRIBUTION__": package.replace("_", "-"),
         "__MODEL_TITLE__": title,
     }
     for path in destination.rglob("*"):
-        if not path.is_file():
+        if not path.is_file() or (
+            path.suffix not in {".py", ".toml", ".md", ".yaml", ".yml"}
+            and path.name not in {"justfile", ".gitignore", "py.typed"}
+        ):
             continue
         content = path.read_text(encoding="utf-8")
         for token, replacement in values.items():
@@ -55,8 +61,9 @@ def replace_tokens(destination: Path, *, package: str, title: str) -> None:
 
 
 def main() -> None:
-    args = parse_args()
-    slug = validate_slug(args.name)
+    """生成新目录，不覆盖既有项目，也不修改父工作区。"""
+    args = _parse_args()
+    slug = _validate_slug(args.name)
     destination = args.destination.resolve()
     if destination.exists():
         raise FileExistsError(f"目标目录已经存在：{destination}")
@@ -66,11 +73,16 @@ def main() -> None:
         template,
         destination,
         ignore=shutil.ignore_patterns(
-            "__pycache__", "*.pyc", ".pytest_cache", ".ruff_cache"
+            "__pycache__",
+            "*.pyc",
+            ".pytest_cache",
+            ".ruff_cache",
+            ".mypy_cache",
+            ".venv",
         ),
     )
     title = args.title or slug.replace("_", " ").title()
-    replace_tokens(destination, package=f"fr_{slug}", title=title)
+    _replace_tokens(destination, package=f"fr_{slug}", title=title)
     print(f"created {destination}")
 
 

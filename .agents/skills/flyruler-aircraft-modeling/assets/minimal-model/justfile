@@ -40,12 +40,22 @@ build:
     uv build
 
 # 编译模型并检查状态、输入、输出和 artifact 布局；省略参数时清理临时产物。
-example-inspect:
-    uv run python examples/inspect_model.py
+example-inspect *ARGS:
+    uv run python examples/inspect_model.py {{ARGS}}
 
 # 运行短仿真；传 `--output DIR` 保留记录，省略时清理临时目录。
-example-simulate *ARGS="":
+example-simulate *ARGS:
     uv run python examples/simulate.py {{ARGS}}
 
-# 执行静态检查、测试、构建和两个可运行示例。
-pre-commit: check test build example-inspect example-simulate
+# 保存、搬迁恢复模型并运行一步。
+example-artifacts *ARGS:
+    uv run python examples/artifacts.py {{ARGS}}
+
+# 非交互示例验收，不启动阻塞的 Graph 网页。
+test-examples:
+    uv run python examples/inspect_model.py --no-graph
+    uv run python examples/simulate.py
+    uv run python examples/artifacts.py
+
+# 完整项目门禁，仅运行非交互示例。
+pre-commit: check test build test-examples

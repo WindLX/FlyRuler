@@ -9,8 +9,8 @@ from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core.runtime import NumpyArray, RuntimeInstance
 from fly_ruler_std.runtime.record import Loader, Recorder
 
+from __MODEL_PACKAGE__ import AircraftSystem, init, read_observation
 from __MODEL_PACKAGE__.config import AircraftConfig
-from __MODEL_PACKAGE__.system import AircraftSystem, build_initial_state
 
 
 def _compile(cfg: AircraftConfig) -> RuntimeInstance[NumpyArray]:
@@ -23,7 +23,7 @@ def _compile(cfg: AircraftConfig) -> RuntimeInstance[NumpyArray]:
 
 def test_system_compiles_and_uses_path_keyed_initial_state() -> None:
     model = _compile(AircraftConfig())
-    x0 = build_initial_state(model)
+    x0 = init(model)[0]
 
     assert x0.shape == (14,)
     assert "Root.eom::quat" in model.x.keys
@@ -34,7 +34,7 @@ def test_zero_throttle_accelerates_down_in_ned() -> None:
     model = _compile(AircraftConfig())
     result = model.discrete_fn(
         0.0,
-        build_initial_state(model),
+        init(model)[0],
         model.xd.build(),
         model.u.build({"Root::throttle": np.zeros(1)}),
         model.p.default(),
@@ -48,7 +48,7 @@ def test_recorder_loader_keeps_step_end_state_time_and_returned_output(
     tmp_path: Path,
 ) -> None:
     model = _compile(AircraftConfig())
-    x = build_initial_state(model)
+    x = init(model)[0]
     xd = model.xd.build()
     u = model.u.build({"Root::throttle": np.zeros(1)})
     p = model.p.default()
@@ -76,7 +76,7 @@ def test_recorder_loader_keeps_step_end_state_time_and_returned_output(
         np.array([model.dt, 2.0 * model.dt]),
     )
     recorded_state = loader.get_x("Root.eom::vel_body")
-    recorded_output = loader.get_y("Root::vel_ned")
+    recorded_output = loader.get_y("Root::y")[:, 3:6]
     assert recorded_state[0, 2] > 0.0
     assert recorded_output[0, 2] > 0.0
     np.testing.assert_allclose(recorded_output[0], recorded_state[0], atol=1e-12)
@@ -90,11 +90,11 @@ def test_numpy_and_casadi_short_trajectories_agree() -> None:
     )
     numpy_model = runtime.bind(compiler.compile(program, target=targets.numpy))
     casadi_model = runtime.bind(compiler.compile(program, target=targets.casadi))
-    numpy_x = build_initial_state(numpy_model)
+    numpy_x = init(numpy_model)[0]
     numpy_xd = numpy_model.xd.build()
     numpy_u = numpy_model.u.build({"Root::throttle": [0.5]})
     numpy_p = numpy_model.p.default()
-    casadi_x = casadi_model.x.build(numpy_model.x.read(numpy_x, by="path"))
+    casadi_x = init(casadi_model)[0]
     casadi_xd = casadi_model.xd.build()
     casadi_u = casadi_model.u.build({"Root::throttle": [0.5]})
     casadi_p = casadi_model.p.default()
@@ -121,3 +121,27 @@ def test_numpy_and_casadi_short_trajectories_agree() -> None:
         )
         numpy_x, numpy_xd = numpy_result.x_next, numpy_result.xd_next
         casadi_x, casadi_xd = casadi_result.x_next, casadi_result.xd_next
+
+
+def test_rotated_body_gravity_stays_ned_down() -> None:
+    model = _compile(AircraftConfig())
+    half = float(np.sqrt(0.5))
+    x, xd, u, p = init(model, quaternion=(half, half, 0.0, 0.0))
+    result = model.discrete_fn(0.0, x, xd, u, p)
+    observed = read_observation(model, result.y)
+    np.testing.assert_allclose(
+        observed.velocity_ned_mps, [0.0, 0.0, 0.0980665], atol=1e-12
+    )
+    np.testing.assert_allclose(np.linalg.norm(observed.quaternion), 1.0, atol=1e-12)
+
+
+def test_runtime_mass_is_shared_by_gravity_and_rigid_body() -> None:
+    model = _compile(AircraftConfig())
+    x, xd, _, _ = init(model, thrust_fraction=1.0)
+    u = model.u.build({"Root::throttle": [1.0]})
+    p = model.p.build({"Root.mass::mass_kg": [2.0]})
+    result = model.discrete_fn(0.0, x, xd, u, p)
+    observation = read_observation(model, result.y)
+    np.testing.assert_allclose(
+        observation.velocity_ned_mps, [0.1, 0, 0.0980665], atol=1e-12
+    )

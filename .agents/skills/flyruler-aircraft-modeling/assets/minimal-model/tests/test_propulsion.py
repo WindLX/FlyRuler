@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import fly_ruler_core as fr
 import numpy as np
+import pytest
 from fly_ruler_core import ModelSettings, compiler, runtime, targets
-from fly_ruler_core import api as fr
 
-from __MODEL_PACKAGE__.blocks import Propulsion, PropulsionConfig
+from __MODEL_PACKAGE__.components import Propulsion, PropulsionConfig
 
 
 def test_propulsion_accelerates_toward_throttle_command() -> None:
@@ -33,5 +34,5 @@ def test_propulsion_accelerates_toward_throttle_command() -> None:
 
     state = model.x.read(x1, by="path")
     output = model.y.read(y, by="path")
-    assert state["Root.propulsion::thrust_fraction"][0] > 0.0
-    assert output["Root::force_body"][0] > 0.0
+    assert state["Root.propulsion::thrust_fraction"][0] == pytest.approx(0.1)
+    assert output["Root::force_body"][0] == pytest.approx(2.0)

@@ -6,11 +6,10 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import numpy as np
 from fly_ruler_core import ModelSettings, OperationContext, compiler, runtime, targets
 from fly_ruler_std.runtime.record import Recorder
 
-from __MODEL_PACKAGE__ import AircraftConfig, AircraftSystem, build_initial_state
+from __MODEL_PACKAGE__ import AircraftConfig, AircraftSystem, build_input, init
 
 
 def run(output: Path) -> None:
@@ -25,10 +24,8 @@ def run(output: Path) -> None:
         context=OperationContext(store=output / "artifacts", cache="refresh"),
     )
     model = runtime.bind(target)
-    x = build_initial_state(model)
-    xd = model.xd.build()
-    u = model.u.build({"Root::throttle": np.array([0.5])})
-    p = model.p.default()
+    x, xd, _zero_command, p = init(model)
+    u = build_input(model, 0.5)
     recording_dir = output / "recording"
     recorder = Recorder(model, output_dir=recording_dir)
 

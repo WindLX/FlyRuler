@@ -1,13 +1,20 @@
-"""__MODEL_TITLE__ FlyRuler aircraft model."""
+"""__MODEL_TITLE__：物理组件、声明与模型使用接口。"""
 
-from .blocks import Propulsion, PropulsionConfig
-from .config import AircraftConfig
-from .system import AircraftSystem, build_initial_state
+from .components import Propulsion, PropulsionConfig
+from .config import AircraftConfig, BodyConfig
+from .init import Observation, build_input, init, read_observation
+from .layout import AircraftPaths
+from .system import AircraftSystem
 
 __all__ = [
     "AircraftConfig",
+    "BodyConfig",
     "AircraftSystem",
+    "AircraftPaths",
     "Propulsion",
     "PropulsionConfig",
-    "build_initial_state",
+    "init",
+    "build_input",
+    "Observation",
+    "read_observation",
 ]
