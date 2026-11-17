@@ -114,6 +114,7 @@ def _emit_native(
         source,
         module_name,
         reporter,
+        identity=identity,
         plan=program.plan,
         analysis=analysis,
         options=options,
@@ -139,7 +140,7 @@ def _emit_native(
         ArtifactFile.CONFIGURE_LOG: stage / "configure.log",
         ArtifactFile.BUILD_LOG: stage / "build.log",
     }
-    descriptor = source / "resources" / "native_resources.json"
+    descriptor = source / "resources" / f"n_{identity}" / "native_resources.json"
     if descriptor.is_file():
         files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = descriptor
         files[ArtifactFile.NATIVE_RESOURCE_BUILD] = source / "native_resources.zip"

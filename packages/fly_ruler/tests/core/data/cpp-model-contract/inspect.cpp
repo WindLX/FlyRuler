@@ -1,4 +1,5 @@
-#include "flyruler_model.hpp"
+#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <atomic>
 #include <cassert>
 #include <cmath>
@@ -19,8 +20,10 @@ void* operator new(std::size_t n) {
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
-using namespace flyruler;
-using Model = FlyRulerModel;
+using Buffer = Model::Buffer;
+using VariableSpace = Model::VariableSpace;
+using ExpressionRoot = Model::ExpressionRoot;
+using ArgumentContract = Model::ArgumentContract;
 
 void text(std::string_view value) {
     constexpr char hex[] = "0123456789abcdef";

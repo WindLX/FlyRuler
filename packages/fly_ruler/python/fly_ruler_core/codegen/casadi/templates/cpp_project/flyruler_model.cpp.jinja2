@@ -1,5 +1,5 @@
 {% include "runtime/denormal_mode.hpp.jinja2" %}
-#include "flyruler_model.hpp"
+#include "{{ CPP_HEADER }}"
 #include "combined.h"
 {% if HAS_RESOURCES %}
 #include "native_resources.hpp"
@@ -7,6 +7,8 @@
 
 #include <cmath>
 #include <stdexcept>
+
+namespace {{ CPP_NAMESPACE }} {
 
 namespace {
 // CasADi reports evaluation failures as integer status codes. Translate the
@@ -20,10 +22,10 @@ inline void check_status(int status, const char* name) {
 } // namespace
 
 // CasADi and resource storage are implementation details, allocated once per instance.
-struct FlyRulerModel::Impl {
+struct Model::Impl {
 
 {% if HAS_RESOURCES %}
-    std::unique_ptr<const flyruler::NativeResources> resources_;
+    std::unique_ptr<const {{ RESOURCE_NAMESPACE }}::NativeResources> resources_;
 {% endif %}
     int continuous_mem_ = -1;
 {% if HAS_OBSERVE %}
@@ -57,81 +59,81 @@ struct FlyRulerModel::Impl {
     std::array<casadi_real, {{ DISC_W }}> discrete_w_{};
 
 
-    Impl({% if HAS_RESOURCES %}std::unique_ptr<const flyruler::NativeResources> resources{% endif %})
+    Impl({% if HAS_RESOURCES %}std::unique_ptr<const {{ RESOURCE_NAMESPACE }}::NativeResources> resources{% endif %})
 {% if HAS_RESOURCES %}
         : resources_(std::move(resources))
 {% endif %}
     {
     // Work arrays and memory handles are owned by the wrapper instance. This
     // avoids heap allocation during continuous/discrete calls and lets users
-    // create one FlyRulerModel per simulation thread when parallel execution
+    // create one Model per simulation thread when parallel execution
     // is required.
-    continuous_fn_incref();
-    constrain_fn_incref();
+    {{ C_SYMBOLS["continuous_fn_incref"] }}();
+    {{ C_SYMBOLS["constrain_fn_incref"] }}();
 {% if HAS_OBSERVE %}
-    observe_fn_incref();
-    observe_mem_ = observe_fn_checkout();
+    {{ C_SYMBOLS["observe_fn_incref"] }}();
+    observe_mem_ = {{ C_SYMBOLS["observe_fn_checkout"] }}();
 {% endif %}
 
-    flow_fn_incref();
-    flow_mem_ = flow_fn_checkout();
+    {{ C_SYMBOLS["flow_fn_incref"] }}();
+    flow_mem_ = {{ C_SYMBOLS["flow_fn_checkout"] }}();
 
-    discrete_fn_incref();
+    {{ C_SYMBOLS["discrete_fn_incref"] }}();
 
-    continuous_mem_ = continuous_fn_checkout();
-    constrain_mem_ = constrain_fn_checkout();
-    discrete_mem_ = discrete_fn_checkout();
+    continuous_mem_ = {{ C_SYMBOLS["continuous_fn_checkout"] }}();
+    constrain_mem_ = {{ C_SYMBOLS["constrain_fn_checkout"] }}();
+    discrete_mem_ = {{ C_SYMBOLS["discrete_fn_checkout"] }}();
     }
     ~Impl() {
 
-    if (continuous_mem_ >= 0) continuous_fn_release(continuous_mem_);
-    if (constrain_mem_ >= 0) constrain_fn_release(constrain_mem_);
-    if (discrete_mem_ >= 0) discrete_fn_release(discrete_mem_);
-    continuous_fn_decref();
-    constrain_fn_decref();
+    if (continuous_mem_ >= 0) {{ C_SYMBOLS["continuous_fn_release"] }}(continuous_mem_);
+    if (constrain_mem_ >= 0) {{ C_SYMBOLS["constrain_fn_release"] }}(constrain_mem_);
+    if (discrete_mem_ >= 0) {{ C_SYMBOLS["discrete_fn_release"] }}(discrete_mem_);
+    {{ C_SYMBOLS["continuous_fn_decref"] }}();
+    {{ C_SYMBOLS["constrain_fn_decref"] }}();
 {% if HAS_OBSERVE %}
-    if (observe_mem_ >= 0) observe_fn_release(observe_mem_);
-    observe_fn_decref();
+    if (observe_mem_ >= 0) {{ C_SYMBOLS["observe_fn_release"] }}(observe_mem_);
+    {{ C_SYMBOLS["observe_fn_decref"] }}();
 {% endif %}
 
-    if (flow_mem_ >= 0) flow_fn_release(flow_mem_);
-    flow_fn_decref();
+    if (flow_mem_ >= 0) {{ C_SYMBOLS["flow_fn_release"] }}(flow_mem_);
+    {{ C_SYMBOLS["flow_fn_decref"] }}();
 
-    discrete_fn_decref();
+    {{ C_SYMBOLS["discrete_fn_decref"] }}();
     }
 };
 
 namespace {
 {{ MODEL_METADATA }}
 
-void require_size(flyruler::ConstBuffer values, std::size_t size, const char* label) {
+void require_size(types::ConstBuffer values, std::size_t size, const char* label) {
     if (values.size() != size) throw std::invalid_argument(label);
 }
 } // namespace
 
 
 {% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
-FlyRulerModel::FlyRulerModel(const std::filesystem::path& resource_path) {
+Model::Model(const std::filesystem::path& resource_path) {
     if (resource_path.empty()) throw std::invalid_argument("resource_path must not be empty");
-    impl_ = std::make_unique<Impl>(std::make_unique<flyruler::NativeResources>(resource_path.string()));
+    impl_ = std::make_unique<Impl>(std::make_unique<{{ RESOURCE_NAMESPACE }}::NativeResources>(resource_path.string()));
 }
 {% elif HAS_RESOURCES %}
-FlyRulerModel::FlyRulerModel()
-    : impl_(std::make_unique<Impl>(std::make_unique<flyruler::NativeResources>(""))) {}
+Model::Model()
+    : impl_(std::make_unique<Impl>(std::make_unique<{{ RESOURCE_NAMESPACE }}::NativeResources>(""))) {}
 {% else %}
-FlyRulerModel::FlyRulerModel() : impl_(std::make_unique<Impl>()) {}
+Model::Model() : impl_(std::make_unique<Impl>()) {}
 {% endif %}
-FlyRulerModel::~FlyRulerModel() = default;
+Model::~Model() = default;
 
-void FlyRulerModel::continuous(double t,
-                               flyruler::ConstBuffer x,
-                               flyruler::ConstBuffer xd,
-                               flyruler::ConstBuffer u,
-                               flyruler::ConstBuffer p,
-                               flyruler::Buffer xdot,
-                               flyruler::Buffer xd_next,
-                               flyruler::Buffer y,
-                               flyruler::Buffer effects) {
+void Model::continuous(double t,
+                               types::ConstBuffer x,
+                               types::ConstBuffer xd,
+                               types::ConstBuffer u,
+                               types::ConstBuffer p,
+                               types::Buffer xdot,
+                               types::Buffer xd_next,
+                               types::Buffer y,
+                               types::Buffer effects) {
     require_size(x, N_X, "x size");
     require_size(xd, N_XD, "xd size");
     require_size(u, N_U, "u size");
@@ -141,7 +143,7 @@ void FlyRulerModel::continuous(double t,
     require_size(y, N_Y, "y size");
     require_size(effects, N_E, "effects size");
 
-    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    const {{ DENORMAL_NAMESPACE }}::DenormalPolicy<{{ DENORMAL_NAMESPACE }}::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->continuous_arg_.fill(nullptr);
     impl_->continuous_res_.fill(nullptr);
@@ -158,25 +160,25 @@ void FlyRulerModel::continuous(double t,
     impl_->continuous_res_[2] = y.data();
     impl_->continuous_res_[3] = effects.data();
     check_status(
-        continuous_fn(impl_->continuous_arg_.data(), impl_->continuous_res_.data(),
+        {{ C_SYMBOLS["continuous_fn"] }}(impl_->continuous_arg_.data(), impl_->continuous_res_.data(),
                       impl_->continuous_iw_.data(), impl_->continuous_w_.data(),
                       impl_->continuous_mem_),
-        "continuous_fn failed");
+        "{{ C_SYMBOLS["continuous_fn"] }} failed");
 }
 
-void FlyRulerModel::constrain(double t,
-                              flyruler::ConstBuffer x,
-                              flyruler::ConstBuffer xd,
-                              flyruler::ConstBuffer u,
-                              flyruler::ConstBuffer p,
-                              flyruler::Buffer x_constrained) {
+void Model::constrain(double t,
+                              types::ConstBuffer x,
+                              types::ConstBuffer xd,
+                              types::ConstBuffer u,
+                              types::ConstBuffer p,
+                              types::Buffer x_constrained) {
     require_size(x, N_X, "x size");
     require_size(xd, N_XD, "xd size");
     require_size(u, N_U, "u size");
     require_size(p, N_P, "p size");
     require_size(x_constrained, N_X, "x_constrained size");
 
-    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    const {{ DENORMAL_NAMESPACE }}::DenormalPolicy<{{ DENORMAL_NAMESPACE }}::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->constrain_arg_.fill(nullptr);
     impl_->constrain_res_.fill(nullptr);
@@ -190,26 +192,26 @@ void FlyRulerModel::constrain(double t,
 {% endif %}
     impl_->constrain_res_[0] = x_constrained.data();
     check_status(
-        constrain_fn(impl_->constrain_arg_.data(), impl_->constrain_res_.data(),
+        {{ C_SYMBOLS["constrain_fn"] }}(impl_->constrain_arg_.data(), impl_->constrain_res_.data(),
                      impl_->constrain_iw_.data(), impl_->constrain_w_.data(),
                      impl_->constrain_mem_),
-        "constrain_fn failed");
+        "{{ C_SYMBOLS["constrain_fn"] }} failed");
 }
 
 {% if HAS_OBSERVE %}
-void FlyRulerModel::observe(double t,
-                              flyruler::ConstBuffer x,
-                              flyruler::ConstBuffer xd,
-                              flyruler::ConstBuffer u,
-                              flyruler::ConstBuffer p,
-                              flyruler::Buffer y) {
+void Model::observe(double t,
+                              types::ConstBuffer x,
+                              types::ConstBuffer xd,
+                              types::ConstBuffer u,
+                              types::ConstBuffer p,
+                              types::Buffer y) {
     require_size(x, N_X, "x size");
     require_size(xd, N_XD, "xd size");
     require_size(u, N_U, "u size");
     require_size(p, N_P, "p size");
     require_size(y, N_Y, "y size");
 
-    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    const {{ DENORMAL_NAMESPACE }}::DenormalPolicy<{{ DENORMAL_NAMESPACE }}::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->observe_arg_.fill(nullptr);
     impl_->observe_res_.fill(nullptr);
@@ -223,22 +225,22 @@ void FlyRulerModel::observe(double t,
 {% endif %}
     impl_->observe_res_[0] = y.data();
     check_status(
-        observe_fn(impl_->observe_arg_.data(), impl_->observe_res_.data(),
+        {{ C_SYMBOLS["observe_fn"] }}(impl_->observe_arg_.data(), impl_->observe_res_.data(),
                      impl_->observe_iw_.data(), impl_->observe_w_.data(),
                      impl_->observe_mem_),
-        "observe_fn failed");
+        "{{ C_SYMBOLS["observe_fn"] }} failed");
 }
 
 {% endif %}
-void FlyRulerModel::discrete(double t,
-                             flyruler::ConstBuffer x,
-                             flyruler::ConstBuffer xd,
-                             flyruler::ConstBuffer u,
-                             flyruler::ConstBuffer p,
-                             flyruler::Buffer x_next,
-                             flyruler::Buffer xd_next,
-                             flyruler::Buffer y,
-                             flyruler::Buffer effects) {
+void Model::discrete(double t,
+                             types::ConstBuffer x,
+                             types::ConstBuffer xd,
+                             types::ConstBuffer u,
+                             types::ConstBuffer p,
+                             types::Buffer x_next,
+                             types::Buffer xd_next,
+                             types::Buffer y,
+                             types::Buffer effects) {
     require_size(x, N_X, "x size");
     require_size(xd, N_XD, "xd size");
     require_size(u, N_U, "u size");
@@ -248,7 +250,7 @@ void FlyRulerModel::discrete(double t,
     require_size(y, N_Y, "y size");
     require_size(effects, N_E, "effects size");
 
-    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    const {{ DENORMAL_NAMESPACE }}::DenormalPolicy<{{ DENORMAL_NAMESPACE }}::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->discrete_arg_.fill(nullptr);
     impl_->discrete_res_.fill(nullptr);
@@ -265,16 +267,16 @@ void FlyRulerModel::discrete(double t,
     impl_->discrete_res_[2] = y.data();
     impl_->discrete_res_[3] = effects.data();
     check_status(
-        discrete_fn(impl_->discrete_arg_.data(), impl_->discrete_res_.data(),
+        {{ C_SYMBOLS["discrete_fn"] }}(impl_->discrete_arg_.data(), impl_->discrete_res_.data(),
                     impl_->discrete_iw_.data(), impl_->discrete_w_.data(),
                     impl_->discrete_mem_),
-        "discrete_fn failed");
+        "{{ C_SYMBOLS["discrete_fn"] }} failed");
 }
 
 
-void FlyRulerModel::flow(double t0, flyruler::ConstBuffer x, flyruler::ConstBuffer xd,
-                        flyruler::ConstBuffer u, flyruler::ConstBuffer p, double duration_s,
-                        flyruler::Buffer x_flow) {
+void Model::flow(double t0, types::ConstBuffer x, types::ConstBuffer xd,
+                        types::ConstBuffer u, types::ConstBuffer p, double duration_s,
+                        types::Buffer x_flow) {
     require_size(x, N_X, "x size");
     require_size(xd, N_XD, "xd size");
     require_size(u, N_U, "u size");
@@ -288,7 +290,7 @@ void FlyRulerModel::flow(double t0, flyruler::ConstBuffer x, flyruler::ConstBuff
         if (N_X && x_flow.data() != x.data()) std::copy_n(x.data(), N_X, x_flow.data());
         return;
     }
-    const flyruler::DenormalPolicy<flyruler::DenormalMode::{{ DENORMAL_MODE }}> policy;
+    const {{ DENORMAL_NAMESPACE }}::DenormalPolicy<{{ DENORMAL_NAMESPACE }}::DenormalMode::{{ DENORMAL_MODE }}> policy;
     auto denormal_scope = policy.scoped();
     impl_->flow_arg_.fill(nullptr);
     impl_->flow_res_.fill(nullptr);
@@ -302,33 +304,33 @@ void FlyRulerModel::flow(double t0, flyruler::ConstBuffer x, flyruler::ConstBuff
     impl_->flow_arg_[6] = impl_->resources_->data();
 {% endif %}
     impl_->flow_res_[0] = x_flow.data();
-    check_status(flow_fn(impl_->flow_arg_.data(), impl_->flow_res_.data(),
+    check_status({{ C_SYMBOLS["flow_fn"] }}(impl_->flow_arg_.data(), impl_->flow_res_.data(),
                         impl_->flow_iw_.data(), impl_->flow_w_.data(), impl_->flow_mem_),
-                 "flow_fn failed");
+                 "{{ C_SYMBOLS["flow_fn"] }} failed");
 }
 
 
-const flyruler::ModelSettings& FlyRulerModel::settings() noexcept { return model_settings; }
-const flyruler::ModelLayout& FlyRulerModel::layout() noexcept { return model_layout; }
-const flyruler::ExecutionContract& FlyRulerModel::execution() noexcept { return model_execution; }
-const flyruler::GenerationInfo& FlyRulerModel::generation() noexcept { return model_generation; }
-const flyruler::VariableInfo& FlyRulerModel::variable(flyruler::VariableSpace space,
+const types::ModelSettings& Model::settings() noexcept { return model_settings; }
+const types::ModelLayout& Model::layout() noexcept { return model_layout; }
+const types::ExecutionContract& Model::execution() noexcept { return model_execution; }
+const types::GenerationInfo& Model::generation() noexcept { return model_generation; }
+const types::VariableInfo& Model::variable(types::VariableSpace space,
                                                     std::string_view path) {
     return layout().space(space).variable(path);
 }
 
-void FlyRulerModel::initialize(flyruler::Buffer x, flyruler::Buffer xd, flyruler::Buffer p) const {
+void Model::initialize(types::Buffer x, types::Buffer xd, types::Buffer p) const {
     require_size(x, N_X, "initial x size");
     require_size(xd, N_XD, "initial xd size");
     require_size(p, N_P, "initial p size");
-    initialize(flyruler::VariableSpace::x, x);
-    initialize(flyruler::VariableSpace::xd, xd);
-    initialize(flyruler::VariableSpace::p, p);
+    initialize(types::VariableSpace::x, x);
+    initialize(types::VariableSpace::xd, xd);
+    initialize(types::VariableSpace::p, p);
 }
-void FlyRulerModel::initialize(flyruler::VariableSpace space, flyruler::Buffer values) const {
+void Model::initialize(types::VariableSpace space, types::Buffer values) const {
     switch (space) {
 {% for space, copies in INITIAL_COPIES.items() %}
-    case flyruler::VariableSpace::{{ space }}:
+    case types::VariableSpace::{{ space }}:
         require_size(values, {{ 'N_' + space.upper() }}, "initial {{ space }} size");
         if (values.size()) std::fill(values.begin(), values.end(), 0.0);
 {% for start, offset, count in copies %}
@@ -339,3 +341,5 @@ void FlyRulerModel::initialize(flyruler::VariableSpace space, flyruler::Buffer v
     default: throw std::invalid_argument("only x, xd and p can be initialized");
     }
 }
+
+} // namespace {{ CPP_NAMESPACE }}

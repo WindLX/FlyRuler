@@ -34,11 +34,19 @@ def fenv(tmp_path_factory):
     if platform.machine().lower() not in ("x86_64", "amd64"):
         pytest.skip("The first flush_to_zero adapter requires x86_64")
     directory = tmp_path_factory.mktemp("fenv")
+    from jinja2 import Template
+
+    header = directory / "denormal_mode.hpp"
+    header.write_text(
+        Template(HEADER.read_text()).render(
+            C_SYMBOL_PREFIX="probe_", DENORMAL_NAMESPACE="probe_policy"
+        )
+    )
     source = directory / "probe.cpp"
     source.write_text(
         (Path(__file__).parent / "codegen/denormal_probe.cpp")
         .read_text()
-        .replace("DENORMAL_HEADER", HEADER.as_posix())
+        .replace("DENORMAL_HEADER", header.as_posix())
     )
     build = compile_c(directory, [source], name="fenv", openmp=True)
     lib = ctypes.CDLL(str(build.library))
@@ -323,16 +331,18 @@ def test_cpp_deployment_all_public_entries(compiled, tmp_path, mode, resource):
         context=context,
     )
     assert project.description.denormal_mode == mode
-    resource_path = json.dumps(str(directory / "resources/native_resources.npz"))
-    constructor = (
-        f"FlyRulerModel model({resource_path});"
-        if resource == "external_npz" and project.description.resource_abi_version
-        else "FlyRulerModel model;"
-    )
+    constructor = "Model model;"
+    if project.description.cpp.constructor == "resource_path":
+        resource_path = json.dumps(
+            str(project.artifact.file(core.artifacts.ArtifactFile.NATIVE_RESOURCES))
+        )
+        constructor = f"Model model({resource_path});"
     p = symbolic.to_numpy(symbolic.p.default()).ravel()
     params = ",".join(float(v).hex() for v in p)
     consumer = directory / "examples/smoke.cpp"
-    consumer.write_text(f"""#include "flyruler_model.hpp"
+    consumer.write_text(
+        f"""#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <immintrin.h>
 #include <cmath>
 #include <thread>
@@ -346,15 +356,15 @@ int main() {{
     const auto before = _mm_getcsr();
     double x[]={{1e-310}}, xd[]={{0}}, u[]={{1e-310,2.2250738585072014e-308,-0.0}};
     double p[]={{{params}}};
-    double dx[FlyRulerModel::N_XDOT]={{}}, xn[FlyRulerModel::N_X]={{}},
-      mn[FlyRulerModel::N_XD]={{}}, y[FlyRulerModel::N_Y]={{}}, e[1]={{}};
-    model.continuous(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{dx,FlyRulerModel::N_XDOT}},{{mn,FlyRulerModel::N_XD}},{{y,FlyRulerModel::N_Y}},{{e,FlyRulerModel::N_E}});
+    double dx[Model::N_XDOT]={{}}, xn[Model::N_X]={{}},
+      mn[Model::N_XD]={{}}, y[Model::N_Y]={{}}, e[1]={{}};
+    model.continuous(0,{{x,Model::N_X}},{{xd,Model::N_XD}},{{u,Model::N_U}},{{p,Model::N_P}},{{dx,Model::N_XDOT}},{{mn,Model::N_XD}},{{y,Model::N_Y}},{{e,Model::N_E}});
     if ({"mn[0]!=0" if mode == "flush_to_zero" else "mn[0]<.009"}) failure=1;
-    model.observe(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{y,FlyRulerModel::N_Y}});
+    model.observe(0,{{x,Model::N_X}},{{xd,Model::N_XD}},{{u,Model::N_U}},{{p,Model::N_P}},{{y,Model::N_Y}});
     if ({"y[0]!=0" if mode == "flush_to_zero" else "y[0]<.009"}) failure=2;
-    model.constrain(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{xn,FlyRulerModel::N_X}});
+    model.constrain(0,{{x,Model::N_X}},{{xd,Model::N_XD}},{{u,Model::N_U}},{{p,Model::N_P}},{{xn,Model::N_X}});
     if ({"xn[0]!=0" if mode == "flush_to_zero" else "xn[0]<=0"}) failure=3;
-    model.discrete(0,{{x,FlyRulerModel::N_X}},{{xd,FlyRulerModel::N_XD}},{{u,FlyRulerModel::N_U}},{{p,FlyRulerModel::N_P}},{{xn,FlyRulerModel::N_X}},{{mn,FlyRulerModel::N_XD}},{{y,FlyRulerModel::N_Y}},{{e,FlyRulerModel::N_E}});
+    model.discrete(0,{{x,Model::N_X}},{{xd,Model::N_XD}},{{u,Model::N_U}},{{p,Model::N_P}},{{xn,Model::N_X}},{{mn,Model::N_XD}},{{y,Model::N_Y}},{{e,Model::N_E}});
     if ({"mn[0]!=0" if mode == "flush_to_zero" else "mn[0]<.009"}) failure=4;
     if ((_mm_getcsr() & ~0x3fu)!=(before & ~0x3fu)) failure=5;
     _mm_setcsr(original);
@@ -363,7 +373,10 @@ int main() {{
   first.join(); second.join();
   return failure;
 }}
-""")
+""".replace("MODEL_HEADER", project.description.cpp.header).replace(
+            "MODEL_TYPE", project.description.cpp.model_type
+        )
+    )
     build = directory / "build"
     subprocess.run(
         ["cmake", "-S", str(directory), "-B", str(build)],
@@ -378,7 +391,9 @@ int main() {{
         text=True,
     )
     executable = next(
-        build.rglob("flyruler_model_smoke" + (".exe" if os.name == "nt" else ""))
+        build.rglob(
+            project.description.smoke_target + (".exe" if os.name == "nt" else "")
+        )
     )
     subprocess.run([str(executable)], check=True, capture_output=True, text=True)
 

@@ -56,6 +56,7 @@ def _generate_native_code(
     module_name: str,
     reporter: _CompilationReporter,
     *,
+    identity: str,
     plan: PyCompiledPlan,
     analysis: _PythonPlanAnalysis | None = None,
     options: CompileOptions,
@@ -88,7 +89,10 @@ def _generate_native_code(
         started = perf_counter()
         reporter.event("native_resources", "started")
         _emit_resource_adapter(
-            resource_plan, output_dir, identity=module_name, mode=target.resource_mode
+            resource_plan,
+            output_dir,
+            identity=f"n_{identity}",
+            mode=target.resource_mode,
         )
         reporter.event(
             "native_resources",
@@ -109,6 +113,7 @@ def _generate_native_code(
     unit_plan = _emit_c_units(
         functions,
         output_dir,
+        symbol_prefix=f"frn_{identity}_",
         resource_abi_version=1 if resource_plan is not None else 0,
     )
     reporter.event(
@@ -134,7 +139,17 @@ def _generate_native_code(
         autoescape=False,
         keep_trailing_newline=True,
     )
+    resource_values = {
+        "C_SYMBOLS": unit_plan.symbols,
+        "C_SYMBOL_PREFIX": f"frn_{identity}_",
+        "DENORMAL_NAMESPACE": f"flyruler::generated::n_{identity}::detail",
+        "RESOURCE_NAMESPACE": f"flyruler::generated::r_n_{identity}",
+        "RESOURCE_HEADER": f"resources/n_{identity}/native_resources.hpp",
+        "RESOURCE_DIRECTORY": f"resources/n_{identity}",
+        "RESOURCE_FUNCTION": f"fr_n_{identity}_resources",
+    }
     values = {
+        **resource_values,
         "DENORMAL_MODE": target.denormal_mode,
         "HAS_RESOURCES": resource_plan is not None,
         "MODULE_NAME": module_name,
@@ -158,6 +173,7 @@ def _generate_native_code(
     )
     (output_dir / "CMakeLists.txt").write_text(
         templates.get_template("native_python/CMakeLists.txt.jinja2").render(
+            **resource_values,
             C_SOURCES=unit_plan.sources,
             MODULE_NAME=module_name,
             BUILD_TYPE=build_type,
@@ -181,4 +197,4 @@ def _generate_native_code(
 
 def _native_module_name(native_key: str, target_name: str) -> str:
     """由目标种类和内容身份前缀构造扩展名，区分同进程装载的不同生成目标。"""
-    return f"_fly_ruler_{target_name}_{native_key[:16]}"
+    return f"_fly_ruler_{target_name}_{native_key}"

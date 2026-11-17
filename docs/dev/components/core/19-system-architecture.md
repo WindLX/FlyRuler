@@ -102,11 +102,13 @@ native 目标包含构建完成的模块；独立源码工程是 `SourceProject`
 
 ### SourceProject：可恢复的源码交付分支
 
-`artifacts/project.py` 定义 `SourceProject` 与 `ProjectDescription`。`projects.export` 负责生成，`artifacts.save/read_project` 负责保存和恢复。工程组合自己的 `program`、确定 `description` 和完整 `artifact`，不持有另一份 Python 目标或活动生成器。模型资产从工程闭包恢复，删除原缓存不影响交付。
+`artifacts/project.py` 定义 `SourceProject`、`ProjectDescription` 与 `CppInterface`。`projects.export` 负责生成，`artifacts.save/read_project` 负责保存和恢复。工程组合自己的 `program`、确定 `description` 和完整 `artifact`，不持有另一份 Python 目标或活动生成器。模型资产从工程闭包恢复，删除原缓存不影响交付。
 
 `ProjectDescription` 固定实际工程名、库目标、模块名、构建系统、最低工具与语言要求、资源和浮点方式、执行契约及生成事实。Python ABI 和导出主机平台不成为源码工程的部署要求。路径和构建提示从当前位置派生，README 不写绝对生成路径。
 
 生成 C++ 库通过 `settings/layout/execution/generation` 暴露同一份只读模型事实，数值 ABI 继续使用显式缓冲区。`initialize` 使用模型初始化规则，把默认值复制到调用者持有的 x/xd/p。大默认值进入既有资源包，不进入数学图或巨大 C++ 字面量；私有工作区和资源在构造时建立，运行调用不隐式加载或分配。
+
+`description.cpp` 交付带工程身份的公共头、限定 Model 类型、构造方式与 C 符号前缀；`library_target` 独立于显示名，PX4 的 `module_target` 与数学库分开。C++ 支持类型、C 内核、资源与 vendor 全部按工程隔离；模型实例拥有独立工作区，调用方拥有状态与时间，不同实例可并行，同一实例串行。
 
 库存定义源码、头文件、资源、模型闭包和构建入口。保存只复制库存文件并保留相对位置，不收集用户后续 build、install、log。恢复验证版本和库存后直接组合对象，不执行声明、lowering、构建或提供者注册。重新生成另一目标则从 `project.program` 出发，重新满足生成依赖。
 

@@ -1,30 +1,32 @@
-#include "flyruler_model.hpp"
+#include "{{ CPP_HEADER }}"
+using Model = {{ CPP_TYPE }};
 
 #include <array>
 #include <iostream>
 
 int main(int argc, char** argv) {
     {% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
-    FlyRulerModel model(std::filesystem::path(argv[0]).parent_path() / "native_resources.npz");
+    if (argc != 2) { std::cerr << "resource package path required\n"; return 2; }
+    Model model{std::filesystem::path(argv[1])};
 {% else %}
-    FlyRulerModel model;
+    Model model;
 {% endif %}
-    std::array<double, FlyRulerModel::N_X> x{};
-    std::array<double, FlyRulerModel::N_XD> xd{};
-    std::array<double, FlyRulerModel::N_U> u{};
-    std::array<double, FlyRulerModel::N_P> p{};
-    std::array<double, FlyRulerModel::N_X> x_next{};
-    std::array<double, FlyRulerModel::N_XD> xd_next{};
-    std::array<double, FlyRulerModel::N_Y> y{};
-    std::array<double, FlyRulerModel::N_E> effects{};
+    std::array<double, Model::N_X> x{};
+    std::array<double, Model::N_XD> xd{};
+    std::array<double, Model::N_U> u{};
+    std::array<double, Model::N_P> p{};
+    std::array<double, Model::N_X> x_next{};
+    std::array<double, Model::N_XD> xd_next{};
+    std::array<double, Model::N_Y> y{};
+    std::array<double, Model::N_E> effects{};
 
     // Defaults and dt come from this compiled model, not from duplicated config.
     model.initialize(x, xd, p);
-    const double dt = FlyRulerModel::settings().dt;
+    const double dt = Model::settings().dt;
     model.discrete(0.0, x, xd, u, p, x_next, xd_next, y, effects);
 
     // A partial continuous step does not commit xd or evaluate y/effects.
-    std::array<double, FlyRulerModel::N_X> x_flow{};
+    std::array<double, Model::N_X> x_flow{};
     model.flow(0.0, x, xd, u, p, dt * 0.5, x_flow);
 
     std::cout << "dt " << dt << "\n";

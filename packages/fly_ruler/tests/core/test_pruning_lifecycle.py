@@ -485,13 +485,19 @@ def test_cpp_build_smoke_and_px4_metadata_keep_both_pruning_policies(
             text=True,
         )
         subprocess.run(
-            ["cmake", "--build", str(build_dir), "--target", "pruning_smoke_smoke"],
+            [
+                "cmake",
+                "--build",
+                str(build_dir),
+                "--target",
+                cpp_project.description.smoke_target,
+            ],
             check=True,
             capture_output=True,
             text=True,
         )
         smoke = subprocess.run(
-            [str(build_dir / "pruning_smoke_smoke")],
+            [str(build_dir / cpp_project.description.smoke_target)],
             check=True,
             capture_output=True,
             text=True,

@@ -116,9 +116,10 @@ def test_cpp_adapter_loads_in_new_process_after_move(mode, tmp_path):
     root = tmp_path / "source"
     resources = _emit_resource_adapter(plan, root, identity="model_215", mode=mode)
     (root / "main.cpp").write_text(
-        '#include "native_resources.hpp"\n'
+        '#include "resources/model_215/native_resources.hpp"\n'
         "int main(int argc, char** argv) {\n"
-        ' try { flyruler::NativeResources r(argc > 1 ? argv[1] : "");\n'
+        " try { flyruler::generated::r_model_215::NativeResources r("
+        'argc > 1 ? argv[1] : "");\n'
         " return r.data()[0] == 2 && r.data()[1] == 3 && r.data()[2] == 5 ? 0 : 2;\n"
         " } catch (const std::exception&) { return 3; }\n}\n"
     )
@@ -128,8 +129,8 @@ def test_cpp_adapter_loads_in_new_process_after_move(mode, tmp_path):
         "set(CMAKE_CXX_STANDARD 17)\n"
         f"set(FR_RESOURCE_MODE {mode})\n"
         "add_executable(probe main.cpp)\n"
-        "include(resources/resources.cmake)\n"
-        "flyruler_resources(probe)\n"
+        "include(resources/model_215/resources.cmake)\n"
+        "fr_model_215_resources(probe)\n"
     )
     build = tmp_path / "build"
     subprocess.run(
@@ -541,6 +542,7 @@ def test_large_sparse_table_keeps_values_and_indices_out_of_c_initializers(tmp_p
         [lowered.continuous, lowered.constrain, lowered.discrete, lowered.flow],
         tmp_path,
         resource_abi_version=1,
+        symbol_prefix="probe_",
     )
     assert lowered.flow is not None
     with zipfile.ZipFile(emitted.archive) as archive:

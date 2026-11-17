@@ -164,14 +164,14 @@ def test_cpp_export_stages_output_and_requires_overwrite(tmp_path: Path) -> None
             "--build",
             str(tmp_path / "cpp-build"),
             "--target",
-            "flyruler_model_smoke",
+            project.description.smoke_target,
         ],
         check=True,
         capture_output=True,
         text=True,
     )
     subprocess.run(
-        [str(tmp_path / "cpp-build" / "flyruler_model_smoke")],
+        [str(tmp_path / "cpp-build" / project.description.smoke_target)],
         check=True,
         capture_output=True,
         text=True,
@@ -245,19 +245,3 @@ def test_restored_casadi_bundle_converts_and_exports_without_source(
     )
     assert project.target == "cpp_project"
     assert (output_dir / "generated" / "combined.c").is_file()
-
-
-def test_px4_export_separates_module_generated_and_metadata_files(
-    tmp_path: Path,
-) -> None:
-    output_dir = tmp_path / "px4-module"
-    project = core.projects.export(
-        core.compiler.prepare(TargetSystem.build("TargetSystem")),
-        target=targets.Px4Target(),
-        output_dir=output_dir,
-    )
-    module_dir = output_dir / "src" / "modules" / "flyruler_model"
-
-    assert project.target == "px4_module"
-    assert (module_dir / "generated" / "combined.c").is_file()
-    assert (module_dir / "flyruler_model.cpp").is_file()

@@ -86,6 +86,7 @@ class _CompilationUnitPlan:
     archive: Path
     units: tuple[_CSourceFile, ...]
     workspaces: dict[str, tuple[int, int, int, int]]
+    symbols: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -106,38 +107,95 @@ class _CSourcePlan:
     program: _CProgram
     units: tuple[_CSourceFile, ...]
 
-    def write(self, directory: Path) -> _CompilationUnitPlan:
+    def write(self, directory: Path, *, symbol_prefix: str) -> _CompilationUnitPlan:
         """按既定分单元计划写入 C 源码和头文件，交付编译单元描述。"""
         output = directory / "units"
         output.mkdir(exist_ok=True)
         records = self.program.definitions
+        symbols = {d.name: symbol_prefix + d.name for d in records}
+        symbols.update(
+            (f"{name}_SZ_{kind}", f"{symbol_prefix}{name}_SZ_{kind}")
+            for name in self.program.public_functions
+            for kind in ("ARG", "RES", "IW", "W")
+        )
+        language = Language(tree_sitter_c.language())
+        identifiers = Query(language, "(identifier) @symbol")
+        parser = Parser(language)
+
+        def bind(source: bytes) -> bytes:
+            """重绑受控 C 定义中的标识符，字符串及大型数值载荷保持原字节。"""
+            view, _ = _opaque_parse_view(source)
+            tree = parser.parse(view)
+            edits = []
+            for node in (
+                QueryCursor(identifiers).captures(tree.root_node).get("symbol", [])
+            ):
+                name = source[node.start_byte : node.end_byte].decode()
+                if name in symbols:
+                    edits.append(
+                        (node.start_byte, node.end_byte, symbols[name].encode())
+                    )
+            return _rewrite(source, 0, len(source), edits)
+
+        preamble = []
+        for part in self.program.preamble:
+            if part.startswith(b"#ifdef CASADI_CODEGEN_PREFIX"):
+                continue
+            tree = parser.parse(part)
+            if tree.root_node.named_children:
+                node = tree.root_node.named_children[0]
+                name = node.child_by_field_name("name")
+                if (
+                    node.type == "preproc_def"
+                    and name is not None
+                    and part[name.start_byte : name.end_byte].decode() in symbols
+                ):
+                    continue
+            preamble.append(bind(part))
+        bound = {
+            d.name: replace(
+                d,
+                name=symbols[d.name],
+                declaration=bind(d.declaration),
+                definition=bind(d.definition),
+                dependencies=tuple(symbols[name] for name in d.dependencies),
+            )
+            for d in records
+        }
+        bound_units = tuple(
+            replace(unit, definitions=tuple(bound[d.name] for d in unit.definitions))
+            for unit in self.units
+        )
         header = _UNIT_TEMPLATES.get_template("model_internal.h.jinja2").render(
-            preamble=b"\n".join(self.program.preamble).decode(),
+            guard=f"FR_{symbol_prefix.upper()}INTERNAL_H",
+            preamble=b"\n".join(preamble).decode(),
             declarations=b"\n".join(
                 (b"static inline " if d.inline else b"") + d.declaration
-                for d in records
+                for d in bound.values()
             ).decode(),
             helpers=b"\n".join(
-                b"static inline " + d.definition for d in records if d.inline
+                b"static inline " + d.definition for d in bound.values() if d.inline
             ).decode(),
         )
         (output / "model_internal.h").write_bytes(header.encode())
-        for unit in self.units:
+        for unit in bound_units:
             with (directory / unit.source).open("wb") as stream:
                 stream.write(b'#include "model_internal.h"\n\n')
                 for definition in unit.definitions:
                     stream.write(definition.definition + b"\n\n")
         sources = tuple(unit.source for unit in self.units)
         metadata = {
-            "version": 1,
+            "version": 2,
+            "symbol_prefix": symbol_prefix,
             "resource_abi_version": self.program.resource_abi_version,
             "with_mem": self.program.resource_abi_version == 0,
-            "local_inline_helpers": [d.name for d in records if d.inline],
+            "local_inline_helpers": [d.name for d in bound.values() if d.inline],
             "sources": sources,
-            "units": [unit.metadata() for unit in self.units],
+            "units": [unit.metadata() for unit in bound_units],
             "public_functions": [
                 {
-                    "symbol": name,
+                    "name": name,
+                    "symbol": symbols[name],
                     "sz_arg": sizes[0],
                     "sz_res": sizes[1],
                     "sz_iw": sizes[2],
@@ -153,13 +211,17 @@ class _CSourcePlan:
             _UNIT_TEMPLATES.get_template("combined.c.jinja2").render(sources=sources),
             encoding="utf-8",
         )
+        public_header = directory / "combined.h"
+        public_header.write_bytes(bind(public_header.read_bytes()))
         archive = directory / "c_units.zip"
         # 大表归档只打包；冷路径不额外做压缩。
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
-            for name in sorted(["units/model_internal.h", "units/plan.json", *sources]):
-                bundle.write(directory / name, name)
+            for member in sorted(
+                ["units/model_internal.h", "units/plan.json", *sources]
+            ):
+                bundle.write(directory / member, member)
         return _CompilationUnitPlan(
-            sources, archive, self.units, self.program.workspaces
+            sources, archive, bound_units, self.program.workspaces, symbols
         )
 
 
@@ -167,6 +229,7 @@ def _emit_c_units(
     functions: Sequence[ca.Function],
     directory: Path,
     *,
+    symbol_prefix: str,
     resource_abi_version: Literal[0, 1] = 0,
 ) -> _CompilationUnitPlan:
     """默认保留 canonical/with_mem；资源ABI v1用紧凑描述和显式工作区。"""
@@ -223,7 +286,7 @@ def _emit_c_units(
     )
     if resource_abi_version == 1:
         program = _bind_required_resource_inputs(program, functions)
-    return _plan_c_sources(program).write(directory)
+    return _plan_c_sources(program).write(directory, symbol_prefix=symbol_prefix)
 
 
 def _bind_required_resource_inputs(

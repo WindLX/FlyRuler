@@ -1,4 +1,5 @@
-#include "flyruler_model.hpp"
+#include "{{ CPP_HEADER }}"
+using Model = {{ CPP_TYPE }};
 
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/px4_config.h>
@@ -36,18 +37,18 @@ int {{ MODULE_NAME }}_main(int argc, char* argv[]) {
             g_running = false;
             return 1;
         }
-        FlyRulerModel model(argv[2]);
+        Model model(argv[2]);
 {% else %}
-        FlyRulerModel model;
+        Model model;
 {% endif %}
-        std::array<double, FlyRulerModel::N_X> x{};
-        std::array<double, FlyRulerModel::N_XD> xd{};
-        std::array<double, FlyRulerModel::N_U> u{};
-        std::array<double, FlyRulerModel::N_P> p{};
-        std::array<double, FlyRulerModel::N_X> x_next{};
-        std::array<double, FlyRulerModel::N_XD> xd_next{};
-        std::array<double, FlyRulerModel::N_Y> y{};
-        std::array<double, FlyRulerModel::N_E> effects{};
+        std::array<double, Model::N_X> x{};
+        std::array<double, Model::N_XD> xd{};
+        std::array<double, Model::N_U> u{};
+        std::array<double, Model::N_P> p{};
+        std::array<double, Model::N_X> x_next{};
+        std::array<double, Model::N_XD> xd_next{};
+        std::array<double, Model::N_Y> y{};
+        std::array<double, Model::N_E> effects{};
 
         model.initialize(x, xd, p);
 

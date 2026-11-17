@@ -146,7 +146,7 @@ native 模式的示例还会保存归档，并从目标产物恢复运行、对�
 native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力学、积分和资源函数各只有一个定义，固定资源通过只读输入绑定，避免生成大型数值初始化器；编译任务数现在可以同时作用于多个运算单元，不再只并行一个巨大 C 文件与 C++ 包装层。
 
 - `units/plan.json`：源清单、函数与数据的归属、引用依赖，以及实际生成 C 的工作区尺寸。它描述发射结果，不记录工具链的 LTO/IPO 状态；构建设置与真实命令以 CMake 配置和构建日志为准。
-- `units/model_internal.h`：内部声明与小型纯辅助函数；不改变公开 `combined.h` 的函数签名。
+- `units/model_internal.h`：内部声明与小型纯辅助函数；与私有 `combined.h` 一起使用工程专属 C 符号。
 - `units/*.c`：模型入口、计算函数和数据。CMake 编译这份显式清单，默认保持 Release 优化且不启用跨单元 IPO。
 - `combined.c`：仍可作为单编译单元入口，它包含上述文件；不要同时编译它和 `units/*.c`，否则会重复定义符号。
 - `c_units.zip`：完整编译单元、内部头文件和计划的源码归档，由 `ArtifactFile.GENERATED_C_UNITS` 定位并随既有 artifact 校验。C++/PX4 工程导出会恢复这份源码树。冷编译只打包、不重复压缩大表；需要压缩传输时，可在外层打包整个产物。
@@ -165,7 +165,7 @@ native、C++ 和 PX4 导出使用同一份 C 符号/依赖计划。共享动力�
 
 `NativeTarget`、`NativeBatchTarget` 和 `CppTarget` 默认 `external_npz`，`Px4Target` 默认 `embedded`。模式只影响这些 CasADi 派生目标，普通 CasADi、NumPy、JAX 不变。模式改变会产生不同缓存身份；资源不是可任意替换或热更新的用户参数，`p` 仍保持可变。
 
-外置 C++ 模型通过 `FlyRulerModel(resource_path)` 显式指定资源 NPZ。生成的 CMake 把资源复制到构建目录，smoke 应用自行选择可执行文件旁的路径；库不推断资源位置。搬迁时部署对应 NPZ，或选择 embedded。缺失、损坏或与模型不匹配的资源在构造阶段报错。
+外置 C++ 模型通过 `Model(resource_path)` 显式指定资源 NPZ。资源位于工程身份目录，通过 `ArtifactFile.NATIVE_RESOURCES` 定位；CMake 不把它复制为公共文件名，smoke 必须接收资源路径参数，库也不推断资源位置。搬迁时部署对应 NPZ，或选择 embedded。缺失、损坏或与模型不匹配的资源在构造阶段报错。
 
 内嵌工程要求目标工具链具有可用的 binary-to-object 工具；不支持的架构或模式会明确报错。PX4 必须按实际板卡检查 flash、RAM、链接映射和启动行为：只读段的位置取决于链接脚本，不能仅从 embedded 模式推断零 RAM 占用。NuttX 工程使用 embedded；需要文件系统的 external_npz 不能直接用于该目标。
 
@@ -204,7 +204,7 @@ model = runtime.bind(compiler.compile(program))
 完整归档从声明/模型拥有的资产保存数据，目标运行包从计划筛选活资产；两者用途不同：
 
 - **系统源资产 `assets.npz`**：系统 artifact 发布或 `artifacts.save(program)` 时，将计划引用的 external 数组写入 NPZ，inline 数值随 IR 保存。清单包含默认值、资源数组和表达式字面量；没有外置数组时不产生此文件。
-- **native 运行资源 `resources/native_resources.npz`**：native/native_batch 转换及 C++/PX4 工程导出时，选择活的固定资源和字面量，派生内核消费布局。这里没有大小阈值：linear 网格/节点、cubic 几何/系数、固定矩阵值及必要索引、固定字面量统一绑定资源。用户参数、默认值和状态初值不进入此只读区。embedded 使用同一布局生成 BIN，再转换成只读对象，不生成运行 NPZ。
+- **native 运行资源 `resources/<身份>/native_resources.npz`**：native/native_batch 转换及 C++/PX4 工程导出时，选择活的固定资源和字面量，派生内核消费布局。这里没有大小阈值：linear 网格/节点、cubic 几何/系数、固定矩阵值及必要索引、固定字面量统一绑定资源。运行中的参数和状态仍由调用方持有；C++ 工程另外将非零初始化默认值放入同一资源包，initialize 将其复制到可写缓冲。embedded 使用同一布局生成 BIN，再转换成只读对象，不生成运行 NPZ。
 
 cubic 原始采样表保留在系统源资产，不重复打包为运行节点表。默认裁剪不带入未使用表达式和资源；关闭裁剪则保留计划资源。查询坐标、动态矩阵系数及右端项继续走原有运行输入。
 
@@ -241,18 +241,36 @@ native 目标生成沿用明确的生成选项，并以该设置区分转换产�
 
 ### 从 C++ 读取设置与初值
 
+每个工程的公共头、C++ 类型和 CMake 链接目标都由完整工程身份隔离；`project_name` 只是显示名。消费接口从可恢复对象读取，不按显示名拼接：
+
+```python
+from fly_ruler_core import artifacts
+
+project = artifacts.read_project("exported-model")
+cpp = project.description.cpp
+print(cpp.header, cpp.model_type, project.description.library_target)
+# 在消费者目录生成自己的短类型别名，不修改 core 工程。
+from pathlib import Path
+Path("model_binding.hpp").write_text(
+    f'#pragma once\n#include "{cpp.header}"\n'
+    f"using Model = {cpp.model_type};\n"
+)
+```
+
+消费者 CMake 通过 `include(<工程>/cmake/model.cmake)` 添加数学库，链接 `project.description.library_target` 给出的目标；该目标公开 `include/`，内核、vendor 与资源目录保持私有。PX4 导出在自己的模块目录提供同一数学库入口，`module_target` 则是部署模块目标。独立工程的 smoke 可执行目标名由 `description.smoke_target` 给出。
+
 生成的包装类直接提供模型设置，不必在 ROS2 参数或 CMake 中重复写步长：
 
 ```cpp
-#include "flyruler_model.hpp"
+#include "model_binding.hpp"
 #include <array>
 
-FlyRulerModel model("/path/to/native_resources.npz");
-std::array<double, FlyRulerModel::N_X> x{};
-std::array<double, FlyRulerModel::N_XD> xd{};
-std::array<double, FlyRulerModel::N_P> p{};
+Model model("/path/to/native_resources.npz");
+std::array<double, Model::N_X> x{};
+std::array<double, Model::N_XD> xd{};
+std::array<double, Model::N_P> p{};
 model.initialize(x, xd, p);
-const double dt = FlyRulerModel::settings().dt;
+const double dt = Model::settings().dt;
 ```
 
 `settings()` 返回 `dt`、规范积分器名和 SO(3) 积分方式；`layout()` 返回变量空间、完整路径、维度、偏移、单位、说明、逻辑类型、流形和状态／切空间配对；`execution()` 返回实际入口、形状和时间契约；`generation()` 提供模型／工程身份、构建要求、资源方式、来源版本与优化决策。这四个入口都是静态只读查询，不需要先构造实例，不解析 JSON。
@@ -260,14 +278,14 @@ const double dt = FlyRulerModel::settings().dt;
 按空间和完整路径读取参数矩阵：
 
 ```cpp
-using flyruler::VariableSpace;
-const auto& parameters = FlyRulerModel::layout().space(VariableSpace::p);
+using VariableSpace = Model::VariableSpace;
+const auto& parameters = Model::layout().space(VariableSpace::p);
 // 使用你自己的变量完整路径；矩阵切片按行优先展开。
 auto matrix = parameters.read("Root.plant::matrix", p);
-const auto& info = FlyRulerModel::variable(VariableSpace::p, "Root.plant::matrix");
+const auto& info = Model::variable(VariableSpace::p, "Root.plant::matrix");
 ```
 
-external_npz 且存在资源的模型要求显式传入非空资源路径；embedded 或无资源模型使用 `FlyRulerModel model;`。构造完成即表示全部数值资源、初值资源和工作区齐备，initialize 不再具有“未加载默认值”的中间状态。上例是外置资源模型的用法。
+external_npz 且存在资源的模型要求显式传入非空资源路径；embedded 或无资源模型使用 `Model model;`。构造完成即表示全部数值资源、初值资源和工作区齐备，initialize 不再具有“未加载默认值”的中间状态。上例是外置资源模型的用法。
 
 `initialize(x, xd, p)` 按模型默认值打包初态，缺失切片填零，保留矩阵行优先和有符号零，不隐式归一化姿态。也可用 `initialize(VariableSpace::p, p)` 单独重置参数。非零初值复用资源包，不展开成大型 C++ 数组；参数仍是可变的调用输入。
 
@@ -280,7 +298,7 @@ external_npz 且存在资源的模型要求显式传入非空资源路径；embe
 一拍内需要分段推进连续状态时，用 `flow` 传入秒数，而不是改变模型的固定 `dt`：
 
 ```cpp
-std::array<double, FlyRulerModel::N_X> x_flow{};
+std::array<double, Model::N_X> x_flow{};
 model.flow(t, x, xd, u, p, 0.0037, x_flow);
 ```
 
@@ -353,3 +371,9 @@ project = projects.export(
 - [运行期与变量视图](/api/core/runtime/index)：`NativeModel`、`BatchModel`、`BatchVariableView`
 - [算子契约](/api/core/model/operators)：`OperatorDefinition`、`TensorSpec`、`AttributeSpec`；[提供者](/api/core/operators/)：`BackendImplementation`、`register`
 - [后端实现](/api/core/backends)、[生成协议](/api/core/codegen/protocols)与[执行协议](/api/core/runtime/protocols)：内建后端与自定义后端边界
+
+### 同进程多个模型与实例
+
+不同工程的公共头可在同一翻译单元包含，各自的模型与支持类型位于 `flyruler::generated::p_<工程key>`。C 内核、资源加载器、vendor 定义和嵌入资源符号同样具有身份前缀；同名、同布局的不同数学模型不会互相覆盖。每个工程在一个 CMake 构建中只添加一次，同一库可构造任意多个实例。
+
+实例拥有独立的计算工作区；应用拥有 `x/xd/u/p` 和时间。不同实例可并行调用，同一实例应串行调用；并行实例也不能共享可写输出缓冲。固定资源在构造后只读，外置资源的加载失败不影响其他已构造实例。销毁一个实例不改变其他实例的状态。大型模型宜在堆上分配，避免工作区占用线程栈。

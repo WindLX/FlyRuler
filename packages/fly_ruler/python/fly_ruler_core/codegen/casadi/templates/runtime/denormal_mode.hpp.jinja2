@@ -1,5 +1,5 @@
-#ifndef FLYRULER_DENORMAL_MODE_HPP
-#define FLYRULER_DENORMAL_MODE_HPP
+#ifndef FR_{{ C_SYMBOL_PREFIX|upper }}DENORMAL_HPP
+#define FR_{{ C_SYMBOL_PREFIX|upper }}DENORMAL_HPP
 
 #include <cstdint>
 #include <cstring>
@@ -12,7 +12,7 @@
 #endif
 #endif
 
-namespace flyruler {
+namespace {{ DENORMAL_NAMESPACE }} {
 enum class DenormalMode { inherit, flush_to_zero };
 
 namespace detail {

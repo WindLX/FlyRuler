@@ -97,7 +97,9 @@ def main():
             strategy=args.scheme.replace("-", "_"),
         )
     started = perf_counter()
-    units = _emit_c_units([f], args.output, resource_abi_version=1)
+    units = _emit_c_units(
+        [f], args.output, resource_abi_version=1, symbol_prefix="probe_"
+    )
     generate = perf_counter() - started
     library = args.output / "product.so"
     command = [
@@ -115,7 +117,7 @@ def main():
     subprocess.run(command, check=True, capture_output=True, text=True)
     compile_seconds = perf_counter() - started
     dll = ctypes.CDLL(str(library.resolve()))
-    work = dll.matrix_product_work
+    work = dll.probe_matrix_product_work
     sizes = [ctypes.c_longlong() for _ in range(4)]
     assert work(*[ctypes.byref(v) for v in sizes]) == 0
     ptr = ctypes.POINTER(ctypes.c_double)
@@ -130,8 +132,8 @@ def main():
     outputs[0] = output.ctypes.data_as(ptr)
     iw = (ctypes.c_longlong * max(1, sizes[2].value))()
     w = (ctypes.c_double * max(1, sizes[3].value))()
-    mem = dll.matrix_product_checkout()
-    call = dll.matrix_product
+    mem = dll.probe_matrix_product_checkout()
+    call = dll.probe_matrix_product
     call.argtypes = [
         ctypes.POINTER(ptr),
         ctypes.POINTER(ptr),
@@ -157,7 +159,7 @@ def main():
         for _ in range(100):
             run()
         samples.append((perf_counter() - started) / 100)
-    dll.matrix_product_release(mem)
+    dll.probe_matrix_product_release(mem)
     report = {
         "scheme": args.scheme,
         "storage": args.storage,

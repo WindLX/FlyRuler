@@ -1,37 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 project({{ PROJECT_NAME }} LANGUAGES C CXX)
 
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build configuration" FORCE)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR
+   AND NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type")
 endif()
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-add_library({{ PROJECT_NAME }} STATIC
-  src/flyruler_model.cpp
-{% for source in C_SOURCES %}
-  generated/{{ source }}
-{% endfor %}
-)
-
-if(NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
-  set_target_properties({{ PROJECT_NAME }} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
-endif()
-
-target_include_directories({{ PROJECT_NAME }}
-  PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/generated
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/casadi/include
-)
-
-add_executable({{ PROJECT_NAME }}_smoke examples/smoke.cpp)
-target_link_libraries({{ PROJECT_NAME }}_smoke PRIVATE {{ PROJECT_NAME }})
-{% if HAS_RESOURCES %}
-set(FR_RESOURCE_MODE {{ RESOURCE_MODE }})
-include(resources/resources.cmake)
-flyruler_resources({{ PROJECT_NAME }})
-{% endif %}
+include(cmake/model.cmake)
+add_executable({{ SMOKE_TARGET }} examples/smoke.cpp)
+target_link_libraries({{ SMOKE_TARGET }} PRIVATE {{ LIBRARY_TARGET }})

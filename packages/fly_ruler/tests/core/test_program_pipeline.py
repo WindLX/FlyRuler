@@ -33,25 +33,32 @@ def _same_name_system(gain: float) -> ModelDeclaration:
     return System.build("SameName")
 
 
-def _run_cpp_step(project: Path) -> float:
+def _run_cpp_step(directory: Path) -> float:
     """Exercise the generated public C++ ABI, not generated source text."""
-    (project / "examples" / "smoke.cpp").write_text("""
-#include "flyruler_model.hpp"
+    restored = fr.artifacts.read_project(directory)
+    project = restored.output_dir
+    (project / "examples" / "smoke.cpp").write_text(
+        """
+#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <array>
 #include <iomanip>
 #include <iostream>
 int main() {
-    FlyRulerModel model;
-    std::array<double, FlyRulerModel::N_X> x{}, next{};
-    std::array<double, FlyRulerModel::N_XD> xd{}, nextd{};
-    std::array<double, FlyRulerModel::N_U> u{1.0};
-    std::array<double, FlyRulerModel::N_P> p{};
-    std::array<double, FlyRulerModel::N_Y> y{};
-    std::array<double, FlyRulerModel::N_E> effects{};
+    Model model;
+    std::array<double, Model::N_X> x{}, next{};
+    std::array<double, Model::N_XD> xd{}, nextd{};
+    std::array<double, Model::N_U> u{1.0};
+    std::array<double, Model::N_P> p{};
+    std::array<double, Model::N_Y> y{};
+    std::array<double, Model::N_E> effects{};
     model.discrete(0.0, x, xd, u, p, next, nextd, y, effects);
     std::cout << std::setprecision(17) << next[0] << '\\n';
 }
-""")
+""".replace("MODEL_HEADER", restored.description.cpp.header).replace(
+            "MODEL_TYPE", restored.description.cpp.model_type
+        )
+    )
     build = project / "build"
     subprocess.run(
         ["cmake", "-S", str(project), "-B", str(build)],
@@ -63,7 +70,10 @@ int main() {
         ["cmake", "--build", str(build)], check=True, capture_output=True, text=True
     )
     result = subprocess.run(
-        [str(build / "collision_smoke")], check=True, capture_output=True, text=True
+        [str(build / restored.description.smoke_target)],
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return float(result.stdout.strip())
 

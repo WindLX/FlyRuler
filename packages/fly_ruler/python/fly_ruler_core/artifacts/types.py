@@ -56,6 +56,8 @@ class ArtifactFile(StrEnum):
     """生成的 C 源码。"""
     GENERATED_C_UNITS = "generated_c_units"
     """C 编译单元、内部头文件与依赖计划的可搬迁源码归档。"""
+    CPP_HEADER = "cpp_header"
+    """源码工程的身份限定公共 C++ 模型头文件。"""
     GENERATED_C_HEADER = "generated_c_header"
     """生成的 C 头文件。"""
     WRAPPER_SOURCE = "wrapper_source"

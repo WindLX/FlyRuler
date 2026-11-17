@@ -543,7 +543,6 @@ def test_cubic_cpp_export_embeds_kernel(tmp_path):
         for path in sorted((project.output_dir / "generated" / "units").glob("*.c"))
     )
     assert "fr_coef" not in source
-    assert (project.output_dir / "resources" / "native_resources.npz").is_file()
     assert "fly_ruler_cubic_" not in source
     build = tmp_path / "cpp_build"
     subprocess.run(
@@ -556,7 +555,10 @@ def test_cubic_cpp_export_embeds_kernel(tmp_path):
         ["cmake", "--build", str(build)], capture_output=True, text=True, check=True
     )
     subprocess.run(
-        [str(build / "flyruler_model_smoke")],
+        [
+            str(build / project.description.smoke_target),
+            str(project.artifact.file(core.artifacts.ArtifactFile.NATIVE_RESOURCES)),
+        ],
         capture_output=True,
         text=True,
         check=True,

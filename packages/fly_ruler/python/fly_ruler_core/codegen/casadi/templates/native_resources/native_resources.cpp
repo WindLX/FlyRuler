@@ -13,13 +13,14 @@
 
 #ifndef FR_RESOURCE_EMBEDDED
 #include <filesystem>
+#include "miniz_bindings.h"
 #include "vendor/miniz/miniz.h"
 #else
 extern "C" const unsigned char FR_RESOURCE_DATA_START[];
 extern "C" const unsigned char FR_RESOURCE_DATA_END[];
 #endif
 
-namespace flyruler {
+namespace FLYRULER_RESOURCE_NAMESPACE {
 
 void NativeResources::AlignedDelete::operator()(double* pointer) const noexcept {
     ::operator delete(pointer, std::align_val_t{64});
@@ -138,4 +139,4 @@ NativeResources::NativeResources(const std::string& path) {
 #endif
 }
 
-} // namespace flyruler
+} // namespace FLYRULER_RESOURCE_NAMESPACE

@@ -198,24 +198,29 @@ def test_observe_cpp_offline_relocation_and_px4_export(mode, tmp_path):
     )
     moved = tmp_path / "moved project"
     project.output_dir.rename(moved)
-    resource_path = json.dumps(str(moved / "resources/native_resources.npz"))
-    constructor = (
-        f"FlyRulerModel model({resource_path});"
-        if mode == "external_npz" and project.description.resource_abi_version
-        else "FlyRulerModel model;"
-    )
+    project = core.artifacts.read_project(moved)
+    constructor = "Model model;"
+    if project.description.cpp.constructor == "resource_path":
+        resource_path = json.dumps(
+            str(project.artifact.file(core.artifacts.ArtifactFile.NATIVE_RESOURCES))
+        )
+        constructor = f"Model model({resource_path});"
     (moved / "examples" / "smoke.cpp").write_text(
         (
-            """#include "flyruler_model.hpp"
+            """#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <array>
 int main() {
-    FlyRulerModel model;
+    Model model;
     std::array<double, 1> x{2.}, xd{7.}, u{0.}, p{3.}, y{};
     model.observe(0., x, xd, u, p, y);
     return y[0] == 11. ? 0 : 1;
 }
 """
-        ).replace("FlyRulerModel model;", constructor)
+        )
+        .replace("Model model;", constructor)
+        .replace("MODEL_HEADER", project.description.cpp.header)
+        .replace("MODEL_TYPE", project.description.cpp.model_type)
     )
     build = tmp_path / "build"
     subprocess.run(
@@ -231,7 +236,9 @@ int main() {
         text=True,
     )
     executable = next(
-        build.rglob("flyruler_model_smoke" + (".exe" if os.name == "nt" else ""))
+        build.rglob(
+            project.description.smoke_target + (".exe" if os.name == "nt" else "")
+        )
     )
     subprocess.run(
         [str(executable)], cwd=tmp_path, check=True, capture_output=True, text=True

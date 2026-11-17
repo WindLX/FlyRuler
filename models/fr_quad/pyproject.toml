@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [{ name = "windlx", email = "1418043337@qq.com" }]
 requires-python = ">=3.12"
 dependencies = [
-    "fly-ruler>=0.3.2",
+    "fly-ruler>=0.3.3",
     "numpy",
     "pydantic>=2.13.4",
     "rtoml>=0.13.0",
@@ -14,9 +14,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-jax = ["jax>=0.8.2", "fly-ruler[jax]>=0.3.2"]
-jax-cuda12 = ["fly-ruler[jax-cuda12]>=0.3.2"]
-jax-cuda13 = ["fly-ruler[jax-cuda13]>=0.3.2"]
+jax = ["jax>=0.8.2", "fly-ruler[jax]>=0.3.3"]
+jax-cuda12 = ["fly-ruler[jax-cuda12]>=0.3.3"]
+jax-cuda13 = ["fly-ruler[jax-cuda13]>=0.3.3"]
 all = ["fr-quad[jax]"]
 
 [tool.uv.sources]

@@ -19,9 +19,36 @@ from .types import Artifact
 if TYPE_CHECKING:
     from fly_ruler_core.operation import CompilationReport
 
-__all__ = ["SourceProject", "ProjectDescription"]
+__all__ = ["SourceProject", "ProjectDescription", "CppInterface"]
 
-_SOURCE_PROJECT_VERSION = 3
+_SOURCE_PROJECT_VERSION = 4
+
+
+@dataclass(frozen=True)
+class CppInterface:
+    """生成工程实际提供的 C++ 消费入口，不包含模型数学或宿主绝对路径。"""
+
+    version: Literal[1]
+    """公共接口版本：实例工作区独占，同一实例串行、不同实例可并行求值。"""
+    header: str
+    """通过工程的 PUBLIC include 目录包含的模型头路径。"""
+    model_type: str
+    """包含工程身份的完全限定模型类型。"""
+    constructor: Literal["default", "resource_path"]
+    """无参数构造，或显式接收资源包 filesystem::path。"""
+    c_symbol_prefix: str
+    """本工程拥有的 C 定义采用的物理符号前缀。"""
+
+    @classmethod
+    def _for_project(cls, identity: str, *, external: bool) -> CppInterface:
+        """从发射前已确定的工程身份生成接口，恢复时以同一规则核对。"""
+        return cls(
+            version=1,
+            header=f"flyruler/generated/p_{identity}/model.hpp",
+            model_type=f"::flyruler::generated::p_{identity}::Model",
+            constructor="resource_path" if external else "default",
+            c_symbol_prefix=f"frp_{identity}_",
+        )
 
 
 @dataclass(frozen=True)
@@ -33,7 +60,13 @@ class ProjectDescription:
     name: str
     """生成器实际采用的规范工程名。"""
     library_target: str
-    """CMake 实际库目标名；PX4 为 modules__<module_name>。"""
+    """消费者可链接的身份限定数学库目标，两类工程语义相同。"""
+    smoke_target: str | None
+    """独立 C++ 工程的实际 smoke 目标；PX4 为 None。"""
+    module_target: str | None
+    """PX4 模块目标，与其链接的数学库分开；独立工程为 None。"""
+    cpp: CppInterface
+    """模型头、类型和构造方式的确定消费接口。"""
     module_name: str | None
     """PX4 实际模块名；独立 C++ 工程为 None。"""
     build_system: Literal["cmake", "px4"]
@@ -42,7 +75,7 @@ class ProjectDescription:
     """工程要求的最低 CMake 版本；None 表示由 PX4 checkout 决定。"""
     cxx_standard: int
     """生成 C++ 包装的语言版本。"""
-    resource_mode: Literal["external_npz", "embedded"]
+    resource_mode: Literal["none", "external_npz", "embedded"]
     """固定资源的外置或链接部署方式。"""
     denormal_mode: Literal["inherit", "flush_to_zero"]
     """数值入口实际使用的线程浮点策略。"""
@@ -65,16 +98,27 @@ class ProjectDescription:
         """固定执行契约映射，核对工程形态与实际构建入口一致。"""
         object.__setattr__(self, "entries", MappingProxyType(dict(self.entries)))
         if self.kind == "cpp_project":
-            if self.build_system != "cmake" or self.module_name is not None:
+            if (
+                self.build_system != "cmake"
+                or self.module_name is not None
+                or self.module_target is not None
+                or self.smoke_target is None
+            ):
                 raise ValueError("C++ project requires CMake and no PX4 module")
-            if self.library_target != self.name:
-                raise ValueError("C++ project library target must match project name")
         elif (
             self.build_system != "px4"
             or not self.module_name
-            or self.library_target != f"modules__{self.module_name}"
+            or self.module_target != f"modules__{self.module_name}"
+            or self.smoke_target is not None
         ):
             raise ValueError("PX4 project requires its named external module")
+        if (self.resource_mode == "none") != (self.resource_abi_version == 0):
+            raise ValueError("Resource mode must describe the effective resource ABI")
+        expected_constructor = (
+            "resource_path" if self.resource_mode == "external_npz" else "default"
+        )
+        if self.cpp.constructor != expected_constructor:
+            raise ValueError("C++ constructor must match the effective resource mode")
         if self.cxx_standard != 17 or self.resource_abi_version not in (0, 1):
             raise ValueError("Unsupported project language or resource ABI")
 
@@ -121,6 +165,9 @@ def _project_metadata(
         "project": {
             "name": description.name,
             "library_target": description.library_target,
+            "smoke_target": description.smoke_target,
+            "module_target": description.module_target,
+            "cpp": asdict(description.cpp),
             "module_name": description.module_name,
             "build_system": description.build_system,
             "cmake_minimum": description.cmake_minimum,

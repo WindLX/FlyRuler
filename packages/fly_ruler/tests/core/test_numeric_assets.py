@@ -366,6 +366,7 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
         [functions.continuous, functions.discrete, jet],
         tmp_path,
         resource_abi_version=1,
+        symbol_prefix="probe_",
     )
     with zipfile.ZipFile(emitted.archive) as archive:
         for name in archive.namelist():
@@ -386,7 +387,9 @@ def test_large_literal_value_and_derivative_c_have_no_payload_initializers(tmp_p
     compiled = compile_c(
         tmp_path, [tmp_path / name for name in emitted.sources], name="literal_jet"
     )
-    actual = ca.external("literal_jet", str(compiled.library))(0.7, layout.array())
+    actual = ca.external("probe_literal_jet", str(compiled.library))(
+        0.7, layout.array()
+    )
     np.testing.assert_allclose(
         np.array(actual).reshape(-1), np.sum(values) * np.array([0.49, 1.4, 2.0])
     )

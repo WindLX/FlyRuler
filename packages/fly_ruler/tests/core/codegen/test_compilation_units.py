@@ -54,24 +54,26 @@ def test_resource_abi_does_not_emit_arena_sized_default_zeros(
         [q, resources, parameters],
         [value, ca.jacobian(value, q), ca.jacobian(ca.jacobian(value, q), q)],
     )
-    plan = _emit_c_units([evaluate], tmp_path, resource_abi_version=1)
+    plan = _emit_c_units(
+        [evaluate], tmp_path, resource_abi_version=1, symbol_prefix="probe_"
+    )
     data = [d for unit in plan.units for d in unit.definitions if d.kind == "data"]
-    zeros = [d for d in data if d.name == "casadi_zeros"]
+    zeros = [d for d in data if d.name == "probe_casadi_zeros"]
     assert not zeros or f"[{parameter_count}]".encode() in zeros[0].declaration
     consumer = tmp_path / "consumer.cpp"
     consumer.write_text(
         '#include "combined.h"\n#include <vector>\n'
         "int main() {\n"
         "double q=2., resources[8192]={2., 3.}, y=0., jac=0., hess=0.;\n"
-        "const casadi_real* arg[resource_eval_SZ_ARG]={&q, resources, nullptr};\n"
-        "casadi_real* res[resource_eval_SZ_RES]={&y, &jac, &hess};\n"
-        "std::vector<casadi_int> iw(resource_eval_SZ_IW);\n"
-        "std::vector<casadi_real> w(resource_eval_SZ_W);\n"
-        "if (resource_eval(arg,res,iw.data(),w.data(),0) || "
+        "const casadi_real* arg[probe_resource_eval_SZ_ARG]={&q, resources, nullptr};\n"
+        "casadi_real* res[probe_resource_eval_SZ_RES]={&y, &jac, &hess};\n"
+        "std::vector<casadi_int> iw(probe_resource_eval_SZ_IW);\n"
+        "std::vector<casadi_real> w(probe_resource_eval_SZ_W);\n"
+        "if (probe_resource_eval(arg,res,iw.data(),w.data(),0) || "
         "y!=16. || jac!=24. || hess!=24.) "
         "return 1;\n"
         "arg[1]=nullptr;\n"
-        "return resource_eval(arg,res,iw.data(),w.data(),0)==0 ? 2 : 0;\n}\n"
+        "return probe_resource_eval(arg,res,iw.data(),w.data(),0)==0 ? 2 : 0;\n}\n"
     )
     build = compile_c(
         tmp_path,
@@ -107,7 +109,7 @@ def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
         ca.Function(f"evaluate_{i}", [z], [out])
         for i, out in enumerate(derivatives(value))
     ]
-    plan = _emit_c_units(functions, tmp_path)
+    plan = _emit_c_units(functions, tmp_path, symbol_prefix="probe_")
     assert len(plan.sources) >= 4
     metadata = json.loads((tmp_path / "units" / "plan.json").read_text())
     definitions = [d for unit in metadata["units"] for d in unit["definitions"]]
@@ -129,7 +131,7 @@ def test_shared_table_and_all_ad_in_separate_c_units(symbol, tmp_path):
     smoke.write_text("""
 #include "combined.h"
 int main(void) {
-  casadi_mem* memory = casadi_alloc(evaluate_0_functions());
+  casadi_mem* memory = casadi_alloc(probe_evaluate_0_functions());
   if (!memory || memory->in[0].numel != 5 || memory->out[0].numel != 4) return 1;
   casadi_real input[5] = {.6, .8, .3, -.2, .7}, output[4] = {0};
   memory->arg[0] = input;
@@ -148,7 +150,9 @@ int main(void) {
         )
         if built.executable is not None:
             subprocess.run([str(built.executable)], check=True)
-        native = [ca.external(f.name(), str(built.library)) for f in functions]
+        native = [
+            ca.external(plan.symbols[f.name()], str(built.library)) for f in functions
+        ]
         for point in [[0.6, 0.8, 0.3, -0.2, 0.7], [-1.3, 1.8, 0.4, 0.2, -0.5]]:
             reference = ca.Function(
                 "reference", [z], derivatives(matrix_product_reference(z, True, point))
@@ -205,7 +209,9 @@ def test_native_unit_inventory_build_flags_and_thread_workspaces(tmp_path):
 def test_archive_recovery_and_path_contract(tmp_path):
     x = ca.MX.sym("x")
     plan = _emit_c_units(
-        [ca.Function("evaluate", [x], [x * x])], tmp_path / "generated"
+        [ca.Function("evaluate", [x], [x * x])],
+        tmp_path / "generated",
+        symbol_prefix="probe_",
     )
     destination = tmp_path / "restored"
     _restore_c_units(plan.archive, destination)
@@ -235,19 +241,19 @@ y[0] = coefficients[(int)x[0]] + private_values[0];
                 {"jit": False, "buffered": False, "enable_fd": False},
             )
         )
-    plan = _emit_c_units(functions, tmp_path)
+    plan = _emit_c_units(functions, tmp_path, symbol_prefix="probe_")
     contents = "\n".join((tmp_path / path).read_text() for path in plan.sources)
     assert contents.count("fr_shared_coefficients_0[3] =") == 1
     assert contents.count("static const casadi_real private_values[]") == 2
     assert "static const casadi_real coefficients[]" not in contents
     assert (tmp_path / "units" / "model_internal.h").read_text().count(
-        "extern const casadi_real fr_shared_coefficients_0[3];"
+        "extern const casadi_real probe_fr_shared_coefficients_0[3];"
     ) == 1
     library = compile_c(
         tmp_path, [tmp_path / path for path in plan.sources], name="shared"
     ).library
     for function in functions:
-        native = ca.external(function.name(), str(library))
+        native = ca.external(plan.symbols[function.name()], str(library))
         for i in range(3):
             assert float(native(i)) == i + 2
 
@@ -274,7 +280,7 @@ def test_large_numeric_payload_is_opaque_and_shared_without_changing_values(tmp_
         )
         for index in range(2)
     ]
-    plan = _emit_c_units(functions, tmp_path)
+    plan = _emit_c_units(functions, tmp_path, symbol_prefix="probe_")
     data = list((tmp_path / "units").glob("data_fr_shared_*.c"))
     assert len(data) == 1
     assert literal in data[0].read_text()
@@ -283,7 +289,7 @@ def test_large_numeric_payload_is_opaque_and_shared_without_changing_values(tmp_
         tmp_path, [tmp_path / path for path in plan.sources], name="large"
     ).library
     for function in functions:
-        evaluate = ca.external(function.name(), str(library))
+        evaluate = ca.external(plan.symbols[function.name()], str(library))
         for index in [0, 1, count // 2, count - 1]:
             assert float(evaluate(index)) == values[index]
     # 宏/标识符不是纯数字，不能在解析时隐去潜在的符号依赖。
@@ -382,6 +388,7 @@ def test_shared_dynamics_remains_single_after_cache_and_bundle_load(tmp_path):
                 model.function_set.flow,
             ],
             tmp_path / f"c-{index}",
+            symbol_prefix="probe_",
         )
         names = [name for unit in plan.units for name in unit.functions]
         assert names.count("dynamics_fn") == 1

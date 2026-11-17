@@ -1,5 +1,6 @@
 # Included from the generated project; no runtime downloads or Python dependency.
-function(flyruler_resources target)
+function(FLYRULER_RESOURCE_FUNCTION target)
+  set(FR_RESOURCE_MODE "FLYRULER_RESOURCE_MODE")
   set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
   include("${root}/native_resources_config.cmake")
   if(CMAKE_C_BYTE_ORDER STREQUAL "BIG_ENDIAN")
@@ -7,20 +8,17 @@ function(flyruler_resources target)
   endif()
   target_sources(${target} PRIVATE "${root}/native_resources.cpp")
   target_compile_features(${target} PUBLIC cxx_std_17)
-  target_include_directories(${target} PUBLIC "${root}")
+  target_include_directories(${target} PRIVATE "${root}")
   if(FR_RESOURCE_MODE STREQUAL "external_npz")
     if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
       message(FATAL_ERROR "external_npz requires a supported target filesystem and C++17 filesystem; select embedded for MCU/NuttX")
     endif()
     target_sources(${target} PRIVATE
-      "${root}/vendor/miniz/miniz.c"
-      "${root}/vendor/miniz/miniz_zip.c"
-      "${root}/vendor/miniz/miniz_tinfl.c")
+      "${root}/miniz.c"
+      "${root}/miniz_zip.c"
+      "${root}/miniz_tinfl.c")
     target_compile_definitions(${target} PRIVATE MINIZ_NO_ARCHIVE_WRITING_APIS
       MINIZ_NO_DEFLATE_APIS MINIZ_NO_ZLIB_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
-    add_custom_command(TARGET ${target} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${root}/native_resources.npz" "$<TARGET_FILE_DIR:${target}>/native_resources.npz")
   elseif(FR_RESOURCE_MODE STREQUAL "embedded")
     if(NOT CMAKE_OBJCOPY)
       find_program(CMAKE_OBJCOPY NAMES llvm-objcopy objcopy REQUIRED)
@@ -47,7 +45,7 @@ function(flyruler_resources target)
     else()
       message(FATAL_ERROR "Unsupported embedded resource object target: ${CMAKE_SYSTEM_PROCESSOR}")
     endif()
-    set(object "${CMAKE_CURRENT_BINARY_DIR}/native_resources_data${CMAKE_C_OUTPUT_EXTENSION}")
+    set(object "${CMAKE_CURRENT_BINARY_DIR}/FLYRULER_RESOURCE_FUNCTION_data${CMAKE_C_OUTPUT_EXTENSION}")
     set(stack_options)
     if(NOT WIN32)
       file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/native_resources_stack" "")
@@ -61,6 +59,7 @@ function(flyruler_resources target)
         --rename-section ".data=${section},alloc,load,readonly,data,contents"
         --redefine-sym "_binary_native_resources_bin_start=${FR_RESOURCE_SYMBOL}_start"
         --redefine-sym "_binary_native_resources_bin_end=${FR_RESOURCE_SYMBOL}_end"
+        --redefine-sym "_binary_native_resources_bin_size=${FR_RESOURCE_SYMBOL}_size"
         ${stack_options}
         native_resources.bin "${object}"
       DEPENDS "${root}/native_resources.bin" WORKING_DIRECTORY "${root}" VERBATIM)

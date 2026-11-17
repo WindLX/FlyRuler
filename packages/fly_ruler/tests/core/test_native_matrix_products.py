@@ -60,9 +60,9 @@ def test_fused_kernel_value_and_third_ad_in_generated_c(strategy, sparse, tmp_pa
         ref = ca.jacobian(ca.vec(ref), x)
     f = ca.Function("jet", [x, plan.symbol], outputs, {"is_diff_in": [True, False]})
     oracle = ca.Function("oracle", [x], expected)
-    units = _emit_c_units([f], tmp_path, resource_abi_version=1)
+    units = _emit_c_units([f], tmp_path, resource_abi_version=1, symbol_prefix="probe_")
     built = compile_c(tmp_path, [tmp_path / p for p in units.sources], name="fused")
-    native = ca.external("jet", str(built.library))
+    native = ca.external("probe_jet", str(built.library))
     for value in [-2.0, 0.0, np.sqrt(0.3), 1.0, 2.0]:
         point = [value, 0.7, -0.3]
         for actual, reference in zip(
@@ -208,7 +208,9 @@ def test_fused_workspace_is_independent_of_full_table_size(nodes, tmp_path):
     function = _build_linear_matrix_product(
         "product", plan, layout, (rows, columns), offsets
     )
-    units = _emit_c_units([function], tmp_path, resource_abi_version=1)
+    units = _emit_c_units(
+        [function], tmp_path, resource_abi_version=1, symbol_prefix="probe_"
+    )
     assert units.workspaces["product"][3] < 128 * (rows + columns)
     sources = "\n".join((tmp_path / p).read_text() for p in units.sources)
     assert f"casadi_zeros[{plan.symbol.numel()}]" not in sources
@@ -277,11 +279,11 @@ def test_piecewise_slopes_right_cell_extrapolation_and_zero_crossing(
         [y, ca.jacobian(y, z), ca.hessian(ca.dot(y, y), z)[0]],
         {"is_diff_in": [True, False]},
     )
-    units = _emit_c_units([f], tmp_path, resource_abi_version=1)
+    units = _emit_c_units([f], tmp_path, resource_abi_version=1, symbol_prefix="probe_")
     lib = compile_c(
         tmp_path, [tmp_path / p for p in units.sources], name="piecewise"
     ).library
-    compiled = ca.external("jet", str(lib))
+    compiled = ca.external("probe_jet", str(lib))
     zero = grid[0] + (grid[1] - grid[0]) * 2 / 3
     for q in [-2.0, grid[0], zero, grid[1], 1.0, grid[-1], 3.0]:
         cell = int(np.clip(np.searchsorted(grid, q, side="right") - 1, 0, 1))
@@ -312,7 +314,7 @@ def test_readonly_subviews_require_binding_but_dynamic_inputs_remain_nullable(tm
         [ca.dot(dynamic, readonly[:16])],
         {"is_diff_in": [True, False]},
     )
-    units = _emit_c_units([f], tmp_path, resource_abi_version=1)
+    units = _emit_c_units([f], tmp_path, resource_abi_version=1, symbol_prefix="probe_")
     sources = "\n".join((tmp_path / p).read_text() for p in units.sources)
     assert "casadi_zeros[8192]" not in sources
     assert "casadi_zeros[16]" in sources
@@ -321,7 +323,7 @@ def test_readonly_subviews_require_binding_but_dynamic_inputs_remain_nullable(tm
 #include <vector>
 int main() {{
     casadi_int na,nr,ni,nw;
-    view_eval_work(&na,&nr,&ni,&nw);
+    probe_view_eval_work(&na,&nr,&ni,&nw);
     std::vector<const double*> arg(na,nullptr);
     std::vector<double*> res(nr,nullptr);
     std::vector<casadi_int> iw(ni);
@@ -329,9 +331,10 @@ int main() {{
     std::vector<double> data(8192,1.);
     double output=123.; res[0]=&output;
     arg[1]=data.data();
-    if(view_eval(arg.data(),res.data(),iw.data(),work.data(),0) || output!=0.) return 1;
+    if(probe_view_eval(arg.data(),res.data(),iw.data(),work.data(),0)
+       || output!=0.) return 1;
     arg[1]=nullptr;
-    if(view_eval(arg.data(),res.data(),iw.data(),work.data(),0)==0) return 2;
+    if(probe_view_eval(arg.data(),res.data(),iw.data(),work.data(),0)==0) return 2;
     return 0;
 }}
 ''')

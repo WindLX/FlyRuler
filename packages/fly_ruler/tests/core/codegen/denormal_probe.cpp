@@ -27,8 +27,8 @@ extern "C" void restore_workers() {
 }
 
 extern "C" int guard_contract() {
-    using Inherit = flyruler::DenormalPolicy<flyruler::DenormalMode::inherit>;
-    using Flush = flyruler::DenormalPolicy<flyruler::DenormalMode::flush_to_zero>;
+    using Inherit = probe_policy::DenormalPolicy<probe_policy::DenormalMode::inherit>;
+    using Flush = probe_policy::DenormalPolicy<probe_policy::DenormalMode::flush_to_zero>;
     const auto original = _mm_getcsr();
     const auto start = (original & ~0xe07fu) | 0x2000u; // downward, no sticky flags
     _mm_setcsr(start);

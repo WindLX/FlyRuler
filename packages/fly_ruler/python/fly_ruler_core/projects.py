@@ -259,7 +259,8 @@ def _publish_project(
             )
             for path in directory.rglob("*")
             if path.is_file()
-            and path.suffix in (".py", ".jinja2", ".h", ".hpp", ".cpp", ".cmake")
+            and path.suffix
+            in (".py", ".jinja2", ".h", ".hpp", ".cpp", ".c", ".cmake", ".txt")
         )
     ) + tuple(
         templates.parent.parent / path

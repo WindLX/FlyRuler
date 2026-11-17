@@ -324,7 +324,7 @@ def test_export_executes_mixed_rules(
     output = tmp_path / target
     compiler_context = core.OperationContext()
     if target == "cpp":
-        core.projects.export(
+        project = core.projects.export(
             casadi_model.target_program,
             target=targets.CppTarget(project_name="sampling", resource_mode="embedded"),
             output_dir=output,
@@ -332,7 +332,7 @@ def test_export_executes_mixed_rules(
         )
         harness = output / "examples" / "smoke.cpp"
     else:
-        core.projects.export(
+        project = core.projects.export(
             casadi_model.target_program,
             target=targets.Px4Target(module_name="sampling"),
             output_dir=output,
@@ -340,39 +340,41 @@ def test_export_executes_mixed_rules(
         )
         output = output / "src" / "modules" / "sampling"
         harness = output / "smoke.cpp"
-    harness.write_text("""
-#include "flyruler_model.hpp"
+    harness.write_text(
+        """
+#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <array>
 #include <iostream>
 int main() {
-    FlyRulerModel model;
-    std::array<double, FlyRulerModel::N_X> x{1}, x1{};
-    std::array<double, FlyRulerModel::N_XD> xd{2, 0, 3}, d1{};
-    std::array<double, FlyRulerModel::N_U> u{5};
-    std::array<double, FlyRulerModel::N_P> p{};
-    std::array<double, FlyRulerModel::N_Y> y{};
-    std::array<double, FlyRulerModel::N_E> effects{};
+    Model model;
+    std::array<double, Model::N_X> x{1}, x1{};
+    std::array<double, Model::N_XD> xd{2, 0, 3}, d1{};
+    std::array<double, Model::N_U> u{5};
+    std::array<double, Model::N_P> p{};
+    std::array<double, Model::N_Y> y{};
+    std::array<double, Model::N_E> effects{};
     model.discrete(4, x, xd, u, p, x1, d1, y, effects);
     std::cout << x1[0] << " " << d1[0] << " " << d1[1] << " " << d1[2]
               << " " << y[0] << " " << effects[0];
 }
-""")
-    if target == "px4":
-        module = output
-        output = tmp_path / "host-check"
-        output.mkdir()
-        (output / "CMakeLists.txt").write_text(
-            "cmake_minimum_required(VERSION 3.20)\n"
-            "project(sampling_check LANGUAGES C CXX)\n"
-            "set(CMAKE_CXX_STANDARD 17)\n"
-            f'add_executable(sampling_smoke "{harness}" '
-            f'"{module}/flyruler_model.cpp" "{module}/generated/combined.c")\n'
-            f'target_include_directories(sampling_smoke PRIVATE "{module}" '
-            f'"{module}/generated" "{module}/third_party/casadi/include")\n'
-            "set(FR_RESOURCE_MODE embedded)\n"
-            f'include("{module}/resources/resources.cmake")\n'
-            "flyruler_resources(sampling_smoke)\n"
+""".replace("MODEL_HEADER", project.description.cpp.header).replace(
+            "MODEL_TYPE", project.description.cpp.model_type
         )
+    )
+    module = project.artifact.file(core.artifacts.ArtifactFile.WRAPPER_SOURCE).parents[
+        1
+    ]
+    output = tmp_path / "host-check"
+    output.mkdir()
+    (output / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(sampling_check LANGUAGES C CXX)\n"
+        f'include("{module}/cmake/model.cmake")\n'
+        f'add_executable(sampling_smoke "{harness}")\n'
+        "target_link_libraries(sampling_smoke PRIVATE "
+        f"{project.description.library_target})\n"
+    )
     build = output / "build"
     for command in (
         ["cmake", "-S", str(output), "-B", str(build)],

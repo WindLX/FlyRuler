@@ -112,8 +112,11 @@ subprocess.run(["cmake", "-S", str(path), "-B", str(path / "build")],
                check=True, capture_output=True)
 subprocess.run(["cmake", "--build", str(path / "build"), "--parallel", "2"],
                check=True, capture_output=True)
-exe = path / "build" / (project.description.name + "_smoke")
-result = subprocess.run([str(exe)], check=True, capture_output=True, text=True)
+exe = path / "build" / project.description.smoke_target
+command = [str(exe)]
+if project.description.cpp.constructor == "resource_path":
+    command.append(str(project.artifact.file(fr.artifacts.ArtifactFile.NATIVE_RESOURCES)))
+result = subprocess.run(command, check=True, capture_output=True, text=True)
 values = {row.split()[0]: [float(v) for v in row.split()[1:]]
           for row in result.stdout.splitlines()}
 assert abs(values["x_next"][0] - 1.52) < 1e-12, values
@@ -144,7 +147,7 @@ def test_px4_project_restores_current_paths_and_build_facts(tmp_path: Path) -> N
     restored = fr.artifacts.read_project(path)
     assert restored.description.name == "px4_plant"
     assert restored.description.module_name == "control_model"
-    assert restored.description.library_target == "modules__control_model"
+    assert restored.description.module_target == "modules__control_model"
     assert restored.description.build_system == "px4"
     assert str(path) in restored.build_hint
     assert restored.description.entries["flow"].available
@@ -177,7 +180,9 @@ def test_project_restore_rejects_inconsistent_closure(
     manifest_path = path / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     if damage == "source":
-        source = path / "include" / "flyruler_model.hpp"
+        source = fr.artifacts.read_project(path).artifact.file(
+            fr.artifacts.ArtifactFile.CPP_HEADER
+        )
         source.write_text(source.read_text() + "\n// modified\n")
     elif damage == "missing":
         (path / "examples" / "smoke.cpp").unlink()

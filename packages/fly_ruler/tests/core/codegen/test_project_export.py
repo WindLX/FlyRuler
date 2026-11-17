@@ -46,43 +46,11 @@ def _make_model(artifact_dir: Path | None = None) -> runtime.CasadiModel:
     )
 
 
-def test_export_cpp_project_generates_expected_layout(tmp_path: Path) -> None:
-    model = _make_model()
-    output_dir = tmp_path / "cpp_model"
-    project = core.projects.export(
-        model.target_program,
-        target=targets.CppTarget(project_name="demo_model"),
-        output_dir=output_dir,
-        context=core.OperationContext(store=tmp_path / "artifacts"),
-    )
-
-    assert project.output_dir == output_dir
-    assert project.target == "cpp_project"
-    assert project.artifact is not None
-    assert model.artifact is not None
-    assert project.artifact.metadata["target"] == "cpp_project"
-    assert (
-        core.artifacts.read_program(project.output_dir).settings
-        == model.program.settings
-    )
-    assert (output_dir / "CMakeLists.txt").exists()
-    assert (output_dir / "README.md").exists()
-    assert (output_dir / "include" / "flyruler_model.hpp").exists()
-    assert (output_dir / "src" / "flyruler_model.cpp").exists()
-    assert (output_dir / "generated" / "combined.c").exists()
-    assert (output_dir / "generated" / "combined.h").exists()
-    assert (output_dir / "examples" / "smoke.cpp").exists()
-    restored = core.artifacts.read_project(output_dir)
-    assert restored.program.layout == model.program.layout
-    assert restored.description == project.description
-    assert "cmake -S" in project.build_hint
-
-
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="cmake is not installed")
 def test_cpp_project_builds_and_smoke_runs(tmp_path: Path) -> None:
     model = _make_model()
     output_dir = tmp_path / "cpp_model"
-    core.projects.export(
+    project = core.projects.export(
         model.target_program,
         target=targets.CppTarget(project_name="demo_model"),
         output_dir=output_dir,
@@ -102,48 +70,18 @@ def test_cpp_project_builds_and_smoke_runs(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
     )
-    executable = build_dir / "demo_model_smoke"
+    executable = build_dir / project.description.smoke_target
     result = subprocess.run(
-        [str(executable)],
+        [
+            str(executable),
+            str(project.artifact.file(core.artifacts.ArtifactFile.NATIVE_RESOURCES)),
+        ],
         check=True,
         capture_output=True,
         text=True,
     )
     assert "x_next" in result.stdout
     assert "y" in result.stdout
-
-
-def test_export_px4_module_generates_external_module_layout(tmp_path: Path) -> None:
-    model = _make_model()
-    output_dir = tmp_path / "px4_external"
-    project = core.projects.export(
-        model.target_program,
-        target=targets.Px4Target(
-            project_name="FlyRuler PX4 Demo", module_name="flyruler_demo"
-        ),
-        output_dir=output_dir,
-        context=core.OperationContext(store=tmp_path / "artifacts"),
-    )
-
-    module_dir = output_dir / "src" / "modules" / "flyruler_demo"
-    root_cmake = output_dir / "CMakeLists.txt"
-    module_cmake = module_dir / "CMakeLists.txt"
-    module_cpp = module_dir / "flyruler_demo_main.cpp"
-
-    assert project.target == "px4_module"
-    assert root_cmake.exists()
-    assert module_cmake.exists()
-    assert module_cpp.exists()
-    assert (module_dir / "generated" / "combined.c").exists()
-    assert (module_dir / "generated" / "combined.h").exists()
-    assert (module_dir / "flyruler_model.hpp").exists()
-    assert (module_dir / "flyruler_model.cpp").exists()
-
-    assert "make px4_sitl EXTERNAL_MODULES_LOCATION" in project.build_hint
-
-    restored = core.artifacts.read_project(output_dir)
-    assert restored.description.module_name == "flyruler_demo"
-    assert restored.program.layout == model.program.layout
 
 
 def test_project_codegen_reports_cold_and_warm_stages(

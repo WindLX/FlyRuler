@@ -16,7 +16,12 @@ from fly_ruler_core.model.settings import ModelSettings
 from .description import _MODEL_PROGRAM_VERSION, _model_layout, _validate_effects_layout
 from .generation import BlockRepresentation
 from .optimization import OptimizationReport
-from .project import _SOURCE_PROJECT_VERSION, ProjectDescription, SourceProject
+from .project import (
+    _SOURCE_PROJECT_VERSION,
+    CppInterface,
+    ProjectDescription,
+    SourceProject,
+)
 from .reader import ArtifactReader
 from .target import (
     _EXECUTION_CONTRACT_VERSION,
@@ -134,9 +139,15 @@ def _read_project(value: str | Path | Artifact) -> SourceProject:
         raise ValueError("SourceProject must own its model and source files locally")
     program = _read_program(artifact.path)
     _validate_effects_layout(program, artifact.metadata)
-    return SourceProject(
-        program, _project_description(program, artifact.metadata), artifact
+    description = _project_description(program, artifact.metadata)
+    expected = CppInterface._for_project(
+        artifact.key, external=description.resource_mode == "external_npz"
     )
+    if description.cpp != expected or description.library_target != (
+        f"flyruler::p_{artifact.key}"
+    ):
+        raise ValueError("SourceProject C++ interface does not match project identity")
+    return SourceProject(program, description, artifact)
 
 
 def _project_description(

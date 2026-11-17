@@ -116,7 +116,8 @@ def _target_inputs(
             )
             for path in directory.rglob("*")
             if path.is_file()
-            and path.suffix in (".py", ".jinja2", ".cpp", ".h", ".hpp", ".cmake")
+            and path.suffix
+            in (".py", ".jinja2", ".c", ".cpp", ".h", ".hpp", ".cmake", ".txt")
         )
     ) + (
         codegen.parent / "artifacts" / "description.py",

@@ -85,7 +85,7 @@ class _CppModelEmitter:
             + ",".join(values)
             + "}};"
         )
-        return f"flyruler::ArrayView<const {type_name}>{{{name}.data(), {name}.size()}}"
+        return f"types::ArrayView<const {type_name}>{{{name}.data(), {name}.size()}}"
 
     def shape(self, values: tuple[int, ...]) -> str:
         """生成行优先逻辑维度，空元组仍与空向量区分。"""
@@ -99,7 +99,7 @@ class _CppModelEmitter:
             + ",".join(
                 (
                     _cpp_string(value.name),
-                    f"flyruler::VariableSpace::{space}",
+                    f"types::VariableSpace::{space}",
                     self.shape(value.shape),
                     self.shape(value.shared_shape or ()),
                     "true" if value.shared_shape is not None else "false",
@@ -121,7 +121,7 @@ def _cpp_model_values(
     emit = _CppModelEmitter()
     settings = program.settings
     emit.lines.append(
-        "constexpr flyruler::ModelSettings model_settings{"
+        "constexpr types::ModelSettings model_settings{"
         + ",".join(
             (
                 repr(settings.dt),
@@ -140,7 +140,7 @@ def _cpp_model_values(
                 "{"
                 + ",".join(
                     (
-                        f"flyruler::VariableSpace::{key}",
+                        f"types::VariableSpace::{key}",
                         _cpp_string(info.name),
                         _cpp_string(info.path),
                         _cpp_string(info.kind),
@@ -157,13 +157,13 @@ def _cpp_model_values(
                 )
                 + "}"
             )
-        view = emit.view("flyruler::VariableInfo", rows)
+        view = emit.view("types::VariableInfo", rows)
         array_name = f"metadata_{emit._counter - 1}"
         for index, info in enumerate(space.infos):
             variable_refs[key, info.path] = f"&{array_name}[{index}]"
         spaces.append(
             "{"
-            + f"flyruler::VariableSpace::{key},"
+            + f"types::VariableSpace::{key},"
             + _cpp_string(space.kind)
             + f",{space.total_size},{view}"
             + "}"
@@ -172,9 +172,9 @@ def _cpp_model_values(
         "std::string_view",
         [_cpp_string(path) for path in program.layout.execution_order],
     )
-    space_view = emit.view("flyruler::VariableSpaceLayout", spaces)
+    space_view = emit.view("types::VariableSpaceLayout", spaces)
     pairs = emit.view(
-        "flyruler::StatePairInfo",
+        "types::StatePairInfo",
         [
             "{"
             + variable_refs["x", pair.storage.path]
@@ -185,7 +185,7 @@ def _cpp_model_values(
         ],
     )
     emit.lines.append(
-        "constexpr flyruler::ModelLayout model_layout{"
+        "constexpr types::ModelLayout model_layout{"
         + ",".join((_cpp_string(program.name), order, space_view, pairs))
         + "};"
     )
@@ -193,11 +193,11 @@ def _cpp_model_values(
     checked = []
     for name, entry in project.entries.items():
         arguments = emit.view(
-            "flyruler::ArgumentContract",
+            "types::ArgumentContract",
             [emit.argument(value) for value in entry.arguments],
         )
         results = emit.view(
-            "flyruler::ArgumentContract",
+            "types::ArgumentContract",
             [emit.argument(value) for value in entry.results],
         )
         entries.append(
@@ -229,9 +229,9 @@ def _cpp_model_values(
                     ],
                 }
             )
-    entry_view = emit.view("flyruler::EntryContract", entries)
+    entry_view = emit.view("types::EntryContract", entries)
     emit.lines.append(
-        f"constexpr flyruler::ExecutionContract model_execution{{"
+        f"constexpr types::ExecutionContract model_execution{{"
         f"{_EXECUTION_CONTRACT_VERSION},{entry_view}}};"
     )
 
@@ -240,7 +240,7 @@ def _cpp_model_values(
         return "{" + ",".join(map(_cpp_string, (path, kind, name))) + "}"
 
     removed = emit.view(
-        "flyruler::ExpressionRoot",
+        "types::ExpressionRoot",
         [
             root(value.block_path, value.kind, value.name)
             for value in project.optimization.removed_roots
@@ -249,7 +249,7 @@ def _cpp_model_values(
     optimization_entries = []
     for optimized in project.optimization.entries:
         roots = emit.view(
-            "flyruler::ExpressionRoot",
+            "types::ExpressionRoot",
             [
                 root(value.block_path, value.kind, value.name)
                 for value in optimized.roots
@@ -273,13 +273,13 @@ def _cpp_model_values(
             (
                 "true" if project.optimization.enabled else "false",
                 removed,
-                emit.view("flyruler::EntryOptimization", optimization_entries),
+                emit.view("types::EntryOptimization", optimization_entries),
             )
         )
         + "}"
     )
     blocks = emit.view(
-        "flyruler::BlockRepresentation",
+        "types::BlockRepresentation",
         [
             "{"
             + ",".join(
@@ -298,7 +298,7 @@ def _cpp_model_values(
         ],
     )
     emit.lines.append(
-        "constexpr flyruler::GenerationInfo model_generation{"
+        "constexpr types::GenerationInfo model_generation{"
         + ",".join(
             (
                 *map(

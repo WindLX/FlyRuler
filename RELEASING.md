@@ -4,13 +4,27 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
+## 0.3.3 发行内容
+
+本版本手动发布 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist，采用本地 pre-commit 门禁，不启动 Actions。Windows 采用交叉构建与 PE/归档验收，不要求虚拟机运行。
+
+- C++ 工程按完整内容身份隔离公共头路径、Model 及支持类型、C 内核、资源加载器、miniz 和嵌入资源符号。同名、同布局的不同模型可在同一进程正确链接和执行。
+- SourceProject 格式为版本 4，新增 `description.cpp`，明确公共头、限定模型类型、构造方式和 C 符号前缀；`library_target`、`smoke_target`、PX4 `module_target` 分别描述数学库、验收程序与部署模块。公共模型头可由 `ArtifactFile.CPP_HEADER` 定位。
+- 每个实例拥有独立计算工作区；不同实例可并行，同一实例串行。状态、输入、参数、时间及输出缓冲由调用方持有。
+- 外置资源从 `ArtifactFile.NATIVE_RESOURCES` 获取并显式传给构造函数；CMake 不复制公共 NPZ 文件名。资源方式记录实际 `none/embedded/external_npz`，资源/vendor 的 C 源码也参与生成身份。
+- 同步 native 发射器、C++/PX4 README、用户/开发/API 文档和下游消费方式；保留真实多模型链接、资源校验、多实例并发及搬迁恢复验收。
+
+### 从 0.3.2 升级
+
+旧源码工程须重新导出。通过 `artifacts.read_project(path)` 恢复工程，从 `description.cpp.header/model_type/constructor` 和 `description.library_target` 获取消费接口，不再使用固定全局模型类或从显示名拼接库名。CMake 引入工程的 `cmake/model.cmake`；应用可生成自己的短类型别名，core 不提供旧接口兼容。PX4 在模块目录提供同一数学库入口，命令模块名仍须在固件内唯一。
+
 ## 0.3.2 发行内容
 
 本版本采用本地门禁和手动 GitHub/PyPI 发行，不触发 Actions。发行附件为 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 与 sdist；Windows 采用交叉构建与归档、PE 检查，不执行 Windows 宿主或虚拟机运行验收。
 
 - 模型准备事实归属 `ModelProgram`；目标与运行实例通过上游对象组合传递模型设置、布局和优化信息，避免重复保存事实。
 - `SourceProject` 成为可保存、恢复和搬迁的正式交付对象；保存闭包包含生成源码、资源及执行契约，不依赖原声明脚本或编译器对象。
-- C++ 工程统一提供模型设置（含 `dt`）、变量布局、默认值初始化及 `dynamics`、`transition`、`discrete`、`flow`、可选 `observe` 接口。公开执行入口只使用带长度的 `Buffer` / `ConstBuffer`，不保留裸指针重载。
+- C++ 工程统一提供模型设置（含 `dt`）、变量布局、默认值初始化及 `continuous`、`constrain`、`discrete`、`flow`、可选 `observe` 接口。公开执行入口只使用带长度的 `Buffer` / `ConstBuffer`，不保留裸指针重载。
 - 内嵌资源和无资源模型直接构造；外置 NPZ 资源模型必须显式传入资源包路径，构造完成即具备有效初值，不再提供延迟加载标签。
 - CasADi 执行入口统一保存在一个共享函数图中；native 运行只创建独立工作区，删除旧模块级运行回退。清理重复模型描述、旧接口与兼容测试，并更新生成工程 README 和用户/API 文档。
 - PX4 单步入口使用当前缓冲区接口；持续周期运行仍由应用任务调度和 uORB 集成负责。
@@ -198,12 +212,12 @@ Linux 主机已有 `cargo-xwin` 与匹配 SDK/CRT 时，可通过 PyO3 生成导
 ```bash
 uv run --no-sync maturin build --release --locked \
   --target x86_64-pc-windows-msvc --features pyo3/generate-import-lib \
-  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.1
+  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.3
 ```
 
 `generate-import-lib` 是本次交叉构建选项，不改变默认运行依赖。Windows 包在 Linux 上只做归档、平台标签和 PE 库检查；Linux 安装结果不能代替 Windows 运行证据。
 
-v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0、v0.3.1 与 v0.3.2 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0、v0.3.1、v0.3.2 与 v0.3.3 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 

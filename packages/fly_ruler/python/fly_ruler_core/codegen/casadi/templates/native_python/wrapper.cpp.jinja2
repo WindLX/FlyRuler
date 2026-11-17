@@ -3,7 +3,7 @@
 #include <pybind11/numpy.h>
 #include "combined.h"
 {% if HAS_RESOURCES %}
-#include "resources/native_resources.hpp"
+#include "{{ RESOURCE_HEADER }}"
 {% endif %}
 
 #ifdef ENABLE_OPENMP
@@ -17,8 +17,8 @@
 #include <vector>
 
 namespace py = pybind11;
-using DenormalPolicy = flyruler::DenormalPolicy<
-    flyruler::DenormalMode::{{ DENORMAL_MODE }}>;
+using DenormalPolicy = {{ DENORMAL_NAMESPACE }}::DenormalPolicy<
+    {{ DENORMAL_NAMESPACE }}::DenormalMode::{{ DENORMAL_MODE }}>;
 
 // The wrapper intentionally exposes the same flat-vector ABI as CompiledModel.
 // Layout meaning remains in the backend artifact's Markdown/manifest; native
@@ -113,8 +113,8 @@ class NativeRuntime {
 public:
     std::mutex call_mutex;
 {% if HAS_RESOURCES %}
-    std::shared_ptr<const flyruler::NativeResources> resources_owner;
-    explicit NativeRuntime(std::shared_ptr<const flyruler::NativeResources> owner)
+    std::shared_ptr<const {{ RESOURCE_NAMESPACE }}::NativeResources> resources_owner;
+    explicit NativeRuntime(std::shared_ptr<const {{ RESOURCE_NAMESPACE }}::NativeResources> owner)
         : resources_owner(std::move(owner)) { init_functions(); }
 {% else %}
     NativeRuntime() { init_functions(); }
@@ -131,30 +131,30 @@ public:
 
     void init_functions() {
         init_casadi_context(continuous_ctx,
-            continuous_fn_incref, continuous_fn_decref, continuous_fn_work,
-            continuous_fn_checkout, continuous_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 4);
+            {{ C_SYMBOLS["continuous_fn_incref"] }}, {{ C_SYMBOLS["continuous_fn_decref"] }}, {{ C_SYMBOLS["continuous_fn_work"] }},
+            {{ C_SYMBOLS["continuous_fn_checkout"] }}, {{ C_SYMBOLS["continuous_fn_release"] }}, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 4);
         init_casadi_context(constrain_ctx,
-            constrain_fn_incref, constrain_fn_decref, constrain_fn_work,
-            constrain_fn_checkout, constrain_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 1);
+            {{ C_SYMBOLS["constrain_fn_incref"] }}, {{ C_SYMBOLS["constrain_fn_decref"] }}, {{ C_SYMBOLS["constrain_fn_work"] }},
+            {{ C_SYMBOLS["constrain_fn_checkout"] }}, {{ C_SYMBOLS["constrain_fn_release"] }}, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 1);
 {% if HAS_OBSERVE %}
         init_casadi_context(observe_ctx,
-            observe_fn_incref, observe_fn_decref, observe_fn_work,
-            observe_fn_checkout, observe_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 1);
+            {{ C_SYMBOLS["observe_fn_incref"] }}, {{ C_SYMBOLS["observe_fn_decref"] }}, {{ C_SYMBOLS["observe_fn_work"] }},
+            {{ C_SYMBOLS["observe_fn_checkout"] }}, {{ C_SYMBOLS["observe_fn_release"] }}, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 1);
 {% endif %}
         init_casadi_context(discrete_ctx,
-            discrete_fn_incref, discrete_fn_decref, discrete_fn_work,
-            discrete_fn_checkout, discrete_fn_release, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 4);
+            {{ C_SYMBOLS["discrete_fn_incref"] }}, {{ C_SYMBOLS["discrete_fn_decref"] }}, {{ C_SYMBOLS["discrete_fn_work"] }},
+            {{ C_SYMBOLS["discrete_fn_checkout"] }}, {{ C_SYMBOLS["discrete_fn_release"] }}, {% if HAS_RESOURCES %}6{% else %}5{% endif %}, 4);
 
         // 可变时长流有六个公开入参（t, x, xd, u, p, duration）与一个状态出参，
         // 使用独立上下文，工作区大小仍由生成函数的 *_work() 报告。
         init_casadi_context(flow_ctx,
-            {{ FLOW_NAME }}_incref, {{ FLOW_NAME }}_decref, {{ FLOW_NAME }}_work,
-            {{ FLOW_NAME }}_checkout, {{ FLOW_NAME }}_release, {% if HAS_RESOURCES %}7{% else %}6{% endif %}, 1);
+            {{ C_SYMBOLS[FLOW_NAME ~ "_incref"] }}, {{ C_SYMBOLS[FLOW_NAME ~ "_decref"] }}, {{ C_SYMBOLS[FLOW_NAME ~ "_work"] }},
+            {{ C_SYMBOLS[FLOW_NAME ~ "_checkout"] }}, {{ C_SYMBOLS[FLOW_NAME ~ "_release"] }}, {% if HAS_RESOURCES %}7{% else %}6{% endif %}, 1);
 
     }
 
     // -------------------------------------------------------------------------
-    // continuous_fn
+    // {{ C_SYMBOLS["continuous_fn"] }}
     // -------------------------------------------------------------------------
     py::tuple continuous_fn_py(
         py::array_t<double> t_arr,
@@ -233,7 +233,7 @@ public:
                     res[1] = xd_next_ptr + b * N_XD;
                     res[2] = y_ptr_out + b * N_Y;
                     res[3] = effects_ptr + b * N_E;
-                    continuous_fn(arg.data(), res.data(),
+                    {{ C_SYMBOLS["continuous_fn"] }}(arg.data(), res.data(),
                                   continuous_ctx.iw_pool[tid].data(),
                                   continuous_ctx.w_pool[tid].data(),
                                   continuous_ctx.mem_pool[tid]);
@@ -245,7 +245,7 @@ public:
     }
 
     // -------------------------------------------------------------------------
-    // constrain_fn
+    // {{ C_SYMBOLS["constrain_fn"] }}
     // -------------------------------------------------------------------------
     py::array_t<double> constrain_fn_py(
         py::array_t<double> t_arr,
@@ -302,7 +302,7 @@ public:
                     arg[5] = resources.data();
 {% endif %}
                     res[0] = out_ptr + b * N_X;
-                    constrain_fn(arg.data(), res.data(),
+                    {{ C_SYMBOLS["constrain_fn"] }}(arg.data(), res.data(),
                                  constrain_ctx.iw_pool[tid].data(),
                                  constrain_ctx.w_pool[tid].data(),
                                  constrain_ctx.mem_pool[tid]);
@@ -369,7 +369,7 @@ public:
                     arg[5] = resources.data();
 {% endif %}
                     res[0] = out_ptr + b * N_Y;
-                    observe_fn(arg.data(), res.data(),
+                    {{ C_SYMBOLS["observe_fn"] }}(arg.data(), res.data(),
                                  observe_ctx.iw_pool[tid].data(),
                                  observe_ctx.w_pool[tid].data(),
                                  observe_ctx.mem_pool[tid]);
@@ -382,7 +382,7 @@ public:
 
 {% endif %}
     // -------------------------------------------------------------------------
-    // discrete_fn
+    // {{ C_SYMBOLS["discrete_fn"] }}
     // -------------------------------------------------------------------------
     py::tuple discrete_fn_py(
         py::array_t<double> t_arr,
@@ -458,7 +458,7 @@ public:
                     res[1] = xd_next_ptr + b * N_XD;
                     res[2] = y_ptr_out + b * N_Y;
                     res[3] = effects_ptr + b * N_E;
-                    discrete_fn(arg.data(), res.data(),
+                    {{ C_SYMBOLS["discrete_fn"] }}(arg.data(), res.data(),
                                 discrete_ctx.iw_pool[tid].data(),
                                 discrete_ctx.w_pool[tid].data(),
                                 discrete_ctx.mem_pool[tid]);
@@ -471,7 +471,7 @@ public:
 
 
     // -------------------------------------------------------------------------
-    // flow_fn
+    // {{ C_SYMBOLS["flow_fn"] }}
     // -------------------------------------------------------------------------
     py::array_t<double> flow_fn_py(
         py::array_t<double> t_arr,
@@ -532,7 +532,7 @@ public:
                     arg[6] = resources.data();
 {% endif %}
                     res[0] = x_next_ptr + b * N_X;
-                    {{ FLOW_NAME }}(arg.data(), res.data(),
+                    {{ C_SYMBOLS[FLOW_NAME] }}(arg.data(), res.data(),
                                     flow_ctx.iw_pool[tid].data(),
                                     flow_ctx.w_pool[tid].data(),
                                     flow_ctx.mem_pool[tid]);
@@ -566,7 +566,7 @@ PYBIND11_MODULE({{ MODULE_NAME }}, m) {
     // One immutable resource owner per loaded artifact, shared by all runtimes.
     m.def("_initialize_resources", [](const std::string& path) {
         auto module = py::module_::import("{{ MODULE_NAME }}");
-        auto owner = std::make_shared<const flyruler::NativeResources>(path);
+        auto owner = std::make_shared<const {{ RESOURCE_NAMESPACE }}::NativeResources>(path);
         module.def("_create_runtime", [owner]() { return std::make_shared<NativeRuntime>(owner); });
     });
 {% else %}

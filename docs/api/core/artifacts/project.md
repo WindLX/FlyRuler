@@ -10,6 +10,7 @@
 | ------------------------------------------- | ---- | -------- |
 | [`SourceProject`](#sourceproject)           | 类   | 本页     |
 | [`ProjectDescription`](#projectdescription) | 类   | 本页     |
+| [`CppInterface`](#cppinterface)             | 类   | 本页     |
 
 ## 定义
 
@@ -33,7 +34,7 @@ program: ModelProgram
 
 由工程自身闭包恢复的模型；资产不依赖原生成缓存。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:86`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:130`
 
 <a id="sourceproject-description"></a>
 
@@ -45,7 +46,7 @@ description: ProjectDescription
 
 有效构建、执行与生成事实。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:88`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:132`
 
 <a id="sourceproject-artifact"></a>
 
@@ -57,7 +58,7 @@ artifact: Artifact
 
 校验通过的完整源码工程文件闭包。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:90`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:134`
 
 <a id="sourceproject-compilation_report"></a>
 
@@ -69,7 +70,7 @@ compilation_report: CompilationReport | None = None
 
 本次导出操作的报告；从路径恢复时为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:92`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:136`
 
 <a id="sourceproject-output_dir"></a>
 
@@ -81,7 +82,7 @@ output_dir: Path
 
 返回当前工程根目录；不另存生成时的绝对路径。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:96`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:140`
 
 <a id="sourceproject-target"></a>
 
@@ -93,7 +94,7 @@ target: Literal['cpp_project', 'px4_module']
 
 返回实际源码工程类别。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:101`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:145`
 
 <a id="sourceproject-build_hint"></a>
 
@@ -105,9 +106,9 @@ build_hint: str
 
 按当前位置给出构建命令；PX4 命令在其 checkout 中执行。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:106`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:150`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:82`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:126`
 
 <a id="projectdescription"></a>
 
@@ -129,7 +130,7 @@ kind: Literal['cpp_project', 'px4_module']
 
 独立 C++ 工程或 PX4 外部模块。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:58`
 
 <a id="projectdescription-name"></a>
 
@@ -141,7 +142,7 @@ name: str
 
 生成器实际采用的规范工程名。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:60`
 
 <a id="projectdescription-library_target"></a>
 
@@ -151,9 +152,45 @@ name: str
 library_target: str
 ```
 
-CMake 实际库目标名；PX4 为 modules__<module_name>。
+消费者可链接的身份限定数学库目标，两类工程语义相同。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:62`
+
+<a id="projectdescription-smoke_target"></a>
+
+#### `smoke_target`
+
+```python
+smoke_target: str | None
+```
+
+独立 C++ 工程的实际 smoke 目标；PX4 为 None。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:64`
+
+<a id="projectdescription-module_target"></a>
+
+#### `module_target`
+
+```python
+module_target: str | None
+```
+
+PX4 模块目标，与其链接的数学库分开；独立工程为 None。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:66`
+
+<a id="projectdescription-cpp"></a>
+
+#### `cpp`
+
+```python
+cpp: CppInterface
+```
+
+模型头、类型和构造方式的确定消费接口。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:68`
 
 <a id="projectdescription-module_name"></a>
 
@@ -165,7 +202,7 @@ module_name: str | None
 
 PX4 实际模块名；独立 C++ 工程为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:70`
 
 <a id="projectdescription-build_system"></a>
 
@@ -177,7 +214,7 @@ build_system: Literal['cmake', 'px4']
 
 构建入口；读取工程不会启动构建。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:72`
 
 <a id="projectdescription-cmake_minimum"></a>
 
@@ -189,7 +226,7 @@ cmake_minimum: str | None
 
 工程要求的最低 CMake 版本；None 表示由 PX4 checkout 决定。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:74`
 
 <a id="projectdescription-cxx_standard"></a>
 
@@ -201,19 +238,19 @@ cxx_standard: int
 
 生成 C++ 包装的语言版本。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:76`
 
 <a id="projectdescription-resource_mode"></a>
 
 #### `resource_mode`
 
 ```python
-resource_mode: Literal['external_npz', 'embedded']
+resource_mode: Literal['none', 'external_npz', 'embedded']
 ```
 
 固定资源的外置或链接部署方式。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:45`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:78`
 
 <a id="projectdescription-denormal_mode"></a>
 
@@ -225,7 +262,7 @@ denormal_mode: Literal['inherit', 'flush_to_zero']
 
 数值入口实际使用的线程浮点策略。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:47`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:80`
 
 <a id="projectdescription-resource_abi_version"></a>
 
@@ -237,7 +274,7 @@ resource_abi_version: int
 
 固定资源 ABI；没有资源时为零。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:49`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:82`
 
 <a id="projectdescription-generator_version"></a>
 
@@ -249,7 +286,7 @@ generator_version: str
 
 执行工程生成的 fly-ruler 发行版本。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:51`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:84`
 
 <a id="projectdescription-casadi_version"></a>
 
@@ -261,7 +298,7 @@ casadi_version: str
 
 生成 C 源码所用的 CasADi 版本。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:53`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:86`
 
 <a id="projectdescription-source_target_key"></a>
 
@@ -273,7 +310,7 @@ source_target_key: str | None
 
 复用保存图时的来源目标身份；直接从模型生成时为 None。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:55`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:88`
 
 <a id="projectdescription-entries"></a>
 
@@ -285,7 +322,7 @@ entries: Mapping[str, EntryContract]
 
 生成器实际交付的五类入口声明。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:90`
 
 <a id="projectdescription-optimization"></a>
 
@@ -297,7 +334,7 @@ optimization: OptimizationReport
 
 生成时固定的依赖裁切结果。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:59`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:92`
 
 <a id="projectdescription-block_decisions"></a>
 
@@ -309,6 +346,88 @@ block_decisions: tuple[BlockRepresentation, ...]
 
 实际 Block 表示及选择依据，不包含操作耗时。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:61`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:94`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:54`
+
+<a id="cppinterface"></a>
+
+### `CppInterface`
+
+```python
+class CppInterface(version: Literal[1], header: str, model_type: str, constructor: Literal['default', 'resource_path'], c_symbol_prefix: str)
+```
+
+生成工程实际提供的 C++ 消费入口，不包含模型数学或宿主绝对路径。
+
+<a id="cppinterface-version"></a>
+
+#### `version`
+
+```python
+version: Literal[1]
+```
+
+公共接口版本：实例工作区独占，同一实例串行、不同实例可并行求值。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:31`
+
+<a id="cppinterface-header"></a>
+
+#### `header`
+
+```python
+header: str
+```
+
+通过工程的 PUBLIC include 目录包含的模型头路径。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:33`
+
+<a id="cppinterface-model_type"></a>
+
+#### `model_type`
+
+```python
+model_type: str
+```
+
+包含工程身份的完全限定模型类型。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:35`
+
+<a id="cppinterface-constructor"></a>
+
+#### `constructor`
+
+```python
+constructor: Literal['default', 'resource_path']
+```
+
+无参数构造，或显式接收资源包 filesystem::path。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:37`
+
+<a id="cppinterface-c_symbol_prefix"></a>
+
+#### `c_symbol_prefix`
+
+```python
+c_symbol_prefix: str
+```
+
+本工程拥有的 C 定义采用的物理符号前缀。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:39`
+
+<a id="cppinterface-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(version: Literal[1], header: str, model_type: str, constructor: Literal['default', 'resource_path'], c_symbol_prefix: str) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/project.py:27`

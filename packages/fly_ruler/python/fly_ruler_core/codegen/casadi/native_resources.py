@@ -127,7 +127,7 @@ class _NativeResourcePlan:
         return {
             "abi_version": _RESOURCE_ABI_VERSION,
             "layout_version": _RESOURCE_LAYOUT_VERSION,
-            "adapter_version": 1,
+            "adapter_version": 2,
             "node_order": "first_grid_axis_fastest_contiguous_channels",
             "dtype": "<f8",
             "count": self._size,
@@ -298,24 +298,27 @@ def _emit_resource_adapter(
     mode: Literal["external_npz", "embedded"],
 ) -> Path:
     """交付可离线重建的 C++ adapter；内嵌工程不含 ZIP 依赖。"""
-    if not identity or any(
-        c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
-        for c in identity
-    ):
+    if not identity.isidentifier() or not identity.isascii():
         raise ValueError(
             "Native resource identity must be a nonempty artifact identifier"
         )
     if mode not in ("external_npz", "embedded"):
         raise ValueError(f"Unknown native resource mode: {mode}")
-    output = directory / "resources"
+    output = directory / "resources" / identity
     plan.write(output, identity=identity, mode=mode)
     templates = Path(__file__).parent / "templates" / "native_resources"
     for name in ("native_resources.hpp", "native_resources.cpp", "resources.cmake"):
-        shutil.copyfile(templates / name, output / name)
+        text = (templates / name).read_text(encoding="utf-8")
+        text = text.replace(
+            "FLYRULER_RESOURCE_NAMESPACE", f"flyruler::generated::r_{identity}"
+        ).replace("FLYRULER_RESOURCE_FUNCTION", f"fr_{identity}_resources")
+        text = text.replace("FLYRULER_RESOURCE_MODE", mode)
+        (output / name).write_text(text, encoding="utf-8")
     header = [
         "#pragma once",
         "#include <cstddef>",
         "#include <cstdint>",
+        f"namespace flyruler::generated::r_{identity} {{",
         f"inline constexpr std::size_t FR_RESOURCE_COUNT = {plan.symbol.numel()};",
         f'inline constexpr char FR_RESOURCE_IDENTITY[] = "{identity}";',
         f"#define FR_RESOURCE_DATA_START fr_resource_{identity}_start",
@@ -323,6 +326,17 @@ def _emit_resource_adapter(
     ]
     if mode == "external_npz":
         shutil.copytree(templates / "vendor", output / "vendor", dirs_exist_ok=True)
+        names = (templates / "miniz_symbols.txt").read_text().splitlines()
+        (output / "miniz_bindings.h").write_text(
+            "#pragma once\n"
+            + "".join(f"#define {name} fr_{identity}_{name}\n" for name in names),
+            encoding="utf-8",
+        )
+        for name in ("miniz", "miniz_zip", "miniz_tinfl"):
+            (output / f"{name}.c").write_text(
+                f'#include "miniz_bindings.h"\n#include "vendor/miniz/{name}.c"\n',
+                encoding="utf-8",
+            )
         with zipfile.ZipFile(output / "native_resources.npz") as archive:
             for name, symbol in (
                 ("values.npy", "VALUES"),
@@ -344,6 +358,7 @@ def _emit_resource_adapter(
                         f"{archive.getinfo(name).CRC}u;",
                     ]
                 )
+    header.append("}")
     (output / "native_resources_config.hpp").write_text(
         "\n".join(header) + "\n", encoding="utf-8"
     )

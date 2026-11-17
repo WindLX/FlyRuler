@@ -1,4 +1,5 @@
-#pragma once
+#ifndef FR_{{ IDENTITY|upper }}_TYPES_HPP
+#define FR_{{ IDENTITY|upper }}_TYPES_HPP
 
 #include <algorithm>
 #include <array>
@@ -7,7 +8,7 @@
 #include <string_view>
 #include <type_traits>
 
-namespace flyruler {
+namespace {{ CPP_NAMESPACE }}::types {
 
 // Non-owning views. The caller keeps buffers alive; metadata views have library lifetime.
 template<class T> class ArrayView {
@@ -142,4 +143,6 @@ struct GenerationInfo {
     OptimizationReport optimization;
     ArrayView<const BlockRepresentation> block_decisions;
 };
-} // namespace flyruler
+} // namespace {{ CPP_NAMESPACE }}::types
+
+#endif

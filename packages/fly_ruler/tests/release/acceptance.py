@@ -196,7 +196,7 @@ def _cpp_project_check(model, work: Path) -> dict[str, object]:
     subprocess.run(
         ["cmake", "--build", str(build_dir), "--config", "Release"], check=True
     )
-    smoke_name = project_name + "_smoke" + (".exe" if os.name == "nt" else "")
+    smoke_name = project.description.smoke_target + (".exe" if os.name == "nt" else "")
     smoke_path = next(
         path
         for path in (
@@ -206,9 +206,12 @@ def _cpp_project_check(model, work: Path) -> dict[str, object]:
         )
         if path.is_file()
     )
-    result = subprocess.run(
-        [str(smoke_path)], check=True, capture_output=True, text=True
-    )
+    arguments = [str(smoke_path)]
+    if project.description.cpp.constructor == "resource_path":
+        arguments.append(
+            str(project.artifact.file(core.artifacts.ArtifactFile.NATIVE_RESOURCES))
+        )
+    result = subprocess.run(arguments, check=True, capture_output=True, text=True)
     parsed = {}
     for line in result.stdout.splitlines():
         label, *values = line.split()

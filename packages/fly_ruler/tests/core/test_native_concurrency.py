@@ -56,14 +56,16 @@ inline int evaluate(const double** arg, double** res, casadi_int*, double* w, in
         "flow_fn",
     ]:
         header += f"""
-inline void {name}_incref() {{}}
-inline void {name}_decref() {{}}
-inline int {name}_checkout() {{ return 0; }}
-inline void {name}_release(int) {{}}
-inline int {name}_work(casadi_int* a, casadi_int* r, casadi_int* i, casadi_int* w) {{
+inline void probe_{name}_incref() {{}}
+inline void probe_{name}_decref() {{}}
+inline int probe_{name}_checkout() {{ return 0; }}
+inline void probe_{name}_release(int) {{}}
+inline int probe_{name}_work(
+    casadi_int* a, casadi_int* r, casadi_int* i, casadi_int* w) {{
     *a=7; *r=4; *i=0; *w=1; return 0;
 }}
-inline int {name}(const double** a, double** r, casadi_int* i, double* w, int m) {{
+inline int probe_{name}(
+    const double** a, double** r, casadi_int* i, double* w, int m) {{
     return evaluate(a,r,i,w,m);
 }}
 """
@@ -73,7 +75,7 @@ inline int {name}(const double** a, double** r, casadi_int* i, double* w, int m)
 #pragma once
 #include <string>
 inline int resource_allocations = 0;
-namespace flyruler {
+namespace probe_resources {
 class NativeResources {
     double value = 1;
 public:
@@ -87,6 +89,21 @@ public:
     )
     source = environment.get_template("native_python/wrapper.cpp.jinja2").render(
         MODULE_NAME=module_name,
+        C_SYMBOL_PREFIX="probe_",
+        C_SYMBOLS={
+            name + suffix: "probe_" + name + suffix
+            for name in (
+                "continuous_fn",
+                "constrain_fn",
+                "discrete_fn",
+                "observe_fn",
+                "flow_fn",
+            )
+            for suffix in ("", "_incref", "_decref", "_work", "_checkout", "_release")
+        },
+        DENORMAL_NAMESPACE="probe_policy",
+        RESOURCE_NAMESPACE="probe_resources",
+        RESOURCE_HEADER="resources/native_resources.hpp",
         DENORMAL_MODE="inherit",
         HAS_RESOURCES=resources,
         HAS_OBSERVE=True,

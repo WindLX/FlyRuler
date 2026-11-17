@@ -1,12 +1,22 @@
-#pragma once
+#ifndef FR_{{ IDENTITY|upper }}_MODEL_HPP
+#define FR_{{ IDENTITY|upper }}_MODEL_HPP
 
-#include "flyruler_model_types.hpp"
+#include "{{ CPP_TYPES_HEADER }}"
 #include <memory>
 {% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
 #include <filesystem>
 {% endif %}
 
-struct FlyRulerModel {
+namespace {{ CPP_NAMESPACE }} {
+
+struct Model {
+    using Buffer = types::Buffer;
+    using ConstBuffer = types::ConstBuffer;
+    using VariableSpace = types::VariableSpace;
+    using VariableInfo = types::VariableInfo;
+    using ArgumentContract = types::ArgumentContract;
+    using ExpressionRoot = types::ExpressionRoot;
+
     static constexpr int N_X = {{ N_X }};
     static constexpr int N_XDOT = {{ N_XDOT }};
     static constexpr int N_XD = {{ N_XD }};
@@ -16,32 +26,35 @@ struct FlyRulerModel {
     static constexpr int N_E = {{ N_E }};
 
 {% if HAS_RESOURCES and RESOURCE_MODE == "external_npz" %}
-    explicit FlyRulerModel(const std::filesystem::path& resource_path);
+    explicit Model(const std::filesystem::path& resource_path);
 {% else %}
-    FlyRulerModel();
+    Model();
 {% endif %}
-    ~FlyRulerModel();
+    ~Model();
 
-    FlyRulerModel(const FlyRulerModel&) = delete;
-    FlyRulerModel& operator=(const FlyRulerModel&) = delete;
+    Model(const Model&) = delete;
+    Model& operator=(const Model&) = delete;
 
     // Read-only model facts have library lifetime; no JSON parsing is required.
-    static const flyruler::ModelSettings& settings() noexcept;
-    static const flyruler::ModelLayout& layout() noexcept;
-    static const flyruler::ExecutionContract& execution() noexcept;
-    static const flyruler::GenerationInfo& generation() noexcept;
-    static const flyruler::VariableInfo& variable(flyruler::VariableSpace space,
+    static const types::ModelSettings& settings() noexcept;
+    static const types::ModelLayout& layout() noexcept;
+    static const types::ExecutionContract& execution() noexcept;
+    static const types::GenerationInfo& generation() noexcept;
+    static const types::VariableInfo& variable(types::VariableSpace space,
                                                  std::string_view path);
 
     // Explicit initialization, not a simulation checkpoint or a hidden state reset.
-    void initialize(flyruler::Buffer x, flyruler::Buffer xd, flyruler::Buffer p) const;
-    void initialize(flyruler::VariableSpace space, flyruler::Buffer values) const;
+    void initialize(types::Buffer x, types::Buffer xd, types::Buffer p) const;
+    void initialize(types::VariableSpace space, types::Buffer values) const;
 {% for entry in CHECKED_ENTRIES %}
     // Non-owning views validate every input and output length before evaluation.
-    void {{ entry.name }}(double t, flyruler::ConstBuffer x, flyruler::ConstBuffer xd,
-        flyruler::ConstBuffer u, flyruler::ConstBuffer p{% if entry.name == "flow" %}, double duration_s{% endif %}{% for output in entry.outputs %}, flyruler::Buffer out_{{ output.name }}{% endfor %});
+    void {{ entry.name }}(double t, types::ConstBuffer x, types::ConstBuffer xd,
+        types::ConstBuffer u, types::ConstBuffer p{% if entry.name == "flow" %}, double duration_s{% endif %}{% for output in entry.outputs %}, types::Buffer out_{{ output.name }}{% endfor %});
 {% endfor %}
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+} // namespace {{ CPP_NAMESPACE }}
+#endif

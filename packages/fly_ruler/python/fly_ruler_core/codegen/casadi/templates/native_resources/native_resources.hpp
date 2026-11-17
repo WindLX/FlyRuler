@@ -4,7 +4,7 @@
 #include <memory>
 #include <string>
 
-namespace flyruler {
+namespace FLYRULER_RESOURCE_NAMESPACE {
 
 // Ownership is local to the model/module, never a mutable current-model pointer.
 class NativeResources {
@@ -22,4 +22,4 @@ private:
     const double* data_ = nullptr;
 };
 
-} // namespace flyruler
+} // namespace FLYRULER_RESOURCE_NAMESPACE

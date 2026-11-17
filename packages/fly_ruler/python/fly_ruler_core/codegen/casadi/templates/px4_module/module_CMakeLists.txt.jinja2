@@ -1,26 +1,10 @@
+include(cmake/model.cmake)
 px4_add_module(
     MODULE modules__{{ MODULE_NAME }}
     MAIN {{ MODULE_NAME }}
     STACK_MAIN 4096
-    SRCS
-        {{ MODULE_NAME }}_main.cpp
-        flyruler_model.cpp
-{% for source in C_SOURCES %}
-        generated/{{ source }}
-{% endfor %}
-    INCLUDES
-        .
-        generated
-        third_party/casadi/include
+    SRCS {{ MODULE_NAME }}_main.cpp
     EXTERNAL
 )
 target_compile_features(modules__{{ MODULE_NAME }} PUBLIC cxx_std_17)
-{% if HAS_RESOURCES|default(false) %}
-set(FR_RESOURCE_MODE {{ RESOURCE_MODE }})
-include(resources/resources.cmake)
-flyruler_resources(modules__{{ MODULE_NAME }})
-{% endif %}
-
-if(NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
-  set_target_properties(modules__{{ MODULE_NAME }} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
-endif()
+target_link_libraries(modules__{{ MODULE_NAME }} PRIVATE {{ LIBRARY_TARGET }})

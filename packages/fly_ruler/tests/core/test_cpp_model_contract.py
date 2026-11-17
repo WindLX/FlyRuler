@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from dataclasses import asdict
 from pathlib import Path
@@ -48,63 +47,50 @@ def System() -> None:
 
 
 def _build_inspection(project, *, driver: str = "inspect.cpp") -> dict:
-    root = project.output_dir
-    if project.description.kind == "px4_module":
-        module = root / "src/modules" / project.description.module_name
-        root = root / "host-wrapper-check"
-        root.mkdir()
-        # Build the shared generated wrapper, not the PX4-specific main/board code.
-        (root / "CMakeLists.txt").write_text(
-            "cmake_minimum_required(VERSION 3.20)\n"
-            "project(wrapper_check LANGUAGES C CXX)\n"
-            "set(CMAKE_CXX_STANDARD 17)\n"
-            f"add_library({project.description.library_target} STATIC "
-            f'"{module}/flyruler_model.cpp" "{module}/generated/combined.c")\n'
-            f"target_include_directories({project.description.library_target} PUBLIC "
-            f'"{module}" "{module}/generated" "{module}/third_party/casadi/include")\n'
-            f"set(FR_RESOURCE_MODE {project.description.resource_mode})\n"
-            f'include("{module}/resources/resources.cmake")\n'
-            f"flyruler_resources({project.description.library_target})\n"
-        )
+    model_root = project.artifact.file(
+        fr.artifacts.ArtifactFile.WRAPPER_SOURCE
+    ).parents[1]
+    root = project.output_dir.parent / (
+        "inspect-" + project.output_dir.name + "-" + Path(driver).stem
+    )
+    root.mkdir()
+    (root / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(wrapper_check LANGUAGES C CXX)\n"
+        f'include("{model_root}/cmake/model.cmake")\n'
+        "find_package(Threads REQUIRED)\n"
+        "add_executable(inspect inspect.cpp)\n"
+        f"target_link_libraries(inspect PRIVATE {project.description.library_target} "
+        "Threads::Threads)\n"
+    )
     if project.description.kind == "px4_module":
         platform = Path(__file__).parent / "data/px4-host"
         with (root / "CMakeLists.txt").open("a") as stream:
             stream.write(
-                f'add_executable(px4_entry "{module}/'
+                f'add_executable(px4_entry "{model_root}/'
                 f'{project.description.module_name}_main.cpp" "{platform}/main.cpp")\n'
                 f'target_include_directories(px4_entry PRIVATE "{platform}")\n'
                 "target_compile_definitions(px4_entry PRIVATE "
                 f"TEST_MODULE_MAIN={project.description.module_name}_main)\n"
                 "target_link_libraries(px4_entry PRIVATE "
                 f"{project.description.library_target})\n"
+                "add_dependencies(inspect px4_entry)\n"
             )
-    shutil.copyfile(
-        Path(__file__).parent / "data/cpp-model-contract" / driver,
-        root / "inspect.cpp",
-    )
-    with (root / "CMakeLists.txt").open("a") as stream:
-        stream.write(
-            "\nfind_package(Threads REQUIRED)\nadd_executable(inspect inspect.cpp)\n"
-            "target_link_libraries(inspect PRIVATE "
-            f"{project.description.library_target} Threads::Threads)\n"
-        )
+    source = (Path(__file__).parent / "data/cpp-model-contract" / driver).read_text()
+    source = source.replace("MODEL_HEADER", project.description.cpp.header)
+    source = source.replace("MODEL_TYPE", project.description.cpp.model_type)
+    (root / "inspect.cpp").write_text(source)
     if project.description.entries["observe"].available:
         with (root / "CMakeLists.txt").open("a") as stream:
             stream.write(
                 "target_compile_definitions(inspect PRIVATE TEST_HAS_OBSERVE)\n"
             )
-    external = (
-        project.description.resource_mode == "external_npz"
-        and project.description.resource_abi_version != 0
-    )
+    external = project.description.cpp.constructor == "resource_path"
     if external:
         with (root / "CMakeLists.txt").open("a") as stream:
             stream.write(
                 "target_compile_definitions(inspect PRIVATE TEST_EXTERNAL_RESOURCES)\n"
             )
-    if project.description.kind == "px4_module":
-        with (root / "CMakeLists.txt").open("a") as stream:
-            stream.write("add_dependencies(inspect px4_entry)\n")
     build = root / "build"
     for command in (
         ["cmake", "-S", str(root), "-B", str(build), "-DCMAKE_BUILD_TYPE=Debug"],

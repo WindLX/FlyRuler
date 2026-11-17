@@ -102,7 +102,7 @@ Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教�
 
 ## C++ 模型事实与初始化
 
-`codegen/casadi/_project_model.py` 从 `ModelProgram` 和同一份有效 `ProjectDescription` 生成静态 C++ 表。`flyruler_model_types.hpp` 定义非拥有 `ArrayView`、变量与调用契约类型，`FlyRulerModel::settings/layout/execution/generation` 返回库生命周期内的 const 引用。查询不解析部署 JSON；单位、UTF-8 说明、逻辑 dtype、形状、默认值标记和流形表示与 Python 布局一致。状态配对引用静态变量表中的存储和切空间条目；路径查找始终由空间限定。
+`codegen/casadi/_project_model.py` 从 `ModelProgram` 和同一份有效 `ProjectDescription` 生成静态 C++ 表。工程专属 `types.hpp` 定义非拥有 `ArrayView`、变量与调用契约类型，`Model::settings/layout/execution/generation` 返回库生命周期内的 const 引用。查询不解析部署 JSON；单位、UTF-8 说明、逻辑 dtype、形状、默认值标记和流形表示与 Python 布局一致。状态配对引用静态变量表中的存储和切空间条目；路径查找始终由空间限定。
 
 初始化消费 `program.initialization.defaults`，不自行解释默认值。显式非零值追加到既有 native 资源存储，保留内核资源前缀和原图输入维数；包装层可以拥有初始化数据而内核没有资源参数。缺省和全正零切片由 fill 补齐，负零保持原位模式。构造入口一次装入所有资源：外置资源模型要求显式路径，embedded 和无资源模型使用无参构造。实例构造完成后 initialize 总是可用；initialize 仅复制到调用者缓冲区，不投影状态、不推进时间。
 
@@ -115,3 +115,11 @@ Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教�
 `codegen/casadi/project.py` 先完成 native lowering，再从实际图的 observe/flow 建立 `ProjectDescription.entries`，同一描述产生 JSON 与 C++ 静态契约。C 单元计划收录全部可用入口；flow 的入参顺序为 t0/x/xd/u/p/duration，存在数值资源时在 duration 后追加资源地址。模板按入口实际的 `*_work()` 尺寸分配指针和数值暂存区，flow 与其他入口的 checkout/release 生命周期均由每个实例的 Impl 管理。PX4 模块使用同一包装，不宣称模块主循环会自动调用 flow。
 
 C++ 的 `flow(t0,x,xd,u,p,duration_s,x_flow)` 只输出连续状态。带长度重载在调用前检查所有缓冲区；入口先检查时长。零时长直接复制输入 x（空空间无需访问地址），不进入 CasADi 内核、RHS 或约束，也不改变线程浮点模式。非零时长复用保存图，按所选积分器走一次指定时长，不按 model.dt 拆分；不存在观测、效应或离散候选求值。失败的时长和长度检查不会改写输出。
+
+### 工程级链接隔离
+
+`SourceProject.description.cpp` 是消费边界：包含公共头路径、限定模型类型、构造方式、接口版本和私有 C 符号前缀。完整工程 key 形成 `flyruler::generated::p_<key>::Model`、`include/flyruler/generated/p_<key>/model.hpp` 与 `flyruler::p_<key>` CMake alias；模型支持类型也在该工程内，不定义全局共享 ABI。`Model::Buffer/ConstBuffer/VariableSpace/VariableInfo` 等嵌套别名供通用模板使用。显示名与 ROS 节点实例名不参与符号拼接。
+
+C 发射器在现有 AST 定义/依赖计划上重绑定函数、数据、内联及内存管理入口，`units/plan.json` 同时记录逻辑入口名、物理符号和工作区尺寸。源码字符串和数值载荷不做文本替换。独立工程使用 `frp_<key>_`，Python native 目标使用 `frn_<key>_`；资源加载器、配置常量、miniz 外部定义和 objcopy 的 start/end/size 符号独立隔离。生成器身份包含 vendor C 源码和符号清单。
+
+实例工作区不共享。不同实例可并行执行，同一实例串行；状态、输入、参数、时间与输出缓冲由调用方拥有。初始化资源和固定资源构造后只读。CMake 只公开模型 include 目录，资源宏和 vendor 头保持 PRIVATE；同一源码工程在一个构建中添加一次，多实例复用数学库。

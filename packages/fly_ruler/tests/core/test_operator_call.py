@@ -414,26 +414,29 @@ if backend == "casadi" and mode == "missing":
     shutil.rmtree(export_cache)
     shutil.rmtree(directory / "cache")
     (relocated / "examples/smoke.cpp").write_text(r'''
-#include "flyruler_model.hpp"
+#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <array>
 #include <iostream>
 int main() {
-    FlyRulerModel model;
-    std::array<double, FlyRulerModel::N_X> x{}, dx{};
-    std::array<double, FlyRulerModel::N_XD> xd{}, nextd{};
-    std::array<double, FlyRulerModel::N_U> u{1., 2., 3.};
-    std::array<double, FlyRulerModel::N_P> p{};
-    std::array<double, FlyRulerModel::N_Y> y{};
-    std::array<double, FlyRulerModel::N_E> effects{};
+    Model model;
+    std::array<double, Model::N_X> x{}, dx{};
+    std::array<double, Model::N_XD> xd{}, nextd{};
+    std::array<double, Model::N_U> u{1., 2., 3.};
+    std::array<double, Model::N_P> p{};
+    std::array<double, Model::N_Y> y{};
+    std::array<double, Model::N_E> effects{};
     model.continuous(0., x, xd, u, p, dx, nextd, y, effects);
     for (double value : y) std::cout << value << " ";
 }
-''')
+'''.replace('MODEL_HEADER', project.description.cpp.header)
+        .replace('MODEL_TYPE', project.description.cpp.model_type))
     build = relocated / "build"
     subprocess.run(["cmake", "-S", str(relocated), "-B", str(build)], check=True)
     subprocess.run(["cmake", "--build", str(build)], check=True)
     executed = subprocess.run(
-        [str(build / "operators_smoke")], check=True, capture_output=True, text=True
+        [str(build / project.description.smoke_target)],
+        check=True, capture_output=True, text=True
     )
     np.testing.assert_allclose(
         [float(value) for value in executed.stdout.split()], [2.5, 8.5, 18.5]
@@ -1631,22 +1634,27 @@ def test_dynamics_call_native_and_cpp_execute_without_dead_provider(
     project = projects.export(
         program, target=targets.CppTarget(), output_dir=tmp_path / "project"
     )
-    (project.output_dir / "examples" / "smoke.cpp").write_text("""
-#include "flyruler_model.hpp"
+    (project.output_dir / "examples" / "smoke.cpp").write_text(
+        """
+#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <array>
 #include <iostream>
 int main() {
-    FlyRulerModel model;
-    std::array<double, FlyRulerModel::N_X> x{}, xn{};
-    std::array<double, FlyRulerModel::N_XD> xd{}, xdn{};
-    std::array<double, FlyRulerModel::N_U> u{3};
-    std::array<double, FlyRulerModel::N_P> p{};
-    std::array<double, FlyRulerModel::N_Y> y{};
-    std::array<double, FlyRulerModel::N_E> effects{};
+    Model model;
+    std::array<double, Model::N_X> x{}, xn{};
+    std::array<double, Model::N_XD> xd{}, xdn{};
+    std::array<double, Model::N_U> u{3};
+    std::array<double, Model::N_P> p{};
+    std::array<double, Model::N_Y> y{};
+    std::array<double, Model::N_E> effects{};
     model.discrete(0, x, xd, u, p, xn, xdn, y, effects);
     std::cout << xn[0] << " " << y[0];
 }
-""")
+""".replace("MODEL_HEADER", project.description.cpp.header).replace(
+            "MODEL_TYPE", project.description.cpp.model_type
+        )
+    )
     build = tmp_path / "build"
     subprocess.run(
         ["cmake", "-S", str(project.output_dir), "-B", str(build)],
@@ -1655,7 +1663,7 @@ int main() {
     )
     subprocess.run(["cmake", "--build", str(build)], check=True, capture_output=True)
     result = subprocess.run(
-        [str(build / "flyruler_model_smoke")],
+        [str(build / project.description.smoke_target)],
         check=True,
         capture_output=True,
         text=True,

@@ -15,7 +15,11 @@ from fly_ruler_core.artifacts import ArtifactFile
 from fly_ruler_core.artifacts.casadi import CasadiGraph
 from fly_ruler_core.artifacts.generation import BlockRepresentation
 from fly_ruler_core.artifacts.optimization import OptimizationReport
-from fly_ruler_core.artifacts.project import ProjectDescription, _project_metadata
+from fly_ruler_core.artifacts.project import (
+    CppInterface,
+    ProjectDescription,
+    _project_metadata,
+)
 from fly_ruler_core.artifacts.target import _entry_contracts
 from fly_ruler_core.artifacts.types import ArtifactDraft
 from fly_ruler_core.codegen.options import CompileOptions
@@ -71,7 +75,6 @@ def _emit_project(
         keep_trailing_newline=True,
     )
     cached_project = stage
-    project_key = identity
     # 两类工程共享实际可用的 CasADi 入口，差异只在包装层与部署布局。
     cached_project.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
@@ -89,14 +92,21 @@ def _emit_project(
     project_description = ProjectDescription(
         kind="cpp_project" if isinstance(target, CppTarget) else "px4_module",
         name=project_name,
-        library_target=project_name
-        if isinstance(target, CppTarget)
-        else f"modules__{module_name}",
+        library_target=f"flyruler::p_{identity}",
+        smoke_target=f"frp_{identity}_smoke" if isinstance(target, CppTarget) else None,
+        module_target=f"modules__{module_name}"
+        if isinstance(target, Px4Target)
+        else None,
+        cpp=CppInterface._for_project(
+            identity,
+            external=resource_plan is not None
+            and target.resource_mode == "external_npz",
+        ),
         module_name=None if isinstance(target, CppTarget) else module_name,
         build_system="cmake" if isinstance(target, CppTarget) else "px4",
         cmake_minimum="3.20" if isinstance(target, CppTarget) else None,
         cxx_standard=17,
-        resource_mode=target.resource_mode,
+        resource_mode=target.resource_mode if resource_plan is not None else "none",
         denormal_mode=target.denormal_mode,
         resource_abi_version=1 if resource_plan is not None else 0,
         generator_version=importlib.metadata.version("fly-ruler"),
@@ -138,6 +148,7 @@ def _emit_project(
             lowered.flow,
         ],
         cached_project,
+        symbol_prefix=project_description.cpp.c_symbol_prefix,
         resource_abi_version=1 if resource_plan is not None else 0,
     )
     reporter.event(
@@ -158,7 +169,23 @@ def _emit_project(
     # 调用所需的指针暂存槽，它们并不只是 n_in/n_out 的别名。
     # 包装层持有全部定长数组，
     # 因此单次模型步进不会分配内存。
+    cpp_namespace = f"flyruler::generated::p_{identity}"
+    public_prefix = f"flyruler/generated/p_{identity}"
     values: dict[str, object] = {
+        "IDENTITY": identity,
+        "CPP_NAMESPACE": cpp_namespace,
+        "CPP_HEADER": project_description.cpp.header,
+        "CPP_TYPES_HEADER": public_prefix + "/types.hpp",
+        "CPP_TYPE": project_description.cpp.model_type,
+        "C_SYMBOLS": unit_plan.symbols,
+        "C_SYMBOL_PREFIX": project_description.cpp.c_symbol_prefix,
+        "DENORMAL_NAMESPACE": cpp_namespace + "::detail",
+        "RESOURCE_NAMESPACE": f"flyruler::generated::r_p_{identity}",
+        "RESOURCE_DIRECTORY": f"resources/p_{identity}",
+        "RESOURCE_FUNCTION": f"fr_p_{identity}_resources",
+        "LIBRARY_TARGET": project_description.library_target,
+        "SMOKE_TARGET": project_description.smoke_target,
+        "BUILD_SYSTEM": project_description.build_system,
         "DENORMAL_MODE": target.denormal_mode,
         "HAS_RESOURCES": resource_plan is not None,
         "HAS_KERNEL_RESOURCES": has_kernel_resources,
@@ -203,104 +230,68 @@ def _emit_project(
         _cpp_model_values(program, project_description, identity, initial_copies)
     )
     started = perf_counter()
+    model_root = (
+        cached_project
+        if project_target == "cpp_project"
+        else cached_project / "src" / "modules" / module_name
+    )
+    generated_dir = model_root / "generated"
+    public_dir = model_root / "include" / public_prefix
+    for directory in (
+        generated_dir,
+        public_dir,
+        model_root / "src",
+        model_root / "cmake",
+    ):
+        directory.mkdir(parents=True, exist_ok=True)
+    for filename in ("combined.c", "combined.h", "units", "c_units.zip"):
+        shutil.move(cached_project / filename, generated_dir / filename)
     casadi_headers = Path(ca.__file__).parent / "include" / "casadi"
-    template_files: tuple[tuple[str, Path], ...]
-
+    shutil.copytree(casadi_headers, model_root / "third_party/casadi/include/casadi")
+    template_files = [
+        ("cpp_project/flyruler_model.hpp.jinja2", public_dir / "model.hpp"),
+        ("cpp_project/flyruler_model_types.hpp.jinja2", public_dir / "types.hpp"),
+        ("cpp_project/flyruler_model.cpp.jinja2", model_root / "src/model.cpp"),
+        ("cpp_project/model.cmake.jinja2", model_root / "cmake/model.cmake"),
+    ]
     if project_target == "cpp_project":
-        # 独立项目采用常规的 include/src/example 布局，
-        # 且只随附 CasADi 的 generated-runtime 头文件。
-        source_dir = cached_project / "src"
-        generated_dir = cached_project / "generated"
-        include_dir = cached_project / "include"
-        example_dir = cached_project / "examples"
-        source_dir.mkdir(parents=True, exist_ok=True)
-        generated_dir.mkdir(parents=True, exist_ok=True)
-        include_dir.mkdir(parents=True, exist_ok=True)
-        example_dir.mkdir(parents=True, exist_ok=True)
-        shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
-        shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
-        shutil.move(cached_project / "units", generated_dir / "units")
-        shutil.move(cached_project / "c_units.zip", generated_dir / "c_units.zip")
-        shutil.copytree(
-            casadi_headers,
-            cached_project / "third_party" / "casadi" / "include" / "casadi",
-        )
-        template_files = (
-            (
-                "cpp_project/flyruler_model.hpp.jinja2",
-                include_dir / "flyruler_model.hpp",
-            ),
-            (
-                "cpp_project/flyruler_model.cpp.jinja2",
-                source_dir / "flyruler_model.cpp",
-            ),
-            (
-                "cpp_project/CMakeLists.txt.jinja2",
-                cached_project / "CMakeLists.txt",
-            ),
-            ("cpp_project/smoke.cpp.jinja2", example_dir / "smoke.cpp"),
-            ("cpp_project/README.md.jinja2", cached_project / "README.md"),
+        (model_root / "examples").mkdir()
+        template_files.extend(
+            [
+                ("cpp_project/CMakeLists.txt.jinja2", model_root / "CMakeLists.txt"),
+                ("cpp_project/smoke.cpp.jinja2", model_root / "examples/smoke.cpp"),
+                ("cpp_project/README.md.jinja2", model_root / "README.md"),
+            ]
         )
     else:
-        # PX4 外部模块必须位于 src/modules/<name> 之下，
-        # 并同时提供根级 EXTERNAL_MODULES_LOCATION 工程
-        # 与模块内的 px4_add_module 声明。
-        module_dir = cached_project / "src" / "modules" / module_name
-        generated_dir = module_dir / "generated"
-        module_dir.mkdir(parents=True, exist_ok=True)
-        generated_dir.mkdir(parents=True, exist_ok=True)
-        shutil.move(cached_project / "combined.c", generated_dir / "combined.c")
-        shutil.move(cached_project / "combined.h", generated_dir / "combined.h")
-        shutil.move(cached_project / "units", generated_dir / "units")
-        shutil.move(cached_project / "c_units.zip", generated_dir / "c_units.zip")
-        shutil.copytree(
-            casadi_headers,
-            module_dir / "third_party" / "casadi" / "include" / "casadi",
+        template_files.extend(
+            [
+                (
+                    "px4_module/root_CMakeLists.txt.jinja2",
+                    cached_project / "CMakeLists.txt",
+                ),
+                (
+                    "px4_module/module_CMakeLists.txt.jinja2",
+                    model_root / "CMakeLists.txt",
+                ),
+                (
+                    "px4_module/module.cpp.jinja2",
+                    model_root / f"{module_name}_main.cpp",
+                ),
+                ("px4_module/README.md.jinja2", cached_project / "README.md"),
+            ]
         )
-        template_files = (
-            (
-                "cpp_project/flyruler_model.hpp.jinja2",
-                module_dir / "flyruler_model.hpp",
-            ),
-            (
-                "cpp_project/flyruler_model.cpp.jinja2",
-                module_dir / "flyruler_model.cpp",
-            ),
-            (
-                "px4_module/root_CMakeLists.txt.jinja2",
-                cached_project / "CMakeLists.txt",
-            ),
-            (
-                "px4_module/module_CMakeLists.txt.jinja2",
-                module_dir / "CMakeLists.txt",
-            ),
-            (
-                "px4_module/module.cpp.jinja2",
-                module_dir / f"{module_name}_main.cpp",
-            ),
-            ("px4_module/README.md.jinja2", cached_project / "README.md"),
-        )
-
-    template_files = (
-        *template_files,
-        (
-            "cpp_project/flyruler_model_types.hpp.jinja2",
-            (include_dir if project_target == "cpp_project" else module_dir)
-            / "flyruler_model_types.hpp",
-        ),
-    )
-    resource_root = cached_project if project_target == "cpp_project" else module_dir
+    resource_dir = model_root / "resources" / f"p_{identity}"
     if resource_plan is not None:
         _emit_resource_adapter(
             resource_plan,
-            resource_root,
-            identity=project_key,
+            model_root,
+            identity=f"p_{identity}",
             mode=target.resource_mode,
         )
     for template_name, destination in template_files:
         destination.write_text(
-            templates.get_template(template_name).render(**values),
-            encoding="utf-8",
+            templates.get_template(template_name).render(**values), encoding="utf-8"
         )
     reporter.event(
         "templates",
@@ -308,47 +299,25 @@ def _emit_project(
         elapsed_seconds=perf_counter() - started,
         details={"files": len(template_files)},
     )
-
-    # 阶段 3：只发布稳定且有类型的入口。随附的 CasADi
-    # 头文件留在不可变的项目树中，公开的 Artifact
-    # 查找只暴露用户直接编辑或构建的文件。
-    if project_target == "cpp_project":
-        published_files = {
-            ArtifactFile.GENERATED_C_SOURCE: cached_project
-            / "generated"
-            / "combined.c",
-            ArtifactFile.GENERATED_C_HEADER: cached_project
-            / "generated"
-            / "combined.h",
-            ArtifactFile.WRAPPER_SOURCE: cached_project / "src" / "flyruler_model.cpp",
-            ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
-            ArtifactFile.README: cached_project / "README.md",
-        }
-    else:
-        published_module_dir = cached_project / "src" / "modules" / module_name
-        published_files = {
-            ArtifactFile.GENERATED_C_SOURCE: published_module_dir
-            / "generated"
-            / "combined.c",
-            ArtifactFile.GENERATED_C_HEADER: published_module_dir
-            / "generated"
-            / "combined.h",
-            ArtifactFile.WRAPPER_SOURCE: published_module_dir
-            / f"{module_name}_main.cpp",
-            ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
-            ArtifactFile.README: cached_project / "README.md",
-        }
-    published_files[ArtifactFile.GENERATED_C_UNITS] = generated_dir / "c_units.zip"
+    published_files = {
+        ArtifactFile.CPP_HEADER: public_dir / "model.hpp",
+        ArtifactFile.GENERATED_C_SOURCE: generated_dir / "combined.c",
+        ArtifactFile.GENERATED_C_HEADER: generated_dir / "combined.h",
+        ArtifactFile.GENERATED_C_UNITS: generated_dir / "c_units.zip",
+        ArtifactFile.WRAPPER_SOURCE: model_root / "src/model.cpp",
+        ArtifactFile.CMAKE_PROJECT: cached_project / "CMakeLists.txt",
+        ArtifactFile.README: cached_project / "README.md",
+    }
     if resource_plan is not None:
         published_files[ArtifactFile.NATIVE_RESOURCE_DESCRIPTION] = (
-            resource_root / "resources" / "native_resources.json"
+            resource_dir / "native_resources.json"
         )
         published_files[ArtifactFile.NATIVE_RESOURCE_BUILD] = (
-            resource_root / "native_resources.zip"
+            model_root / "native_resources.zip"
         )
         if target.resource_mode == "external_npz":
             published_files[ArtifactFile.NATIVE_RESOURCES] = (
-                resource_root / "resources" / "native_resources.npz"
+                resource_dir / "native_resources.npz"
             )
 
     return ArtifactDraft(

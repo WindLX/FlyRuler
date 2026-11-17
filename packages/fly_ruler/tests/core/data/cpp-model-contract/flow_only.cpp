@@ -1,11 +1,11 @@
-#include "flyruler_model.hpp"
+#include "MODEL_HEADER"
+using Model = MODEL_TYPE;
 #include <array>
 #include <cassert>
 #include <cfenv>
 #include <iostream>
 
 int main(int argc, char** argv) {
-    using Model = FlyRulerModel;
 #ifdef TEST_EXTERNAL_RESOURCES
     Model model(argv[1]);
 #else

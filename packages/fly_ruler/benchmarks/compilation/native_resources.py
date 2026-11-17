@@ -23,7 +23,7 @@ import casadi as ca
 import fly_ruler_core as fr
 import numpy as np
 import pybind11
-from fly_ruler_core import runtime as execution
+from fly_ruler_core.artifacts.casadi import _read_graph
 from fly_ruler_core.codegen.casadi.native import _cmake_path
 from fly_ruler_core.codegen.casadi.native_lowering import _lower_native_program
 from fly_ruler_core.codegen.casadi.native_resources import _emit_resource_adapter
@@ -116,10 +116,10 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         options=fr.CompileOptions(),
         context=fr.OperationContext(),
     )
-    model = execution.bind(model_program)
+    options = fr.CompileOptions()
     source = root / "src"
     source.mkdir()
-    functions = model.function_set.graph
+    functions = _read_graph(model_program.artifact.files)
     plan = None
     event("lowering")
     started = perf_counter()
@@ -127,24 +127,25 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         from fly_ruler_core.codegen.casadi.cubic_kernel import _lower_cubic_program
 
         functions = _lower_cubic_program(
-            model.program.plan,
-            model.layout,
-            model.settings,
+            program.plan,
+            program.layout,
+            program.settings,
             functions,
-            options=model.options,
+            options=options,
         )
     if mode != "legacy":
         functions, plan = _lower_native_program(
-            model.program.plan,
-            model.layout,
-            model.settings,
+            program.plan,
+            program.layout,
+            program.settings,
             functions,
-            options=model.options,
+            options=options,
             analysis=_analyze_plan(
-                model.program.plan,
+                program.plan,
                 "casadi",
-                prune_unused=model.options.prune_unused,
-                assets=model.program.assets,
+                prune_unused=options.prune_unused,
+                assets=program.assets,
+                resource_map=program.resources,
             ),
         )
     lowering = perf_counter() - started
@@ -156,39 +157,51 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
     event("c_generation")
     started = perf_counter()
     units = _emit_c_units(
-        [functions.continuous, functions.constrain, functions.discrete],
+        [functions.continuous, functions.constrain, functions.discrete, functions.flow]
+        + ([functions.observe] if functions.observe is not None else []),
         source,
         resource_abi_version=1 if plan is not None else 0,
+        symbol_prefix="probe_",
     )
     c_generation = perf_counter() - started
     templates = Environment(
-        loader=FileSystemLoader(
-            Path(fr.__file__).parent / "codegen/casadi/templates/native_python"
-        ),
+        loader=FileSystemLoader(Path(fr.__file__).parent / "codegen/casadi/templates"),
         undefined=StrictUndefined,
         keep_trailing_newline=True,
     )
+    resource_values = dict(
+        C_SYMBOLS=units.symbols,
+        C_SYMBOL_PREFIX="probe_",
+        DENORMAL_NAMESPACE="probe_policy",
+        DENORMAL_MODE="inherit",
+        RESOURCE_NAMESPACE=f"flyruler::generated::r_{name}",
+        RESOURCE_HEADER=f"resources/{name}/native_resources.hpp",
+        RESOURCE_DIRECTORY=f"resources/{name}",
+        RESOURCE_FUNCTION=f"fr_{name}_resources",
+    )
     dimensions = {
-        "N_" + key.upper(): model.layout.spaces[key].total_size
+        "N_" + key.upper(): program.layout.spaces[key].total_size
         for key in ("x", "xdot", "xd", "u", "p", "y", "effects")
     }
     dimensions["N_E"] = dimensions.pop("N_EFFECTS")
     (source / "wrapper.cpp").write_text(
-        templates.get_template("wrapper.cpp.jinja2").render(
+        templates.get_template("native_python/wrapper.cpp.jinja2").render(
             **dimensions,
+            **resource_values,
             MODULE_NAME=name,
             BATCH_SIZE=1,
             IS_BATCH="false",
             NUM_THREADS=0,
             DT="0.01",
-            HAS_FLOW=False,
-            FLOW_NAME="",
+            HAS_OBSERVE=functions.observe is not None,
+            FLOW_NAME=functions.flow.name(),
             HAS_RESOURCES=plan is not None,
         )
     )
     (source / "CMakeLists.txt").write_text(
-        templates.get_template("CMakeLists.txt.jinja2").render(
+        templates.get_template("native_python/CMakeLists.txt.jinja2").render(
             MODULE_NAME=name,
+            **resource_values,
             BUILD_TYPE="Release",
             ENABLE_OPENMP="OFF",
             C_SOURCES=units.sources,
@@ -265,7 +278,7 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
         "module": str(module),
         "mode": mode,
         "channels": channels,
-        "resource": str(source / "resources" / "native_resources.npz"),
+        "resource": str(source / "resources" / name / "native_resources.npz"),
         "method": method,
     }
     (root / "load.json").write_text(json.dumps(info))
@@ -292,7 +305,7 @@ def build_case(root: Path, mode: str, channels: int, method: str) -> None:
                 "module_bytes": module.stat().st_size,
                 "resource_bytes": sum(
                     p.stat().st_size
-                    for p in (source / "resources").glob("native_resources.*")
+                    for p in (source / "resources").rglob("native_resources.*")
                     if p.suffix in (".bin", ".npz")
                 ),
             }
@@ -316,6 +329,7 @@ def load_case(path: Path) -> None:
         module._initialize_resources(
             info["resource"] if info["mode"] == "external_npz" else ""
         )
+    runtime = module._create_runtime()
     initialization = perf_counter() - started
     initialization_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     event("hot_execution")
@@ -336,12 +350,12 @@ def load_case(path: Path) -> None:
             grid, np.sin(grid[:, None] * 0.37 + phases), axis=0
         )(query[0])
     for _ in range(10):
-        result = module.continuous_fn(time, empty, empty, query, empty)[2]
+        result = runtime.continuous_fn(time, empty, empty, query, empty)[2]
     np.testing.assert_allclose(result, expected, atol=2e-14, rtol=2e-14)
     samples = []
     for _ in range(100):
         started = perf_counter()
-        module.continuous_fn(time, empty, empty, query, empty)
+        runtime.continuous_fn(time, empty, empty, query, empty)
         samples.append(perf_counter() - started)
     print(
         json.dumps(

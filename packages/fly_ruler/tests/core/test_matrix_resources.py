@@ -550,10 +550,8 @@ def test_cpp_export_build_relocation_and_px4_export(tmp_path):
         "#include <iostream>", "#include <iostream>\n#include <iomanip>"
     )
     text = text.replace(
-        "std::array<double, FlyRulerModel::N_U> u{};",
-        "std::array<double, FlyRulerModel::N_U> u{"
-        + ",".join(map(str, point(0.2)))
-        + "};",
+        "std::array<double, Model::N_U> u{};",
+        "std::array<double, Model::N_U> u{" + ",".join(map(str, point(0.2))) + "};",
     )
     text = text.replace(
         'std::cout << "x_next";', 'std::cout << std::setprecision(17) << "x_next";'
@@ -573,10 +571,18 @@ def test_cpp_export_build_relocation_and_px4_export(tmp_path):
         text=True,
     )
     executable = next(
-        build.rglob("flyruler_model_smoke" + (".exe" if os.name == "nt" else ""))
+        build.rglob(
+            second.description.smoke_target + (".exe" if os.name == "nt" else "")
+        )
     )
     result = subprocess.run(
-        [str(executable)], check=True, capture_output=True, text=True
+        [
+            str(executable),
+            str(second.artifact.file(core.artifacts.ArtifactFile.NATIVE_RESOURCES)),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
     )
     line = next(line for line in result.stdout.splitlines() if line.startswith("y "))
     np.testing.assert_allclose(
