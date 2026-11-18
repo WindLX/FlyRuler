@@ -90,7 +90,7 @@ flowchart LR
 
 sdist 同样携带预构建站点，因此独立解包后重建 wheel 不依赖根 `docs/` 或 Node，但依然需要原有 Rust 编译工具链。运行时直接服务安装后的文件，不解压额外归档，不访问源码工程。
 
-发行工作流的 `web-assets` 作业按主仓固定 gitlink 取得 GTM、proto、stick 文档来源，一次构建站点；统一网页 artifact 以 `packages/fly_ruler/python/` 为共同根交付各平台，另以 `docs-site` artifact 保留独立静态站点。各平台不重新构建前端。`verify_wheel.py`/`verify_sdist.py` 检查分发闭包，独立安装验收还会请求深层页面、搜索资源、字体和图片，并核对文档与发行版本。
+发行工作流的 `web-assets` 作业按主仓固定 gitlink 取得 quad、F16、GTM、proto、stick 文档来源，一次构建站点；统一网页 artifact 以 `packages/fly_ruler/python/` 为共同根交付各平台，另以 `docs-site` artifact 保留独立静态站点。各平台不重新构建前端。`verify_wheel.py`/`verify_sdist.py` 检查分发闭包，独立安装验收还会请求深层页面、搜索资源、字体和图片，并核对文档与发行版本。
 
 体积使用最终归档与安装后文件分别统计；wheel 的 DEFLATE 压缩不等于 HTTP gzip/Brotli。当前本地服务不额外预压缩资源，避免重复副本与解压缓存。
 

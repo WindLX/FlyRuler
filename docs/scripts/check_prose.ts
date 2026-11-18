@@ -31,6 +31,10 @@ const skippedPages = new Set(["AGENTS.md", "README.md"]);
  * `docs/` 之外的正文扫描根；目录不存在时（子模块未初始化）跳过并在结尾说明。
  */
 const extraRoots = [
+  join(repoRoot, "models/fr_quad/docs/guide"),
+  join(repoRoot, "models/fr_quad/docs/dev"),
+  join(repoRoot, "models/fr_f16/docs/guide"),
+  join(repoRoot, "models/fr_f16/docs/dev"),
   join(repoRoot, "models/fr_gtm/docs/guide"),
   join(repoRoot, "models/fr_gtm/docs/dev"),
   join(repoRoot, "packages/fly_stick/docs/guide"),

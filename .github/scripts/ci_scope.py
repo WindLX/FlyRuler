@@ -23,8 +23,15 @@ def select_checks(paths: list[str]) -> dict[str, bool]:
             return dict.fromkeys(checks, True)
         if path.endswith(".py"):
             checks["python"] = True
-        if path in ("models/fr_gtm", "packages/fly_ruler_proto", "packages/fly_stick"):
+        if path in (
+            "models/fr_quad",
+            "models/fr_f16",
+            "models/fr_gtm",
+            "packages/fly_ruler_proto",
+            "packages/fly_stick",
+        ):
             checks["docs"] = True
+            continue
         if path.startswith(
             (
                 "packages/fly_ruler/graph/",

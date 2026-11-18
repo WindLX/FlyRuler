@@ -44,8 +44,8 @@ jobs:
       - name: Python lint and formatting without simulation dependencies
         if: steps.scope.outputs.python == 'true'
         run: |
-          uvx --from ruff==0.16.9 ruff check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler/build_backend.py models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
-          uvx --from ruff==0.16.9 ruff format --check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler/build_backend.py models docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+          uvx --from ruff==0.16.9 ruff check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler/build_backend.py models/fr_evtol docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
+          uvx --from ruff==0.16.9 ruff format --check packages/fly_ruler/python packages/fly_ruler/tests packages/fly_ruler/examples packages/fly_ruler/scripts packages/fly_ruler/build_backend.py models/fr_evtol docs/src docs/tests .github/scripts --exclude generate_gtm_backend_reference.py --exclude generate_pyf16_backend_reference.py
       - name: Rust formatting without compiling the extension
         if: steps.scope.outputs.rust == 'true'
         run: |
@@ -94,7 +94,7 @@ jobs:
         if: steps.scope.outputs.docs == 'true'
         run: |
           git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git submodule update --init models/fr_gtm packages/fly_ruler_proto packages/fly_stick
+          git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm packages/fly_ruler_proto packages/fly_stick
           cd docs
           pnpm install --frozen-lockfile
           pnpm format:check

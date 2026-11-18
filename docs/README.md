@@ -29,9 +29,9 @@
 | `pyproject.toml`、`uv.lock` | Python 工具的独立 uv 项目与锁文件 | 能 |
 | `package.json`、`pnpm-lock.yaml` | 站点与 npm 依赖 | 能 |
 | `deno.jsonc`、`deno.lock` | Deno 门禁的配置与锁文件 | 能，但见「常见问题」 |
-| `../models/fr_gtm/docs/`、`../packages/fly_stick/docs/`、`../packages/fly_ruler_proto/docs/` | 子模块的文档事实源，经 `<!--@include-->` 转发到本站壳页 | 能 |
+| `../models/fr_quad/docs/`、`../models/fr_f16/docs/`、`../models/fr_gtm/docs/`、`../packages/fly_stick/docs/`、`../packages/fly_ruler_proto/docs/` | 子模块的文档事实源，经 `<!--@include-->` 转发到本站壳页 | 能 |
 
-`check_links.ts` 与 `check_prose.ts` 除了扫 `docs/`，还会扫 `../models/fr_gtm/docs/`、`../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/` 下的 `guide/`、`dev/`（分别挂到 `guide/components/<组件或模型>/` 与 `dev/components/<组件或模型>/`），并要求每个事实源文件在根站存在同名壳页；缺目录时只提示、不报错，方便在子模块单独检出时使用。
+`check_links.ts` 与 `check_prose.ts` 除了扫 `docs/`，还会扫 `../models/fr_quad/docs/`、`../models/fr_f16/docs/`、`../models/fr_gtm/docs/`、`../packages/fly_stick/docs/` 与 `../packages/fly_ruler_proto/docs/` 下的 `guide/`、`dev/`（分别挂到 `guide/components/<组件或模型>/` 与 `dev/components/<组件或模型>/`），并要求每个事实源文件在根站存在同名壳页；缺目录时只提示、不报错，方便在子模块单独检出时使用。
 
 子模块正文用相对路径引用同级 `assets/*.png`，图片事实源在 `../packages/fly_ruler_proto/docs/guide/assets/`。`pnpm docs:build` 先运行 `scripts/prepare_assets.mjs`，把这些图片复制到 `guide/components/proto/assets/` 与 `dev/components/proto/assets/`，复制目录已进 `.gitignore`；`just _build`、`just check` 与 `just test` 共用此构建入口。`just _assets` 可单独同步截图。
 
@@ -100,11 +100,11 @@ wheel 自带 ZIP 压缩，安装后静态文件展开；不在 wheel 内再嵌�
 1. 在 `guide/` 或 `dev/` 下新建 Markdown 文件；用户手册讲用途、安装、使用范式、示例与排障，开发者手册讲架构、公开接口、扩展点与验证。
 2. 在 `.vitepress/config.mts` 里登记路由与侧边栏位置，否则链接门禁会把它报成孤儿页。
 3. 需要引用源码时用 `<<< @/../packages/fly_ruler/examples/xxx.py#region` 引入片段；`../packages/fly_ruler/examples/` 是 core/std 教学片段唯一来源，**片段导入不要包在代码围栏里**，VitePress 不会展开围栏内的 `<<<`（链接门禁会直接报错）。
-4. 子模块（`fr_gtm`、`fly_stick`、`fly_ruler_proto`）的章节正文写在该子模块的 `docs/` 里，根站只放一行 include 的壳页（`<!--@include: ../../../../packages/fly_ruler_proto/docs/guide/01-install.md-->`），正文与壳页同名同序；站点路由与侧边栏都指向壳页。写成一段一行，不要手工折行。
+4. 子模块（`fr_quad`、`fr_f16`、`fr_gtm`、`fly_stick`、`fly_ruler_proto`）的章节正文写在该子模块的 `docs/` 里，根站只放一行 include 的壳页（`<!--@include: ../../../../packages/fly_ruler_proto/docs/guide/01-install.md-->`），正文与壳页同名同序；站点路由与侧边栏都指向壳页。写成一段一行，不要手工折行。
 5. 新术语先写进 `guide/glossary.md`，再在正文使用。
 6. 跑 `just check`；交付前跑 `just test`。
 
-Markdown 格式化由 prettier 负责，`package.json` 的 `format`/`format:check` 已把三个子模块的 `docs/` 一起纳入 glob；手工排版请在段落里保持单行，让 prettier 决定折行。
+Markdown 格式化由 prettier 负责，`package.json` 的 `format`/`format:check` 已把五个子模块的 `docs/` 一起纳入 glob；手工排版请在段落里保持单行，让 prettier 决定折行。
 
 ## API 参考的修改流程
 
@@ -121,7 +121,7 @@ Markdown 格式化由 prettier 负责，`package.json` 的 `format`/`format:chec
 | 页面能打开但没有样式 | 长时间运行的 `vitepress preview` 进程仍在用旧 HTML，而重建换了 `dist/assets/` 的哈希文件名，引用的 CSS 已不存在。结束旧进程后重启 `just preview`（或直接用 `just dev`） |
 | 预览里看不到新页面 | 生产预览只认识构建时的文件，重新执行 `just preview` |
 | 报「找不到构建产物 dist/」 | 先执行 `just _build` 或直接跑 `just check` |
-| 构建报 `Include file not found` | 子模块没检出：`fr_gtm`、`fly_stick`、`fly_ruler_proto` 的 `docs/` 是章节正文的事实源，缺文件时 VitePress 直接失败。执行 `git submodule update --init --recursive`；`just check` 与预览都依赖它 |
+| 构建报 `Include file not found` | 子模块没检出：`fr_quad`、`fr_f16`、`fr_gtm`、`fly_stick`、`fly_ruler_proto` 的 `docs/` 是章节正文的事实源，缺文件时 VitePress 直接失败。执行 `git submodule update --init --recursive`；`just check` 与预览都依赖它 |
 | 图示门禁以退出码 2 结束 | 机器上没有 Chromium，或没有带图页面；用 `FLYRULER_CHROMIUM` 指向浏览器，或改用不含图示门禁的 `just check` |
 | `deno.lock` 里出现 npm 包 URL | `deno.jsonc` 的 `nodeModulesDir` 必须是 `manual`：站点依赖由 pnpm 装，Deno 只跑门禁脚本；改成 `auto` 会把 npm 包写进锁并绑定当前镜像，换环境就报 registry origin 不匹配 |
 | 想知道还差多少 docstring 缺口 | `just _report`（只报告，不失败） |

@@ -9,7 +9,7 @@
 
 ## 仓库布局
 
-主仓管理统一四件套、quad/F16/eVTOL 三个模型、正式文档和 Itemark；GTM、proto、PX4、fly_stick 与 Godot 可视化保留为独立子模块。修改任何目录前先读该目录最近的 `AGENTS.md`。
+主仓管理统一四件套、eVTOL 模型、正式文档和 Itemark；quad、F16、GTM、proto、PX4、fly_stick 与 Godot 可视化保留为独立子模块。修改任何目录前先读该目录最近的 `AGENTS.md`。
 
 | 路径 | 回答的问题 |
 | --- | --- |
@@ -30,7 +30,7 @@
 
 ## 依赖与命令
 
-根工作区使用根 `uv.lock` 和共享的根 `.venv`。quad、F16、eVTOL 是显式 workspace 成员；GTM 作为独立仓子模块使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.3.3`（见 [GTM 安装说明](models/fr_gtm/README.md)）。基础安装提供 core/std/docs；JAX、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
+根工作区使用根 `uv.lock` 和共享的根 `.venv`。eVTOL 是显式 workspace 成员；quad、F16、GTM 作为独立仓子模块，各自使用自己的锁文件和环境，依赖 PyPI 的 `fly-ruler>=0.3.3`（见 [quad](models/fr_quad/README.md)、[F16](models/fr_f16/README.md)、[GTM](models/fr_gtm/README.md) 安装说明）。基础安装提供 core/std/docs；JAX、模型按需安装，Graph 网页与 Python CLI 随 wheel 安装，Plot 网页随 wheel/sdist 分发。硬件 SDK 的本地来源不在默认解析图内，各自保留独立环境和 Cargo 工程。
 
 ```bash
 just setup        # 安装基础 Python 包与开发依赖
@@ -39,7 +39,7 @@ just setup-dev    # 共享包、模型、CPU JAX、工具与文档开发依赖
 just --list       # 查看日常命令及逐项说明
 ```
 
-按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 GTM/proto/fly_stick 的文档源码，先执行 `git submodule update --init models/fr_gtm packages/fly_ruler_proto packages/fly_stick`。
+按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 quad/F16/GTM/proto/fly_stick 的文档源码，先执行 `git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm packages/fly_ruler_proto packages/fly_stick`。
 
 ## 怎样修改或扩展
 

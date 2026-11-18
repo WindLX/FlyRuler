@@ -91,14 +91,14 @@ just setup
 
 命令以根 `justfile` 为准，随时用 `just --list` 查看当前可用入口。
 
-core/std、quad、F16、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；GTM 是独立仓子模块，依赖 PyPI 的 `fly-ruler>=0.3.0`，使用独立锁文件和虚拟环境；先 `git submodule update --init models/fr_gtm`，再进入 `models/fr_gtm` 按其 README 安装。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
+core/std、eVTOL 使用根 `uv.lock` 与共享根 `.venv`；quad、F16、GTM 是独立仓子模块，依赖官方 PyPI 的 `fly-ruler>=0.3.3`，各自使用独立锁文件和虚拟环境。先执行 `git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm`，再进入目标模型目录运行 `just setup`。根 `setup-dev`、`check-models/test-models` 不安装或验证这些独立模型。`setup-dev` 还安装 Graph、Plot 与 docs 各自锁文件所管理的前端和站点依赖；独立 SDK 环境仍由 `check-sdk`、`test-sdk` 对应的子模块 setup 建立。
 
 ### 选择可选能力
 
 需要模型或 JAX 时再显式追加 extras：
 
 ```bash
-uv sync --extra models                                   # fr_quad、fr_f16、fr_evtol
+uv sync --extra models                                   # 仅根工作区的 fr_evtol
 uv sync --extra jax --extra models                       # 需要同时装两项时全部写出
 uv sync --extra jax-cuda12                               # 有对应驱动的机器，替换 CPU JAX
 ```

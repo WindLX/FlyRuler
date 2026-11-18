@@ -13,8 +13,6 @@ members = [
     "fly-ruler",
     "fly-ruler-workspace",
     "fr-evtol",
-    "fr-f16",
-    "fr-quad",
 ]
 
 [[package]]
@@ -228,8 +226,6 @@ jax = [
 ]
 models = [
     { name = "fr-evtol" },
-    { name = "fr-f16" },
-    { name = "fr-quad" },
 ]
 
 [package.dev-dependencies]
@@ -247,8 +243,6 @@ requires-dist = [
     { name = "fly-ruler", editable = "packages/fly_ruler" },
     { name = "fly-ruler", extras = ["jax"], marker = "extra == 'jax'", editable = "packages/fly_ruler" },
     { name = "fr-evtol", marker = "extra == 'models'", editable = "models/fr_evtol" },
-    { name = "fr-f16", marker = "extra == 'models'", editable = "models/fr_f16" },
-    { name = "fr-quad", marker = "extra == 'models'", editable = "models/fr_quad" },
 ]
 provides-extras = ["jax", "models"]
 
@@ -296,114 +290,6 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.13.4" },
 ]
 provides-extras = ["jax", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy", specifier = ">=2.0.0" },
-    { name = "pytest", specifier = ">=9.0.2" },
-    { name = "ruff", specifier = ">=0.11.0" },
-]
-
-[[package]]
-name = "fr-f16"
-version = "0.1.0"
-source = { editable = "models/fr_f16" }
-dependencies = [
-    { name = "fly-ruler" },
-    { name = "numpy" },
-    { name = "pydantic" },
-    { name = "typer" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "fly-ruler", extra = ["jax"] },
-    { name = "jax" },
-]
-jax = [
-    { name = "fly-ruler", extra = ["jax"] },
-    { name = "jax" },
-]
-jax-cuda12 = [
-    { name = "fly-ruler", extra = ["jax-cuda12"] },
-]
-jax-cuda13 = [
-    { name = "fly-ruler", extra = ["jax-cuda13"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fly-ruler", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax"], marker = "extra == 'jax'", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax-cuda12"], marker = "extra == 'jax-cuda12'", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax-cuda13"], marker = "extra == 'jax-cuda13'", editable = "packages/fly_ruler" },
-    { name = "fr-f16", extras = ["jax"], marker = "extra == 'all'", editable = "models/fr_f16" },
-    { name = "jax", marker = "extra == 'jax'", specifier = ">=0.8.2" },
-    { name = "numpy" },
-    { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "typer", specifier = ">=0.25.1" },
-]
-provides-extras = ["jax", "jax-cuda12", "jax-cuda13", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy", specifier = ">=2.0.0" },
-    { name = "pytest", specifier = ">=9.0.2" },
-    { name = "ruff", specifier = ">=0.11.0" },
-]
-
-[[package]]
-name = "fr-quad"
-version = "0.1.0"
-source = { editable = "models/fr_quad" }
-dependencies = [
-    { name = "fly-ruler" },
-    { name = "numpy" },
-    { name = "pydantic" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "fly-ruler", extra = ["jax"] },
-    { name = "jax" },
-]
-jax = [
-    { name = "fly-ruler", extra = ["jax"] },
-    { name = "jax" },
-]
-jax-cuda12 = [
-    { name = "fly-ruler", extra = ["jax-cuda12"] },
-]
-jax-cuda13 = [
-    { name = "fly-ruler", extra = ["jax-cuda13"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fly-ruler", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax"], marker = "extra == 'jax'", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax-cuda12"], marker = "extra == 'jax-cuda12'", editable = "packages/fly_ruler" },
-    { name = "fly-ruler", extras = ["jax-cuda13"], marker = "extra == 'jax-cuda13'", editable = "packages/fly_ruler" },
-    { name = "fr-quad", extras = ["jax"], marker = "extra == 'all'", editable = "models/fr_quad" },
-    { name = "jax", marker = "extra == 'jax'", specifier = ">=0.8.2" },
-    { name = "numpy" },
-    { name = "pydantic", specifier = ">=2.13.4" },
-]
-provides-extras = ["jax", "jax-cuda12", "jax-cuda13", "all"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -16,3 +16,9 @@
 [submodule "models/fr_gtm"]
 	path = models/fr_gtm
 	url = git@github.com:WindLX/fr_gtm.git
+[submodule "fr_quad"]
+	path = models/fr_quad
+	url = git@github.com:WindLX/fr_quad.git
+[submodule "fr_f16"]
+	path = models/fr_f16
+	url = git@github.com:WindLX/fr_f16.git
