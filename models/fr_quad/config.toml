@@ -10,7 +10,7 @@
 # propulsion, mass or inertia value invalidates previously generated trim,
 # linearization and native-model artifacts.
 
-[uav_model]
+[mass]
 # Nominal rigid-body mass [kg].
 mass = 1.612868879
 
@@ -18,16 +18,12 @@ mass = 1.612868879
 # Entries are the actual algebraic matrix values; do not negate products of
 # inertia again when importing measurements from another convention.
 inertia = [
-  0.00937366, -0.00011772,  0.00007083,
- -0.00011772,  0.01175506, -0.00011032,
-  0.00007083, -0.00011032,  0.01753355
+  [0.00937366, -0.00011772, 0.00007083],
+  [-0.00011772, 0.01175506, -0.00011032],
+  [0.00007083, -0.00011032, 0.01753355],
 ]
 
-[fm_model]
-# Effective lumped body-drag coefficient [kg/m] used component-wise as
-# F_drag = -0.5 * drag_coefficient * v_air * abs(v_air).
-drag_coefficient = 0.073
-
+[motor]
 # Normalized actuator range and its affine nominal PWM range.  The mapping is
 # cmd=-1 -> 1000 and cmd=+1 -> 2000 before saturation.
 cmd_min = -1.0
@@ -54,8 +50,11 @@ pwm_to_rpm_table = [
 # Symmetric first-order motor time constant [s]:
 # d(rpm)/dt = (target_rpm-rpm)/motor_time_constant.
 motor_time_constant = 0.02
-# Common initial rotor state [rpm]; exactly 552 rad/s after conversion.
-initial_rpm = 5271.2117152035735
+
+[aero]
+# Effective lumped body-drag coefficient [kg/m] used component-wise as
+# F_drag = -0.5 * drag_coefficient * v_air * abs(v_air).
+drag_coefficient = 0.073
 
 # Static propeller calibration: mechanical RPM -> thrust per rotor [N].
 # Values outside the table are extrapolated, then nominal thrust is clipped to
@@ -126,11 +125,6 @@ normal_damping = 25.0
 rolling_resistance_coefficient = 0.8
 lateral_friction_coefficient = 0.8
 max_normal_force = 200.0
-
-[uncertainty]
-# Runtime relative perturbations are clipped to +/-this value.  For example,
-# +0.1 multiplies the corresponding nominal property by 1.1.
-relative_limit = 0.5
 
 [sensor_noise]
 # One-sigma scales multiplied by an externally supplied standardized sample.

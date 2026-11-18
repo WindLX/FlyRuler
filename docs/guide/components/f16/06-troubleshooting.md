@@ -14,7 +14,7 @@ F-16 模型的报错与数值问题按发生阶段分成三类：声明期、编
 
 | 现象 | 检查 |
 | --- | --- |
-| `ValueError("inertia must have shape (3, 3)")` | `F16PlantConstants.inertia` 必须给完整 3×3 |
+| 惯量形状校验报错 | `F16MassConfig.inertia` 必须给完整 3×3，形状错误由配置校验报告 |
 | `ValueError("inertia must contain finite values")` | 惯量里出现了 `nan` 或 `inf` |
 | `ValueError("inertia must be symmetric")` | 只写了上三角的一半，镜像分量要一致 |
 | `ValueError("inertia must be positive definite")` | 对角项或非对角项符号给反，正定校验不过 |
@@ -26,8 +26,8 @@ F-16 模型的报错与数值问题按发生阶段分成三类：声明期、编
 
 | 现象 | 检查 |
 | --- | --- |
-| `TypeError("expected top-level F-16 builder")` | `F16System.build("Root", cfg)` 返回的是 `ModelDeclaration`，把它交给 `compiler.prepare`，不要再次包成builder |
-| 配平或线性化抛缺少 CasADi | 这两步要求 `target=targets.casadi` 编译出的模型 |
+| `TypeError("expected top-level F-16 builder")` | `F16System.build("Root", cfg)` 返回的是 `ModelDeclaration`，把它交给 `fr.compiler.prepare`，不要再次包成builder |
+| 配平或线性化抛缺少 CasADi | 这两步要求 `target=fr.targets.casadi` 编译出的模型 |
 | 编译很慢或产物没更新 | 显式使用 `OperationContext(store=..., verbosity="detailed")` 查看缓存事件；未指定store时使用临时产物，没有固定的build缓存目录 |
 | JAX 后端跳过 | 未安装可选依赖或没配置 policy；`just setup jax` 在仓库根 |
 | 维度对不上 | `just example-inspect` 会打印 `x`、`u`、`y` 的路径与维度，先用它核对 |
@@ -36,12 +36,12 @@ F-16 模型的报错与数值问题按发生阶段分成三类：声明期、编
 
 | 现象 | 检查 |
 | --- | --- |
-| 状态很快变成 `nan` | 气动在零空速附近仍有定义，先看 `Root::tas` 与 `Root::qbar_pa` 是否已经掉到零或负值，再检查初值里的速度方向 |
+| 状态很快变成 `nan` | 气动在零空速附近仍有定义，先看 `Root.aero::tas` 与 `Root.aero::qbar_pa` effects 是否已经掉到零或负值，再检查初值里的速度方向 |
 | 前缘襟翼来回振荡 | `d_lef` 与 `lef` 的速率上限是 25°/s，控制器带宽过高时表现为极限环，先降指令速率再调曲线 |
 | 风与紊流没有效果 | `Root.wind.params::turbulence_level` 没超过 `1e-3` 的门控，或 `wind_speed` 仍是零 |
-| 取不到 `Root::ground_*` | 配置没有开 `enable_ground=True`，七条地面输出只在开启后存在 |
+| 取不到 `Root::ground_*` | 配置没有开 `enable_ground=True`，七条地面 effects只在开启后存在 |
 | 记录文件里某列全零 | 该通道的输入没给：`Root::d` 与 `Root::n` 缺省是零向量，不填就不会有扰动 |
-| 配平成功但轨迹仍漂 | 前缘襟翼的内部回路没同时约束，回读 `model.xdot.read(trim.x_dot_opt, by="path")` 看被约束通道的残差 |
+| 配平成功但轨迹仍漂 | 示例只配平作动器/LEF，不能据此判定整机悬停或平飞平衡；回读 `model.xdot.read(trim.x_dot_opt, by="path")` 看被约束通道的残差 |
 | 接地后弹跳或穿透 | 接触刚度与阻尼来自支腿数据，先确认初值的 `sink_rate_mps` 与 `altitude_agl_m` 合理，再把步长减半 |
 
 ## 需要更多信息时提供的信息
@@ -55,8 +55,8 @@ F-16 模型的报错与数值问题按发生阶段分成三类：声明期、编
 
 ## 这一章用到的 API
 
-- [`F16Config`、`F16PlantConstants`、`F16ControlLimits`](/api/f16/config)：声明期校验
-- [`compiler.prepare`、`compiler.compile`、`ModelSettings`](/api/core/compiler/index)：编译期配置
+- [整机配置](/api/f16/config)与[局部配置](/api/f16/components/index)：声明期校验
+- [`fr.compiler.prepare`、`fr.compiler.compile`、`ModelSettings`](/api/core/compiler/index)：编译期配置
 - [`model.xdot`、`model.y`](/api/core/runtime/index)：运行期回读
 
 ## 相关页面

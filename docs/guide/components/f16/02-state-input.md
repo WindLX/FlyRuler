@@ -5,13 +5,16 @@
 ## 最小可运行
 
 ```python
-x = build_initial_state(model, cfg)
+from fr_f16 import F16InitialCondition
+
+initial = F16InitialCondition(euler=(0.05, 0.02, 0.1))
+x = build_initial_state(model, cfg, initial=initial)
 xd = model.xd.build()
-u = build_input(model, cfg.initial.control)
+u = build_input(model, initial.control)
 p = model.p.default()
 ```
 
-`build_initial_state` 按完整路径逐项填入配置里的初值，`build_input` 把控制、Dryden 白噪声与传感器噪声拼成 `u/d/n` 三段。完整脚本见 `models/fr_f16/examples/simulate.py`。
+`build_initial_state` 按完整路径逐项填入主机物理初值，`build_input` 把控制、Dryden 白噪声与传感器噪声拼成 `u/d/n` 三段。完整脚本见 `models/fr_f16/examples/simulate.py`。
 
 ## 27 元状态
 
@@ -41,7 +44,7 @@ p = model.p.default()
 
 | 路径 | 维度 | 内容 |
 | --- | --- | --- |
-| `Root::u` | 4 | `[thrust_N, elevator_rad, aileron_rad, rudder_rad]`，缺省取 `cfg.initial.control` |
+| `Root::u` | 4 | `[thrust_N, elevator_rad, aileron_rad, rudder_rad]`，缺省取 `F16InitialCondition().control` |
 | `Root::d` | 4 | Dryden 白噪声 `[nu, nv, nw, np]`，缺省为零 |
 | `Root::n` | 23 | 标准化传感器噪声，顺序与 `F16SensorNoiseConfig.flat_std()` 一致，缺省为零 |
 
@@ -50,7 +53,7 @@ p = model.p.default()
 ```python
 u_gust = build_input(
     model,
-    cfg.initial.control,
+    initial.control,
     dryden_noise=[0.4, -0.2, 0.3, -0.1],
     sensor_noise=[0.0] * 23,
 )
@@ -58,7 +61,7 @@ u_gust = build_input(
 
 ## 运行时参数
 
-`model.p` 暴露 9 条路径、19 个数值，都用相对增量表示，全部裁剪在 `F16UncertaintyConfig.relative_limit` 之内（默认 0.5）：
+`model.p` 在无地面模型中暴露 9 条路径、19 个数值。质量、惯量、系数与推力用相对增量，分别按 `cfg.mass`、`cfg.aero`、`cfg.propulsion` 的 `relative_limit` 裁剪（默认 0.5）；风参数使用表中物理单位：
 
 | 路径 | 维度 | 单位 | 作用 |
 | --- | --- | --- | --- |
@@ -83,21 +86,36 @@ parameters["Root.wind.params::wind_direction"] = np.array([np.deg2rad(35.0)])
 p_windy = model.p.build(parameters)
 ```
 
+## 嵌套实例与后端原生数组
+
+`build_initial_state` 接收定长、有限的 SI 主机数值，返回模型后端原生数组；初始作动器状态与 `initial.control` 一致，LEF 按指定飞行条件调度。`build_input` 不采样、不裁剪、不转 NumPy，可用于 JAX `jit/vmap` 和 CasADi SX/MX。可微初态直接用 `model.x.build`；主机初值入口不用于 tracing。
+
+```python
+from fr_f16 import F16Paths
+
+paths = F16Paths(root="Root.aircraft", io_root="Root")
+x = build_initial_state(model, cfg, initial=initial, paths=paths)
+u = build_input(model, initial.control, paths=paths)
+```
+
+父系统需转接同名的 `u/d/n/y/clean_y`，以及需要公开的 `moment_aero/control_actual` 查询输出。状态始终属于物理实例，公开输入输出可由父系统拥有；初始化保留父系统其他状态默认值。`F16Paths` 不缓存 SDK 偏移或状态维数。独立模型的四元数存储 4 维、导数切空间 3 维，所以 `n_x=27`、`n_xdot=26`。
+
 ## 边界与常见坑
 
 | 情况 | 说明 |
 | --- | --- |
 | 直接改数组 | `p` 是扁平的默认向量，按路径覆盖后要用 `model.p.build` 写回，编译器才能按布局解释 |
 | 路径写法 | 参数与控制都用完整路径，`Root.wind.params::` 前缀不能省；路径写错时 `read`/`build` 会直接报错 |
-| 单位 | 控制里的舵面是弧度、推力是牛顿；`control_actual_deg` 这类输出才用度 |
+| 单位 | 控制里的舵面是弧度、推力是牛顿；需要度数时在主机边界显式转换 |
 | 欧拉角与四元数 | `F16InitialCondition.euler` 便于人工编辑，编译后的状态存 `quat`，两者不要混用 |
 | 概率分布 | `Root::d` 与 `Root::n` 是标准化样本，采样方式、零偏与相关性由调用方负责 |
 | 不确定度上界 | `relative_limit` 默认 0.5，写成更大的值不会放宽裁剪，块内仍按配置上界截断 |
 
 ## 这一章用到的 API
 
-- [`build_initial_state`、`build_input`、`build_ground_initial_state`](/api/f16/system)：状态与输入构造
-- [`F16InitialCondition`、`F16UncertaintyConfig`、`F16SensorNoiseConfig`](/api/f16/config)：初值与扰动配置
+- [`build_initial_state`、`build_input`、`build_ground_initial_state`](/api/f16/init)：状态与输入构造
+- [初值与输入](/api/f16/init)：`F16InitialCondition` 与原生输入打包
+- [局部配置](/api/f16/components/index)：各物理模块的配置
 - [`model.x`、`model.u`、`model.p`](/api/core/runtime/index)：变量视图与读写
 
 ## 相关页面

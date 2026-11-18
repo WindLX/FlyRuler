@@ -16,8 +16,8 @@
 
 from pathlib import Path
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 
@@ -28,13 +28,13 @@ def main() -> None:
     """求部分悬停配平，并在配平点线性化得到状态空间矩阵。"""
     # 配平与线性化需要求解器，因此显式选择 CasADi 后端。
     cfg = load_config(Path(__file__).resolve().parent.parent / "config.toml")
-    model = runtime.bind(
-        compiler.compile(
-            compiler.prepare(
+    model = fr.runtime.bind(
+        fr.compiler.compile(
+            fr.compiler.prepare(
                 QuadSystem.build("Root", cfg),
-                settings=ModelSettings(integrator="rk4", dt=0.01),
+                settings=fr.ModelSettings(integrator="rk4", dt=0.01),
             ),
-            target=targets.casadi,
+            target=fr.targets.casadi,
         )
     )
     # 把参数默认值读成完整路径到一维数组的映射，便于后续按名字覆盖与回读。
@@ -56,20 +56,24 @@ def main() -> None:
     # #region 05-analysis-1
     # 悬停时四个旋翼均分重量，先从参数取重力加速度再算单旋翼所需推力。
     g0 = float(np.asarray(params["Root.gravity::g0"]).reshape(-1)[0])
-    hover_thrust = cfg.mass * g0 / 4.0
+    hover_thrust = cfg.mass.mass * g0 / 4.0
     # 用推力到转速的表格反查所需转速；断点按升序存储，np.interp 按单调插值处理。
     hover_rpm = float(
         np.interp(
             hover_thrust,
-            cfg.rpm_to_thrust_table,
-            cfg.rpm_to_thrust_breakpoints,
+            cfg.aero.rpm_to_thrust_table,
+            cfg.aero.rpm_to_thrust_breakpoints,
         )
     )
     # 再用转速到 PWM 的表格反查 PWM，并仿射归一化到 [-1, 1] 的指令区间。
     hover_pwm = float(
-        np.interp(hover_rpm, cfg.pwm_to_rpm_table, cfg.pwm_to_rpm_breakpoints)
+        np.interp(
+            hover_rpm, cfg.motor.pwm_to_rpm_table, cfg.motor.pwm_to_rpm_breakpoints
+        )
     )
-    hover_command = (hover_pwm - cfg.pwm_min) / (cfg.pwm_max - cfg.pwm_min) * 2.0 - 1.0
+    hover_command = (hover_pwm - cfg.motor.pwm_min) / (
+        cfg.motor.pwm_max - cfg.motor.pwm_min
+    ) * 2.0 - 1.0
     # #endregion 05-analysis-1
     # 配平固定刚体的位置、速度、姿态与角速度；四元数用 scalar-first 单位元。
     state: dict[str, float | np.ndarray | None] = {
@@ -127,7 +131,7 @@ def main() -> None:
 
     # #region 05-analysis-3
     # 工作点直接取自配平结果；x_keys、u_keys、y_keys 选取关注的子集，
-    # 四元数等 SO3 通道在输出中会展开为切空间分量。
+    # 这里选取 10 维状态和完整 19 维无噪声反馈，状态子集不含四元数。
     linear = LinearizationSolver(
         model,
         LinearizationSpec(
@@ -145,7 +149,7 @@ def main() -> None:
                 "Root.rotor::motor_rpms",
             ],
             u_keys=["Root::motor_cmds"],
-            y_keys=["Root::vel_body", "Root::omega_body", "Root::rpm"],
+            y_keys=["Root::clean_y"],
         ),
     ).solve()
     print(f"A={linear.A.shape}, B={linear.B.shape}")

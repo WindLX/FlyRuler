@@ -11,11 +11,11 @@
 | 组装整机系统 | `QuadSystem` | [01 组装与配置](/guide/components/quad/01-build) |
 | 从 TOML 读标定表与机体参数 | `load_config`、`QuadRotorConfig` | [01 组装与配置](/guide/components/quad/01-build) |
 | 构造水平静止初值 | `build_initial_state` | [02 初值、输入与参数](/guide/components/quad/02-state-input) |
-| 给归一化指令、风与噪声 | `Root::motor_cmds`、`Root::wind_ned`、`Root::sensor_noise` | [02 初值、输入与参数](/guide/components/quad/02-state-input) |
-| 推进并按要求记录 | `model.discrete_fn`、`Recorder` | [03 推进与记录](/guide/components/quad/03-simulate) |
+| 给归一化指令、风与噪声 | `build_input`、`QuadPaths` | [02 初值、输入与参数](/guide/components/quad/02-state-input) |
+| 推进、读取物理反馈并记录 | `model.discrete_fn`、`read_observation`、`Recorder` | [03 推进与记录](/guide/components/quad/03-simulate) |
 | 开四点多点地面接触 | `GroundContact`、`GroundContactConfig` | [04 地面、风与扰动](/guide/components/quad/04-scenarios) |
-| 给质量、推力与阻力加运行时不确定度 | `MassProperties`、`UncertaintyConfig` | [04 地面、风与扰动](/guide/components/quad/04-scenarios) |
-| 悬停配平与线性化 | `TrimSolver`、`LinearizationSolver` | [05 配平、线性化与后端对比](/guide/components/quad/05-analysis) |
+| 给质量、推力与阻力加运行时不确定度 | `MassConfig`、`RotorLoadsConfig` | [04 地面、风与扰动](/guide/components/quad/04-scenarios) |
+| 电机部分配平与线性化 | `TrimSolver`、`LinearizationSolver` | [05 配平、线性化与后端对比](/guide/components/quad/05-analysis) |
 | 跨后端对比与产物检查 | `backend_compare.py`、`inspect_model.py` | [05 配平、线性化与后端对比](/guide/components/quad/05-analysis) |
 
 刚体方程、重力与地面接触的实现来自 std，模型包提供布局、标定表与默认配置。飞行控制、导航与状态估计不在模型包内；遇到不符合预期的数值先看[排障](/guide/components/quad/06-troubleshooting)。
@@ -40,7 +40,7 @@
 | [02 初值、输入与参数](/guide/components/quad/02-state-input) | 初值怎么造，三个根输入与运行时参数怎么给 |
 | [03 推进与记录](/guide/components/quad/03-simulate) | 一步怎么推，输出怎么按路径读回，记录怎么落盘 |
 | [04 地面、风与扰动](/guide/components/quad/04-scenarios) | 起降与自由落体、风与不确定度、常见扰动场景 |
-| [05 配平、线性化与后端对比](/guide/components/quad/05-analysis) | 悬停配平、A/B/C/D 与三个后端的差异 |
+| [05 配平、线性化与后端对比](/guide/components/quad/05-analysis) | 电机稳态、A/B/C/D 与三个后端的差异 |
 | [06 排障](/guide/components/quad/06-troubleshooting) | 现象到原因的对照与自查顺序 |
 
 ## 相关页面

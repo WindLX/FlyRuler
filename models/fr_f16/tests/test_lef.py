@@ -4,9 +4,9 @@ import fly_ruler_core as fr
 import numpy as np
 import pytest
 
-from fr_f16 import F16Config, F16System
-from fr_f16.blocks import LeadingEdgeFlap
-from fr_f16.system import initial_lef
+from fr_f16 import F16AtmosphereModel, F16Config, F16System
+from fr_f16.components.airdata import initial_lef
+from fr_f16.components.lef import LeadingEdgeFlap
 
 
 def test_system_declares_its_configuration() -> None:
@@ -14,13 +14,13 @@ def test_system_declares_its_configuration() -> None:
 
 
 @pytest.mark.parametrize("atmosphere", ["pyf16", "atmos76"])
-def test_initial_lef_is_a_dynamic_equilibrium(atmosphere: str) -> None:
-    cfg = F16Config.model_validate({"atmosphere": atmosphere})
+def test_initial_lef_is_a_dynamic_equilibrium(atmosphere: F16AtmosphereModel) -> None:
+    cfg = F16Config.default(atmosphere=atmosphere)
 
     @fr.system
     def Plant() -> None:
         data = fr.input("data", (3,))
-        lef = LeadingEdgeFlap("lef", cfg)
+        lef = LeadingEdgeFlap("lef", cfg.lef)
         data[:1] >> lef.altitude
         data[1:2] >> lef.velocity
         data[2:] >> lef.alpha
@@ -39,7 +39,7 @@ def test_initial_lef_is_a_dynamic_equilibrium(atmosphere: str) -> None:
         (10668.0, 180.0, np.deg2rad(10.0)),
         (20000.0, 210.0, np.deg2rad(15.0)),
     ):
-        initial = initial_lef(altitude, speed, alpha, cfg.atmosphere)
+        initial = initial_lef(altitude, speed, alpha, cfg.lef.atmosphere)
         x = model.x.build(
             {
                 "Root.lef::lef": [initial],

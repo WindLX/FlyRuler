@@ -8,25 +8,22 @@
 from __future__ import annotations
 
 import fly_ruler_core as fr
-import numpy as np
-from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_std.blocks.physics import (
     ConstantGravity,
     ConstantGravityConfig,
     GroundContact,
     RigidBody6DOFConfig,
     RigidBody6DOFQuaternion,
-    solve_static_ground_pose,
 )
 
-from fr_quad.blocks import (
-    ExternalWind,
-    MassProperties,
-    QuadRotorAerodynamics,
-    QuadRotorMotor,
-    QuadSensor,
-)
-from fr_quad.config import QuadRotorConfig
+from .components.mass import MassProperties
+from .components.rotor import QuadRotorAerodynamics, QuadRotorMotor
+from .components.sensor import QuadSensor
+from .components.wind import ExternalWind
+from .config import QuadRotorConfig
+from .layout import Y_DIM
+
+__all__ = ["QuadSystem"]
 
 _DEFAULT_CONFIG = QuadRotorConfig()
 
@@ -59,13 +56,13 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
     )
     sensor_noise = fr.input(
         "sensor_noise",
-        (19,),
+        (Y_DIM,),
         description="Standardized noise for the fixed 19-channel sensor layout",
     )
 
     # Instantiate each physical subsystem once.  Runtime uncertainty lives in
     # block parameters; nominal configuration remains compile-time data.
-    mass = MassProperties("mass", cfg)
+    mass = MassProperties("mass", cfg.mass)
     rb = RigidBody6DOFQuaternion(
         "rb",
         cfg=RigidBody6DOFConfig(
@@ -73,14 +70,14 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
             enable_geodetic_output=False,
         ),
     )
-    rotor = QuadRotorMotor("rotor", cfg)
-    aero = QuadRotorAerodynamics("aero", cfg)
+    rotor = QuadRotorMotor("rotor", cfg.motor)
+    aero = QuadRotorAerodynamics("aero", cfg.aero)
     gravity = ConstantGravity(
         "gravity",
         ConstantGravityConfig(
             g0=9.80665,
             enable_external_mass=True,
-            mass=[cfg.mass],
+            mass=[cfg.mass.mass],
         ),
     )
     wind = ExternalWind("wind")
@@ -131,104 +128,48 @@ def QuadSystem(cfg: QuadRotorConfig = _DEFAULT_CONFIG) -> None:
     rotor.motor_rpms_out >> sensor.rpm
     sensor_noise >> sensor.noise
 
-    fr.export(
-        pos_ned=rb.pos_ned_out,
-        vel_body=rb.vel_body_out,
-        vel_ned=rb.velocity_ned,
-        quat=rb.quat_out,
-        omega_body=rb.omega_body_out,
-        euler=rb.euler_angles,
-        rpm=rotor.motor_rpms_out,
-        specific_force_body=specific_force_body,
-        mass=mass.mass,
-        inertia=mass.inertia,
-        wind_body=wind.wind_body,
-        air_velocity_body=air_velocity_body,
-        ground_force_body=ground.force_body,
-        ground_moment_body=ground.moment_body,
-        ground_penetrations=ground.penetrations,
-        ground_normal_forces=ground.normal_forces,
-        ground_longitudinal_forces=ground.longitudinal_forces,
-        ground_lateral_forces=ground.lateral_forces,
-        ground_contact_count=ground.contact_count,
-        clean_y=sensor.clean_y,
-        y=sensor.measurement,
+    # 反馈保留物理测量；状态从 x 读取，独立诊断按其所有者进入 effects。
+    fr.export(clean_y=sensor.clean_y, y=sensor.measurement)
+    fr.effect("mass", mass.mass, unit="kg", description="运行时质量")
+    fr.effect("inertia", mass.inertia, unit="kg*m^2", description="运行时 FRD 惯量")
+    fr.effect("wind_body", wind.wind_body, unit="m/s", description="FRD 风速")
+    fr.effect(
+        "air_velocity_body",
+        air_velocity_body,
+        unit="m/s",
+        description="FRD 空气相对速度",
     )
-
-
-def build_initial_state(
-    model: RuntimeInstance,
-    cfg: QuadRotorConfig = _DEFAULT_CONFIG,
-    *,
-    altitude_agl_m: float = 0.0,
-    motor_rpm: float | None = None,
-) -> np.ndarray:
-    """在指定离地高度构造水平静止的初始状态。
-
-    Args:
-        model: 编译后的 `QuadSystem`，其完整变量路径用于组装状态。
-        cfg: 编译 `model` 时使用的配置。
-        altitude_agl_m: 最低配置接触点到地面的间隙，m，必须非负；取 0 时接触点
-            位于静态弹簧预压位置，而不是重心高度为零。
-        motor_rpm: 可选的四旋翼统一初始转速，rpm；`None` 使用配置的标称近似
-            悬停转速，取 0 适合落震试验。
-
-    Returns:
-        `np.ndarray` 初始状态向量，四元数为 scalar-first 单位四元数。
-
-    Raises:
-        ValueError: `altitude_agl_m` 为负时抛出。
-
-    Note:
-        在启用接触且间隙为零时，重心会因静态弹簧压缩 `mg/(N*k)` 下移，使四个
-        接触点只在 `motor_rpm=0` 时平衡标称重力。非零初始转速会额外产生升力，
-        因此不是地面平衡态。
-
-    Examples:
-        ```python
-        from fly_ruler_core import ModelSettings, artifacts, compiler, targets
-
-        from fr_quad import QuadSystem, build_initial_state, load_config
-
-        cfg = load_config("models/fr_quad/config.toml")
-        ir = QuadSystem.build("Root", cfg)
-        settings = ModelSettings(integrator="rk4", dt=0.01)
-        program = compiler.prepare(ir, settings=settings)
-        model = runtime.bind(compiler.compile(program, target=targets.casadi))
-        x0 = build_initial_state(model, cfg, altitude_agl_m=1.0)
-        ```
-    """
-
-    if altitude_agl_m < 0.0:
-        raise ValueError("altitude_agl_m must be nonnegative")
-    if cfg.ground.enabled:
-        position_down, roll, pitch = solve_static_ground_pose(
-            cfg.ground, cfg.mass * 9.80665
-        )
-        position_down -= altitude_agl_m
-    else:
-        position_down = -altitude_agl_m
-        roll = 0.0
-        pitch = 0.0
-    roll_half = 0.5 * roll
-    pitch_half = 0.5 * pitch
-    quat = np.array(
-        [
-            np.cos(roll_half) * np.cos(pitch_half),
-            np.sin(roll_half) * np.cos(pitch_half),
-            np.cos(roll_half) * np.sin(pitch_half),
-            -np.sin(roll_half) * np.sin(pitch_half),
-        ]
+    fr.effect(
+        "ground_force_body", ground.force_body, unit="N", description="FRD 地面合力"
     )
-    initial_rpm = cfg.initial_rpm if motor_rpm is None else motor_rpm
-    return model.to_numpy(
-        model.x.build(
-            {
-                "Root.rb::pos_ned": np.array([0.0, 0.0, position_down]),
-                "Root.rb::vel_body": np.zeros(3),
-                "Root.rb::quat": quat,
-                "Root.rb::omega_body": np.zeros(3),
-                "Root.rotor::motor_rpms": np.full(4, initial_rpm, dtype=np.float64),
-            }
-        )
-    ).reshape(-1)
+    fr.effect(
+        "ground_moment_body",
+        ground.moment_body,
+        unit="N*m",
+        description="FRD 地面合力矩",
+    )
+    fr.effect(
+        "ground_penetrations",
+        ground.penetrations,
+        unit="m",
+        description="四接触点穿透量",
+    )
+    fr.effect(
+        "ground_normal_forces",
+        ground.normal_forces,
+        unit="N",
+        description="四接触点法向力",
+    )
+    fr.effect(
+        "ground_longitudinal_forces",
+        ground.longitudinal_forces,
+        unit="N",
+        description="四接触点纵向摩擦力",
+    )
+    fr.effect(
+        "ground_lateral_forces",
+        ground.lateral_forces,
+        unit="N",
+        description="四接触点横向摩擦力",
+    )
+    fr.effect("ground_contact_count", ground.contact_count, description="接触点数")

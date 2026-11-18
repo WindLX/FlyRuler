@@ -11,7 +11,7 @@ cfg = F16Config.default(enable_ground=True)
 builder = F16System.build("Root", cfg)
 ```
 
-接触几何来自 JSBSim 的 F-16A 机轮与支柱数据，前轮与左右主轮共三个接触点。静支撑载荷由全机重量与接触点几何反解，`max_normal_force` 取该载荷的十倍；滚动阻力系数 0.02，侧向摩擦系数 0.5。跑道高度由 `F16WindConfig.runway_altitude` 描述。
+接触几何来自 JSBSim 的 F-16A 机轮与支柱数据，前轮与左右主轮共三个接触点。静支撑载荷由全机重量与接触点几何反解，`max_normal_force` 取该载荷的十倍；滚动阻力系数 0.02，侧向摩擦系数 0.5。跑道高度由 `F16WindConfig.runway_altitude` 描述风切变参考；实际接触平面由 `cfg.ground.ground_down` 描述。
 
 跑道相对初值由 `build_ground_initial_state` 构造：
 
@@ -38,11 +38,11 @@ parameters["Root.wind.params::turbulence_level"] = np.array([3.0])
 dryden_p = model.p.build(parameters)
 
 dryden_u = build_input(
-    model, cfg.initial.control, dryden_noise=np.array([0.4, -0.2, 0.3, -0.1])
+    model, initial.control, dryden_noise=np.array([0.4, -0.2, 0.3, -0.1])
 )
 ```
 
-`turbulence_level` 大于 `1e-3` 时白噪声透传，否则系统送零，输出里的 `wind_gust` 与 `wind_omega` 也随之归零。Dryden 的空速取机体系速度模长，因此风子系统不会通过气动通道形成代数反馈环。
+`turbulence_level` 大于 `1e-3` 时白噪声透传，否则系统送零，effects 中 `Root.wind::gust` 与 `Root.wind::omega` 也随之归零。Dryden 的空速取机体系速度模长，因此风子系统不会通过气动通道形成代数反馈环。
 
 | 字段                | 默认值   | 说明                 |
 | ------------------- | -------- | -------------------- |
@@ -71,13 +71,13 @@ dryden_u = build_input(
 
 ```python
 sensor_u = build_input(
-    model, cfg.initial.control, sensor_noise=np.linspace(-1.0, 1.0, 23)
+    model, initial.control, sensor_noise=np.linspace(-1.0, 1.0, 23)
 )
 ```
 
 ## 参数不确定度
 
-四个不确定度参数都用相对增量缩放标称量，并在块内裁剪到 `F16UncertaintyConfig.relative_limit`（默认 0.5）：`mass_unc`、`inertia_unc`、`coefficient_unc` 与 `thrust_unc`。惯量的镜像分量共享同一扰动，因此 FRD 惯量张量保持对称。
+四个不确定度参数都用相对增量缩放标称量，并在块内裁剪到 局部配置的 `relative_limit`（默认 0.5）：`mass_unc`、`inertia_unc`、`coefficient_unc` 与 `thrust_unc`。惯量的镜像分量共享同一扰动，因此 FRD 惯量张量保持对称。
 
 ```python
 parameters = model.p.read(nominal_p, by="path")
@@ -94,7 +94,7 @@ uncertain_p = model.p.build(parameters)
 
 | 情况 | 说明 |
 | --- | --- |
-| 没打开地面就取地面输出 | 七条 `Root::ground_*` 只在 `enable_ground=True` 的配置里存在 |
+| 没打开地面就取地面输出 | 七条 `Root::ground_*` effects 只在 `enable_ground=True` 的配置里存在 |
 | 地面初值为负 | 三个标量参数都会校验，非有限或负值直接抛 `ValueError` |
 | 风没有效果 | `wind_speed` 与 `turbulence_level` 都是零，或紊流强度没超过 `1e-3` 的门控 |
 | 风向单位 | `wind_direction` 是弧度；示例里用 `np.deg2rad` 从度数换算 |
@@ -103,8 +103,8 @@ uncertain_p = model.p.build(parameters)
 
 ## 这一章用到的 API
 
-- [`build_ground_initial_state`](/api/f16/system)：跑道相对初值
-- [`F16WindConfig`、`F16SensorNoiseConfig`、`F16UncertaintyConfig`](/api/f16/config)：三类扰动配置
+- [`build_ground_initial_state`](/api/f16/init)：跑道相对初值
+- [局部物理配置](/api/f16/components/index)：风、传感器与载荷扰动
 - [`GroundContact`、`GroundContactPoint`](/api/std/blocks/physics/index)：地面接触块
 - [`DrydenTurbulence`、`SteadyWind`、`WindShear`](/api/std/blocks/wind/index)：风与紊流块
 

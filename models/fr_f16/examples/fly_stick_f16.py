@@ -13,7 +13,7 @@
 
 设备与观察点：默认 profile 是 T16000M，需要一台被 Linux 识别为
 /dev/input 事件的侧杆；推拉杆控制俯仰、左右压杆控制滚转、扭杆控制偏航，
-扳机切换起落架，油门轴缺失时推力保持 cfg.initial.control[0]。终端每秒
+扳机切换起落架，油门轴缺失时推力保持 F16InitialCondition().control[0]。终端每秒
 打印一行 t、rt、tas、mach 与当前指令，rt 接近 1.00x 表示实时循环跟得上。
 连接 Proto 时会打印 aircraft_uuid，扳机翻转起落架还会发送 gear_down 与
 gear_up 事件。用 Ctrl+C 退出，未加 --no-save 时结果写进
@@ -36,9 +36,9 @@ from pathlib import Path
 from types import FrameType
 from typing import Annotated, Any, cast
 
+import fly_ruler_core as fr
 import numpy as np
 import typer
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core.runtime import NumpyArray
 from fly_ruler_std.runtime.loop import (
     LoopTask,
@@ -48,7 +48,13 @@ from fly_ruler_std.runtime.loop import (
 )
 from fly_ruler_std.runtime.record import Recorder
 
-from fr_f16 import F16Config, F16System, build_initial_state, build_input
+from fr_f16 import (
+    F16Config,
+    F16InitialCondition,
+    F16System,
+    build_initial_state,
+    build_input,
+)
 
 # WGS84 赤道半径，用于把 NED 位移换算成经纬度增量。
 EARTH_RADIUS_M = 6_378_137.0
@@ -116,7 +122,7 @@ def map_stick_to_command(
 ) -> np.ndarray:
     """把归一化手柄轴映射为 F-16 控制向量。"""
 
-    limits = cfg.limits
+    limits = cfg.actuator
     # 默认取反：手柄轴正方向与舵面正方向相反，可用 --invert-* 纠正。
     roll = axes.roll if invert_roll else -axes.roll
     pitch = axes.pitch if invert_pitch else -axes.pitch
@@ -127,7 +133,7 @@ def map_stick_to_command(
     if axes.throttle is not None:
         throttle_axis = axes.throttle if invert_throttle else -axes.throttle
         throttle = float(np.clip((throttle_axis + 1.0) * 0.5, 0.0, 1.0))
-    thrust = cfg.initial.control[0]
+    thrust = F16InitialCondition().control[0]
     if throttle is not None:
         thrust = limits.thrust_cmd_limit_bottom + throttle * (
             limits.thrust_cmd_limit_top - limits.thrust_cmd_limit_bottom
@@ -198,7 +204,7 @@ def _flight_path_angles(vel_ned: np.ndarray) -> tuple[float, float]:
     return gamma, chi
 
 
-# 把输出字典翻译成 Proto 飞机状态，并补齐派生量。
+# 把状态、反馈与诊断字典翻译成 Proto 飞机状态，并补齐派生量。
 def build_proto_state(
     proto: Any,
     output: dict[str, Any],
@@ -207,27 +213,31 @@ def build_proto_state(
     origin_lat_deg: float,
     origin_lon_deg: float,
 ) -> Any:
-    pos_ned = np.asarray(output["Root::pos_ned"], dtype=float).reshape(3)
-    vel_body = np.asarray(output["Root::vel_body"], dtype=float).reshape(3)
-    vel_ned = np.asarray(output["Root::vel_ned"], dtype=float).reshape(3)
-    quat = np.asarray(output["Root::quat"], dtype=float).reshape(4)
-    omega = np.asarray(output["Root::omega_body"], dtype=float).reshape(3)
+    pos_ned = np.asarray(output["Root.eom::pos_ned"], dtype=float).reshape(3)
+    vel_body = np.asarray(output["Root.eom::vel_body"], dtype=float).reshape(3)
+    vel_ned = np.asarray(output["Root::clean_y"][3:6], dtype=float).reshape(3)
+    quat = np.asarray(output["Root.eom::quat"], dtype=float).reshape(4)
+    omega = np.asarray(output["Root.eom::omega_body"], dtype=float).reshape(3)
     control = np.asarray(output["Root::control_actual"], dtype=float).reshape(4)
-    alpha = float(np.asarray(output["Root::alpha"], dtype=float).reshape(-1)[0])
-    beta = float(np.asarray(output["Root::beta"], dtype=float).reshape(-1)[0])
-    tas = float(np.asarray(output["Root::tas"], dtype=float).reshape(-1)[0])
-    mach = float(np.asarray(output["Root::mach"], dtype=float).reshape(-1)[0])
-    qbar_pa = float(np.asarray(output["Root::qbar_pa"], dtype=float).reshape(-1)[0])
-    d_lef = float(np.asarray(output["Root::d_lef"], dtype=float).reshape(-1)[0])
+    alpha = float(np.asarray(output["Root.aero::alpha"], dtype=float).reshape(-1)[0])
+    beta = float(np.asarray(output["Root.aero::beta"], dtype=float).reshape(-1)[0])
+    tas = float(np.asarray(output["Root.aero::tas"], dtype=float).reshape(-1)[0])
+    mach = float(np.asarray(output["Root.aero::mach"], dtype=float).reshape(-1)[0])
+    qbar_pa = float(
+        np.asarray(output["Root.aero::qbar_pa"], dtype=float).reshape(-1)[0]
+    )
+    d_lef = float(np.asarray(output["Root.lef::lef"], dtype=float).reshape(-1)[0])
     # Proto 需要经纬高，模型内部只维护 NED 位置。
     lat, lon, altitude = _ned_to_geodetic(
         pos_ned, origin_lat_deg=origin_lat_deg, origin_lon_deg=origin_lon_deg
     )
     gamma, chi = _flight_path_angles(vel_ned)
-    thrust_span = cfg.limits.thrust_cmd_limit_top - cfg.limits.thrust_cmd_limit_bottom
+    thrust_span = (
+        cfg.actuator.thrust_cmd_limit_top - cfg.actuator.thrust_cmd_limit_bottom
+    )
     throttle_ratio = float(
         np.clip(
-            (float(control[0]) - cfg.limits.thrust_cmd_limit_bottom) / thrust_span,
+            (float(control[0]) - cfg.actuator.thrust_cmd_limit_bottom) / thrust_span,
             0.0,
             1.0,
         )
@@ -287,30 +297,32 @@ def compile_model(
     # native 分支打印编译耗时。
     if backend == "native":
         print(f"compiling F-16 native target (dt={dt:.6g}, integrator={integrator})...")
-        program = compiler.prepare(
-            builder, settings=ModelSettings(integrator=integrator, dt=dt)
+        program = fr.compiler.prepare(
+            builder, settings=fr.ModelSettings(integrator=integrator, dt=dt)
         )
         started = time.monotonic()
-        native = runtime.bind(compiler.compile(program, target=targets.NativeTarget()))
+        native = fr.runtime.bind(
+            fr.compiler.compile(program, target=fr.targets.NativeTarget())
+        )
         elapsed = time.monotonic() - started
         print(f"native module ready in {elapsed:.2f}s")
         return native
 
     # 其余后端直接给出 Python 运行时对象。
     print(f"compiling F-16 with {backend} backend (Python runtime)...")
-    compiler_settings = ModelSettings(integrator=integrator, dt=dt)
+    compiler_settings = fr.ModelSettings(integrator=integrator, dt=dt)
     if backend == "numpy":
-        return runtime.bind(
-            compiler.compile(
-                compiler.prepare(builder, settings=compiler_settings),
-                target=targets.numpy,
+        return fr.runtime.bind(
+            fr.compiler.compile(
+                fr.compiler.prepare(builder, settings=compiler_settings),
+                target=fr.targets.numpy,
             )
         )
     if backend == "casadi":
-        return runtime.bind(
-            compiler.compile(
-                compiler.prepare(builder, settings=compiler_settings),
-                target=targets.casadi,
+        return fr.runtime.bind(
+            fr.compiler.compile(
+                fr.compiler.prepare(builder, settings=compiler_settings),
+                target=fr.targets.casadi,
             )
         )
     raise ValueError(f"unsupported backend: {backend}")
@@ -381,11 +393,15 @@ async def main_async(args: Options) -> int:
     x = build_initial_state(model, cfg)
     xd = model.xd.build()
     p = model.p.default()
-    command = np.asarray(cfg.initial.control, dtype=float)
+    command = np.asarray(F16InitialCondition().control, dtype=float)
     u = build_input(model, command)
     # 先算一次稳态输出，用于 Proto 初值与记录清零。
-    _, _, y0, _ = model.continuous_fn(0.0, x, xd, u, p)
-    output = model.y.read(np.asarray(y0, dtype=float), by="path")
+    _, _, y0, effects0 = model.continuous_fn(0.0, x, xd, u, p)
+    output = {
+        **model.x.read(x, by="path"),
+        **model.y.read(y0, by="path"),
+        **model.effects.read(effects0, by="path"),
+    }
 
     proto = None
     client = None
@@ -450,7 +466,13 @@ async def main_async(args: Options) -> int:
 
     # output：读取输出、推送 Proto，并按扳机边沿切换起落架。
     def output_task(task_ctx: SimulationContext) -> None:
-        output = model.y.read(np.asarray(task_ctx.state["y"], dtype=float), by="path")
+        output = {
+            **model.x.read(np.asarray(task_ctx.state["x"], dtype=float), by="path"),
+            **model.y.read(np.asarray(task_ctx.state["y"], dtype=float), by="path"),
+            **model.effects.read(
+                np.asarray(task_ctx.state["effects"], dtype=float), by="path"
+            ),
+        }
         task_ctx.data["output"] = output
         buttons = cast(StickButtons, task_ctx.data["buttons"])
         if client is not None and proto is not None:
@@ -494,8 +516,8 @@ async def main_async(args: Options) -> int:
         realtime_factor = task_ctx.time / max(time.monotonic() - wall_start, 1.0e-9)
         print(
             f"t={task_ctx.time:.1f}s rt={realtime_factor:.2f}x "
-            f"tas={float(np.asarray(output['Root::tas']).reshape(-1)[0]):.1f} "
-            f"mach={float(np.asarray(output['Root::mach']).reshape(-1)[0]):.3f} "
+            f"tas={float(np.asarray(output['Root.aero::tas']).reshape(-1)[0]):.1f} "
+            f"mach={float(np.asarray(output['Root.aero::mach']).reshape(-1)[0]):.3f} "
             f"cmd={np.array2string(np.asarray(task_ctx.data['command']), precision=3)}"
         )
 

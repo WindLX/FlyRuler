@@ -1,13 +1,13 @@
 """在 NumPy、CasADi 与可选 JAX 之间比较一次 fr_quad 求值。
 
 主题：对同一份系统定义、同一套初值与输入，分别用三种后端编译并调用一次连续函数，
-以 NumPy 结果为参考，打印各后端的编译耗时以及 `xdot`、`y` 的最大绝对偏差。
+以 NumPy 为参考，打印生成、绑定与首次求值耗时，以及 `xdot`、`y` 的最大绝对偏差。
 
 运行：
 
     cd models/fr_quad && just example-backends
 
-预期结果：打印一张 `backend / compile-ms / max|xdot| / max|y|` 表格；NumPy 一行的两个
+预期结果：打印一张 `backend / elapsed-ms / max|xdot| / max|y|` 表格；NumPy 一行的两个
 偏差为 0，CasADi 与 JAX 一行应在 1e-12 量级。未安装 JAX 时会打印跳过信息并只比较
 NumPy 与 CasADi。
 
@@ -17,31 +17,34 @@ NumPy 与 CasADi。
 from importlib.util import find_spec
 from pathlib import Path
 from time import perf_counter
-from typing import TypeVar
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, OperationContext, compiler, runtime, targets
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 
-from fr_quad import QuadRotorConfig, QuadSystem, build_initial_state, load_config
+from fr_quad import (
+    QuadRotorConfig,
+    QuadSystem,
+    build_initial_state,
+    build_input,
+    load_config,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
-ArrayT = TypeVar("ArrayT")
 
 
-def _evaluate(
+def _evaluate[ArrayT](
     model: RuntimeInstance[ArrayT], cfg: QuadRotorConfig
 ) -> tuple[np.ndarray, np.ndarray]:
     """装配固定初值与输入，返回一次连续求值的 xdot 与 y 扁平向量。"""
-    # 初值离地 1 m、电机指令全零、风速与传感器噪声为零，因此后端间只比较数值路径。
+    # 固定同一离地初态、非对称指令、非零风与噪声，比较各条数值路径。
     x = build_initial_state(model, cfg, altitude_agl_m=1.0)
-    u = model.u.build(
-        {
-            "Root::motor_cmds": np.zeros(4),
-            "Root::wind_ned": np.zeros(3),
-            "Root::sensor_noise": np.zeros(19),
-        }
+    u = build_input(
+        model,
+        (-0.03, 0.02, 0.01, -0.02),
+        wind_ned=(1.0, -0.5, 0.2),
+        sensor_noise=(0.1,) * 19,
     )
     xdot, _, y, _ = model.continuous_fn(0.0, x, model.xd.build(), u, model.p.default())
     return (
@@ -51,7 +54,7 @@ def _evaluate(
 
 
 def main() -> None:
-    """依次编译可用后端、计时求值，并与 NumPy 结果的偏差一起打印。"""
+    """依次生成可用后端、计时求值，并与 NumPy 结果的偏差一起打印。"""
     cfg = load_config(ROOT / "config.toml")
     # 先按实际安装情况确定后端清单；JAX 需先配置运行时策略才能启用 CPU 与 64 位。
     names = ["numpy", "casadi"]
@@ -68,23 +71,23 @@ def main() -> None:
         print("JAX is not installed; skipping it.")
 
     # #region 05-analysis-1
-    # 每个后端独立编译一次并计时，compile/ms 包含构建 IR 与生成后端代码的总耗时。
+    # 同一份 ModelProgram 分别生成后端；计时包括生成、绑定和一次求值。
+    compiler_context = fr.OperationContext(store=ROOT / "build" / "flyruler")
+    program = fr.compiler.prepare(
+        QuadSystem.build("Root", cfg),
+        settings=fr.ModelSettings(integrator="rk4", dt=0.01),
+        context=compiler_context,
+    )
     results: dict[str, tuple[float, np.ndarray, np.ndarray]] = {}
     for name in names:
         started = perf_counter()
-        compiler_settings = ModelSettings(integrator="rk4", dt=0.01)
-        compiler_context = OperationContext(store=ROOT / "build" / "flyruler")
-        builder = QuadSystem.build("Root", cfg)
-        program = compiler.prepare(
-            builder, settings=compiler_settings, context=compiler_context
-        )
         # 走到最后的分支时 name 只能是 jax，因为清单由上面的可用性检查生成。
         if name == "numpy":
             xdot, y = _evaluate(
-                runtime.bind(
-                    compiler.compile(
+                fr.runtime.bind(
+                    fr.compiler.compile(
                         program,
-                        target=targets.numpy,
+                        target=fr.targets.numpy,
                         context=compiler_context,
                     )
                 ),
@@ -92,10 +95,10 @@ def main() -> None:
             )
         elif name == "casadi":
             xdot, y = _evaluate(
-                runtime.bind(
-                    compiler.compile(
+                fr.runtime.bind(
+                    fr.compiler.compile(
                         program,
-                        target=targets.casadi,
+                        target=fr.targets.casadi,
                         context=compiler_context,
                     )
                 ),
@@ -103,10 +106,10 @@ def main() -> None:
             )
         else:
             xdot, y = _evaluate(
-                runtime.bind(
-                    compiler.compile(
+                fr.runtime.bind(
+                    fr.compiler.compile(
                         program,
-                        target=targets.jax,
+                        target=fr.targets.jax,
                         context=compiler_context,
                     )
                 ),
@@ -121,7 +124,7 @@ def main() -> None:
 
     # 以 NumPy 后端的结果作为参考，偏差用逐分量最大绝对值表示。
     _, xdot_ref, y_ref = results["numpy"]
-    print(f"{'backend':>8}  {'compile/ms':>10}  {'max|xdot|':>12}  {'max|y|':>12}")
+    print(f"{'backend':>8}  {'elapsed/ms':>10}  {'max|xdot|':>12}  {'max|y|':>12}")
     for name, (compile_ms, xdot, y) in results.items():
         print(
             f"{name:>8}  {compile_ms:10.1f}  "

@@ -9,8 +9,6 @@ dependencies = [
     "fly-ruler>=0.3.3",
     "numpy",
     "pydantic>=2.13.4",
-    "rtoml>=0.13.0",
-    "typer>=0.25.1",
 ]
 
 [project.optional-dependencies]
@@ -56,7 +54,7 @@ addopts = "-ra -q"
 # --- Type Checking (MyPy) ---
 [tool.mypy]
 python_version = "3.12"
-files = ["src/fr_quad", "tests", "examples"]
+files = ["src/fr_quad", "tests", "examples", "scripts"]
 follow_imports_for_stubs = true
 
 [[tool.mypy.overrides]]

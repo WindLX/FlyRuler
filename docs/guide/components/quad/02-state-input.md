@@ -1,116 +1,97 @@
 # 初值、输入与参数
 
-模型编译出来之后，运行期要准备三样东西：一条初始状态、一组根输入、一份运行时参数。它们都是平坦的数值向量，用完整路径构造和读取，顺序由编译结果决定，代码里不必关心下标。
-
-对应示例：`models/fr_quad/examples/simulate.py`、`models/fr_quad/examples/disturbances.py`。
+用物理量指定初态，再由 SDK 变量视图打包为后端数组。`QuadPaths` 同时适用于独立模型和嵌套实例，不需要维护向量下标。
 
 ## 最小可运行
 
 ```python
-import numpy as np
+from fr_quad import build_initial_state, build_input
 
-from fr_quad import build_initial_state
-
-x = build_initial_state(model, cfg, altitude_agl_m=1.0)
+x = build_initial_state(model, cfg, altitude_agl_m=1.0, motor_rpm=0.0)
 xd = model.xd.build()
-u = model.u.build(
-    {
-        "Root::motor_cmds": np.zeros(4),
-        "Root::wind_ned": np.zeros(3),
-        "Root::sensor_noise": np.zeros(19),
-    }
-)
+u = build_input(model, (-1.0,) * 4)
 p = model.p.default()
 ```
 
-`model.xd.build()` 给出离散状态向量（本模型没有离散状态，因此是空向量），`model.p.default()` 给出参数向量的声明默认值，`model.u.build({...})` 把按路径给出的输入打进平坦向量。
+`build_initial_state` 接收主机数值，返回运行后端原生数组。`build_input` 不转 NumPy，可以用于 JAX `jit/vmap` 和 CasADi SX/MX；调用方保证数值有限，形状由 SDK 校验。
 
 ## 初值
 
-```python
-from fly_ruler_core.runtime import RuntimeInstance
+默认初态从 std 静态地面姿态求解，再向上移动 `altitude_agl_m`，速度和角速度为零。距离必须有限非负；零距离表示静态弹簧预压位置，不是未压缩接触点恰好碰地。默认转速为 `5271.2117152035735 rpm`，是原标称近似悬停值；只有 `motor_rpm=0` 且运行时质量、重力为标称值时，地面初态才平衡。
 
-
-def build_initial_state(
-    model: RuntimeInstance,
-    cfg: QuadRotorConfig = _DEFAULT_CONFIG,
-    *,
-    altitude_agl_m: float = 0.0,
-    motor_rpm: float | None = None,
-) -> np.ndarray: ...
-```
-
-`altitude_agl_m` 是**最低配置接触点到地面的间隙**，不是重心高度，必须非负，负值抛 `ValueError`；取默认的 `0.0` 时接触点位于静态弹簧预压位置，重心会因压缩 `mg/(N*k)` 下移。`motor_rpm` 不给就用配置里的标称近似悬停转速 `initial_rpm`；落震与自由落体场景传 `0.0`，否则非零转速会额外产生升力，得到一个非平衡初值。姿态是 scalar-first 单位四元数，速度与角速度为零。
-
-要精确控制初值，直接按路径覆盖：
+明确给出重心位置与姿态时：
 
 ```python
-x = model.x.build(
-    {
-        "Root.rb::pos_ned": np.array([0.0, 0.0, -10.0]),
-        "Root.rb::vel_body": np.zeros(3),
-        "Root.rb::quat": np.array([1.0, 0.0, 0.0, 0.0]),
-        "Root.rb::omega_body": np.zeros(3),
-        "Root.rotor::motor_rpms": np.zeros(4),
-    }
+x = build_initial_state(
+    model, cfg,
+    position=(0.0, 0.0, -10.0),
+    velocity_body=(2.0, 0.0, 0.0),
+    quaternion=(1.0, 0.0, 0.0, 0.0),
+    rates_body=(0.0, 0.0, 0.0),
+    motor_rpm=0.0,
 )
 ```
 
-手写初值时别忘掉转速状态：`build_initial_state` 会把它填好，手工构造则要自己给 `Root.rotor::motor_rpms`。
+位置使用 NED，速度使用 FRD 地速，角速度使用 rad/s，四元数是 scalar-first BODY-to-NED。给定 `position` 后不再求地面姿态，省略四元数时使用单位姿态；不能同时叠加非零 `altitude_agl_m`。非单位四元数直接报错，不自动归一化。
+
+初始转速与命令是独立物理量，不自动匹配成电机平衡点。需要不同旋翼初始转速或可微初态时，直接使用 SDK 原生入口：
+
+```python
+from fr_quad import QuadPaths
+
+paths = QuadPaths()
+x = model.x.build({
+    paths.x.pos_ned: (0.0, 0.0, -10.0),
+    paths.x.quat: (1.0, 0.0, 0.0, 0.0),
+    paths.x.motor_rpms: (5000.0, 5100.0, 5200.0, 5300.0),
+})
+```
 
 ## 三个根输入
 
-| 完整路径 | 维度 | 含义 |
+| 路径 | 维度 | 含义 |
 | --- | --- | --- |
-| `Root::motor_cmds` | `(4,)` | 归一化电机指令，顺序为右前、左后、左前、右后；`[-1, 1]` 仿射映射到 PWM 1000 与 2000，再裁剪到 `[0, 2400]` |
-| `Root::wind_ned` | `(3,)` | NED 风速，m/s；由风块按姿态旋转到机体系 |
-| `Root::sensor_noise` | `(19,)` | 标准化噪声样本，逐通道乘标准差后加到真值上 |
+| `Root::motor_cmds` | `(4,)` | FR/RL/FL/RR，即右前、左后、左前、右后；名义 `[-1,1]` 映射到 PWM 1000–2000 |
+| `Root::wind_ned` | `(3,)` | NED 风速，m/s |
+| `Root::sensor_noise` | `(19,)` | 标准化噪声，按物理观测通道逐项缩放 |
 
-所有随机量都是外部输入，模型自身不生成随机数；给全零输入时模型是确定性的，同一个初值必然得到同一个结果。
+省略风与噪声时使用零值。模型不生成随机数；零指令仍对应 PWM 中位，不是电机关闭。
 
 ## 运行时参数
 
-参数是声明好的端口，用 `model.p.build({...})` 覆盖，改它们不用重新编译：
+| 路径                     | 维度   | 含义                               |
+| ------------------------ | ------ | ---------------------------------- |
+| `Root.mass::mass_unc`    | `(1,)` | 质量相对扰动                       |
+| `Root.mass::inertia_unc` | `(6,)` | `[xx,yy,zz,xy,xz,yz]` 惯量相对扰动 |
+| `Root.aero::thrust_unc`  | `(4,)` | 单旋翼推力相对扰动                 |
+| `Root.aero::drag_unc`    | `(3,)` | 逐轴阻力相对扰动                   |
+| `Root.aero::torque_unc`  | `(4,)` | 单旋翼反扭矩相对扰动               |
 
-| 完整路径                 | 维度   | 含义                       |
-| ------------------------ | ------ | -------------------------- |
-| `Root.mass::mass_unc`    | `(1,)` | 质量相对扰动               |
-| `Root.mass::inertia_unc` | `(6,)` | 惯量六个独立分量的相对扰动 |
-| `Root.aero::thrust_unc`  | `(4,)` | 逐旋翼推力相对扰动         |
-| `Root.aero::drag_unc`    | `(3,)` | 逐轴阻力相对扰动           |
-| `Root.aero::torque_unc`  | `(4,)` | 逐旋翼反扭矩相对扰动       |
-
-每个扰动都是相对值：实际值按 `1 + delta` 缩放，`delta` 的绝对值上界由 `UncertaintyConfig.relative_limit` 给出（默认 `0.5`，取值在 `(0, 0.5]`）。重力常量等参数同样按路径访问，例如 `Root.gravity::g0`：
-
-```python
-p = model.p.default()
-by_path = model.p.read(p, by="path")
-print(by_path["Root.gravity::g0"])
-```
+实际量按 `1+delta` 缩放。质量与载荷分别使用 `cfg.mass.relative_limit` 和 `cfg.aero.relative_limit`，默认均为 `0.5`。用 `model.p.build` 覆盖指定参数，其他参数保留默认值；重力和地面位置路径也可从 `paths.p` 取得。
 
 ## 变量路径从哪儿看
 
-路径不用背，从编译结果里打印：
-
 ```python
-for space, paths in (("x", model.x.keys), ("u", model.u.keys), ("y", model.y.keys)):
-    print(space, paths)
+from fr_quad import QuadPaths
+
+paths = QuadPaths("Root.aircraft", io_root="Root")
+x = build_initial_state(model, cfg, paths=paths, motor_rpm=0.0)
+u = build_input(model, (-1.0,) * 4, paths=paths)
 ```
 
-`model.n_x`、`model.n_xd`、`model.n_u`、`model.n_p`、`model.n_y` 给出各向量的长度，`model.x.info(path)` 给出某一路径的 `dim`、`unit`、`slice` 等元数据。
+这里物理状态位于 `Root.aircraft`，父系统公开输入输出位于 `Root`。父系统需要按相同端口名称转接信号。初始化只写目标实例状态，父系统其他状态和参数沿用 SDK 默认值。`model.x.keys`、`model.u.keys`、`model.p.keys` 是实际路径事实源，`QuadPaths` 不推测显示名称或缓存偏移。
 
 ## 边界与坑
 
-| 现象 | 原因 |
+| 现象 | 处理 |
 | --- | --- |
-| 负的 `altitude_agl_m` 直接报错 | 该参数是接触点到地面的间隙，必须非负 |
-| 静止状态一开始就下沉 | 间隙为零时重心位于静态弹簧预压后的位置，比初值略低 |
-| 初值造好但马上出现升力 | `motor_rpm` 取了默认的标称悬停转速；落震与自由落体应传 `0.0` |
-| 手工构造的状态推不动转子 | `Root.rotor::motor_rpms` 没给，四条转速状态保持为零 |
-| 覆盖参数没生效 | 参数路径写错会落到未知键上；用 `model.p.keys` 或 `model.p.read(..., by="path")` 核对 |
+| 初态不是后端原生可微计算 | `build_initial_state` 是主机入口；变换内用 `model.x.build` |
+| 地面初态立即起飞 | 检查非零初始转速和当前命令 |
+| 初态位置或姿态不符 | 不要把离地距离当作重心高度；精确位置使用 `position` |
+| 嵌套模型找不到路径 | 分别指定实例 `root` 与父级公开 `io_root` |
 
 ## 这一章用到的 API
 
-- [quad 系统](/api/quad/system)：`build_initial_state` 与默认接触配置
-- [quad 配置](/api/quad/config)：`QuadRotorConfig`、`UncertaintyConfig`、`SensorNoiseConfig`
-- [core 运行期与变量视图](/api/core/runtime/index)：`model.x`、`model.u`、`model.p` 与 `read(..., by="path")`
+- [初始化与观测](/api/quad/init)：`build_initial_state`、`build_input`
+- [布局目录](/api/quad/layout)：`QuadPaths`、通道顺序与维度
+- [core 运行期](/api/core/runtime/index)：变量视图与默认值

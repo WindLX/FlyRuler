@@ -14,6 +14,7 @@ from fly_ruler_std.libs.units import Force, Length, Speed
 
 from fr_f16 import (
     F16Config,
+    F16InitialCondition,
     F16System,
     build_ground_initial_state,
     build_initial_state,
@@ -141,7 +142,7 @@ def _rollout_backend(name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
     x = _as_numpy(build_initial_state(model, cfg))
     xd = _as_numpy(model.xd.build())
-    u = _as_numpy(build_input(model, cfg.initial.control))
+    u = _as_numpy(build_input(model, F16InitialCondition().control))
     p = _as_numpy(model.p.default())
 
     states = []
@@ -238,8 +239,12 @@ def test_ground_contact_one_step_matches_numpy(backend: str) -> None:
         rtol=rtol,
         atol=atol,
     )
-    reference_outputs = reference.y.read(_as_numpy(reference_result[2]), by="path")
-    candidate_outputs = candidate.y.read(_as_numpy(candidate_result[2]), by="path")
+    reference_outputs = reference.effects.read(
+        _as_numpy(reference_result[3]), by="path"
+    )
+    candidate_outputs = candidate.effects.read(
+        _as_numpy(candidate_result[3]), by="path"
+    )
     for path in (
         "Root::ground_force_body",
         "Root::ground_moment_body",
@@ -327,7 +332,7 @@ def test_zero_speed_airdata_jacobian_is_finite() -> None:
         ca.SX(0.0), x_sym, ca.SX.zeros(model.n_xd), u_sym, model.p.default()
     )
     selected_outputs = []
-    for path in ("Root::tas", "Root::alpha", "Root::beta"):
+    for path in ("Root::clean_y",):
         row = next(item for item in model.y.infos if item.path == path)
         selected_outputs.append(y_sym[int(row.start) : int(row.stop)])
     derivative = ca.Function(
@@ -338,7 +343,7 @@ def test_zero_speed_airdata_jacobian_is_finite() -> None:
     x = build_initial_state(model, F16Config.default())
     velocity = next(row for row in model.x.infos if row.path == "Root.eom::vel_body")
     x[int(velocity.start) : int(velocity.stop)] = 0.0
-    u = build_input(model, F16Config.default().initial.control)
+    u = build_input(model, F16InitialCondition().control)
     jacobian, outputs = derivative(x, u)
     assert np.isfinite(np.asarray(jacobian)).all()
     assert np.isfinite(np.asarray(outputs)).all()

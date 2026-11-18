@@ -5,9 +5,10 @@
 ```mermaid
 flowchart TB
     subgraph pkg["fr_quad（纯 Python 模型包）"]
-        sys["system：QuadSystem 装配、初值构造<br/>合力与比力组装"]
-        cfg["config：QuadRotorConfig、load_config<br/>校验、求逆、不确定度范围"]
-        blocks["blocks：mass / rotor / sensor / wind<br/>标定表插值、X 型力矩、向量模型"]
+        sys["system<br/>纯物理装配"]
+        cfg["config<br/>整机配置聚合"]
+        blocks["components<br/>局部配置与方程"]
+        use["init / layout<br/>模型使用工具<br/>可重定位路径"]
     end
     std["fly_ruler_std：RigidBody6DOFQuaternion、ConstantGravity<br/>GroundContact、Recorder"]
     core["fly_ruler_core：声明 DSL、编译与后端 lowering"]

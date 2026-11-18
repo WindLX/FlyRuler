@@ -22,26 +22,30 @@ F-16 模型没有离散状态（`model.n_xd` 为 0），`model.xd.build()` 给�
 
 ## 输出分组
 
-无地面时共 35 条路径、133 个数值：
+根反馈共 4 条路径、53 个数值，地面开关不改变 y 布局：
 
-| 分组 | 路径 |
-| --- | --- |
-| 姿态与运动 | `Root::pos_ned`、`vel_body`、`vel_ned`、`quat`、`omega_body`、`euler` |
-| 气动与大气 | `Root::coefficients`、`mach`、`qbar_pa`、`ps_pa`、`tas`、`alpha`、`alpha_deg`、`beta`、`beta_deg`、`altitude` |
-| 力与力矩 | `Root::force_aero`、`thrust_force`、`force_gravity`、`force_total`、`moment_aero`、`moment_total`、`specific_force_body` |
-| 质量与惯量 | `Root::mass`、`inertia` |
-| 风 | `Root::wind_uvw`、`wind_omega`、`wind_steady`、`wind_gust` |
-| 执行机构与前缘襟翼 | `Root::control_actual`、`control_actual_deg`、`d_lef`、`d_lef_deg` |
-| 观测 | `Root::clean_y`、`y` |
+| 路径                   | 内容                                         |
+| ---------------------- | -------------------------------------------- |
+| `Root::clean_y`        | 23 路无噪声物理观测                          |
+| `Root::y`              | 23 路带噪测量                                |
+| `Root::moment_aero`    | 3 路气动力矩，供系统级控制效能 Jacobian 查询 |
+| `Root::control_actual` | 4 路实际作动器状态，作为同一查询的自变量     |
 
-`F16Config.default(enable_ground=True)` 额外导出 `Root::ground_force_body`、`ground_moment_body`、`ground_penetrations`、`ground_normal_forces`、`ground_longitudinal_forces`、`ground_lateral_forces`、`ground_contact_count` 七条路径。
-
-按路径取值：
+23 路观测顺序是 NED 位置 `0:3`、NED 速度 `3:6`、欧拉角 `6:9`、角速度 `9:12`、比力 `12:15`、迎角 `15`、侧滑角 `16`、TAS `17`、动压 `18` 和实际作动器状态 `19:23`。`Y_INDEX` 给出语义下标，`read_observation` 在显式主机边界读取不可变观测：
 
 ```python
-final = model.y.read(y, by="path")
-print(final["Root::mach"], final["Root::qbar_pa"])
+from fr_f16 import F16Paths, read_observation
+
+observation = read_observation(model, y, clean=True)
+print(observation.tas, observation.qbar)
+paths = F16Paths()
+state = model.x.read(x, by="path")
+diagnostics = model.effects.read(effects, by="path")
+print(state[paths.x.quat])
+print(diagnostics[paths.effects.mach])
 ```
+
+四元数、机体速度、LEF 与 Dryden 内部状态从 x 读取。气动载荷和大气量由 `Root.aero::*` 拥有，质量由 `Root.mass::*`、推力由 `Root.propulsion::force_body`、风由 `Root.wind::*` 拥有。合力与重力、七条 `Root::ground_*` 接触诊断属于装配层 effects；地面诊断仅在开启接触时存在。
 
 ## 记录与回读
 
@@ -64,10 +68,10 @@ for step in range(100):
         p=p,
         effect=effects,
     )
-recorder._save("nominal")
+recorder.save("nominal")
 
 loader = Loader(output_dir, filename="nominal", model=model)
-pos_ned = loader.get_y("Root::pos_ned")
+pos_ned = loader.get_x("Root.eom::pos_ned")
 ```
 
 `Recorder` 按编译后的布局解释数组并落盘成 Parquet 与元数据，列名是「类别:完整路径[分量]」；`Loader` 与 `model.y.read` 都按完整路径取值。批量回读与时间区间筛选见[记录与回读](/guide/runtime/recording)。
@@ -78,13 +82,15 @@ pos_ned = loader.get_y("Root::pos_ned")
 
 | 脚本 | 内容 | 命令 |
 | --- | --- | --- |
-| `models/fr_f16/examples/inspect_model.py` | 打印产物路径与 `x`、`u`、`y` 的完整路径清单 | `just example-inspect` |
+| `models/fr_f16/examples/inspect_components/airdata.py` | 打印布局、保存 ModelProgram 并打开 Graph | `just example-inspect` |
 | `models/fr_f16/examples/simulate.py` | 100 步标称仿真，记录后回读姿态、气动力矩与马赫数、动压 | `just example-simulate` |
 | `models/fr_f16/examples/disturbances.py` | 同一初值下比较标称、稳态风、Dryden、传感器噪声与不确定度 | `just example-disturbances` |
 | `models/fr_f16/examples/trim_linearize.py` | CasADi 上配平并求 A、B、C、D | `just example-trim` |
-| `models/fr_f16/examples/backend_compare.py` | NumPy、CasADi 与可选 JAX 的编译耗时与偏差 | `just example-backends` |
+| `models/fr_f16/examples/backend_compare.py` | NumPy、CasADi 与可选 JAX 的数值偏差 | `just example-backends` |
 | `models/fr_f16/examples/ground_operations.py` | 起飞滑跑或接地，支持四个后端 | `just example-ground --scenario takeoff` |
 | `models/fr_f16/examples/fly_stick_f16.py` | 手柄实时驾驶并推送 Proto 状态 | `just example-fly-stick` |
+
+`just test-examples` 串行运行六个离线示例，inspect 使用 `--no-graph`；手柄入口另用 `just test-examples-stick` 做无设备检查。
 
 ## 边界与常见坑
 

@@ -1,6 +1,6 @@
 # 气动数据与块方程
 
-F-16 的行为几乎全部来自 49 张 pyf16 气动表。这一章说明这些表怎么读、系数怎么合成，以及其余各块各自算什么。
+F-16 的行为几乎全部来自 49 个 pyf16 数据文件（5 个轴与 44 张系数表）。这一章说明这些表怎么读、系数怎么合成，以及其余各块各自算什么。
 
 ## 表格的加载与轴
 
@@ -16,7 +16,7 @@ def load_table(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]:
     return raw.reshape(shape, order="F")
 ```
 
-`order="F"` 是关键：文件里是按列主序展开的 pyf16 张量，按 C 序重排会让迎角与侧滑角的索引互换。表值个数与形状不符时直接抛 `ValueError`。
+`order="F"` 是关键：文件里是按列主序展开的 pyf16 张量，按 C 序重排会让迎角与侧滑角的索引互换。资源必须非空且有限，轴至少两点并严格递增；表值个数与形状不符时直接抛 `ValueError`。缓存数组只读，模型资源在声明时固定，仿真步内不读文件。
 
 轴向量按 `ALPHA1`~`DH2` 命名：
 
@@ -34,7 +34,7 @@ def load_table(name: str, shape: tuple[int, ...]) -> NDArray[np.float64]:
 def _interp(name, axes, file_name, shape, *args) -> Signal:
     return fr.resource.interpolator(
         name,
-        grid_points=[load_vector(axis) for axis in axes],
+        grid_points=[load_axis(axis) for axis in axes],
         values=load_table(file_name, shape),
         method="linear",
     )(*args)[0]
@@ -106,7 +106,7 @@ cn_tot = (
 
 ## 大气与载荷
 
-大气有两套口径，由 `F16Config.atmosphere` 选择： `model.py` 集中管理空气数据语义，`atmosphere_si` 为气动与 LEF 选择同一套符号表达式，`initial_lef` 使用显式宿主数值计算构造平衡初值；两种实现保持相同的温度转折、标准大气截断和压力比。大气结果类型只在这里定义，气动载荷结果类型由 `blocks/aero.py` 持有。
+大气有两套口径，由整机工厂 `F16Config.default(atmosphere=...)` 统一选择： `components/airdata.py` 集中管理空气数据语义，`atmosphere_si` 为气动与 LEF 选择同一套符号表达式，`initial_lef` 使用显式宿主数值计算构造平衡初值；两种实现保持相同的温度转折、标准大气截断和压力比。大气结果类型只在这里定义，气动载荷结果类型由 `components/aero.py` 持有。
 
 | 口径 | 实现 | 要点 |
 | --- | --- | --- |
@@ -116,13 +116,13 @@ cn_tot = (
 系数乘动压与参考面积得到载荷，系数顺序在装配处映射回 FRD：
 
 ```python
-qbar_s = atmosphere.qbar_pa * cfg.constants.s
+qbar_s = atmosphere.qbar_pa * cfg.s
 force = fr.math.vector([coefficients[0], coefficients[3], coefficients[1]]) * qbar_s
 moment = fr.math.vector(
     [
-        coefficients[5] * qbar_s * cfg.constants.b,
-        coefficients[2] * qbar_s * cfg.constants.c_bar,
-        coefficients[4] * qbar_s * cfg.constants.b,
+        coefficients[5] * qbar_s * cfg.b,
+        coefficients[2] * qbar_s * cfg.c_bar,
+        coefficients[4] * qbar_s * cfg.b,
     ]
 )
 ```
@@ -145,10 +145,10 @@ moment = fr.math.vector(
 
 ## 参数从哪儿来
 
-19 个运行时参数没有独立声明文件，路径由各块内的 `fr.param` 决定：气动块的 `coefficient_unc`、质量块的 `mass_unc`/`inertia_unc`、推进块的 `thrust_unc`、风块的三个参数与 Dryden 的两个尺度参数。块的构造参数（几何、限幅、通道标准差）来自 `F16Config`，编译期烘进生成代码，运行期不可改。
+19 个运行时参数没有独立声明文件，路径由各块内的 `fr.param` 决定：气动块的 `coefficient_unc`、质量块的 `mass_unc`/`inertia_unc`、推进块的 `thrust_unc`、风块的三个参数与 Dryden 的两个尺度参数。块的构造参数（几何、限幅、通道标准差）来自各自局部配置，编译期烘进生成代码，运行期不可改。
 
 ## 相关页面
 
 - [装配与语义边界](/dev/components/f16/01-architecture)：块之间的接线
 - [验证与扩展](/dev/components/f16/03-verification)：改表之后跑什么
-- [块 API](/api/f16/blocks/index)：各块的输入输出签名
+- [块 API](/api/f16/components/index)：各块的输入输出签名

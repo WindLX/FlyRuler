@@ -11,24 +11,15 @@ cfg = F16Config.default()
 builder = F16System.build("Root", cfg)
 ```
 
-`build` 的第一个位置参数是顶层实例名，它决定所有完整路径的根；要把它嵌进另一个 `@fr.system`，用 `F16System("Root", cfg)` 形式实例化子系统。
+`build` 的第一个位置参数是模型显示名，不决定规范完整路径根；要把它嵌进另一个 `@fr.system`，用 `F16System("aircraft", cfg)` 形式实例化子系统。
 
 ## 配置怎么组织
 
-`F16Config` 是八个字段的聚合，每个字段对应一处可调范围：
+`config.py` 只聚合 `mass/aero/actuator/lef/wind/propulsion/sensor_noise/ground`。每个局部配置与方程都位于 `components/` 对应模块，组件不导入整机配置。
 
-| 字段 | 类型 | 内容 |
-| --- | --- | --- |
-| `constants` | `F16PlantConstants` | 质量、惯量、翼展、参考面积、平均气动弦与重心位置 |
-| `limits` | `F16ControlLimits` | 推力上下限与速率、三个舵面的偏度上下限与速率 |
-| `initial` | `F16InitialCondition` | 默认位置、机体系速度、欧拉角、角速度与舵面 |
-| `wind` | `F16WindConfig` | 跑道高度、稳态风、紊流强度与 Dryden 两个长度尺度 |
-| `ground` | `GroundContactConfig` | 地面接触开关与三个接触点 |
-| `uncertainty` | `F16UncertaintyConfig` | 相对扰动上界 `relative_limit` |
-| `sensor_noise` | `F16SensorNoiseConfig` | 23 通道的一倍标准差 |
-| `atmosphere` | `F16AtmosphereModel` | `"pyf16"` 或 `"atmos76"` |
+`F16Config.default` 显式注入共享值：气动翼展进入 Dryden，气动大气进入 LEF，质量决定起落架静支撑载荷与法向力上限。完成构造后，局部修改不触发隐式派生。结构配置不可变，嵌套惯量和噪声向量使用 tuple；std 接触配置保留其既有契约。运行期相对扰动由各物理模块的 p 端口拥有，上界也分别属于这些模块。
 
-`F16Config.default(*, enable_ground=False)` 返回自洽的默认组合，只改 `ground.enabled` 一个开关，其余派生量（静支撑载荷、`initial_lef` 的动压口径）都跟着这个开关与 `atmosphere` 走。配置没有 TOML 装载入口，要改哪一项就直接构造对应嵌套模型。
+`init.py` 拥有 `F16InitialCondition`、飞行与跑道初态、原生输入打包、主机观测读取；`layout.py` 拥有固定物理通道与 `F16Paths`，不缓存 SDK 偏移。初值不是编译配置，改变初态不触发重编译。
 
 ## 块与接线
 
@@ -56,9 +47,11 @@ specific_force_body = non_gravitational_force / mass.mass
 
 开了地面则在合力、合力矩与非重力力里各加一项地面贡献。
 
+根 y 只保留 23 路 `clean_y/y` 和控制效能查询所需的 `moment_aero/control_actual`，共 53 维。原始状态从 x 读，诊断由物理所有者声明 effects：气动载荷/大气在 aero，质量在 mass，轴向推力在 propulsion，风在 wind；根声明重力、合力与可选接触诊断。控制效能查询继续使用 `fr.jacobian(output=plant.moment_aero, wrt=plant.control_actual, ...)`，不把其语义误当作重复遥测删除。
+
 ## 关键数据结构与不变量
 
-- **单位与坐标**：对外只用 SI、NED/FRD 与标量在前四元数。表格里的英尺、节、度与 R 在块内部换算，参考映射集中在 `model.py` 与 `aero_data.py`。
+- **单位与坐标**：对外只用 SI、NED/FRD 与标量在前四元数。表格里的英尺、节、度与 R 在块内部换算，大气映射集中在 `components/airdata.py`，数据解码在 `resources.py`。
 - **重力的位置**：重力沿 NED 正下方，必须先旋到机体系再与气动、推力、地面力相加。比力只含非重力项，因此加速度计读数不包含重力。
 - **前缘襟翼的状态**：`Root.lef::lef`（rad）与 `Root.lef::feedback_state`（deg）是状态，不是输出；速率上限 25°/s，偏度在 0~25° 之间。
 - **推力链路**：推力指令先经过作动器的增益与限幅，再进入推进块，因此 `control_actual` 与 `Root::u` 不是同一个量。
@@ -68,7 +61,7 @@ specific_force_body = non_gravitational_force / mass.mass
 
 ## 改这里的连带影响
 
-- 改 `constants` 里的 `b`、`s`、`c_bar` 或质量惯量会让气动力矩与冻结参考同时移动；`x_cg`、`x_cg_r` 决定力矩参考点。
+- 改局部气动的 `b`、`s`、`c_bar` 或质量惯量会让气动力矩与冻结参考同时移动；`x_cg`、`x_cg_r` 决定力矩参考点。
 - 改块名或 `fr.export` 的名字会改变完整路径，`model.x.keys`、`model.y.keys`、记录列名、示例里的路径字典以及配平与线性化规格中的键都要同步。
 - 改状态布局会同时影响状态维度、`build_initial_state`、`build_ground_initial_state` 与冻结轨迹参考。
 - 改传感器通道顺序或标准差顺序会改变 23 通道布局与 `flat_std()` 的对应关系，冻结参考与示例里的噪声向量要一起更新。

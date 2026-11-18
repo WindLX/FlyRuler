@@ -20,21 +20,19 @@ casadi、jax、native。预期结果：起飞场景末态离地且轮载回落�
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, TypeVar
+from typing import Annotated
 
+import fly_ruler_core as fr
 import numpy as np
 import typer
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core.runtime.instance import RuntimeInstance
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
 from fly_ruler_std.runtime.record import Recorder
 
 from fr_f16 import F16Config, F16System, build_ground_initial_state, build_input
 
-ArrayT = TypeVar("ArrayT")
 
-
-def _run(
+def _run[ArrayT](
     model: RuntimeInstance[ArrayT],
     cfg: F16Config,
     scenario: str,
@@ -45,10 +43,10 @@ def _run(
     # 两个场景共用同一条跑道，只有初速、离地高度与下沉率不同。
     if scenario == "takeoff":
         # 起飞从 20 m/s 地面速度起滑，机体贴地且垂速为零。
-        x = build_ground_initial_state(model, cfg, forward_speed_mps=20.0)
+        x_native = build_ground_initial_state(model, cfg, forward_speed_mps=20.0)
     else:
         # 接地从 70 m/s、离地 1 m、下沉 1.5 m/s 开始，用于激发轮载。
-        x = build_ground_initial_state(
+        x_native = build_ground_initial_state(
             model,
             cfg,
             forward_speed_mps=70.0,
@@ -56,6 +54,7 @@ def _run(
             sink_rate_mps=1.5,
         )
     # 在状态、输入与记录之间使用 NumPy host 数组，明确标出后端转换边界。
+    x = model.to_numpy(x_native)
     xd = model.to_numpy(model.xd.build())
     p = model.to_numpy(model.p.default())
     # 记录目录由入口传入，默认落在 results/f16_ground。
@@ -73,16 +72,16 @@ def _run(
         command = (
             np.array(
                 [
-                    cfg.limits.thrust_cmd_limit_top,
+                    cfg.actuator.thrust_cmd_limit_top,
                     -0.12 if speed >= 70.0 else 0.0,
                     0.0,
                     0.0,
                 ]
             )
             if scenario == "takeoff"
-            else np.array([cfg.limits.thrust_cmd_limit_bottom, 0.0, 0.0, 0.0])
+            else np.array([cfg.actuator.thrust_cmd_limit_bottom, 0.0, 0.0, 0.0])
         )
-        u = build_input(model, command)
+        u = model.to_numpy(build_input(model, command))
         # 离散函数把状态推进一个积分步，效果量里含地面接触冲量。
         discrete = model.discrete_fn
         if discrete is None:
@@ -101,9 +100,9 @@ def _run(
     if y is None:
         raise RuntimeError("simulation produced no output")
     # 输出按完整路径读取，地面接触法向力在 Root::ground_normal_forces。
-    outputs = model.y.read(y, by="path")
+    outputs = {**model.x.read(x, by="path"), **model.effects.read(effects, by="path")}
     # NED 下高度向下为正，取负号得到离地高度。
-    altitude = -float(model.to_numpy(outputs["Root::pos_ned"]).reshape(-1)[2])
+    altitude = -float(model.to_numpy(outputs["Root.eom::pos_ned"]).reshape(-1)[2])
     wheel_loads = model.to_numpy(outputs["Root::ground_normal_forces"]).reshape(-1)
     # 轮载数组按机轮顺序给出，零表示该轮离地。
     print(f"saved: {output_dir / f'{scenario}.parquet'}")
@@ -131,12 +130,12 @@ def main(
     # 四个后端共享同一个 _run，区别只在编译目标。
     if backend == "numpy":
         _run(
-            runtime.bind(
-                compiler.compile(
-                    compiler.prepare(
-                        builder, settings=ModelSettings(integrator="rk4", dt=dt)
+            fr.runtime.bind(
+                fr.compiler.compile(
+                    fr.compiler.prepare(
+                        builder, settings=fr.ModelSettings(integrator="rk4", dt=dt)
                     ),
-                    target=targets.numpy,
+                    target=fr.targets.numpy,
                 )
             ),
             cfg,
@@ -148,12 +147,12 @@ def main(
     # CasADi 目标直接交给 _run 使用。
     elif backend == "casadi":
         _run(
-            runtime.bind(
-                compiler.compile(
-                    compiler.prepare(
-                        builder, settings=ModelSettings(integrator="rk4", dt=dt)
+            fr.runtime.bind(
+                fr.compiler.compile(
+                    fr.compiler.prepare(
+                        builder, settings=fr.ModelSettings(integrator="rk4", dt=dt)
                     ),
-                    target=targets.casadi,
+                    target=fr.targets.casadi,
                 )
             ),
             cfg,
@@ -172,12 +171,12 @@ def main(
             )
         )
         _run(
-            runtime.bind(
-                compiler.compile(
-                    compiler.prepare(
-                        builder, settings=ModelSettings(integrator="rk4", dt=dt)
+            fr.runtime.bind(
+                fr.compiler.compile(
+                    fr.compiler.prepare(
+                        builder, settings=fr.ModelSettings(integrator="rk4", dt=dt)
                     ),
-                    target=targets.jax,
+                    target=fr.targets.jax,
                 )
             ),
             cfg,
@@ -188,10 +187,12 @@ def main(
         )
     # native 从同一份模型程序生成 C++ 扩展，不加载中间运行时。
     elif backend == "native":
-        compiler_settings = ModelSettings(integrator="rk4", dt=dt)
-        program = compiler.prepare(builder, settings=compiler_settings)
+        compiler_settings = fr.ModelSettings(integrator="rk4", dt=dt)
+        program = fr.compiler.prepare(builder, settings=compiler_settings)
         _run(
-            runtime.bind(compiler.compile(program, target=targets.NativeTarget())),
+            fr.runtime.bind(
+                fr.compiler.compile(program, target=fr.targets.NativeTarget())
+            ),
             cfg,
             scenario,
             duration,

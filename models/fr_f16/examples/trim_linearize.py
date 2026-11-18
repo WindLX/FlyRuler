@@ -15,13 +15,19 @@ SI/四元数 F-16 示例固定飞行条件，用配平求解让执行机构和 L
 
 from __future__ import annotations
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core.api.types import ModelDeclaration
 from fly_ruler_std.runtime.linearize import LinearizationSolver, LinearizationSpec
 from fly_ruler_std.runtime.trim import TrimSolver, TrimSpec
 
-from fr_f16 import F16Config, F16System, build_initial_state, build_input
+from fr_f16 import (
+    F16Config,
+    F16InitialCondition,
+    F16System,
+    build_initial_state,
+    build_input,
+)
 
 
 def main() -> None:
@@ -33,18 +39,18 @@ def main() -> None:
         raise TypeError("expected top-level F-16 builder")
 
     # 目标必须选 CasADi；TrimSolver 与 LinearizationSolver 都在符号图上工作。
-    model = runtime.bind(
-        compiler.compile(
-            compiler.prepare(
-                builder, settings=ModelSettings(integrator="rk4", dt=0.01)
+    model = fr.runtime.bind(
+        fr.compiler.compile(
+            fr.compiler.prepare(
+                builder, settings=fr.ModelSettings(integrator="rk4", dt=0.01)
             ),
-            target=targets.casadi,
+            target=fr.targets.casadi,
         )
     )
 
     # 把扁平初值读成按路径的字典，既作初猜也作参数基准。
     x0 = build_initial_state(model, cfg)
-    u0 = build_input(model, cfg.initial.control)
+    u0 = build_input(model, F16InitialCondition().control)
     p0 = model.p.default()
     x_guess = model.x.read(x0, by="path")
     u_guess = model.u.read(u0, by="path")
@@ -61,9 +67,9 @@ def main() -> None:
             },
             # state_value 固定位置、速度、姿态与角速度，并把风状态置零。
             state_value={
-                "Root.eom::pos_ned": np.asarray(cfg.initial.pos_ned),
-                "Root.eom::vel_body": np.asarray(cfg.initial.vel_body),
-                "Root.eom::quat": np.asarray(cfg.initial.quat),
+                "Root.eom::pos_ned": np.asarray(F16InitialCondition().pos_ned),
+                "Root.eom::vel_body": np.asarray(F16InitialCondition().vel_body),
+                "Root.eom::quat": np.asarray(F16InitialCondition().quat),
                 "Root.eom::omega_body": np.zeros(3),
                 "Root.wind.dryden::u_gw": np.zeros(1),
                 "Root.wind.dryden::v_gw": np.zeros(2),
@@ -74,7 +80,7 @@ def main() -> None:
             },
             # input_value 固定控制、扰动与噪声为零，让配平只求解执行机构与 LEF。
             input_value={
-                "Root::u": np.asarray(cfg.initial.control),
+                "Root::u": np.asarray(F16InitialCondition().control),
                 "Root::d": np.zeros(4),
                 "Root::n": np.zeros(23),
             },
@@ -137,12 +143,7 @@ def main() -> None:
                 "Root.lef::lef",
             ],
             u_keys=["Root::u"],
-            y_keys=[
-                "Root::force_aero",
-                "Root::moment_aero",
-                "Root::alpha",
-                "Root::beta",
-            ],
+            y_keys=["Root::clean_y", "Root::moment_aero"],
         ),
     ).solve()
     # 打印四个矩阵的形状，便于与 x_keys、u_keys、y_keys 的维数对照。

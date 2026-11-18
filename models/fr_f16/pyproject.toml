@@ -47,7 +47,7 @@ addopts = "-ra -q"
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src/fr_f16", "tests", "examples"]
+files = ["src/fr_f16", "tests", "examples", "scripts"]
 exclude = ["tests/generate_pyf16_backend_reference.py"]
 follow_imports_for_stubs = true
 

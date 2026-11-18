@@ -1,12 +1,11 @@
 """四旋翼模型（Signal-first API）测试。"""
 
+import fly_ruler_core as fr
 import numpy as np
 import pytest
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core.api.types import ModelDeclaration, SubsystemHandle
 
-from fr_quad.blocks import QuadRotorConfig
-from fr_quad.system import QuadSystem, build_initial_state
+from fr_quad import QuadRotorConfig, QuadSystem, build_initial_state
 
 
 @pytest.fixture
@@ -17,10 +16,12 @@ def rotor_config() -> QuadRotorConfig:
 def _compile(ir: ModelDeclaration | SubsystemHandle):
     if not isinstance(ir, ModelDeclaration):
         raise TypeError("expected a top-level system builder")
-    return runtime.bind(
-        compiler.compile(
-            compiler.prepare(ir, settings=ModelSettings(integrator="euler", dt=0.01)),
-            target=targets.numpy,
+    return fr.runtime.bind(
+        fr.compiler.compile(
+            fr.compiler.prepare(
+                ir, settings=fr.ModelSettings(integrator="euler", dt=0.01)
+            ),
+            target=fr.targets.numpy,
         )
     )
 
@@ -38,7 +39,7 @@ class TestQuadCompilation:
         assert model.n_x == 17
         assert model.n_u == 26
         assert model.n_p == 20
-        assert model.n_y == 103
+        assert model.n_y == 38
 
     def test_initial_state_shape(self, rotor_config: QuadRotorConfig) -> None:
         ir = QuadSystem.build("quad", rotor_config)
@@ -59,8 +60,10 @@ class TestQuadSimulation:
         ir = QuadSystem.build("quad", rotor_config)
         model = _compile(ir)
 
-        free_fall_config = rotor_config.model_copy(update={"initial_rpm": 0.0})
-        x0 = build_initial_state(model, free_fall_config, altitude_agl_m=1.0)
+        free_fall_config = rotor_config
+        x0 = build_initial_state(
+            model, free_fall_config, altitude_agl_m=1.0, motor_rpm=0.0
+        )
         xd0 = model.xd.build()
         u0 = model.u.build(
             {
@@ -75,9 +78,7 @@ class TestQuadSimulation:
         y = model.y.read(y, by="path")
 
         # pos_ned should be 3 components
-        assert len(y["Root::pos_ned"]) == 3
+        assert len(y["Root::clean_y"][0:3]) == 3
         # NED z is positive down, so gravity increases downward velocity.
-        assert y["Root::vel_ned"][2] > 0
-        np.testing.assert_allclose(
-            y["Root::specific_force_body"], np.zeros(3), atol=3e-4
-        )
+        assert y["Root::clean_y"][3:6][2] > 0
+        np.testing.assert_allclose(y["Root::clean_y"][12:15], np.zeros(3), atol=3e-4)

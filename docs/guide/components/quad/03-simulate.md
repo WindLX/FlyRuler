@@ -1,96 +1,88 @@
 # 推进与记录
 
-编译结果给出的是一组纯函数：推进一步、只算导数、把结果按路径读回。这一章讲清两个函数的返回结构与副作用约定、输出的完整路径，以及把一次仿真落盘再读回的流程。
-
-对应示例：`models/fr_quad/examples/simulate.py`、`models/fr_quad/examples/free_fall.py`、`models/fr_quad/examples/disturbances.py`。
+单速率离线仿真直接调用 `discrete_fn`，不需要调度器。把返回的状态、反馈和诊断一起交给 Recorder，时间写积分端点。
 
 ## 最小可运行
 
 ```python
-dt = 0.01
-x, xd = x0, xd0
-for step in range(300):
-    x, xd, y, effects = model.discrete_fn(step * dt, x, xd, u0, p0)
+from fr_quad import read_observation
 
-output = model.y.read(y, by="path")
-print(output["Root::pos_ned"], output["Root::vel_ned"])
+for step in range(300):
+    x, xd, y, effects = model.discrete_fn(step * 0.01, x, xd, u, p)
+observation = read_observation(model, y, clean=True)
+print(observation.position_ned, observation.velocity_ned)
 ```
 
-两个函数的分工是固定的：
-
-| 函数 | 返回 | 用途 |
-| --- | --- | --- |
-| `model.discrete_fn(t, x, xd, u, p)` | `DiscreteResult(x_next, xd_next, y, effects)` | 推进一步，同时更新连续状态与离散状态，不修改传入的数组 |
-| `model.continuous_fn(t, x, xd, u, p)` | `ContinuousResult(xdot, xd_next, y, effects)` | 只算导数，不推进状态 |
-
-因为不修改入参，循环里可以直接把返回值赋回 `x`、`xd`；想比较一步内的状态变化（例如几个扰动场景谁更剧烈），用 `continuous_fn` 取 `xdot` 更方便：
-
-<<< @/../models/fr_quad/examples/disturbances.py#03-simulate-1
+`discrete_fn` 返回 `DiscreteResult(x_next, xd_next, y, effects)`，不修改入参。只求当前导数时使用 `continuous_fn`，返回 `ContinuousResult(xdot, xd_next, y, effects)`。四元数存储四维、导数切空间三维，因此本模型 `n_x=17`、`n_xdot=16`。
 
 ## 按路径读输出
 
-`model.y.read(y, by="path")` 返回一个以完整路径为键的字典，模型输出的分组如下：
+根只有 `Root::clean_y` 与 `Root::y` 两个 19 维物理向量，打包输出长度为 38。`read_observation` 默认读取加噪测量，`clean=True` 读取无噪声物理观测，并在主机边界转换成不可变 `Observation`。
 
-| 分组 | 完整路径 |
-| --- | --- |
-| 运动状态 | `Root::pos_ned`、`Root::vel_ned`、`Root::vel_body`、`Root::quat`、`Root::omega_body`、`Root::euler` |
-| 转子 | `Root::rpm` |
-| 气流与比力 | `Root::specific_force_body`、`Root::wind_body`、`Root::air_velocity_body` |
-| 地面诊断 | `Root::ground_force_body`、`Root::ground_moment_body`、`Root::ground_penetrations`、`Root::ground_normal_forces`、`Root::ground_longitudinal_forces`、`Root::ground_lateral_forces`、`Root::ground_contact_count` |
-| 传感器 | `Root::clean_y`（真值）与 `Root::y`（加噪后的 19 维测量） |
+| 通道    | 含义                           | 单位  |
+| ------- | ------------------------------ | ----- |
+| `0:3`   | NED 位置                       | m     |
+| `3:6`   | NED 速度                       | m/s   |
+| `6:9`   | roll/pitch/yaw                 | rad   |
+| `9:12`  | FRD 角速度                     | rad/s |
+| `12:15` | FRD 比力，排除重力、包含接触力 | m/s²  |
+| `15:19` | FR/RL/FL/RR 转速               | rpm   |
 
-比力取气动力与地面力之和除以质量，排除重力、包含地面支撑力。跨后端时先用 `model.to_numpy(...)` 把结果逐个转成宿主 NumPy，再用同一套路径读回：
+原始四元数、机体速度等从状态读取，诊断从 effects 读取：
 
 ```python
-y_host = model.to_numpy(y)
-print(model.y.read(y_host, by="path")["Root::rpm"])
+from fr_quad import QuadPaths
+
+paths = QuadPaths()
+state = model.x.read(x, by="path")
+diagnostics = model.effects.read(effects, by="path")
+print(state[paths.x.quat])
+print(diagnostics[paths.effects.ground_normal_forces])
 ```
+
+气动载荷由 `Root.aero::force_body`、`Root.aero::moment_body` 拥有；根不重复声明。质量、惯量、风和接触诊断通过 `paths.effects` 定位。模型使用工具不缓存向量下标。
 
 ## 记录与回读
 
-`Recorder` 按编译后的布局解释数组，落盘成 Parquet 与一份 JSON 说明；`Loader` 需要同一个模型实例，才能把列名还原成完整路径：
-
 <<< @/../models/fr_quad/examples/simulate.py#03-simulate-1
 
-读回时用 `get_y("Root::pos_ned")` 之类的接口按路径取列：
+位置的原始状态列从 `x` 读取，观测从 `y` 读取：
 
 ```python
 from fly_ruler_std.runtime.record import Loader
 
 loader = Loader("results/quad_nominal", filename="simulation", model=model)
-pos_ned = loader.get_y("Root::pos_ned")
+pos_ned = loader.get_x("Root.rb::pos_ned")
+measurement = loader.get_y("Root::y")
 ```
 
-记录哪些量、`record` 的每个参数与文件结构见[记录与回读](/guide/runtime/recording)。
+本模型没有离散状态；带离散状态的父系统应遵守[状态与采样时序](/guide/concepts/state-timing)，不要用新提交的历史状态重新解释端点输出。
 
 ## 六个示例脚本
 
-命令都在 `models/fr_quad/` 目录下执行：
+在 `models/fr_quad` 执行：
 
-| 脚本 | recipe | 演示 |
-| --- | --- | --- |
-| `examples/simulate.py` | `just example-simulate` | 初值构造、参数默认值与 `Recorder` 记录流程 |
-| `examples/free_fall.py` | `just example-free-fall` | 无动力从 10 m 下落 5 s、触地与稳定 |
-| `examples/disturbances.py` | `just example-disturbances` | 悬停、滚转、俯仰、总距与北风五个场景的一步响应 |
-| `examples/trim_linearize.py` | `just example-trim` | 悬停配平与 A、B、C、D |
-| `examples/backend_compare.py` | `just example-backends` | NumPy、CasADi 与可选 JAX 的编译耗时与数值偏差 |
-| `examples/inspect_model.py` | `just example-inspect` | 产物路径、缓存命中与各变量向量的完整路径清单 |
+| recipe                      | 演示                         |
+| --------------------------- | ---------------------------- |
+| `just example-simulate`     | 3 s 标称仿真与记录           |
+| `just example-free-fall`    | 从 10 m 无动力下落 5 s       |
+| `just example-disturbances` | 指令与风场景各推进 0.1 s     |
+| `just example-trim`         | 电机部分配平与物理反馈线性化 |
+| `just example-backends`     | NumPy、CasADi、可选 JAX 对照 |
+| `just example-inspect`      | 模型布局与 Graph             |
 
-六个脚本串行运行用 `just test-examples`。完整的记录与回读流程另见[混合系统实作](/guide/tutorials/hybrid-system)。
+`just test-examples` 运行全部离线脚本，并对 inspect 使用 `--no-graph`。
 
 ## 边界与坑
 
-| 现象 | 原因 |
+| 现象 | 处理 |
 | --- | --- |
-| 推进结果里位置不动 | `Root::force_body` 由模型内部组装，检查是否打开了地面接触、指令与风是否给到 |
-| 记录读不回 | `Loader` 必须拿到编译同一个模型的实例，否则列名无法还原成完整路径 |
-| 后端之间数值不同 | 先统一初值、输入与 `dt`；JAX 默认使用 float32，需要高精度参考时再显式启用 x64 |
-| `effects` 里找不到某个量 | `effects` 只包含模型声明过的派生量，其余量从 `y` 或状态向量读 |
-| 想按位置下标读写 | 内部排列由编译结果决定，用完整路径读写，不要依赖下标 |
+| 在 y 中找不到四元数或接触力 | 四元数从 x、接触力从 effects 读取 |
+| 记录列无法读取 | 使用与记录相同布局的模型，并选择正确变量空间 |
+| 希望保持 JAX 原生数组 | 使用变量视图；`read_observation` 是显式主机转换 |
 
 ## 这一章用到的 API
 
-- [quad 系统](/api/quad/system)：`QuadSystem` 导出的根输出
-- [core 运行期与变量视图](/api/core/runtime/index)：`discrete_fn`、`continuous_fn`、`to_numpy` 与 `read(..., by="path")`
-- [std 记录与回读](/api/std/runtime/record/index)：`Recorder`、`AsyncRecorder`、`Loader`
-- [记录与回读](/guide/runtime/recording)：记录参数与文件结构
+- [初始化与观测](/api/quad/init)：`Observation`、`read_observation`
+- [布局目录](/api/quad/layout)：状态、输出和诊断路径
+- [记录与回读](/guide/runtime/recording)：Recorder 与 Loader

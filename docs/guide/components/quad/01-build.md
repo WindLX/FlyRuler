@@ -1,84 +1,75 @@
 # 组装与配置
 
-`fr_quad` 不维护自己的积分器，也不复制六自由度方程：它用 core 的声明 API 把 std 的标准块、自己的推进与气动块、以及一份实测标定表组装成一个可编译系统。这一章讲清八个块各自是谁、参数从哪儿来、编译期要定下哪些选择。
-
-对应示例：`models/fr_quad/examples/simulate.py`、`models/fr_quad/config.toml`。
+用 `QuadRotorConfig()` 就能构建标称四旋翼；需要修改标定或机体参数时，再传入局部配置或 TOML。刚体、重力和接触算法来自 std，模型包只拥有这架四旋翼的参数、载荷与接线。
 
 ## 最小可运行
 
 ```python
-from fly_ruler_core import runtime
+import fly_ruler_core as fr
+from fr_quad import QuadRotorConfig, QuadSystem
 
-from pathlib import Path
-
-from fly_ruler_core import ModelSettings, artifacts, compiler
-from fr_quad import QuadSystem, load_config
-
-root = Path(__file__).resolve().parent.parent
-cfg = load_config(root / "config.toml")
-program = compiler.prepare(
-    QuadSystem.build("Root", cfg), settings=ModelSettings(integrator="rk4", dt=0.01)
+cfg = QuadRotorConfig()
+program = fr.compiler.prepare(
+    QuadSystem.build("quad", cfg),
+    settings=fr.ModelSettings(integrator="rk4", dt=0.01),
 )
-target_program = compiler.compile(program)
-model = runtime.bind(target_program)
+model = fr.runtime.bind(fr.compiler.compile(program, target=fr.targets.numpy))
 ```
 
-`QuadSystem.build("Root", cfg)` 返回一个声明好的构建器，根系统名 `Root` 决定所有完整路径的前缀；模型准备、目标生成与运行绑定依次把它变成可执行函数。要跑通这段代码，环境里安装 `fly-ruler` 即可，CasADi 随基础依赖安装，标定表由 `config.toml` 提供。
+`build` 返回模型声明，`prepare` 固定数值设置，`compile` 生成目标程序，`bind` 创建运行实例。顶层显示名称 `quad` 不决定变量路径；独立模型的规范根是 `Root`，嵌套路径通过 `QuadPaths` 显式给出。
 
 ## 八个块怎么接
 
-| 块 | 来自 | 负责 |
+| 实例 | 来源 | 负责 |
 | --- | --- | --- |
-| `MassProperties` | 模型包（`blocks/mass.py`） | 按运行时不确定度缩放质量与惯量，输出 `mass`、`inertia`、`inertia_inv` |
-| `RigidBody6DOFQuaternion` | std | 六自由度刚体方程，参数打开 `enable_external_mass=True`、关闭大地坐标输出 |
-| `QuadRotorMotor` | 模型包（`blocks/rotor.py`） | 归一化指令 → PWM → 目标转速 → 一阶转速动态 |
-| `QuadRotorAerodynamics` | 模型包（`blocks/rotor.py`） | 推力表、X 型力臂力矩、二次阻力与偏航反扭矩 |
-| `ConstantGravity` | std | 常量重力，质量由 `mass.mass` 喂入 |
-| `ExternalWind` | 模型包（`blocks/wind.py`） | NED 风按姿态旋转到机体系 |
-| `GroundContact` | std | 四点多点地面接触，模型包给滑橇的默认配置 |
-| `QuadSensor` | 模型包（`blocks/sensor.py`） | 位置、速度、欧拉角、角速度、比力与转速拼成 19 通道向量 |
+| `mass` | `MassProperties` | 质量和对称惯量扰动，输出质量、惯量及逆惯量 |
+| `rb` | std `RigidBody6DOFQuaternion` | 外部质量模式的六自由度刚体与 SO3 积分 |
+| `rotor` | `QuadRotorMotor` | 指令 → PWM → 目标 RPM → 一阶转速动态 |
+| `aero` | `QuadRotorAerodynamics` | 推力表、X 型力矩、反扭矩和机体阻力 |
+| `gravity` | std `ConstantGravity` | NED 重力，质量接同一运行时质量源 |
+| `wind` | `ExternalWind` | NED 风旋转到 FRD |
+| `ground` | std `GroundContact` | 四点滑橇接触；关闭时接触载荷为零，仍保留诊断 |
+| `sensor` | `QuadSensor` | 19 通道物理观测及外部噪声缩放 |
 
-合力与力矩在系统层拼装：气动力与地面力相加，再加上姿态旋转后的重力，写回刚体的 `force_body`；力矩只含气动与地面两项。块名会进入完整路径，例如转子状态是 `Root.rotor::motor_rpms`，刚体位置是 `Root.rb::pos_ned`。
+系统汇总气动、接触和旋转后的重力，再送入刚体；比力排除重力、包含接触力。反馈从 `y/clean_y` 读取，原始状态从 `x` 读取，质量、载荷和接触诊断从 effects 读取。
 
 ## 配置从哪来
 
-`QuadRotorConfig()` 的字段默认值就是实测标定表，适合先跑通再用 TOML 覆盖；`load_config(path)` 读 `models/fr_quad/config.toml` 的 `uav_model` 与 `fm_model` 两节：
+整机配置只聚合组件配置。修改电机时间常数不需要接触质量、传感器或接线：
 
-```toml
-[uav_model]
-mass = 1.612868879
-inertia = [0.00937366, -0.00011772, 0.00007083, -0.00011772, 0.01175506, -0.00011032, 0.00007083, -0.00011032, 0.01753355]
+```python
+from fr_quad import MotorConfig, QuadRotorConfig
 
-[fm_model]
-pwm_to_rpm_breakpoints = [1301.0, 1347.0, 1402.0, 1459.0, 1522.0, 1591.0, 1661.0, 1702.0, 1778.0, 1932.0]
-pwm_to_rpm_table = [2847.0, 3689.0, 4585.0, 5400.0, 6400.0, 7000.0, 7800.0, 8222.0, 9300.0, 10700.0]
-rpm_to_thrust_breakpoints = [2847.0, 3689.0, 4585.0, 5400.0, 6400.0, 7000.0, 7800.0, 8222.0, 9300.0, 10700.0]
-rpm_to_thrust_table = [0.6664, 1.4308, 2.3422, 3.3418, 4.9098, 5.929, 7.399, 7.6244, 10.976, 13.72]
-motor_time_constant = 0.02
-initial_rpm = 5271.2117152035735
-arm_length = 0.205
-motor_directions = [1.0, 1.0, -1.0, -1.0]
+cfg = QuadRotorConfig(motor=MotorConfig(motor_time_constant=0.04))
 ```
 
-惯量既可以写成扁平的 9 个数，也可以写成嵌套的 3×3；`QuadRotorConfig` 在构造时校验形状、对称性与正定性，并求逆得到 `inertia_inv`，非法输入直接抛 `ValueError`。地面、传感器噪声与不确定度是可选节，缺省时用源码默认值。
+TOML 使用同一棵配置树，省略字段使用标称值；完整标定见 `models/fr_quad/config.toml`：
+
+```toml
+[mass]
+mass = 1.612868879
+inertia = [
+  [0.00937366, -0.00011772, 0.00007083],
+  [-0.00011772, 0.01175506, -0.00011032],
+  [0.00007083, -0.00011032, 0.01753355],
+]
+relative_limit = 0.5
+
+[motor]
+motor_time_constant = 0.02
+
+[aero]
+arm_length = 0.205
+relative_limit = 0.5
+```
+
+用 `load_config(path)` 加载。局部配置拒绝未知字段与非有限数值；标定轴必须递增，惯量必须对称正定。逆惯量由质量组件从惯量计算，不作为第二份配置输入。质量、电机、载荷和传感器结构值不可变；std 的地面配置沿用其既有可变契约。初始转速和初始姿态在初始化时指定，不属于编译配置。
 
 ## 编译期定什么
 
-`ModelSettings` 决定 `integrator`（示例用 `"rk4"`，也可选 `"euler"`）和 `dt`（示例用 `0.01`）；`OperationContext.store` 与 `cache` 决定缓存位置和复用方式。后端在 `compile(..., target=...)` 上选：
+标定、安装几何、局部扰动上界属于配置；积分器和步长属于 `ModelSettings`；执行后端属于目标生成。运行时不确定度在 `model.p` 中修改，无需重编译。
 
-```python
-from fly_ruler_core import runtime
-
-from fly_ruler_core import ModelSettings, artifacts, compiler, targets
-
-program = compiler.prepare(
-    QuadSystem.build("Root", cfg), settings=ModelSettings(integrator="rk4", dt=0.01)
-)
-target_program = compiler.compile(program, target=targets.casadi)
-model = runtime.bind(target_program)
-```
-
-默认目标是 CasADi；也可显式选择 `targets.numpy`、`targets.casadi`、`targets.jax`。JAX 默认使用 float32，FlyRuler 不会自动开启 x64；下面的 CPU+x64 配置用于对照高精度参考，需要 float64 时才显式选择：
+JAX 高精度对照需要显式开启 x64，普通仿真不自动改变 JAX 策略：
 
 ```python
 from fly_ruler_core.runtime.jax_config import JaxRuntimePolicy, configure_jax_runtime
@@ -88,22 +79,18 @@ configure_jax_runtime(
 )
 ```
 
-编译期配置（尺度、布局、标定表）改动后要重新编译；`model.p` 里的不确定度是运行时参数，改它们不用重编译。
-
 ## 边界与坑
 
-| 现象 | 原因 |
+| 现象 | 处理 |
 | --- | --- |
-| 构造配置时抛 `ValueError` | 惯量形状不是 9 个数或 3×3、不对称或不正定 |
-| JAX 与其他后端的结果差异超出预期 | JAX 默认使用 float32；初值、输入、步长和求解配置也会影响比较。若参考值要求 float64，在首次导入 JAX 前显式启用 x64 |
-| 改了 TOML 但结果没变 | 确认新配置已传入 `System.build`；声明内容变化应定位到新产物，必要时用 `cache="refresh"` 排查 |
-| 指令给 1 却没到满推力 | 指令先仿射到 PWM 1000–2000、再裁剪到 `[0, 2400]`，标定表两端之外的转速落在饱和区 |
-| 想改旋翼数量或布局 | 旋翼顺序、`arm_length` 与 `motor_directions` 一起决定力矩与反扭矩符号，改动要带数值回归 |
+| 修改配置后结果没变 | 把新配置传入 `QuadSystem.build` 并重新准备、生成 |
+| 想做自由落体却有升力 | 初始化传 `motor_rpm=0.0`，输入传四路 `-1.0` |
+| 想改变旋翼数量或布局 | 本模型固定四旋翼 X 型；改变布局需要同步力矩公式与数值回归 |
+| 想在当前目录外运行 | 用标称 Python 配置，或给 `load_config` 一个明确文件路径 |
 
 ## 这一章用到的 API
 
-- [quad 系统](/api/quad/system)：`QuadSystem`、`build_initial_state`
-- [quad 配置](/api/quad/config)：`QuadRotorConfig`、`load_config`、`UncertaintyConfig`、`SensorNoiseConfig`
-- [core 编译器](/api/core/compiler/index)：`compiler.prepare`、`compiler.compile`、`ModelSettings` 与配置字段
-- [core 后端与目标](/api/core/targets)：`targets.numpy`、`targets.casadi`、`targets.jax`
-- [JAX 运行策略](/api/core/runtime/jax_config)：`JaxRuntimePolicy`、`configure_jax_runtime`
+- [quad 公开接口](/api/quad/index)：配置、系统与模型使用工具
+- [整机配置](/api/quad/config)：`QuadRotorConfig`、`load_config`
+- [电机与载荷](/api/quad/components/rotor)：`MotorConfig`、`RotorLoadsConfig`
+- [core 编译器](/api/core/compiler/index)：准备与目标生成

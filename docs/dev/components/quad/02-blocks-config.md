@@ -1,66 +1,74 @@
 # 块方程与参数化
 
-模型包里有四个块文件写这架四旋翼特有的方程，一份 pydantic 配置描述标称参数。这一章按文件讲清每个块实现什么、参数从哪儿来、哪些量在运行期可调。
+四旋翼特有的方程位于 `models/fr_quad/src/fr_quad/components/`。每个模块拥有自己的配置、默认参数、校验和实现；`config.py` 只组合这些配置并读取 TOML。
 
 ## 块
 
-| 文件 | 块 | 方程 |
+| 文件 | 局部配置与块 | 方程 |
 | --- | --- | --- |
-| `models/fr_quad/src/fr_quad/blocks/mass.py` | `MassProperties` | 接收运行时不确定度参数 `mass_unc` 与 `inertia_unc`，把标称值按 `1+delta` 缩放并裁剪到 `±relative_limit`，输出 `mass`、`inertia` 与闭式求逆的 `inertia_inv` |
-| `models/fr_quad/src/fr_quad/blocks/rotor.py` | `QuadRotorMotor` | 归一化指令仿射到 PWM、裁剪到饱和区间、按 `pwm_to_rpm` 表线性插值得到目标转速，再用一阶时间常数 `motor_time_constant` 推进转速，负转速经约束截到零 |
-| 同上 | `QuadRotorAerodynamics` | `rpm_to_thrust` 表给出单旋翼推力并裁剪到 `[0, thrust_saturation_max]`；滚转与俯仰力矩由 `arm_length` 沿 X 型 45° 力臂分解；偏航力矩是 `z_torque_coefficient * omega^2 * motor_directions` 的二次反扭矩；气动阻力是系数为 `drag_coefficient` 的二次项 |
-| `models/fr_quad/src/fr_quad/blocks/sensor.py` | `QuadSensor` | 把位置、速度、欧拉角、角速度、比力与转速拼成 19 维向量，`measurement = clean + noise * flat_std()` |
-| `models/fr_quad/src/fr_quad/blocks/wind.py` | `ExternalWind` | 把 NED 风按姿态矩阵转成机体系：`wind_body = dcm.T @ wind_ned` |
+| `components/mass.py` | `MassConfig`、`MassProperties` | 标称质量与惯量按 `1+delta` 缩放，扰动裁剪到局部 `±relative_limit`；惯量六个独立分量镜像构造对称张量，逆张量由余子式除以行列式得到 |
+| `components/rotor.py` | `MotorConfig`、`QuadRotorMotor` | 指令仿射到 PWM，裁剪后查表得到非负目标 RPM；`drpm/dt=(target-rpm)/tau`，步末转速约束为非负 |
+| 同上 | `RotorLoadsConfig`、`QuadRotorAerodynamics` | 转速查表给出推力，X 型力臂产生滚转/俯仰力矩，角速度平方产生偏航反扭矩，气流速度产生正则化二次阻力 |
+| `components/sensor.py` | `SensorNoiseConfig`、`QuadSensor` | 拼接 19 维物理反馈；`measurement=clean+noise*flat_std()` |
+| `components/wind.py` | `ExternalWind` | `wind_body=dcm.T@wind_ned`，无需额外配置 |
 
-四条后端路径共用同一段表达式，块里不出现后端分支；推力与阻力都按二次项写，雅可比与线性化结果自动一致。
+X 型布局中令 $a=r\sin(45^\circ)$，FR/RL/FL/RR 的平面坐标依次为 $(a,a),(-a,-a),(a,-a),(-a,a)$。由 $M_i=r_i\times(0,0,-T_i)$，直接得到：
+
+$$
+M_x=a(-T_0+T_1+T_2-T_3),\qquad M_y=a(T_0-T_1+T_2-T_3).
+$$
+
+偏航反扭矩为 $M_z=\sum_i d_i k_Q\omega_i^2(1+\delta_{Q,i})$，其中 $\omega_i=\max(\mathrm{RPM}_i,0)\,2\pi/60$，$d_i$ 是作用在机体上的扭矩符号。推力先裁剪到标称上限，再乘相对扰动；因此扰动工况可以超过标称上限。
+
+逐轴阻力采用 $F_{D,j}=-\tfrac12 c_D(1+\delta_{D,j})v_j\operatorname{smooth\_abs}(v_j)$。速度正则化尺度由 `drag_speed_epsilon` 给出，避免零气流时导数不有限；四后端共用这份表达式，不在物理块中做后端分支。
 
 ## 参数化
 
-参数化用 pydantic 模型加一张 TOML。`QuadRotorConfig` 的字段默认值就是实测标定表；`load_config` 读 `models/fr_quad/config.toml` 的 `uav_model` 与 `fm_model` 两节，把 `pwm_to_rpm_table`、`rpm_to_thrust_table` 读进同名字段（TOML 键与字段同名，便于从配置反查）。惯量接受扁平的 9 个数或嵌套的 3×3 并统一 reshape；`model_post_init` 求逆并校验惯量形状、对称与正定，否则抛 `ValueError`。
+`QuadRotorConfig` 聚合 `mass`、`motor`、`aero`、`ground`、`sensor_noise`，TOML 使用同名节。质量和气动各自拥有 `relative_limit`，实际扰动是运行时参数，不是编译配置中的随机样本。更换标称值需要重新 prepare；修改运行时参数不需要重编译。
 
-质量、惯量、推力、阻力与反扭矩的不确定度是参数信号而不是配置字段：`UncertaintyConfig.relative_limit` 给出扰动上界，实际缩放写在块里，运行时改这些参数不用重新编译。
+局部 pydantic 配置是冻结对象，表格与惯量使用不可变 tuple。惯量只接受明确的 3×3 张量，校验有限、对称、正定；不存储第二份可漂移的配置逆惯量。逆惯量由质量块根据运行时张量计算。逐项相对惯量扰动保持对称，但任意正定标称张量在扰动后不一定正定，使用者需选择保持可逆且物理有效的扰动范围。
+
+标定轴和表值长度相同、至少两个有限点，轴严格递增；质量、电机时间常数和正则化速度尺度为正，指令与 PWM 区间有序，旋向包含四个 ±1。std `GroundContactConfig` 保持其自身可变配置契约，不由模型包复制定义。
 
 ## 公开接口
 
-公开名以 `models/fr_quad/src/fr_quad/__init__.py` 的 `__all__` 为准，按用途分组：
+公开名以 `fr_quad.__all__` 为准：
 
-| 分组 | 代表名字 | 说明 |
+| 分组 | 代表名字 | 用途 |
 | --- | --- | --- |
-| 系统入口 | `QuadSystem` | 组装整机并导出根输出，参数为 `QuadRotorConfig` |
-| 配置与装载 | `QuadRotorConfig`、`load_config` | 标称默认值、TOML 读取、惯量校验与求逆 |
-| 初值构造 | `build_initial_state` | 按离地间隙与初始转速生成水平静止初值 |
-| 质量与不确定度 | `MassProperties`、`UncertaintyConfig` | 运行时缩放质量与惯量，`relative_limit` 限定范围 |
-| 推进 | `QuadRotorMotor` | 归一化指令到转速的一阶动态与 PWM 裁剪 |
-| 气动 | `QuadRotorAerodynamics` | 推力表、X 型力矩、二次阻力与偏航反扭矩 |
-| 风 | `ExternalWind` | NED 风按姿态旋转到机体系 |
-| 地面 | `GroundContact`、`GroundContactConfig`、`GroundContactPointConfig` | std 的多点接触块与配置，模型包给默认滑橇 |
-| 传感 | `QuadSensor`、`SensorNoiseConfig` | 19 通道向量模型与逐通道标准差 |
+| 系统 | `QuadSystem` | 纯物理装配 |
+| 配置 | `QuadRotorConfig`、`load_config` 与四个局部配置 | 默认值、校验与装载 |
+| 模型使用 | `build_initial_state`、`build_input`、`read_observation`、`Observation` | 主机初值、原生输入与物理观测 |
+| 布局 | `QuadPaths`、`ROTOR_ORDER`、`Y_INDEX` 与通道维度 | 路径重定位、固定物理通道语义 |
+| 物理块 | `MassProperties`、`QuadRotorMotor`、`QuadRotorAerodynamics`、`ExternalWind`、`QuadSensor` | 直接组合局部物理能力 |
+
+地面接触配置与块从 `fly_ruler_std.blocks.physics` 导入，模型包不重复导出 std 名字。
 
 ## 端口与参数
 
-| 方向 | 完整路径 | 维度 | 说明 |
+| 方向 | 默认完整路径 | 维度 | 说明 |
 | --- | --- | --- | --- |
-| 根输入 | `Root::motor_cmds` | `(4,)` | 归一化电机指令，顺序与旋翼顺序一致 |
-| 根输入 | `Root::wind_ned` | `(3,)` | NED 风速 |
-| 根输入 | `Root::sensor_noise` | `(19,)` | 标准化噪声样本 |
-| 参数 | `Root.mass::mass_unc` | `(1,)` | 质量相对扰动 |
-| 参数 | `Root.mass::inertia_unc` | `(6,)` | 惯量的六个独立分量扰动 |
-| 参数 | `Root.aero::thrust_unc` | `(4,)` | 逐旋翼推力相对扰动 |
-| 参数 | `Root.aero::drag_unc` | `(3,)` | 逐轴阻力相对扰动 |
-| 参数 | `Root.aero::torque_unc` | `(4,)` | 逐旋翼反扭矩相对扰动 |
+| 输入 | `Root::motor_cmds` | `(4,)` | FR/RL/FL/RR 指令 |
+| 输入 | `Root::wind_ned` | `(3,)` | NED 风速，m/s |
+| 输入 | `Root::sensor_noise` | `(19,)` | 标准化噪声 |
+| 参数 | `Root.mass::mass_unc` | `(1,)` | 相对质量扰动 |
+| 参数 | `Root.mass::inertia_unc` | `(6,)` | `[xx,yy,zz,xy,xz,yz]` 惯量扰动 |
+| 参数 | `Root.aero::thrust_unc` | `(4,)` | 逐旋翼推力扰动 |
+| 参数 | `Root.aero::drag_unc` | `(3,)` | 逐轴阻力扰动 |
+| 参数 | `Root.aero::torque_unc` | `(4,)` | 逐旋翼反扭矩扰动 |
+| 输出 | `Root::clean_y`、`Root::y` | 各 `(19,)` | 无噪声物理反馈与带噪测量 |
 
-输出侧，`Root::pos_ned`、`Root::vel_ned`、`Root::vel_body`、`Root::quat`、`Root::omega_body`、`Root::euler`、`Root::rpm` 给出运动与转速；`Root::specific_force_body`、`Root::wind_body`、`Root::air_velocity_body` 给出比力与气流；`Root::ground_force_body`、`Root::ground_moment_body`、`Root::ground_penetrations`、`Root::ground_normal_forces`、`Root::ground_longitudinal_forces`、`Root::ground_lateral_forces`、`Root::ground_contact_count` 给出接触诊断；`Root::clean_y` 与 `Root::y` 是 19 维传感器向量的真值与测量。
+刚体与转速从 `model.x` 按完整路径访问；质量、风、接触和气动载荷从 `model.effects` 读取。完整诊断目录见 `QuadPaths.effects`，不要把诊断向量偏移写进调用方。
 
 ## 怎么验证
 
-- 改标定表数值与坐标约定：`just test-one tests/test_config.py`、`just example-trim`。
-- 改推进动态、旋翼顺序与旋向：`just test-one tests/test_rotor.py`（等转速零力矩、反扭矩符号与角速度平方关系、零速阻力雅可比）。
-- 改质量与惯量缩放、传感器通道：`just test-one tests/test_extended_model.py`。
-
-直接构造 `QuadRotorConfig` 与 `load_config` 加载 TOML 都通过配置模型校验：标定轴与表值长度相同、至少两个有限点且轴严格递增；电机时间常数、质量与正则化速度尺度为正，指令及 PWM 区间有序，旋翼旋向为四个 ±1。惯量必须有限、对称正定，省略逆惯量时在校验后求逆，显式逆惯量必须与惯量一致。TOML 的 `fm_model.drag_speed_epsilon` 与直接构造使用同一个字段。
+- 配置与标定表：`just test-one tests/test_config.py`。
+- 推进动态、单旋翼 X 型力矩与旋向：`just test-one tests/test_rotor.py`。
+- 质量、接触、噪声与风：`just test-one tests/test_extended_model.py`。
+- 主机/原生数组边界与路径：`just test-one tests/test_model_tools.py`。
 
 ## 相关页面
 
-- [装配与语义边界](/dev/components/quad/01-architecture)：块的接线与合力组装
-- [验证与扩展](/dev/components/quad/03-verification)：完整命令与扩展点
-- [quad 配置手册](/guide/components/quad/01-build)：面向使用者的配置说明
+- [装配与语义边界](/dev/components/quad/01-architecture)：接线与合力
+- [验证与扩展](/dev/components/quad/03-verification)：完整验证入口
+- [quad 配置手册](/guide/components/quad/01-build)：配置用法

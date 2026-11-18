@@ -1,62 +1,61 @@
-"""导出 fr_quad 可恢复产物与向量布局。
+"""查看布局并默认打开 Graph；--no-graph 供自动化，--output 保留模型。
 
-主题：编译一次 CasADi 目标，保存完整产物并通过 reader 打印模型描述，
-再给出各向量空间的大小与完整路径清单，便于对照文档检查模型接口。
-
-运行：
-
-    cd models/fr_quad && just example-inspect
-
-预期结果：打印 artifact、description 与六个尺寸，随后按 x、u、y
-分别列出完整路径。
-
-说明：本示例生成并检查产物，不推进仿真；标称布局为 n_x=17、n_xdot=16、n_u=26、n_p=20、
-n_y=103，其中 xdot 比 x 少一维是因为四元数按 SO3 切空间求导。
+运行 `just example-inspect`；Ctrl+C 关闭后才清理临时产物。
 """
 
+import argparse
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from fly_ruler_core import (
-    ModelSettings,
-    OperationContext,
-    artifacts,
-    compiler,
-    runtime,
-    targets,
-)
+import fly_ruler_core as fr
+from fly_ruler_std.runtime import graph
 
-from fr_quad import QuadSystem, load_config
+from fr_quad import QuadRotorConfig, QuadSystem
+
+
+def run(output: Path, *, show_graph: bool, port: int, open_browser: bool) -> None:
+    """准备并保存模型，通过路径查看 Graph，不绑定运行实例。"""
+    # #region 05-analysis-1
+    program = fr.compiler.prepare(
+        QuadSystem.build("Root", QuadRotorConfig()),
+        settings=fr.ModelSettings(dt=0.01, integrator="rk4"),
+    )
+    saved = fr.artifacts.save(program, output_dir=output / "model")
+    print(f"model: {program.name}\nsettings: {program.settings}\nartifact: {saved}")
+    for name, space in program.layout.spaces.items():
+        print(f"{name}: {space.total_size}")
+        for info in space.infos:
+            print(f"  {info.path} {info.dim} {info.unit}")
+    # #endregion 05-analysis-1
+    if show_graph:
+        with graph.start(saved, port=port, open_browser=open_browser) as server:
+            print(f"Graph: {server.url}", flush=True)
+            server.wait()
 
 
 def main() -> None:
-    """编译 CasADi 目标并打印产物路径、向量尺寸与路径清单。"""
-    # builder 只描述系统连接关系，编译阶段才把它降为后端代码与布局。
-    root = Path(__file__).resolve().parent.parent
-    cfg = load_config(root / "config.toml")
-    builder = QuadSystem.build("Root", cfg)
-    # #region 05-analysis-1
-    # Store 是显式可复用缓存；保存目录是可独立恢复的交付产物。
-    context = OperationContext(store=root / "build" / "store")
-    program = compiler.prepare(
-        builder, settings=ModelSettings(integrator="rk4", dt=0.01), context=context
-    )
-    target = compiler.compile(program, target=targets.casadi, context=context)
-    saved = artifacts.save(target, output_dir=root / "build" / "model", overwrite=True)
-    model = runtime.bind(target)
-    print(f"artifact: {saved}")
-    print(f"description: {artifacts.open(saved).describe()}")
-    print(
-        f"sizes: x={model.n_x}, xdot={model.n_xdot}, "
-        f"xd={model.n_xd}, u={model.n_u}, p={model.n_p}, y={model.n_y}"
-    )
-    # keys 给出每个向量空间的顶层完整路径；状态、输入与输出的地址都以此为准。
-    for space, paths in (("x", model.x.keys), ("u", model.u.keys), ("y", model.y.keys)):
-        print(f"\n{space} paths:")
-        for path in paths:
-            print(f"  {path}")
-
-
-# #endregion 05-analysis-1
+    """显式输出目录不覆盖；Graph服务的生命周期包含在临时目录之内。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--no-graph", action="store_true")
+    parser.add_argument("--port", type=int, default=18001)
+    parser.add_argument("--no-open-browser", action="store_true")
+    args = parser.parse_args()
+    if args.output is not None:
+        run(
+            args.output,
+            show_graph=not args.no_graph,
+            port=args.port,
+            open_browser=not args.no_open_browser,
+        )
+    else:
+        with TemporaryDirectory(prefix="aircraft-inspect-") as directory:
+            run(
+                Path(directory),
+                show_graph=not args.no_graph,
+                port=args.port,
+                open_browser=not args.no_open_browser,
+            )
 
 
 if __name__ == "__main__":

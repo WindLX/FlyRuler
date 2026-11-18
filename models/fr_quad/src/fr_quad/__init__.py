@@ -1,42 +1,41 @@
-"""FlyRuler X 型四旋翼被控对象的公开 API。
+"""四旋翼物理模型与使用工具，采用 SI、NED/FRD 和 scalar-first BODY-to-NED 四元数。"""
 
-该包把标准六自由度刚体与实测电机/螺旋桨标定表、二次偏航反扭矩、NED 风、
-柔性地面接触、运行时不确定度与确定性传感器向量模型组合在一起。坐标使用
-NED/FRD，四元数为 scalar-first `[w, x, y, z]`（body 相对 NED），旋翼索引
-数组固定使用 `FR, RL, FL, RR` 顺序。
-"""
-
-from fr_quad.blocks import (
-    ExternalWind,
-    GroundContact,
-    MassProperties,
+from .components.mass import MassConfig, MassProperties
+from .components.rotor import (
+    MotorConfig,
     QuadRotorAerodynamics,
     QuadRotorMotor,
-    QuadSensor,
+    RotorLoadsConfig,
 )
-from fr_quad.config import (
-    GroundContactConfig,
-    GroundContactPointConfig,
-    QuadRotorConfig,
-    SensorNoiseConfig,
-    UncertaintyConfig,
-    load_config,
-)
-from fr_quad.system import QuadSystem, build_initial_state
+from .components.sensor import QuadSensor, SensorNoiseConfig
+from .components.wind import ExternalWind
+from .config import QuadRotorConfig, load_config
+from .init import Observation, build_initial_state, build_input, read_observation
+from .layout import N_DIM, ROTOR_ORDER, U_DIM, WIND_DIM, Y_DIM, Y_INDEX, QuadPaths
+from .system import QuadSystem
 
 __all__ = [
-    "ExternalWind",
-    "GroundContact",
-    "GroundContactConfig",
-    "GroundContactPointConfig",
+    "MassConfig",
     "MassProperties",
+    "MotorConfig",
     "QuadRotorAerodynamics",
-    "QuadRotorConfig",
     "QuadRotorMotor",
+    "RotorLoadsConfig",
     "QuadSensor",
-    "QuadSystem",
     "SensorNoiseConfig",
-    "UncertaintyConfig",
-    "build_initial_state",
+    "ExternalWind",
+    "QuadRotorConfig",
     "load_config",
+    "Observation",
+    "build_initial_state",
+    "build_input",
+    "read_observation",
+    "QuadPaths",
+    "QuadSystem",
+    "N_DIM",
+    "ROTOR_ORDER",
+    "U_DIM",
+    "WIND_DIM",
+    "Y_DIM",
+    "Y_INDEX",
 ]

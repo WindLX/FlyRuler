@@ -16,29 +16,35 @@
 from collections.abc import Mapping
 from typing import Any, cast
 
+import fly_ruler_core as fr
 import numpy as np
-from fly_ruler_core import ModelSettings, compiler, runtime, targets
 from fly_ruler_core.model.layout import VariableInfo
 
-from fr_f16 import F16Config, F16System, build_initial_state, build_input
+from fr_f16 import (
+    F16Config,
+    F16InitialCondition,
+    F16System,
+    build_initial_state,
+    build_input,
+)
 
 
 def main() -> None:
     # 五种情形只改参数、输入或状态，因此编译一次模型即可全部覆盖。
     cfg = F16Config.default()
-    model = runtime.bind(
-        compiler.compile(
-            compiler.prepare(
+    model = fr.runtime.bind(
+        fr.compiler.compile(
+            fr.compiler.prepare(
                 F16System.build("Root", cfg),
-                settings=ModelSettings(integrator="rk4", dt=0.01),
+                settings=fr.ModelSettings(integrator="rk4", dt=0.01),
             ),
-            target=targets.casadi,
+            target=fr.targets.casadi,
         )
     )
     # 先准备标称状态、输入与参数，后面每个情形只替换其中一部分。
-    x = build_initial_state(model, cfg)
+    x = model.to_numpy(build_initial_state(model, cfg))
     xd = model.xd.build()
-    nominal_u = build_input(model, cfg.initial.control)
+    nominal_u = model.to_numpy(build_input(model, F16InitialCondition().control))
     nominal_p = model.to_numpy(model.p.default())
 
     # 参数按完整路径读写：p.read 取字典，改字段后再用 p.build 打回向量。
@@ -65,21 +71,23 @@ def main() -> None:
         model.p.build(cast(Mapping[str | VariableInfo, Any], parameters))
     )
     # dryden_noise 的四个分量是本步注入的标准化白噪声，量级在 0.1 到 1 之间。
-    dryden_u = build_input(
+    dryden_u_native = build_input(
         model,
-        cfg.initial.control,
+        F16InitialCondition().control,
         dryden_noise=np.array([0.4, -0.2, 0.3, -0.1]),
     )
+    dryden_u = model.to_numpy(dryden_u_native)
     # Dryden 紊流带自己的状态，必须先推进一步才能得到有意义的阵风输出。
     dryden_x = model.to_numpy(model.discrete_fn(0.0, x, xd, dryden_u, dryden_p)[0])
 
     # 传感器噪声占满 23 个输出通道，这里用 -1 到 1 的线性分布激发。
-    sensor_u = build_input(
+    sensor_u_native = build_input(
         model,
-        cfg.initial.control,
+        F16InitialCondition().control,
         sensor_noise=np.linspace(-1.0, 1.0, 23),
     )
 
+    sensor_u = model.to_numpy(sensor_u_native)
     # 不确定度按相对比例给出：质量、气动与推力各 10%，惯量只扰动第一项。
     parameters = {
         path: model.to_numpy(value)
@@ -103,24 +111,27 @@ def main() -> None:
     ]
     # 每个情形只做一次连续求值，观察同一时刻各输出的差异。
     for label, case_x, case_u, case_p in cases:
-        _, _, y, _ = model.continuous_fn(0.01, case_x, xd, case_u, case_p)
-        output = model.y.read(y, by="path")
+        _, _, y, effects = model.continuous_fn(0.01, case_x, xd, case_u, case_p)
+        output = {
+            **model.y.read(y, by="path"),
+            **model.effects.read(effects, by="path"),
+        }
         # 输出都用完整路径读取：Root::tas、Root::wind_steady 等。
         print(f"{label}:")
         print(
             "  TAS/mach:",
-            model.to_numpy(output["Root::tas"]),
-            model.to_numpy(output["Root::mach"]),
+            model.to_numpy(output["Root.aero::tas"]),
+            model.to_numpy(output["Root.aero::mach"]),
         )
         print(
             "  steady/gust wind:",
-            model.to_numpy(output["Root::wind_steady"]),
-            model.to_numpy(output["Root::wind_gust"]),
+            model.to_numpy(output["Root.wind::steady"]),
+            model.to_numpy(output["Root.wind::gust"]),
         )
         print(
             "  mass/thrust:",
-            model.to_numpy(output["Root::mass"]),
-            model.to_numpy(output["Root::thrust_force"]),
+            model.to_numpy(output["Root.mass::mass"]),
+            model.to_numpy(output["Root.propulsion::force_body"]),
         )
         # y 与 clean_y 之差即噪声通道的总偏差，用二范数汇总成一个数。
         print(

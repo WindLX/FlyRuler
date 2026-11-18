@@ -46,7 +46,7 @@ test-one TEST:
 # 代码格式化
 fmt:
     echo "Formatting Python code..."
-    uv run ruff format src/ tests/ examples/
+    uv run ruff format src/ tests/ examples/ scripts/
     echo "✓ Formatting complete!"
 
 # 代码检查 (Lint + 格式 + 类型)
@@ -56,13 +56,13 @@ check: check-lint check-types
 # Lint 检查
 check-lint:
     echo "Checking Python code..."
-    uv run ruff check src/ tests/ examples/ --exclude generate_pyf16_backend_reference.py
-    uv run ruff format src/ tests/ examples/ --check --exclude generate_pyf16_backend_reference.py
+    uv run ruff check src/ tests/ examples/ scripts/ --exclude generate_pyf16_backend_reference.py
+    uv run ruff format src/ tests/ examples/ scripts/ --check --exclude generate_pyf16_backend_reference.py
 
 # 类型检查
 check-types:
     echo "Running type check..."
-    uv run mypy src/ tests/ examples/ --exclude 'tests/generate_pyf16_backend_reference\.py'
+    uv run mypy src/ tests/ examples/ scripts/ --exclude 'tests/generate_pyf16_backend_reference\.py'
 
 # 构建 wheel 和 sdist
 build:
@@ -72,8 +72,8 @@ build:
 # 修复自动可修复的 linting 问题
 fix:
     echo "Fixing Python code..."
-    uv run ruff check --fix src/ tests/ examples/
-    uv run ruff format src/ tests/ examples/
+    uv run ruff check --fix src/ tests/ examples/ scripts/
+    uv run ruff format src/ tests/ examples/ scripts/
     echo "✓ Fixes applied!"
 
 # ============================================================
@@ -81,8 +81,8 @@ fix:
 # ============================================================
 
 # 编译并检查模型拓扑 / layout
-example-inspect:
-    uv run python examples/inspect_model.py
+example-inspect *ARGS:
+    uv run python examples/inspect_model.py {{ARGS}}
 
 # 运行 SI + 四元数仿真示例
 example-simulate:
@@ -109,8 +109,9 @@ example-fly-stick *ARGS:
     uv run --with-editable ../../packages/fly_stick --with-editable ../../packages/fly_ruler_proto/bindings/python python examples/fly_stick_f16.py {{ARGS}}
 
 # 运行全部离线示例
-test-examples: example-inspect example-simulate example-disturbances example-trim example-backends
+test-examples: example-simulate example-disturbances example-trim example-backends
     uv run python examples/ground_operations.py --duration 0.01
+    uv run python examples/inspect_model.py --no-graph
     echo "✓ All offline examples passed!"
 
 # 无硬件运行实时手柄示例
@@ -161,5 +162,5 @@ dev: fmt test
     echo "✓ Development checks complete!"
 
 # 预提交检查
-pre-commit: check test build example-inspect example-simulate example-disturbances example-trim example-backends
+pre-commit: check test build test-examples
     echo "✓ Ready to commit!"

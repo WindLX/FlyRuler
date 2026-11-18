@@ -6,9 +6,9 @@
 
 | 想做的事 | 要动的地方 | 先跑什么 |
 | --- | --- | --- |
-| 新增一张气动表 | `aero_data.py` 的轴常量与 `_interp` 调用点，必要时补齐 `data/` 下的 `.dat` | `just test`（系数与冻结轨迹会立刻反映出差异） |
-| 换大气口径 | `model.py` 与 `_atmosphere` 的分派，同时覆盖 `pyf16` 与 `atmos76` | `just test`，两个口径都有对应断言 |
-| 改传感器通道 | `blocks/sensor.py` 的 `clean` 顺序、`SENSOR_DIM`、`F16SensorNoiseConfig.flat_std()` 与 `Root::n` 维度 | `just test`，噪声通道顺序错位会被 `test_sensor_noise_changes_measurement_only` 抓到 |
+| 新增一张气动表 | `resources.py` 的轴常量与 `_interp` 调用点，必要时补齐 `data/` 下的 `.dat` | `just test`（系数与冻结轨迹会立刻反映出差异） |
+| 换大气口径 | `components/airdata.py` 与 `atmosphere_si` 的分派，同时覆盖 `pyf16` 与 `atmos76` | `just test`，两个口径都有对应断言 |
+| 改传感器通道 | `components/sensor.py` 的 `clean` 顺序、`Y_DIM`、`F16SensorNoiseConfig.flat_std()` 与 `Root::n` 维度 | `just test`，噪声通道顺序错位会被 `test_sensor_noise_changes_measurement_only` 抓到 |
 | 加状态 | 块的声明与 `build_initial_state`，以及需要约束它的配平规格 | `just example-inspect` 看新维度，再 `just test` |
 | 加运行时参数 | 块内的 `fr.param`，并在文档中登记路径与单位 | `just example-inspect` 与 `just test` |
 | 加地面场景 | `ground_operations.py` 的场景分支与 `build_ground_initial_state` 的参数 | `just example-ground`，四后端都跑一次 |
@@ -49,12 +49,18 @@ PYF16_PATH=/path/to/pyf16 uv run python tests/generate_pyf16_backend_reference.p
 
 命令在 `models/fr_f16/` 下执行：
 
-| 命令                   | 位置           | 内容                   |
-| ---------------------- | -------------- | ---------------------- |
-| `just check`           | `justfile:53`  | 静态检查与类型检查     |
-| `just test`            | `justfile:33`  | 单元测试与冻结参考回归 |
-| `just example-inspect` | `justfile:84`  | 维数与变量清单         |
-| `just pre-commit`      | `justfile:164` | 检查、测试与全部示例   |
+| 命令                   | 位置       | 内容                   |
+| ---------------------- | ---------- | ---------------------- |
+| `just check`           | `justfile` | 静态检查与类型检查     |
+| `just test`            | `justfile` | 单元测试与冻结参考回归 |
+| `just example-inspect` | `justfile` | 维数与变量清单         |
+| `just pre-commit`      | `justfile` | 检查、测试与全部示例   |
+
+`tests/test_reference.py` 另读 `tests/data/pre_refactor_trajectory.npz`：分别使用 pyf16、atmos76 与三轮接地工况，施加非零风、Dryden、测量噪声、非对称舵面和质量/载荷扰动，比较四后端的状态、导数、clean_y/y 和物理诊断。它约束结构迁移保持既有行为，不替代 pyf16 外部来源与独立物理判据；数据条件见同目录 README，常规测试不重新生成。
+
+`tests/test_model_tools.py` 覆盖独立与嵌套实例、独立 I/O 根、父状态默认值、JAX jit/vmap/梯度、CasADi SX/MX、产物搬迁恢复、真实 Graph HTTP 和记录端点。`tests/test_config_resources.py` 检查配置冻结、局部校验、一次性几何注入、轴顺序与列主序张量。
+
+安装验收先 `just build`，将 wheel 与 SDK 安装到独立虚拟环境，再从源码目录外用该环境 Python 运行 `scripts/check_install.py` 的绝对路径；验收同时读取安装包内 HIFI 表并运行短轨迹。
 
 ## 边界
 

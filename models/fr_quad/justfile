@@ -40,7 +40,7 @@ test-one TEST:
 # 代码格式化
 fmt:
     echo "Formatting Python code..."
-    uv run ruff format src/ tests/ examples/
+    uv run ruff format src/ tests/ examples/ scripts/
     echo "✓ Formatting complete!"
 
 # 代码检查 (Lint + 格式 + 类型检查)
@@ -50,19 +50,19 @@ check: check-lint check-types
 # Lint 检查
 check-lint:
     echo "Checking Python code..."
-    uv run ruff check src/ tests/ examples/
-    uv run ruff format src/ tests/ examples/ --check
+    uv run ruff check src/ tests/ examples/ scripts/
+    uv run ruff format src/ tests/ examples/ scripts/ --check
 
 # 类型检查
 check-types:
     echo "Running type check..."
-    uv run mypy src/ tests/ examples/
+    uv run mypy src/ tests/ examples/ scripts/
 
 # 修复自动可修复的 linting 问题
 fix:
     echo "Fixing Python code..."
-    uv run ruff check --fix src/ tests/ examples/
-    uv run ruff format src/ tests/ examples/
+    uv run ruff check --fix src/ tests/ examples/ scripts/
+    uv run ruff format src/ tests/ examples/ scripts/
     echo "✓ Fixes applied!"
 
 # ============================================================
@@ -75,9 +75,9 @@ example-free-fall:
     uv run python examples/free_fall.py
 
 # 检查模型拓扑、布局和生成代码接口
-example-inspect:
+example-inspect *ARGS:
     echo "Inspecting model layout..."
-    uv run python examples/inspect_model.py
+    uv run python examples/inspect_model.py {{ARGS}}
 
 # 运行标称仿真并使用标准 Recorder 保存结果
 example-simulate:
@@ -100,7 +100,8 @@ example-backends:
     uv run python examples/backend_compare.py
 
 # 运行全部无需外部设备的示例
-test-examples: example-free-fall example-inspect example-simulate example-disturbances example-trim example-backends
+test-examples: example-free-fall example-simulate example-disturbances example-trim example-backends
+    uv run python examples/inspect_model.py --no-graph
     echo "✓ All examples passed!"
 
 # ============================================================
@@ -149,3 +150,7 @@ dev: fmt test
 # 预提交检查
 pre-commit: check test
     echo "✓ Ready to commit!"
+
+# 构建 wheel 与 sdist
+build:
+    uv build

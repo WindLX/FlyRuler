@@ -11,17 +11,17 @@
 | 静止时下沉或穿地 | `altitude_agl_m` 是接触点到地面的间隙；接触开启且间隙为零时，重心位于静态弹簧预压后的位置 |
 | 电机指令没有响应 | 指令是长度 4 的 `[-1, 1]` 数组，先仿射到 PWM 1000 到 2000 再裁剪，确认给的是 `Root::motor_cmds` |
 | 后端之间数值不同 | 先统一初值、输入与 `dt`；JAX 默认使用 float32，严格参考需要 float64 时再显式启用 x64；CasADi 的写保护策略也会影响产物复用 |
-| 悬停配平不收敛 | 从 `rpm_to_thrust_table` 反查初始转速，确认 `Root.rotor::motor_rpms` 的导数约束与初值在同一量级 |
+| 电机部分配平不收敛 | 从 `rpm_to_thrust_table` 反查初始转速，确认 `Root.rotor::motor_rpms` 的导数约束与初值在同一量级 |
 | 记录读不回 | `Loader` 必须拿到编译同一个模型的实例，否则列名无法还原成完整路径 |
-| 悬停时缓慢漂移 | 悬停不是配平点：初值用标称转速，姿态与角速度为零，先做配平再看长时行为 |
+| 标称初值缓慢漂移 | 默认转速不保证与命令、电机稳态或整机悬停平衡一致；先核对电机目标转速，再检查全部刚体加速度 |
 | 加噪后的测量与真值差得离谱 | `Root::sensor_noise` 是标准化样本，通道顺序为 NED 位置、NED 速度、FRD 欧拉角、FRD 陀螺、FRD 比力、四个转速 |
 | 不确定度参数没起作用 | 参数端口写错会落在未知键上，用 `model.p.keys` 核对路径 |
 
 ## 先做这三件事
 
 1. 打印路径与长度：`model.x.keys`、`model.u.keys`、`model.y.keys` 确认名字，`model.n_x`、`model.n_u`、`model.n_y` 确认维度。
-2. 用零输入跑一步：全零指令、零风、零噪声下调用 `continuous_fn`，读数并核对比力与姿态是否与静止一致。
-3. 跑最窄的示例：`just example-simulate`（闭环流程）、`just example-free-fall`（地面与触地）、`just example-disturbances`（指令与风的响应方向）。
+2. 做无动力对照：初始 `motor_rpm=0.0`、指令四路 `-1`、零风与零噪声，调用 `continuous_fn` 核对自由落体或地面支撑；零指令不是停机。
+3. 跑最窄的示例：`just example-simulate`（推进与记录）、`just example-free-fall`（地面与触地）、`just example-disturbances`（指令与风的响应方向）。
 
 ## 需要更多信息时
 
