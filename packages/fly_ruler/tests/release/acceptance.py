@@ -700,6 +700,9 @@ def main() -> None:
         moved = work / "relocated-native-bundle"
         (work / "native-bundle").rename(moved)
         shutil.rmtree(work / "bundle-cache")
+        info = core.artifacts.open(moved).describe()
+        if info.target.target != "native" or info.settings.dt != native.settings.dt:
+            raise AssertionError("Relocated bundle describes the wrong target or step")
         restored = runtime.bind(moved)
         if restored.settings != native.settings:
             raise AssertionError("Native bundle changed numerical settings")
@@ -737,6 +740,8 @@ np.testing.assert_allclose(r.x_next, json.loads(sys.argv[2]))
         )
         evidence["native_bundle"] = {
             "relocated": True,
+            "target": info.target.target,
+            "dt": info.settings.dt,
             "upstream_cache_removed": True,
             "fresh_process": fresh.returncode == 0,
         }

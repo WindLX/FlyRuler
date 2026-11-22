@@ -290,6 +290,9 @@ def test_nonfinite_defaults_survive_preparation_and_numpy_binding(
     target = fr.compiler.compile(program, target=fr.targets.numpy)
     saved = fr.artifacts.save(target, output_dir=tmp_path / "bounds")
     description = fr.artifacts.open(saved).describe()
+    wire = json.loads(description.to_json())
+    assert wire["initial_values"]["p"] == ["-Infinity", "NaN", 0.5, "Infinity"]
+    assert wire["defaults"]["p"]["Root.bounds::limits"] == wire["initial_values"]["p"]
     np.testing.assert_array_equal(description.initial_values["p"], expected)
     np.testing.assert_array_equal(
         description.defaults["p"]["Root.bounds::limits"], expected

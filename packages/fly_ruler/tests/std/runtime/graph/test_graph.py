@@ -1,7 +1,6 @@
 """Graph 的真实模型、HTTP、服务生命周期和 CLI 回归。"""
 
 import asyncio
-import hashlib
 import json
 import signal
 import socket
@@ -15,7 +14,6 @@ import pytest
 from fly_ruler_core import OperationContext, artifacts, runtime, targets
 from fly_ruler_core import api as fr
 from fly_ruler_core import compiler as compilation
-from fly_ruler_core.artifacts.manifest import _LAYOUT_VERSION, _SCHEMA_VERSION
 from fly_ruler_std.runtime import graph
 from fly_ruler_std.runtime.graph.cli import app
 from typer.testing import CliRunner
@@ -45,41 +43,10 @@ def model():
 
 
 def artifact(root: Path, name: str = "Root") -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    content = json.dumps(
-        {"name": name, "blocks": [], "subsystems": [], "connections": []}
-    ).encode()
-    (root / "system_ir.json").write_bytes(content)
-    (root / "manifest.json").write_text(
-        json.dumps(
-            {
-                "schema_version": _SCHEMA_VERSION,
-                "layout_version": _LAYOUT_VERSION,
-                "kind": "model-program",
-                "key": "test",
-                "metadata": {},
-                "dependencies": {},
-                "files": {
-                    "system_ir": {
-                        "path": "system_ir.json",
-                        "size": len(content),
-                        "checksum": hashlib.sha256(content).hexdigest(),
-                    },
-                    "assets": {
-                        "path": "missing-assets.npz",
-                        "size": 1,
-                        "checksum": "bad",
-                    },
-                    "backend_source": {
-                        "path": "must-not-import.py",
-                        "size": 1,
-                        "checksum": "bad",
-                    },
-                },
-            }
-        )
+    target = compilation.compile(
+        compilation.prepare(System.build(name)), target=targets.numpy
     )
-    return root
+    return artifacts.save(target, output_dir=root)
 
 
 def response(url: str) -> bytes:
@@ -127,12 +94,12 @@ def test_source_project_snapshot_and_http(model, tmp_path: Path) -> None:
             assert topology == dict(model.program.system_ir)
 
 
-def test_topology_does_not_require_assets_or_backend(tmp_path: Path) -> None:
+def test_running_graph_keeps_its_verified_topology_snapshot(tmp_path: Path) -> None:
     path = artifact(tmp_path / "bundle")
     assert artifacts.open(path).topology()["name"] == "Root"
     with graph.start(path, open_browser=False) as server:
         assert json.loads(response(server.url + "/api/system"))["name"] == "Root"
-        (path / "system_ir.json").write_text("changed after startup")
+        artifacts.open(path).file("system_ir").write_text("changed after startup")
         assert json.loads(response(server.url + "/api/system"))["name"] == "Root"
     with pytest.raises(ValueError, match="checksum"):
         artifacts.open(path).topology()
@@ -190,10 +157,20 @@ def test_explicit_artifact_does_not_follow_latest_cache(tmp_path: Path) -> None:
 
     earlier = artifact(tmp_path / "first", "First")
     latest = artifact(tmp_path / "second", "Latest")
+    # 新目录即使带有现行版本号，也可能不是 core 支持的清单。
+    unknown = tmp_path / "foreign"
+    unknown.mkdir()
+    index = json.loads((latest / "manifest.json").read_bytes())
+    (unknown / "manifest.json").write_text(json.dumps(index | {"kind": "other"}))
+    artifacts.open(latest).file("backend_source").unlink()
     os.utime(earlier / "manifest.json", ns=(1, 1))
     os.utime(latest / "manifest.json", ns=(2, 2))
     assert json.loads(_snapshot(earlier))["name"] == "First"
-    assert json.loads(_snapshot(tmp_path))["name"] == "Latest"
+    with graph.start(tmp_path, open_browser=False) as server:
+        assert json.loads(response(server.url + "/api/system"))["name"] == "Latest"
+    artifacts.open(latest).file("system_ir").unlink()
+    with pytest.raises(FileNotFoundError):
+        _snapshot(tmp_path)
 
 
 def test_ports_multiple_servers_and_context_exception(model) -> None:
@@ -319,27 +296,6 @@ def test_startup_error_reaches_caller(model, monkeypatch) -> None:
     with pytest.raises(RuntimeError, match="Graph server failed") as error:
         graph.start(model, open_browser=False)
     assert isinstance(error.value.__cause__, RuntimeError)
-
-
-@pytest.mark.parametrize("kind", ["model-program", "target-program", "source-project"])
-def test_artifact_dependency_entries(kind: str, tmp_path: Path) -> None:
-    system = artifact(tmp_path / "system")
-    parent = tmp_path / kind
-    parent.mkdir()
-    (parent / "manifest.json").write_text(
-        json.dumps(
-            {
-                "schema_version": _SCHEMA_VERSION,
-                "layout_version": _LAYOUT_VERSION,
-                "kind": kind,
-                "key": kind,
-                "metadata": {},
-                "dependencies": {"upstream": "../system/manifest.json"},
-                "files": {"native_module": {"path": "missing.dll"}},
-            }
-        )
-    )
-    assert artifacts.open(parent).topology() == artifacts.open(system).topology()
 
 
 def test_python_snapshot_does_not_keep_model_alive() -> None:

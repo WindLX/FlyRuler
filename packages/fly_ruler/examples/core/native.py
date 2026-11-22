@@ -166,7 +166,7 @@ def run(output: Path) -> None:
         info = fr.artifacts.open(scalar.artifact.path).describe()
         print(
             f"native inspect: name={info.name}; "
-            f"target={info.requirements.runtime.environment.target}; "
+            f"target={info.target.target}; "
             f"dt={info.settings.dt} s; files={scalar.artifact.files}"
         )
         restored_scalar = fr.runtime.bind(scalar.artifact.path)

@@ -142,7 +142,9 @@ def run(output: Path) -> None:
     # save 保存目标及模型依赖闭包；open 只读描述；runtime.bind 只绑定已有目标。
     saved_path = output / "casadi-artifact"
     artifact = fr.artifacts.save(casadi_model.target_program, output_dir=saved_path)
-    info = fr.artifacts.open(saved_path).describe()
+    reader = fr.artifacts.open(artifact)
+    info = reader.describe()
+    assert info.target.target == "python"
     restored = fr.runtime.bind(saved_path)
     assert isinstance(restored, fr.runtime.CasadiModel)
     # 恢复后的模型用同一组初值再走一步，y 应与原模型完全一致。
@@ -154,8 +156,8 @@ def run(output: Path) -> None:
         restored.p.default(),
     )
     print(
-        f"保存并恢复：{artifact}; kind={fr.artifacts.open(artifact).kind}; "
-        f"target={info.requirements.runtime.environment.target}; "
+        f"保存并恢复：{artifact}; kind={reader.kind}; "
+        f"target={info.target.target}/{info.target.backend}; "
         f"dt={info.settings.dt} s; y={restored_result.y}"
     )
     # #endregion 03-compile-4

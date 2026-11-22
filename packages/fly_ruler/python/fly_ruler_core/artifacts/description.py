@@ -6,9 +6,15 @@ import json
 from collections.abc import Mapping
 from dataclasses import asdict
 from math import prod
-from typing import TYPE_CHECKING, ClassVar, Literal, Self
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    TypeAdapter,
+    model_validator,
+)
 
 from fly_ruler_core._document import _Fields
 from fly_ruler_core.model.analysis import ExpressionRoot
@@ -33,7 +39,7 @@ class _Record(BaseModel):
     """封闭的只读 JSON 记录。"""
 
     model_config = ConfigDict(
-        strict=True, frozen=True, extra="forbid", ser_json_inf_nan="constants"
+        strict=True, frozen=True, extra="forbid", ser_json_inf_nan="strings"
     )
 
 
@@ -115,7 +121,17 @@ class _Requirements(_Record):
 type _History = (
     str | bool | int | float | None | tuple[_History, ...] | _Fields[_History]
 )
-type _Array = float | tuple[_Array, ...]
+
+
+def _read_initial_number(value: object) -> object:
+    """仅识别部署 JSON 中三种非有限浮点标记；其余值仍按严格数值类型校验。"""
+    if isinstance(value, str) and value in ("NaN", "Infinity", "-Infinity"):
+        return float(value)
+    return value
+
+
+type _InitialNumber = Annotated[float, BeforeValidator(_read_initial_number)]
+type _Array = _InitialNumber | tuple[_Array, ...]
 
 
 class _Generated(_Record):
@@ -197,7 +213,7 @@ class DeploymentDescription(_Record):
     """模型的逻辑表达式根和入口依赖。"""
     defaults: _Fields[_Fields[_Array]]
     """按空间和完整路径保存的显式默认值，保留数组维度。"""
-    initial_values: _Fields[tuple[float, ...]]
+    initial_values: _Fields[tuple[_InitialNumber, ...]]
     """x、xd、p 的完整扁平初始向量。"""
     model_capabilities: _Capabilities
     """模型的数学能力，与已经生成的入口区分。"""
@@ -253,7 +269,8 @@ class DeploymentDescription(_Record):
         """导出与工程 flyruler_model.json 相同的 JSON 字段，包括显式的 null。
 
         Returns:
-            可供 CLI、HTTP 或非 Python 消费者读取的 JSON 字符串。
+            可供 CLI、HTTP 或非 Python 消费者读取的 JSON 字符串。初值中的非有限数
+            编码为 "NaN"、"Infinity" 或 "-Infinity"，有限数仍为 JSON 数字。
         """
         return self.model_dump_json(exclude_unset=True)
 

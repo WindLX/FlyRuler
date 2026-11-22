@@ -19,7 +19,7 @@ def test_bundle_producer_exits_before_source_cache_removal(tmp_path):
         check=True,
     )
     bundle = tmp_path / "native-bundle"
-    assert (bundle / "manifest.json").is_file()
+    bundle = bundle.rename(tmp_path / "relocated")
     cache = tmp_path / "bundle-cache"
     assert cache.is_dir()
     shutil.rmtree(cache)
@@ -29,12 +29,11 @@ def test_bundle_producer_exits_before_source_cache_removal(tmp_path):
             sys.executable,
             "-c",
             """
-from fly_ruler_core import runtime
-from fly_ruler_core import targets
-import fly_ruler_core as core
-from fly_ruler_core import api as fr
+from fly_ruler_core import artifacts, runtime
 import numpy as np, sys
 
+info = artifacts.open(sys.argv[1]).describe()
+assert info.target.target == "native" and info.settings.dt == 0.01
 m = runtime.bind(sys.argv[1])
 y = m.observe_fn(0.0, m.x.build(), m.xd.build(), m.u.build(), m.p.default())
 np.testing.assert_allclose(y, [-0.25, 1.0])

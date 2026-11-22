@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Protocol
 
 from fly_ruler_core import artifacts
-from fly_ruler_core.artifacts.manifest import _LAYOUT_VERSION, _SCHEMA_VERSION
 from fly_ruler_core.artifacts.target import TargetProgram
 from fly_ruler_core.model.program import ModelProgram
 
@@ -35,24 +34,20 @@ def _snapshot(source: GraphSource) -> bytes:
         return json.dumps(dict(source.program.system_ir), ensure_ascii=False).encode()
     selected = Path(source).expanduser().resolve()
     if selected.is_dir() and not (selected / "manifest.json").is_file():
-        candidates: list[Path] = []
-        for path in selected.rglob("manifest.json"):
+        # 只探测清单索引；一旦选中，拓扑损坏应报错，不回退到旧模型。
+        for path in sorted(
+            selected.rglob("manifest.json"),
+            key=lambda path: (path.stat().st_mtime_ns, str(path)),
+            reverse=True,
+        ):
             try:
-                raw = json.loads(path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
+                reader = artifacts.open(path)
+            except ValueError:
                 continue
-            if (
-                isinstance(raw, dict)
-                and raw.get("schema_version") == _SCHEMA_VERSION
-                and raw.get("layout_version") == _LAYOUT_VERSION
-            ):
-                candidates.append(path)
-        if not candidates:
+            break
+        else:
             raise FileNotFoundError(f"No supported FlyRuler artifact under {selected}")
-        selected = max(
-            candidates, key=lambda path: (path.stat().st_mtime_ns, str(path))
-        )
-    logging.getLogger(__name__).info("Graph artifact: %s", selected)
-    return json.dumps(
-        dict(artifacts.open(selected).topology()), ensure_ascii=False
-    ).encode()
+    else:
+        reader = artifacts.open(selected)
+    logging.getLogger(__name__).info("Graph artifact: %s", reader.path)
+    return json.dumps(dict(reader.topology()), ensure_ascii=False).encode()
