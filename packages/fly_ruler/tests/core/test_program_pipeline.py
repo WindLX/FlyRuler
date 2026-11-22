@@ -199,14 +199,14 @@ sys.meta_path.insert(0, NoExecutionEngine())
 reader = artifacts.open(sys.argv[1])
 description = reader.describe()
 topology = reader.topology()
-assert description["settings"]["dt"] == 0.02
+assert description.settings.dt == 0.02
 assert topology["name"] == "SameName"
 assert not any(
     name.startswith("fly_ruler_core.runtime.providers")
     or name.split(".")[0] in {"casadi", "jax", "torch"}
     for name in sys.modules
 )
-print(json.dumps({"dt": description["settings"]["dt"], "name": topology["name"]}))
+print(json.dumps({"dt": description.settings.dt, "name": topology["name"]}))
 """
     result = subprocess.run(
         [sys.executable, "-c", script, str(saved)],
@@ -242,13 +242,49 @@ def test_description_initial_values_match_runtime_buffers(tmp_path: Path) -> Non
         ("xd", model.xd.build()),
         ("p", model.p.default()),
     ):
-        np.testing.assert_array_equal(description["initial_values"][kind], buffer)
-    values = np.asarray(description["initial_values"]["x"])
+        np.testing.assert_array_equal(description.initial_values[kind], buffer)
+    assert description.execution is None
+    assert description.spaces["x"].variables == program.layout.spaces["x"].infos
+    assert json.loads(description.to_json()) == json.loads(
+        fr.artifacts.open(saved).file(fr.artifacts.ArtifactFile.MODEL_INFO).read_bytes()
+    )
+    wire = json.loads(description.to_json())
+    wire["initial_values"]["x"].pop()
+    with pytest.raises(ValueError, match=r"initial_values\.x"):
+        fr.artifacts.DeploymentDescription.model_validate_json(json.dumps(wire))
+    with pytest.raises(TypeError):
+        description.initial_values["x"][0] = 999.0
+    with pytest.raises(TypeError):
+        description.defaults["x"]["Root.plant::x"] = (999.0,)
+    values = np.asarray(description.initial_values["x"])
     np.testing.assert_array_equal(
         values[model.x.info("Root.plant::x").slice], [1.5, -2.0]
     )
     np.testing.assert_array_equal(
         values[model.x.info("Root.plant::uninitialized").slice], [0.0]
+    )
+
+
+def test_description_preserves_nonfinite_external_defaults(tmp_path: Path) -> None:
+    """The saved numeric array must survive inspection rather than becoming null."""
+
+    @fr.block
+    def Bounds() -> None:
+        limits = fr.param("limits", default=[-np.inf, np.inf])
+        fr.output("limits_y", limits)
+
+    @fr.system
+    def System() -> None:
+        bounds = Bounds("bounds")
+        fr.export(y=bounds.limits_y)
+
+    with fr.build_options(fr.BuildOptions(externalize_threshold=0)):
+        program = fr.compiler.prepare(System.build("Bounds"))
+    saved = fr.artifacts.save(program, output_dir=tmp_path / "bounds")
+    description = fr.artifacts.open(saved).describe()
+    np.testing.assert_array_equal(description.initial_values["p"], [-np.inf, np.inf])
+    np.testing.assert_array_equal(
+        description.defaults["p"]["Root.bounds::limits"], [-np.inf, np.inf]
     )
 
 
@@ -265,9 +301,14 @@ def test_project_describes_deployed_capabilities_and_validates_real_files(
         program, target=target, output_dir=tmp_path / "project"
     )
     description = fr.artifacts.open(project.output_dir).describe()
-    assert description["model_capabilities"]["flow"]
-    assert description["execution"]["entries"]["flow"]["available"]
-    assert description["execution"]["entries"]["discrete"]["available"]
+    assert description.target.project.cpp == project.description.cpp
+    assert (
+        description.target.project.library_target == project.description.library_target
+    )
+    assert description.program_key == program.program_key
+    assert description.model_capabilities.flow
+    assert description.execution.entries["flow"].available
+    assert description.execution.entries["discrete"].available
     for role in (
         ArtifactFile.GENERATED_C_SOURCE,
         ArtifactFile.GENERATED_C_HEADER,
@@ -296,7 +337,12 @@ def test_project_describes_deployed_capabilities_and_validates_real_files(
     source.write_text(source.read_text() + "\n// modified after export\n")
     with pytest.raises(ValueError, match="checksum|inventory"):
         _ArtifactStore(tmp_path).open(project.output_dir)
-    assert fr.artifacts.open(project.output_dir).describe()["name"] == program.name
+    assert fr.artifacts.open(project.output_dir).describe().name == program.name
+    info = project.artifact.file(ArtifactFile.MODEL_INFO)
+    info.write_bytes(b"{}")
+    with pytest.raises(ValueError, match="checksum.*flyruler_model.json"):
+        fr.artifacts.open(project.output_dir).describe()
+    assert fr.artifacts.open(project.output_dir).topology()["name"] == program.name
 
 
 @pytest.mark.parametrize("dialect", ["numpy", "casadi"])
@@ -761,7 +807,7 @@ def test_saved_layout_mismatch_is_rejected_even_with_valid_file_checksums(
         saved,
         kind=artifact.kind,
         key=artifact.key,
-        metadata=artifact.metadata,
+        metadata=json.loads(artifact.manifest_path.read_bytes())["metadata"],
         dependencies={},
         files=artifact.files,
     )

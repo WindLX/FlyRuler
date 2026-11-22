@@ -20,9 +20,9 @@ from .description import (
     _model_layout,
 )
 from .manifest import _FileEntry, _ModelSection, _ProjectInventory
-from .project import SourceProject
+from .project import ProjectDescription, SourceProject
 from .store import _ArtifactStore
-from .target import TargetProgram
+from .target import TargetDescription, TargetProgram
 from .types import Artifact, ArtifactFile
 
 
@@ -106,7 +106,7 @@ def _copy_closed(
             stage,
             kind=artifact.kind,
             key=artifact.key,
-            metadata=artifact.metadata,
+            metadata=artifact._metadata,
             dependencies={},
             files=files,
         )
@@ -130,7 +130,7 @@ def _save(
     destination = _normalized_path(output_dir)
     with _staged_output(destination, overwrite=overwrite) as stage:
         store = _ArtifactStore(stage)
-        files = _write_model(value, stage)
+        files = _write_model(value, stage, generated=None, target_fields={})
         metadata = _model_metadata(value)
         store.publish(
             stage,
@@ -155,7 +155,9 @@ def _write_model(
     program: ModelProgram,
     stage: Path,
     *,
-    target: Mapping[str, object] | None = None,
+    generated: TargetDescription | ProjectDescription | None,
+    target_fields: Mapping[str, object],
+    binds_operators: bool = False,
     model_dir: Path | None = None,
     description_path: Path | None = None,
 ) -> dict[ArtifactFile, Path]:
@@ -175,9 +177,13 @@ def _write_model(
     store.write_json(
         files[ArtifactFile.PREPARED_RESOURCES], program.resources.to_dict()
     )
-    store.write_json(
+    store.write_bytes(
         files[ArtifactFile.MODEL_INFO],
-        _describe_program(program, target=target),
+        _describe_program(
+            program, generated, target_fields, binds_operators=binds_operators
+        )
+        .to_json()
+        .encode("utf-8"),
     )
     store.write_json(files[ArtifactFile.LAYOUT], _model_layout(program))
     if program.assets:

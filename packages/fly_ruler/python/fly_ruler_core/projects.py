@@ -239,8 +239,7 @@ def _publish_project(
         root = context.store
     store = _ArtifactStore(root)
     kind = "cpp_project" if isinstance(target, CppTarget) else "px4_module"
-    metadata = {
-        **_model_metadata(program),
+    project_inputs = {
         "target": kind,
         "casadi_options": options.casadi._metadata(),
         "source_project_version": _SOURCE_PROJECT_VERSION,
@@ -272,7 +271,8 @@ def _publish_project(
     )
     key = store.content_key(
         {
-            **metadata,
+            **_model_metadata(program),
+            **project_inputs,
             "project_request": asdict(target),
             "prune_unused": options.prune_unused,
             "source_graph": source_graph_key,
@@ -304,8 +304,8 @@ def _publish_project(
                     draft = emit(stage, key, reporter)
                     description = draft.description
                     _validate_project(program, description, key)
-                    metadata = {
-                        **metadata,
+                    target_fields = {
+                        **project_inputs,
                         **_project_metadata(
                             description, program_key=program.program_key
                         ),
@@ -313,7 +313,8 @@ def _publish_project(
                     files = _write_model(
                         program,
                         stage,
-                        target=metadata,
+                        generated=description,
+                        target_fields=target_fields,
                         model_dir=stage / ".flyruler" / "model",
                         description_path=stage / "flyruler_model.json",
                     )
@@ -328,7 +329,7 @@ def _publish_project(
                         stage,
                         kind="source-project",
                         key=key,
-                        metadata=metadata,
+                        metadata={**_model_metadata(program), **target_fields},
                         dependencies={},
                         files=files,
                     )

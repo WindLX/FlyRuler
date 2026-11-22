@@ -165,8 +165,9 @@ def run(output: Path) -> None:
         # inspect 读取落盘元信息，load 再从磁盘恢复一个可执行的 native 模型。
         info = fr.artifacts.open(scalar.artifact.path).describe()
         print(
-            f"native inspect: name={info['name']}; target={info['target']}; "
-            f"settings={info['settings']}; files={scalar.artifact.files}"
+            f"native inspect: name={info.name}; "
+            f"target={info.requirements.runtime.environment.target}; "
+            f"dt={info.settings.dt} s; files={scalar.artifact.files}"
         )
         restored_scalar = fr.runtime.bind(scalar.artifact.path)
         assert isinstance(restored_scalar, NativeModel)

@@ -169,7 +169,7 @@ def test_toolchain_selects_actual_compilers_and_tracks_content(
         native.discrete_fn(0.0, *values).y,
         np.asarray(reference.discrete_fn(0.0, *values).y).ravel(),
     )
-    effective = first.artifact.metadata["toolchain"]["effective"]
+    effective = artifacts.open(first.path).describe().target.toolchain["effective"]
     assert effective["CMAKE_C_COMPILER"] == str(wrappers[0])
     assert effective["CMAKE_CXX_COMPILER"] == str(wrappers[1])
     toolchain.write_text(toolchain.read_text() + "# new toolchain revision\n")

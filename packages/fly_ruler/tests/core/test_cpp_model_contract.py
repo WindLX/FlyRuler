@@ -138,6 +138,15 @@ def test_cpp_model_facts_and_initialization_match_python(
         output_dir=tmp_path / "cpp",
     )
     actual = _build_inspection(project)
+    deployed = fr.artifacts.open(project.output_dir).describe()
+    assert deployed.execution.entries == project.description.entries
+    assert actual["generation"]["program_key"] == deployed.program_key
+    assert (
+        actual["generation"]["library_target"] == deployed.target.project.library_target
+    )
+    assert json.loads(deployed.to_json()) == json.loads(
+        (project.output_dir / "flyruler_model.json").read_bytes()
+    )
     assert actual["settings"] == asdict(program.settings)
     assert actual["name"] == program.name
     assert actual["order"] == list(program.layout.execution_order)

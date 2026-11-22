@@ -2,7 +2,7 @@
 
 同一个保存目录有三种读法：Graph 只取拓扑；部署工具查询步长、变量布局和入口；运行时恢复目标并绑定实现。前两种用法都不需要执行模型。如果目标入口已经损坏，模型计划和资产仍可能足以重新生成目标。类型设计必须保留这几条路径，而不是把“打开清单”变成“证明一切都能运行”。
 
-本章定义[系统架构](19-system-architecture.md)中产物层的**目标接口**。现行 Python 接口的 `ArtifactReader.describe()` 返回映射；下文的 `DeploymentDescription` 是设计中的返回类型。现行磁盘格式见[产物生命周期](11-artifact-lifecycle.md)，类型选择遵循 [Python 数据对象规范](../../python-data-models.md)。
+本章定义[系统架构](19-system-architecture.md)中产物层的接口。Python 调用方用 `ArtifactReader.describe()` 取得只读的 `DeploymentDescription`。现行磁盘格式见[产物生命周期](11-artifact-lifecycle.md)，类型选择遵循 [Python 数据对象规范](../../python-data-models.md)。
 
 ## 三种对象回答三个问题
 
@@ -41,7 +41,7 @@ reader 保存一次打开所得的索引快照，按需遍历依赖。共享依�
 
 ## 部署工具读取同一份描述
 
-目标 Python 接口是 `artifacts.open(path).describe().settings.dt`，单位为秒。需要向 CLI 或其他语言发 JSON 时，使用同一描述的显式文件投影；不遍历领域对象的全部字段。描述保存完整路径、空间及变量切片、状态配对、显式默认值、完整初始向量和分析结果。空间名、变量路径等动态键映射到具体值类型；嵌套记录不以可写字典暴露给 Python 调用方。
+用 `artifacts.open(path).describe().settings.dt` 读取模型步长，单位为秒。需要向 CLI 或其他语言发 JSON 时，调用 `description.to_json()`；不遍历领域对象的全部字段。描述保存完整路径、空间及变量切片、状态配对、显式默认值、完整初始向量和分析结果。空间名、变量路径等动态键映射到具体值类型；嵌套记录不以可写字典暴露给 Python 调用方。
 
 纯模型的 `model_capabilities` 描述数学能力，不虚构目标入口；生成目标的 `execution.entries` 则描述实际可用的五类入口、符号、形状和时间语义。`requirements.generation` 回答重新生成需要什么，`requirements.runtime` 只列运行此目标需要的实现和环境。例如，已降低的 CasADi 图可以在没有原算子提供者时复用，重新 lowering 确实需要该提供者时才报告缺失。
 

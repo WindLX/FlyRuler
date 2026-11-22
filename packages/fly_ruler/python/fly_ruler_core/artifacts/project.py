@@ -19,7 +19,7 @@ from .types import Artifact, ArtifactFile
 if TYPE_CHECKING:
     from fly_ruler_core.operation import CompilationReport
 
-__all__ = ["SourceProject", "ProjectDescription", "CppInterface"]
+__all__ = ["ProjectBuild", "SourceProject", "ProjectDescription", "CppInterface"]
 
 _SOURCE_PROJECT_VERSION = 4
 
@@ -52,11 +52,9 @@ class CppInterface:
 
 
 @dataclass(frozen=True)
-class ProjectDescription:
-    """工程生成时固定的构建要求和执行事实，不包含导出机的运行 ABI。"""
+class ProjectBuild:
+    """独立工程的有效构建要求；也是部署描述中 project 段的格式。"""
 
-    kind: Literal["cpp_project", "px4_module"]
-    """独立 C++ 工程或 PX4 外部模块。"""
     name: str
     """生成器实际采用的规范工程名。"""
     library_target: str
@@ -87,6 +85,14 @@ class ProjectDescription:
     """生成 C 源码所用的 CasADi 版本。"""
     source_target_key: str | None
     """复用保存图时的来源目标身份；直接从模型生成时为 None。"""
+
+
+@dataclass(frozen=True)
+class ProjectDescription(ProjectBuild):
+    """继承 ProjectBuild 的库目标、C++ 接口与资源设置，并关联实际入口和优化结果。"""
+
+    kind: Literal["cpp_project", "px4_module"]
+    """独立 C++ 工程或 PX4 外部模块。"""
     entries: Mapping[str, EntryContract]
     """生成器实际交付的五类入口声明。"""
     optimization: OptimizationReport

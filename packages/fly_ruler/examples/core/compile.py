@@ -155,7 +155,8 @@ def run(output: Path) -> None:
     )
     print(
         f"保存并恢复：{artifact}; kind={fr.artifacts.open(artifact).kind}; "
-        f"target={info['target']}; settings={info['settings']}; y={restored_result.y}"
+        f"target={info.requirements.runtime.environment.target}; "
+        f"dt={info.settings.dt} s; y={restored_result.y}"
     )
     # #endregion 03-compile-4
 

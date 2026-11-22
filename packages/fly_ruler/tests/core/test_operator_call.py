@@ -144,6 +144,24 @@ def test_provider_compiles_caches_and_loads_each_backend(
         model.to_numpy(model.continuous_fn(*args).y).reshape(-1), [2.5, 8.5, 18.5]
     )
     artifact = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
+    description = core.artifacts.open(artifact).describe()
+    requirements = description.requirements
+    assert (
+        requirements.generation.operators[0].specification.definition
+        == provider.DEFINITION
+    )
+    if backend == "casadi":
+        assert requirements.runtime.operators == ()
+    else:
+        call = requirements.runtime.operators[0]
+        assert call.backend == backend and call.revision == "1"
+        with pytest.raises(TypeError):
+            call.specification.attributes["scale"] = 99.0
+    assert json.loads(description.to_json()) == json.loads(
+        core.artifacts.open(artifact)
+        .file(core.artifacts.ArtifactFile.MODEL_INFO)
+        .read_bytes()
+    )
     restored = runtime.bind(artifact)
     np.testing.assert_allclose(
         restored.to_numpy(restored.continuous_fn(*args).y).reshape(-1), [2.5, 8.5, 18.5]

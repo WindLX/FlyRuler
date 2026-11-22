@@ -91,7 +91,6 @@ class Artifact:
         cache_hit: 是否来自缓存命中。
         files: 文件角色到路径的映射。
         dependencies: 依赖名到 artifact 的映射。
-        metadata: 该 artifact 的元数据。
 
     Note:
         `files` 是本 artifact 与其依赖暴露文件的并集。存储在加载时拒绝
@@ -112,7 +111,7 @@ class Artifact:
     """文件角色到路径的映射。"""
     dependencies: Mapping[str, Artifact]
     """依赖名到 artifact 的映射。"""
-    metadata: Mapping[str, object]
+    _metadata: Mapping[str, object]
     """该 artifact 的元数据。"""
 
     _project_files: tuple[Path, ...] = field(default=(), repr=False, compare=False)
@@ -126,7 +125,7 @@ class Artifact:
         object.__setattr__(
             self, "dependencies", MappingProxyType(dict(self.dependencies))
         )
-        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "_metadata", MappingProxyType(dict(self._metadata)))
 
     @property
     def manifest_path(self) -> Path:

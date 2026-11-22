@@ -107,7 +107,7 @@ path = Path(sys.argv[1])
 project = fr.artifacts.read_project(path)
 assert project.program.settings.dt == 0.02
 assert fr.artifacts.read_program(path).program_key == project.program.program_key
-assert fr.artifacts.open(path).describe()["settings"]["integrator"] == "rk4"
+assert fr.artifacts.open(path).describe().settings.integrator == "rk4"
 subprocess.run(["cmake", "-S", str(path), "-B", str(path / "build")],
                check=True, capture_output=True)
 subprocess.run(["cmake", "--build", str(path / "build"), "--parallel", "2"],
@@ -203,7 +203,9 @@ def test_project_restore_rejects_inconsistent_closure(
                 path,
                 kind="source-project",
                 key=project.artifact.key,
-                metadata=project.artifact.metadata,
+                metadata=json.loads(project.artifact.manifest_path.read_bytes())[
+                    "metadata"
+                ],
                 dependencies={},
                 files=project.artifact.files,
             )

@@ -316,7 +316,7 @@ class _ManifestIndex:
                 path=path.parent,
                 cache_hit=cache_hit,
                 files=files,
-                metadata=manifest.metadata,
+                _metadata=manifest.metadata,
                 dependencies={name: loaded[p] for name, p in node.dependencies.items()},
                 _project_files=project_files,
             )

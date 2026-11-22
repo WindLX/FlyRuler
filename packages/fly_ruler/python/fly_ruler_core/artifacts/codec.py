@@ -50,7 +50,12 @@ def _read_program(value: str | Path | ArtifactReader | Artifact) -> ModelProgram
     ):
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
     path = reader.manifest_path if isinstance(reader, Artifact) else reader.path
-    section = _ModelSection.decode(reader.metadata, path)
+    section = _ModelSection.decode(
+        reader._metadata
+        if isinstance(reader, Artifact)
+        else reader._index.root.metadata,
+        path,
+    )
     settings = section.restore_settings(path)
 
     from fly_ruler_core.model.resources import PreparedResources
@@ -106,7 +111,7 @@ def _read_target(value: str | Path | ArtifactReader) -> TargetProgram:
     return TargetProgram(
         program,
         artifact,
-        _target_description(artifact.metadata, key=artifact.key, program=program),
+        _target_description(artifact, program),
     )
 
 
@@ -123,13 +128,13 @@ def _read_project(value: str | Path | Artifact) -> SourceProject:
     )
     if artifact.kind != "source-project":
         raise ValueError(f"read_project requires source-project, got {artifact.kind}")
-    if artifact.metadata.get("source_project_version") != _SOURCE_PROJECT_VERSION:
+    if artifact._metadata.get("source_project_version") != _SOURCE_PROJECT_VERSION:
         raise ValueError("Unsupported SourceProject format; regenerate this project")
     if artifact.dependencies:
         raise ValueError("SourceProject must own its model and source files locally")
     program = _read_program(artifact)
-    _validate_effects_layout(program, artifact.metadata)
-    description = _project_description(program, artifact.metadata)
+    _validate_effects_layout(program, artifact._metadata)
+    description = _project_description(program, artifact._metadata)
     _validate_project(program, description, artifact.key)
     return SourceProject(program, description, artifact)
 
@@ -186,10 +191,9 @@ class _NativeFields(_TargetFields):
     denormal_mode: str
 
 
-def _target_description(
-    metadata: Mapping[str, object], *, key: str, program: ModelProgram
-) -> TargetDescription:
+def _target_description(artifact: Artifact, program: ModelProgram) -> TargetDescription:
     """解码确定目标的有效事实，不装载数值后端。"""
+    key, metadata = artifact.key, artifact._metadata
     if metadata.get("target_program_version") != _TARGET_PROGRAM_VERSION:
         raise ValueError(
             "Unsupported TargetProgram format; read the model with "

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
+from .description import DeploymentDescription
 from .manifest import _ManifestIndex
 from .types import ArtifactFile, ArtifactKind
 
@@ -29,11 +29,6 @@ class ArtifactReader:
         index = _ManifestIndex(self.path)
         object.__setattr__(self, "path", index.path)
         object.__setattr__(self, "_index", index)
-
-    @property
-    def metadata(self) -> Mapping[str, object]:
-        """返回元数据的独立副本，不暴露索引持有的可变容器。"""
-        return deepcopy(self._index.root.metadata)
 
     @property
     def kind(self) -> ArtifactKind:
@@ -79,13 +74,22 @@ class ArtifactReader:
         """
         return _read_json_object(self.file("system_ir"), "system_ir")
 
-    def describe(self) -> Mapping[str, object]:
+    def describe(self) -> DeploymentDescription:
         """仅读取完整部署描述JSON，包含布局、默认值和实际能力。
 
         Returns:
-            包含settings、spaces、initial_values与实际functions能力的映射。
+            包含模型设置、布局、初值与实际执行契约的只读部署描述。
+
+        Raises:
+            ValueError: 描述文件损坏或字段与模型布局不一致。
         """
-        return _read_json_object(self.file("model_info"), "model_info")
+        path = self.file(ArtifactFile.MODEL_INFO)
+        try:
+            return DeploymentDescription.model_validate_json(
+                path.read_bytes(), extra="forbid"
+            )
+        except ValueError as error:
+            raise ValueError(f"Invalid model_info {path}: {error}") from error
 
 
 def _read_json_object(path: Path, role: str) -> Mapping[str, object]:

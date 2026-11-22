@@ -58,6 +58,8 @@ auto 保守地为矩阵乘法（包括 3×3）、线性求解、插值、稀疏�
 
 `artifacts.save(program_or_target, output_dir=...)` 返回保存目录的 `Path`。`artifacts.open(path).describe()` 读取模型、目标与设置摘要；`.topology()` 只读拓扑；`artifacts.read_program(path)` 恢复模型程序。`artifacts.read_target(path)` 只恢复目标文件与事实；目标产物用 `runtime.bind(path)` 绑定执行，目标与数值设置来自产物本身，不需要重新构造编译器或传入同一份配置。
 
+只想知道步长或初值时，用 `info = artifacts.open(path).describe()`，然后读取 `info.settings.dt`（秒）和 `info.initial_values["x"]`。变量的路径、单位和形状分别在 `info.spaces["x"].variables` 每项的 `path`、`unit` 和 `dim`。这些值是只读的；需要发送 JSON 时用 `info.to_json()`。
+
 想在执行前检查目标，用 `target = artifacts.read_target(path)`。`target.description.entries["discrete"]` 给出离散入口的参数和结果；`target.description.operator_requirements` 列出实际使用的算子、修订和能力。如果搬到另一种机器架构，native 目标仍能读取；`runtime.bind(target)` 会在加载扩展前指出 ABI 不匹配。
 
 模型程序可以独立保存，用于以后生成支持的目标；目标程序另外携带已有生成结果与运行要求。保存不会记录调用方当前的 `x/xd/u/p`，不是仿真 checkpoint。旧公共格式直接拒绝，不做兼容推断。

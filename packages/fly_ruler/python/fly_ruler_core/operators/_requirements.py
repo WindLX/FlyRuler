@@ -8,10 +8,11 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import cast
+from typing import Annotated, cast
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, PlainSerializer
 
+from fly_ruler_core._document import _Fields
 from fly_ruler_core.model.operators import (
     OperatorDefinition,
     OperatorError,
@@ -149,15 +150,17 @@ def _operator_inputs(
 class _SavedSpecification(BaseModel):
     """持久化的数学定义与该调用的静态实参，不含实现。"""
 
-    model_config = ConfigDict(extra="forbid", strict=True)
-    definition: OperatorDefinition
-    attributes: dict[str, StaticValue]
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    definition: Annotated[
+        OperatorDefinition, PlainSerializer(OperatorDefinition._schema)
+    ]
+    attributes: _Fields[StaticValue]
 
 
 class _SavedCall(BaseModel):
     """磁盘中的调用要求；数学声明按计划的规范投影逐项核对。"""
 
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     path: str
     specification: _SavedSpecification
     derivative_order: int

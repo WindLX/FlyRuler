@@ -96,7 +96,7 @@ model = runtime.bind("saved-target")
 
 ## 描述区分再生成与运行要求
 
-`reader.describe()` 与工程的 `flyruler_model.json` 使用同一描述投影：
+`reader.describe()` 只校验并读取 `MODEL_INFO`，返回只读的 `DeploymentDescription`。Python 用 `description.settings.dt` 等属性和 `description.spaces["x"]` 等具名映射查询；`description.to_json()` 与工程的 `flyruler_model.json` 使用同一文件投影：
 
 | 字段 | 含义与使用时机 |
 | --- | --- |

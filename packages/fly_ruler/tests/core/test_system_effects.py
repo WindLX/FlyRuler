@@ -163,9 +163,10 @@ def test_system_effects_are_preserved_by_native_codegen(tmp_path: Path) -> None:
     )
     assert casadi_model.artifact is not None
     assert (
-        core.artifacts.open(casadi_model.target_program.path).describe()["spaces"][
-            "effects"
-        ]["total_size"]
+        core.artifacts.open(casadi_model.target_program.path)
+        .describe()
+        .spaces["effects"]
+        .total_size
         == 6
     )
     native_model = runtime.bind(
@@ -203,9 +204,10 @@ def test_system_effects_are_preserved_by_native_codegen(tmp_path: Path) -> None:
 
     assert native_model.artifact is not None
     assert (
-        core.artifacts.open(native_model.target_program.path).describe()["spaces"][
-            "effects"
-        ]["total_size"]
+        core.artifacts.open(native_model.target_program.path)
+        .describe()
+        .spaces["effects"]
+        .total_size
         == 6
     )
 

@@ -22,7 +22,7 @@ def check_pipeline_types(source: ModelDeclaration, path: Path) -> None:
     assert_type(artifacts.save(generated, output_dir=path), Path)
     assert_type(artifacts.read_program(path), ModelProgram)
     assert_type(execution.bind(artifacts.read_target(path)), LoadedRuntime)
-    assert_type(artifacts.open(path).describe(), Mapping[str, object])
+    assert_type(artifacts.open(path).describe(), artifacts.DeploymentDescription)
     assert_type(artifacts.open(path).topology(), Mapping[str, object])
     assert_type(
         projects.export(program, target=targets.CppTarget(), output_dir=path),

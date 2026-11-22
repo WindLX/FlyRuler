@@ -12,9 +12,10 @@ from typing import (
     TYPE_CHECKING,
 )
 
+from .description import DeploymentDescription
 from .generation import BlockRepresentation
 from .optimization import EntryOptimization, OptimizationReport
-from .project import CppInterface, ProjectDescription, SourceProject
+from .project import CppInterface, ProjectBuild, ProjectDescription, SourceProject
 from .reader import ArtifactReader
 from .target import (
     ArgumentContract,
@@ -38,7 +39,9 @@ from .types import (
 
 __all__ = [
     "SourceProject",
+    "DeploymentDescription",
     "CppInterface",
+    "ProjectBuild",
     "ProjectDescription",
     "read_project",
     "BlockRepresentation",

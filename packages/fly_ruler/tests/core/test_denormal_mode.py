@@ -215,7 +215,9 @@ def test_all_entries_match_hardware_reference(compiled, fenv, resource, batch):
     assert np.asarray(actual["observe"]).reshape(-1, 4)[0, 1] == 0
     assert np.signbit(np.asarray(actual["observe"]).reshape(-1, 4)[0, 2])
     assert inherit.artifact.key != flush.artifact.key
-    assert flush.artifact.metadata["denormal_mode"] == "flush_to_zero"
+    assert (
+        flush.target_program.description.native_options.denormal_mode == "flush_to_zero"
+    )
     if batch:
         assert (
             "ENABLE_OPENMP"
@@ -269,7 +271,9 @@ def test_archive_new_process_and_mode_mismatch(compiled, tmp_path, batch):
     context, _, models = compiled
     model = models["external_npz", "flush_to_zero", batch]
     bundle = core.artifacts.save(model.target_program, output_dir=tmp_path / "bundle")
-    assert core.artifacts.open(bundle).metadata["denormal_mode"] == "flush_to_zero"
+    assert (
+        core.artifacts.open(bundle).describe().target.denormal_mode == "flush_to_zero"
+    )
     (
         targets.NativeBatchTarget(8, denormal_mode="flush_to_zero")
         if batch
@@ -415,7 +419,9 @@ def test_off_cache_save_and_missing_policy_rejection(compiled, tmp_path):
     bundle = core.artifacts.save(
         native.target_program, output_dir=tmp_path / "off-bundle"
     )
-    assert core.artifacts.open(bundle).metadata["denormal_mode"] == "flush_to_zero"
+    assert (
+        core.artifacts.open(bundle).describe().target.denormal_mode == "flush_to_zero"
+    )
     runtime.bind(bundle)
     default = compiled[2]["external_npz", "inherit", False]
     old = core.artifacts.save(

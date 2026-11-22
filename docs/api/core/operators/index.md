@@ -37,7 +37,7 @@ definition: OperatorDefinition
 
 算子的数学定义与端口。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:29`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:30`
 
 <a id="operatorrequirement-attributes"></a>
 
@@ -49,7 +49,7 @@ attributes: Mapping[str, StaticValue]
 
 该调用已确定的静态属性。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:32`
 
 <a id="operatorrequirement-path"></a>
 
@@ -61,7 +61,7 @@ path: str
 
 模型中的调用位置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:34`
 
 <a id="operatorrequirement-derivative_order"></a>
 
@@ -73,7 +73,7 @@ derivative_order: int
 
 该位置要求的最高导数阶数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:35`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:36`
 
 <a id="operatorrequirement-backend"></a>
 
@@ -85,7 +85,7 @@ backend: OperatorBackend
 
 执行或生成调用使用的方言。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:37`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:38`
 
 <a id="operatorrequirement-revision"></a>
 
@@ -97,7 +97,7 @@ revision: str
 
 生成目标时使用的实现修订。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:40`
 
 <a id="operatorrequirement-required"></a>
 
@@ -109,7 +109,7 @@ required: frozenset[OperatorCapability]
 
 此调用所需的最小能力集。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:41`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:42`
 
 <a id="operatorrequirement-specification"></a>
 
@@ -121,7 +121,7 @@ specification: dict[str, object]
 
 返回只含数学定义和规范静态属性的独立调用描述。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:56`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:57`
 
 <a id="operatorrequirement-__init__"></a>
 
@@ -133,7 +133,7 @@ def __init__(definition: OperatorDefinition, attributes: Mapping[str, StaticValu
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:25`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:26`
 
 <a id="backendimplementation"></a>
 

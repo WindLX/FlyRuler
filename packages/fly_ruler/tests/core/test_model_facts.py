@@ -98,7 +98,7 @@ def test_initialization_shared_by_runtime_views_and_description(
         expected = restored.initialization.vector(space)
         actual = model.to_numpy(view.build()).reshape((-1, expected.size))
         np.testing.assert_allclose(actual, np.broadcast_to(expected, actual.shape))
-        np.testing.assert_array_equal(description["initial_values"][space], expected)
+        np.testing.assert_array_equal(description.initial_values[space], expected)
         expected[:] = 999.0
         assert not np.any(restored.initialization.vector(space) == 999.0)
         defaults = restored.initialization.defaults(space)

@@ -254,7 +254,7 @@ def _publish_target(
     if cached is not None:
         return (
             cached,
-            _target_description(cached.metadata, key=key, program=program),
+            _target_description(cached, program),
             cached_report(),
         )
     if context.cache == "readonly":
@@ -264,7 +264,7 @@ def _publish_target(
         if cached is not None:
             return (
                 cached,
-                _target_description(cached.metadata, key=key, program=program),
+                _target_description(cached, program),
                 cached_report(),
             )
         with _staged_output(
@@ -301,16 +301,22 @@ def _publish_target(
                 operator_requirements=draft.operator_requirements,
             )
             _validate_target(program, description)
-            metadata = {
-                **model_metadata,
+            target_fields = {
                 **provenance,
                 **_target_metadata(description, program_key=program.program_key),
             }
             if draft.native_build is not None:
-                metadata.update(
+                target_fields.update(
                     native_build=dict(draft.native_build), module_name=draft.module_name
                 )
-            files = _write_model(program, stage, target=metadata)
+            files = _write_model(
+                program,
+                stage,
+                generated=description,
+                target_fields=target_fields,
+                binds_operators=ArtifactFile.BACKEND_SOURCE in draft.files
+                and ArtifactFile.CASADI_FUNCTION_GRAPH not in draft.files,
+            )
             repeated = files.keys() & draft.files.keys()
             if repeated:
                 raise ValueError(
@@ -321,7 +327,7 @@ def _publish_target(
                 stage,
                 kind="target-program",
                 key=key,
-                metadata=metadata,
+                metadata={**model_metadata, **target_fields},
                 dependencies={},
                 files=files,
             )

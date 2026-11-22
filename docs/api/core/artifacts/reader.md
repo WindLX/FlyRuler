@@ -34,18 +34,6 @@ path: Path
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:22`
 
-<a id="artifactreader-metadata"></a>
-
-#### `metadata`
-
-```python
-metadata: Mapping[str, object]
-```
-
-返回元数据的独立副本，不暴露索引持有的可变容器。
-
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:34`
-
 <a id="artifactreader-kind"></a>
 
 #### `kind`
@@ -56,7 +44,7 @@ kind: ArtifactKind
 
 返回打开时确定的产物类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:39`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:34`
 
 <a id="artifactreader-has_file"></a>
 
@@ -80,7 +68,7 @@ def has_file(role: str) -> bool
 | ----------------- | ---------------------- |
 | <code>bool</code> | 是否存在该角色的声明。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:38`
 
 <a id="artifactreader-file"></a>
 
@@ -111,7 +99,7 @@ def file(role: str) -> Path
 | <code>ValueError</code>        | 文件角色缺失、重复或内容校验失败。 |
 | <code>FileNotFoundError</code> | 声明文件在磁盘上缺失。             |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:54`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:49`
 
 <a id="artifactreader-topology"></a>
 
@@ -129,14 +117,14 @@ def topology() -> Mapping[str, object]
 | --------------------------------- | ---------------- |
 | <code>Mapping[str, object]</code> | 规范系统IR映射。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:74`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:69`
 
 <a id="artifactreader-describe"></a>
 
 #### `describe`
 
 ```python
-def describe() -> Mapping[str, object]
+def describe() -> DeploymentDescription
 ```
 
 仅读取完整部署描述JSON，包含布局、默认值和实际能力。
@@ -145,8 +133,14 @@ def describe() -> Mapping[str, object]
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>Mapping[str, object]</code> | 包含settings、spaces、initial_values与实际functions能力的映射。 |
+| <code>DeploymentDescription</code> | 包含模型设置、布局、初值与实际执行契约的只读部署描述。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:82`
+**异常**
+
+| 类型                    | 说明                                 |
+| ----------------------- | ------------------------------------ |
+| <code>ValueError</code> | 描述文件损坏或字段与模型布局不一致。 |
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:77`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/reader.py:18`

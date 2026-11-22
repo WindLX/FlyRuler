@@ -3,9 +3,9 @@ id: IM-352
 kind: work
 group: core
 title: D：以类型化部署描述交付 MODEL_INFO
-status: todo
-completion_note: ''
-completion_evidence: ''
+status: done
+completion_note: ArtifactReader.describe() 按角色返回只读 DeploymentDescription；模型、目标和独立工程共用 to_json() 文件投影，内部索引与公开查询分离。核心示例、类型与行为验收及文档已迁移。
+completion_evidence: tests/core/test_program_pipeline.py、test_model_facts.py：布局/单位/完整初值与运行缓冲一致、嵌套映射与数组不可写、描述损坏与无关源码损坏分别处理，外置非有限数组不转为 null。test_operator_call.py、test_cpp_model_contract.py、test_source_project.py：区分生成和运行算子，真实 CMake/PX4 宿主检查程序对照工程身份、入口与构建目标。管线、工程、模型、effects、C++、索引及算子组 95 项通过后缓存键用例受并发源码改动干扰；冻结源码重跑该用例及剩余 31 项全部通过。收紧环境段后定向 11 项通过，非有限值修正后 2 项通过。core Ruff/mypy、API 漂移、生产站点构建、链接及正文通过。
 parent: IM-348
 depends_on:
 - IM-351
@@ -25,7 +25,7 @@ depends_on:
 
 ## 当前下一步
 
-用 tests/core/test_program_pipeline.py、test_model_facts.py 的对照验证读写投影；随公开返回类型更新静态签名验收，不能只改 typing 断言。
+将类型化 describe() 与 to_json() 交接给 [[IM-353]] 的跨仓消费方。
 
 ## 进展
 
