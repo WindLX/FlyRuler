@@ -547,12 +547,14 @@ def main() -> None:
         with docs.start(open_browser=False) as docs_server:
             for page in (
                 "/",
-                "/guide/quickstart",
+                "/start/",
                 "/guide/",
+                "/guide/handbooks",
+                "/guide/components/ros2/generate",
                 "/examples/",
                 "/api/",
-                "/guide/glossary",
-                "/errors/",
+                "/reference/",
+                "/reference/errors/",
                 "/api/docs/server",
             ):
                 with urlopen(docs_server.url + page, timeout=5) as response:
@@ -595,7 +597,7 @@ def main() -> None:
         evidence["docs"] = {
             "packaged_web": True,
             "deep_pages": True,
-            "six_entries": True,
+            "reader_entries": True,
             "missing_is_404": True,
             "search_fonts_images": True,
             "version": installed_version,
