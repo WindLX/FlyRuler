@@ -4,12 +4,14 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS2 仍为实验组件，暂不发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
-## 0.3.4 发行准备
+## 0.3.4 发行内容
+
+[GitHub Release](https://github.com/WindLX/FlyRuler/releases/tag/v0.3.4) 与 [PyPI](https://pypi.org/project/fly-ruler/0.3.4/) 提供 Linux x86_64（manylinux 2.28）、Windows AMD64 wheel 与 sdist。Linux wheel 与 sdist 重建安装均完成运行验收；Windows 完成包库存与 PE 检查，未运行虚拟机。
 
 - 产物的轻量清单索引、模型恢复、目标绑定与工程导出共用类型化契约。必填字段缺失、拼错或类型错误时，读取对应契约会报错；目标执行契约损坏时仍可只恢复模型并重新编译。迁移旧产物应从模型源重新生成。
 - Graph 和示例从已解析的部署描述读取模型布局与目标信息。修复非有限默认值的保存与 NumPy 目标绑定。
 - 离线文档新增「模型与集成」导航，支持直接查阅各飞行器、proto、fly_stick 与 ROS 2 手册。ROS 2 工具仍独立于 fly-ruler 发行。
-- 发布后从 PyPI 刷新独立模型与 ROS 2 的锁文件，再验证正式依赖安装；不要用本地候选替换签入的 registry 来源。
+- quad、F-16、GTM、FLEXOP 与 ROS 2 的独立锁文件已更新到 PyPI 的 0.3.4。
 
 ## 0.3.3 发行内容
 
