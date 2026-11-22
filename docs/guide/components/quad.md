@@ -24,7 +24,7 @@
 
 ## 安装
 
-模型由[独立仓库](https://github.com/WindLX/fr_quad)管理，依赖官方 PyPI 的 `fly-ruler>=0.3.3`。在工作区先运行 `git submodule update --init models/fr_quad`，再进入 `models/fr_quad` 执行 `just setup`，使用独立锁文件与环境；导入名为 `fr_quad`。需要 JAX 后端时安装 `models/fr_quad/pyproject.toml` 里声明的 `jax` 可选依赖，GPU 对应 `jax-cuda12`、`jax-cuda13`。
+模型由[独立仓库](https://github.com/WindLX/fr_quad)管理，依赖官方 PyPI 的 `fly-ruler>=0.3.4`。在工作区先运行 `git submodule update --init models/fr_quad`，再进入 `models/fr_quad` 执行 `just setup`，使用独立锁文件与环境；导入名为 `fr_quad`。需要 JAX 后端时安装 `models/fr_quad/pyproject.toml` 里声明的 `jax` 可选依赖，GPU 对应 `jax-cuda12`、`jax-cuda13`。
 
 ## 最小闭环
 

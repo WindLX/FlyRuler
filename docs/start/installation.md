@@ -1,6 +1,6 @@
 # 安装
 
-FlyRuler 以统一发行名 `fly-ruler` 发布（当前版本 `0.3.3`），安装后即可导入 `fly_ruler_core`、`fly_ruler_std` 与 `fly_ruler_docs`，并随包获得 **Graph（`fr-graph`）**、**Plot** 与 **Docs（`fr-docs`）** 三套网页工具。
+FlyRuler 以统一发行名 `fly-ruler` 发布，安装后即可导入 `fly_ruler_core`、`fly_ruler_std` 与 `fly_ruler_docs`，并随包获得 **Graph（`fr-graph`）**、**Plot** 与 **Docs（`fr-docs`）** 三套网页工具。
 
 | 你的目标                         | 推荐安装方式                              |
 | -------------------------------- | ----------------------------------------- |
@@ -17,11 +17,11 @@ FlyRuler 以统一发行名 `fly-ruler` 发布（当前版本 `0.3.3`），安�
 ```bash [uv（推荐）]
 uv init --python 3.12 flyruler-start
 cd flyruler-start
-uv add "fly-ruler>=0.3.3"
+uv add "fly-ruler>=0.3.4"
 ```
 
 ```bash [pip]
-python -m pip install "fly-ruler>=0.3.3"
+python -m pip install "fly-ruler>=0.3.4"
 ```
 
 :::
@@ -81,7 +81,7 @@ just setup jax   # 额外安装 CPU 版 JAX
 
 ::: details 工作区依赖、子模块与验证说明
 
-- **共享工作区与独立模型**：`core`/`std` 与 `fr_evtol` 使用根目录 `uv.lock`；`fr_quad`、`fr_f16`、`fr_gtm` 位于独立子模块并依赖 `fly-ruler>=0.3.3`，初始化子模块（`git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm`）后进入对应目录运行 `just setup`。
+- **共享工作区与独立模型**：`core`/`std` 与 `fr_evtol` 使用根目录 `uv.lock`；`fr_quad`、`fr_f16`、`fr_gtm` 位于独立子模块并依赖 `fly-ruler>=0.3.4`，初始化子模块（`git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm`）后进入对应目录运行 `just setup`。
 - **硬件与视景子模块**：`fly_ruler_proto`、`fly_ruler_px4`、`fly_stick` 与 `fly-ruler-viz` 保留各自独立环境，硬件联调前按对应子模块说明单独初始化。
 - **可选能力同步**：在根目录使用 `uv sync --extra models` 或 `uv sync --extra jax --extra models` 同步可选依赖；`uv sync` 会按当次命令指定的 extras 同步环境，需要多组能力时请在一条命令中写全。
 - **验证安装**：运行 `uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording`，三个后端各输出一行产物路径与记录目录即表示环境就绪。
