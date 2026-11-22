@@ -4,6 +4,8 @@
 
 这一页给出定位与最小闭环，具体能力按章展开，从[组装与配置](/guide/components/quad/01-build)读起即可。
 
+想先跑一次模型？从案例[「观察自由落体与触地」](/examples/aircraft/quad)开始。
+
 ## 能做什么
 
 | 你想要的能力 | 入口 | 在哪一章 |
@@ -46,7 +48,7 @@
 ## 相关页面
 
 - [std 组件](/guide/components/std)：复用的 `RigidBody6DOFQuaternion`、`ConstantGravity`、`GroundContact` 与 `Recorder`
-- [安装](/guide/installation)：工作区环境与两个图工具的安装方式
+- [安装](/start/installation)：工作区环境与两个图工具的安装方式
 - [记录与回读](/guide/runtime/recording)：`Recorder` 与 `Loader` 的参数与文件结构
 - [quad 实现](/dev/components/quad)：分层、块组织、参数校验与验证入口
 - [API 参考](/api/quad/index)：`fr_quad` 的完整签名与示例

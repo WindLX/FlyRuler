@@ -1,6 +1,6 @@
 # 声明上下文与实例构建
 
-Python DSL 在用户写声明时就执行校验和表达式元数据推断，再把每次声明直接写进 Rust `PyIrBuilder`；本章追踪 decorator、作用域、句柄、完整路径和 payload 的边界。用户侧最小范式见[声明模型](../../../guide/components/core/01-declare.md)与[表达式](../../../guide/components/core/02-expressions.md)。
+Python DSL 在用户写声明时就执行校验和表达式元数据推断，再把每次声明直接写进 Rust `PyIrBuilder`；本章追踪 decorator、作用域、句柄、完整路径和 payload 的边界。用户侧最小范式见[声明模型](/guide/modeling/compose)与[表达式](/guide/modeling/expressions)。
 
 ## 源码阅读表
 
@@ -93,5 +93,5 @@ builder = System.build("Root")
 - [声明与 IR](02-declaration-ir.md)：IR 的类型和路径模型
 - [检查、布局与执行计划](08-plan-pipeline.md)：builder 如何转成可执行编译计划
 - [扩展 core](../core/06-extending.md)：扩展 DSL 与符号操作的变更清单
-- [声明模型用户手册](../../../guide/components/core/01-declare.md)：配置、块实例与变量声明
-- [表达式用户手册](../../../guide/components/core/02-expressions.md)：Signal 数学与条件表达式
+- [声明模型用户手册](/guide/modeling/compose)：配置、块实例与变量声明
+- [表达式用户手册](/guide/modeling/expressions)：Signal 数学与条件表达式

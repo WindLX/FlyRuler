@@ -70,7 +70,7 @@ flowchart LR
 | --- | --- |
 | `integrator` | `"rk4"` 或 `"euler"`，示例与测试用 `"rk4"` |
 | `dt` | 步长，测试用 `0.01` |
-| `target` | 默认 CasADi；其它后端见[代码生成与后端](/guide/components/core/05-codegen) |
+| `target` | 默认 CasADi；其它后端见[代码生成与后端](/guide/delivery/artifacts) |
 | `OperationContext.store` | 显式持久缓存目录；不指定时使用临时产物 |
 | `OperationContext.cache` | 产物复用策略；声明内容参与身份 |
 

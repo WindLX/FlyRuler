@@ -20,7 +20,7 @@
 
 ## 安装
 
-模型包是仓库根 uv workspace 的成员，`requires-python` 为 3.12 及以上，运行时依赖 `fly-ruler`、`numpy` 与 `pydantic>=2.13.4`。安装见[安装与准备](/guide/installation)，在仓库根目录执行：
+模型包是仓库根 uv workspace 的成员，`requires-python` 为 3.12 及以上，运行时依赖 `fly-ruler`、`numpy` 与 `pydantic>=2.13.4`。安装见[安装与准备](/start/installation)，在仓库根目录执行：
 
 ```bash
 just setup
@@ -72,7 +72,7 @@ state, _, outputs, _ = model.discrete_fn(
 )
 ```
 
-默认配置编译后是 `n_x=17`、`n_u=10`、`n_p=19`、`n_y=27`。`Root::force_body` 取 FRD 的 `-z` 向上抵消重力后，状态有限、四元数保持单位长度，NED 高度下降。
+默认配置编译后是 `n_x=17`、`n_u=10`、`n_p=19`、`n_y=27`。`Root::force_body` 在初始单位姿态下沿 FRD 的 `-z` 施加净向上力；刚体向上加速，NED 位置的第三分量减小。
 
 ## 教程目录
 
@@ -88,4 +88,4 @@ state, _, outputs, _ = model.discrete_fn(
 - [evtol 实现](/dev/components/evtol)：分层、公开接口与验证入口
 - [std 组件](/guide/components/std)：`SimpleActuator` 与 `RigidBody6DOFQuaternion` 的来源
 - [core 组件](/guide/components/core)：编译与后端
-- [安装与准备](/guide/installation)：环境与工作区设置
+- [安装与准备](/start/installation)：环境与工作区设置

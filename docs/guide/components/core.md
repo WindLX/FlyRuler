@@ -19,7 +19,7 @@ core 覆盖从声明到执行的各个环节，每个环节都有稳定的入口
 | 组装系统、连接与导出 | `@fr.system`、`fr.connect`（或 `>>`）、`fr.export`、`fr.jacobian` |
 | 编译与选择后端 | `compiler.prepare`、`compiler.compile`、`ModelSettings`、`targets` |
 | 读取初值、参数与变量信息 | `RuntimeInstance.x/xdot/xd/u/p/y/effects`、`VariableView` |
-| 设置 native/C++ 的 subnormal 策略 | [代码生成与产物](core/05-codegen.md#subnormal-浮点执行策略)：target 的 `denormal_mode` |
+| 设置 native/C++ 的 subnormal 策略 | [代码生成与产物](/guide/delivery/artifacts#subnormal-浮点执行策略)：target 的 `denormal_mode` |
 | 管理编译产物 | `RuntimeInstance.artifact`、`OperationContext.store`、`OperationContext.cache` |
 | 查看依赖裁切结果 | `RuntimeInstance.optimization`、`CompileOptions.prune_unused` |
 
@@ -33,7 +33,7 @@ core 随统一发行包一起安装，用 `uv add fly-ruler`（或等价的 `pip
 uv add "fly-ruler[jax]"
 ```
 
-在源码仓库里工作用 `just setup`，需要 JAX 时用 `just setup jax`。目标后端没有安装时 core 直接抛出安装错误，不会悄悄换用另一种数值语义。完整安装路径见[安装](/guide/installation)。
+在源码仓库里工作用 `just setup`，需要 JAX 时用 `just setup jax`。目标后端没有安装时 core 直接抛出安装错误，不会悄悄换用另一种数值语义。完整安装路径见[安装](/start/installation)。
 
 ## 最小闭环
 
@@ -74,22 +74,22 @@ print(model.y.read(result.y, by="path"))
 
 `@fr.block` 声明的方程进入模型，`@fr.system` 把块连成系统，`Root.build("Root")` 生成顶层 IR，`compiler.prepare` 固定模型设置并得到模型程序，`compiler.compile` 为后端生成目标程序，`runtime.bind` 绑定可执行实例；省略 `target` 时使用 CasADi。之后所有读写都通过 `model` 上的变量视图完成：`{"Root::u": [1.0]}` 是完整路径寻址，`continuous_fn` 计算导数，`discrete_fn(t, x, xd, u, p)` 推进一步并返回新的连续状态、离散状态、输出与 effects。把 `target` 换成 `targets.numpy`、`targets.jax`，同一份声明就是另一个后端上的模型。
 
-跟着[混合系统实作](/guide/tutorials/hybrid-system)走一遍，会覆盖连续与离散状态、三个后端的解析值比对、Parquet 记录与回读。
+跟着[混合系统实作](/examples/hybrid-system)走一遍，会覆盖连续与离散状态、三个后端的解析值比对、Parquet 记录与回读。
 
 ## 教程目录
 
 | 章节 | 讲什么 |
 | --- | --- |
-| [声明模型](/guide/components/core/01-declare) | `@fr.block`、`@fr.system`、端口与连接、层次、约束、effects 与 Jacobian |
-| [表达式、形状与资源](core/02-expressions.md) | 信号数学、向量维度与形状规则、resource 载荷 |
-| [PySignal、运算符与数学算子](core/09-signal-math.md) | 全部运算符、内建 math 算子、形状示例与后端限制 |
-| [编译与后端](core/03-compile.md) | `ModelSettings`、三个后端、缓存策略、编译进度、依赖裁切与优化报告 |
-| [运行与变量视图](core/04-run.md) | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
-| [代码生成与产物](core/05-codegen.md) | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
-| [扩展与类型契约](core/06-extend.md) | 自定义 backend 协议、公开类型契约与 strict mypy |
-| [用户算子与自定义导数](core/08-operators.md) | 数学定义、显式注册、JAX JVP/VJP、符号展开与新进程加载 |
-| [声明预算与编译诊断](core/10-compilation-resources.md) | 声明 DAG 预算与阶段诊断 |
-| [排障](core/07-troubleshooting.md) | 声明期与编译期的失败面，数值对不上时按什么顺序查 |
+| [声明模型](/guide/modeling/compose) | `@fr.block`、`@fr.system`、端口与连接、层次、约束、effects 与 Jacobian |
+| [表达式、形状与资源](/guide/modeling/expressions) | 信号数学、向量维度与形状规则、resource 载荷 |
+| [PySignal、运算符与数学算子](/guide/modeling/signal-math) | 全部运算符、内建 math 算子、形状示例与后端限制 |
+| [编译与后端](/guide/delivery/compile-options) | `ModelSettings`、三个后端、缓存策略、编译进度、依赖裁切与优化报告 |
+| [运行与变量视图](/guide/runtime/run) | 初值、参数与输入怎么喂进去，平坦向量与完整路径怎么互转 |
+| [代码生成与产物](/guide/delivery/artifacts) | native 扩展、独立 C++ 工程、PX4 模块与产物的保存与恢复 |
+| [扩展与类型契约](/guide/delivery/extend) | 自定义 backend 协议、公开类型契约与 strict mypy |
+| [用户算子与自定义导数](/guide/modeling/operators) | 数学定义、显式注册、JAX JVP/VJP、符号展开与新进程加载 |
+| [声明预算与编译诊断](/guide/delivery/compile-budget) | 声明 DAG 预算与阶段诊断 |
+| [排障](/guide/diagnostics/modeling) | 声明期与编译期的失败面，数值对不上时按什么顺序查 |
 
 ## 相关页面
 

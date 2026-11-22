@@ -1,29 +1,34 @@
-# FlyRuler ROS 2：模型工程与学习入口
+# ROS 2：把模型运行为节点 {#flyruler-ros-2-模型工程与运行}
 
-ROS 2 是实验性独立源码工程，不随 `fly-ruler` wheel 或当前正式发行附件分发。
+`fly_ruler_ros2` 将 FlyRuler 模型装配为标准 **ROS 2 Jazzy** 生命周期节点，通过 ROS 话题交换控制输入与状态反馈，并提供轻量的只读 HTTP 观测接口。
 
-`packages/fly_ruler_ros2` 是独立 Python 工具仓库。生成入口接收 core 的 ModelProgram 或 TargetProgram，把完整 CppTarget 工程导出到 `native/`，返回工程根目录的绝对路径。`native/flyruler_model.json` 与生成代码来自同一 core 描述投影，包含模型设置、完整布局和默认初始化数据；描述还区分再生成需求和运行环境要求，`target` 保存实际 CppTarget 配置；ROS2 不复制序列化。核心模型编译、积分器、C++ wrapper 和变量布局仍由 core 维护。
-
-```python
-from pathlib import Path
-
-from fly_ruler_ros2 import generate_project
-
-# program 可为准备后的ModelProgram，或artifacts.read_target恢复的CasADi目标。
-project = generate_project(
-    program,
-    output_dir=Path("build/model_project"),
-    package_name="model_node",
-    parents=True,
-)
+```mermaid
+flowchart LR
+  core["core 模型产物<br/>ModelProgram / SourceProject"] --> gen["1. 生成源码包<br/>generate_project"]
+  gen --> build["2. 构建节点<br/>colcon / Docker"]
+  build --> cfg["3. 配置激活<br/>initial.toml + lifecycle"]
+  cfg --> obs["4. 通信与观测<br/>Topics / ros2 bag / HTTP"]
+  build --> dep["5. 跨机部署<br/>本地 / SSH / Docker / ARM64"]
 ```
 
-CLI 使用 `--model <保存产物> --output <目录> --package-name <包名>`。公开 reader 识别为 CasADi target-program 时，CLI 用 `artifacts.read_target(path)` 保留保存图并直接导出；其他输入用 `artifacts.read_program(path)` 读取模型程序后生成。保存图能否免提供者复用，遵循 core 的[图复用条件](core/05-codegen.md#从保存的-casadi-目标继续导出)；无需原声明脚本或 Compiler 对象。
+## 按手头产物选择起点
 
-包名使用小写字母开头，后续允许小写字母、数字和下划线。非空输出目录默认拒绝；overwrite 仅替换 native 内容，保留根目录用户文件。Python 工具使用独立环境，在其目录运行 `just setup ../fly_ruler`。
+| 你当前的状态 | 下一步去哪里 |
+| --- | --- |
+| 刚写好 Python 模型或已保存的 core 产物 | [从模型生成源码包](ros2/generate.md)：生成含 `package.xml` 与 `native/` 的 ROS 包 |
+| 已有生成的 ROS 2 源码包 | [构建并启动节点](ros2/build.md)：编译 `model_node` 并通过 `ros2 launch` 拉起进程 |
+| 节点已启动但尚未开始推进 | [配置与激活实例](ros2/configure.md)：编写 `initial.toml` 并执行 `configure` / `activate` |
+| 节点正在 `active` 状态运行 | [发送指令、观察与录包](ros2/observe.md)：发送控制指令、录包或用 `fr_ros2` HTTP 查询 |
+| 需要交付到目标机或运行多实例 | [部署与多实例](ros2/deploy.md)：搬迁安装树、SSH/容器部署与 `deliver_model` 一键交付 |
 
-学习与扩展从子仓的 [12 课教程](https://github.com/WindLX/fly_ruler_ros2/blob/main/docs/tutorials/README.md)、[接口契约](https://github.com/WindLX/fly_ruler_ros2/blob/main/docs/interfaces.md) 和 [规格](https://github.com/WindLX/fly_ruler_ros2/blob/main/docs/spec.md) 开始；本地 checkout 对应文件位于 `packages/fly_ruler_ros2/docs/`。这些文件定义逐项实现的目标，当前 native 生成接口不能直接视为完整 ROS 节点产品。
+## 安装边界
 
-ROS 层采用标准 LifecycleNode，HTTP 设计为只读观测，运行数据通过标准 ros2 bag 按需记录；模型生成、构建、部署与 launch 分别交付。C++/ROS 基础、Docker、交叉工具链以及 Pi OS 容器环境的动手步骤都在子仓教程中，修改操作通过标准 ROS 工具执行。
+- **生成工程与构建编排**：在宿主机安装 `pip install 'fly-ruler-ros2[export]'`（需要 `fly_ruler_core`，无需本机安装 ROS）。
+- **构建与运行节点**：使用匹配的 ROS 2 Jazzy 环境或官方配套容器（无需重新安装 Python 建模环境）。
+- **仅查询运行中的节点**：在任意客户端环境安装 `pip install fly-ruler-ros2`，即可使用 `fr_ros2 node` 命令与只读 HTTP 客户端。
 
-[开发入口](../../dev/components/ros2.md) · [core 编译与后端](../concepts/compilation.md)
+::: tip 章节事实源 ROS 2 详细章节正文维护在子仓 `packages/fly_ruler_ros2/docs/`，随仓库一并格式化与校验。:::
+
+## 相关页面
+
+- [交付与客户端 API](/api/ros2/) · [开发者手册](/dev/components/ros2) · [一阶模型示例源码](https://github.com/WindLX/fly_ruler_ros2/tree/main/examples)

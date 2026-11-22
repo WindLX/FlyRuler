@@ -86,7 +86,7 @@ Rust 计划里带着八个依赖切片：`full`、`continuous`、`dynamics`、`t
 
 - 改了 lowering 或模板，要重建（`cache="refresh"`）；
 - 换后端名等于换键，旧产物不会误命中；
-- 变量布局写入 `layout.json`，生成源码另写入 program artifact 的源码文件，`artifacts.open(path).describe()` 可回看 `kind`、`backend`、`target`、`batch_size` 与 `settings`。
+- 变量布局写入 `layout.json`，生成源码另写入 program artifact 的源码文件，用 `reader = artifacts.open(path)` 查看 `reader.kind`，再用 `info = reader.describe()` 取得设置和目标描述。实际目标类型在 `info.target.target`，Python 目标的后端在 `info.target.backend`。
 
 ## 改这一层要注意什么
 

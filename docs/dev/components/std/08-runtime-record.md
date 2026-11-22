@@ -175,6 +175,6 @@ trajectory = frame.filter(pl.col("batch") == 0).sort("time")
 
 - [运行时导览](03-runtime.md)
 - [循环与记录调度](07-runtime-loop.md)
-- [记录与回读（用户手册）](/guide/components/std/03-record)
+- [记录与回读（用户手册）](/examples/record-trajectories)
 - [记录目录的使用方式](/guide/runtime/recording)
 - [Record API](/api/std/runtime/record/index)

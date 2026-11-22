@@ -41,6 +41,8 @@ const extraRoots = [
   join(repoRoot, "packages/fly_stick/docs/dev"),
   join(repoRoot, "packages/fly_ruler_proto/docs/guide"),
   join(repoRoot, "packages/fly_ruler_proto/docs/dev"),
+  join(repoRoot, "packages/fly_ruler_ros2/docs/guide"),
+  join(repoRoot, "packages/fly_ruler_ros2/docs/dev"),
 ];
 
 /**

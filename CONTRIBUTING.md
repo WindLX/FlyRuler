@@ -10,7 +10,7 @@ just setup jax    # 额外安装 CPU JAX
 just setup-dev    # 共享包、模型、CPU JAX、工具与文档开发依赖
 ```
 
-提交前运行 `just pre-commit`：它聚合共享包、eVTOL 模型、工具和文档的检查与测试；需要格式化时先运行 `just fmt`。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。SDK 独立环境使用 `just check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`；quad、F16、GTM 在各自仓库执行 `just pre-commit`；完整文档检查还需要 quad/F16/GTM/proto/fly_stick 的文档源码。根与 fly_ruler 的命令平铺并逐项写中文说明，标准与分组入口显示在 `just --list` 中；单组件命令以其目录的 justfile 为准。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
+提交前运行 `just pre-commit`：它聚合共享包、eVTOL 模型、工具和文档的检查与测试；需要格式化时先运行 `just fmt`。改动范围窄时先跑对应分组，例如 `just check-packages`、`just test-packages`。SDK 独立环境使用 `just check-sdk/test-sdk`；quad、F16、GTM 在各自仓库执行 `just pre-commit`；完整文档检查还需要 quad/F16/GTM/proto/fly_stick 的文档源码。根与 fly_ruler 的命令平铺并逐项写中文说明，标准与分组入口显示在 `just --list` 中；单组件命令以其目录的 justfile 为准。报告验证结果时写实际运行过的命令与结果，未运行的项单独列出。
 
 ### 测试编译成本与隔离
 
@@ -39,18 +39,18 @@ std 功能包在 `__init__.py` 声明公开面，独立模块在本文件声明�
 
 ## 文档规范
 
-文档站位于 `docs/`，采用三分法：用户手册 `docs/guide/` 面向第一次使用的人，开发者手册 `docs/dev/` 说明分层与扩展方式，API 参考 `docs/api/` 给出公开接口的完整定义。写作遵循这些规则：
+文档站位于 `docs/`，按阅读任务组织：`docs/start/` 面向首次使用，`docs/guide/` 解释建模与仿真，`docs/examples/` 给出可复现的案例，`docs/reference/` 用来查词和查错；开发者手册 `docs/dev/` 说明分层与扩展方式，API 参考 `docs/api/` 给出公开接口的完整定义。写作遵循这些规则：
 
 - 用完整句子先给结论再给细节，一段话说清一件事；表格只承载参数、shape、命令这类参考数据。
 - 每页开头两到三句说明这页解决什么问题、读完能做什么。
-- 术语先定义再使用；代码标识符和已确立的术语保留英文，其余正文用中文第二人称。新术语写进 `docs/guide/glossary.md`，项目级术语同时在 Itemark 登记 `term` 记录。
+- 术语先定义再使用；代码标识符和已确立的术语保留英文，其余正文用中文第二人称。新术语写进 `docs/reference/index.md`，项目级术语同时在 Itemark 登记 `term` 记录。
 - 正式正文不写文档完成状态、审阅范围或重写进度，这类信息归 `itemark-records/`。
 - 接口说明覆盖输入输出、单位、shape、默认值、生命周期、错误行为、后端差异与示例；实现说明覆盖职责、数据流、原理、源码导航、扩展方式和验证入口。
-- 组件文档成对出现：`docs/guide/components/<组件>.md` 写用途、安装、使用范式、示例与排障，`docs/dev/components/<组件>.md` 写架构原理、公开接口、扩展点与验证，两页互相链接，接口细节交给 API 参考。
+- 组件的用法按任务归入指南，跨组件的可运行流程归入示例；按包查阅的概览指向主题正文。实现、扩展和验证保留在 `docs/dev/components/`，签名归 API 参考。
 
 **一份原稿、一个教学源**：主仓组件的说明写在 `docs/` 里，教程、参考和 README 链接同一份内容而不复制长文。core/std 可运行教学代码统一放在 `packages/fly_ruler/examples/`，页面用 `<<< @/../packages/fly_ruler/examples/…` 引用其中的区域，示例测试和片段验证执行同一文件。独立子模块的文档事实源与转发规则由所属目录的 AGENTS 指向。历史材料归档到 `archive/legacy-docs/`，归档内容不进入导航、搜索、构建和示例执行。
 
-`docs/api/` 下各包目录的模块页由 `just api`（即 `uv run fr-docs-dev gen-api`）从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或生成器 `docs/src/fly_ruler_docs_tools/reference/generate.py` 入手。`docs/api/index.md` 是人工维护的导航入口，不属于生成器输出。新增页面必须在 `docs/.vitepress/config.mts` 登记，路由与 Markdown 文件路径一致。
+`docs/api/` 下各包目录的模块页由 `just api`（即 `uv run fr-docs-dev gen-api`）从源码 docstring 静态解析生成，不手工编辑；参考内容的改动从源码 docstring 或生成器 `docs/src/fly_ruler_docs_tools/reference/generate.py` 入手。`docs/api/index.md` 是人工维护的导航入口，不属于生成器输出。新增页面必须在 `docs/.vitepress/navigation/` 的所属栏目登记一次，路由与 Markdown 文件路径一致。
 
 文档站是 `docs/` 下独立的 uv + deno + pnpm 项目：Python 工具装在 `docs/src/fly_ruler_docs_tools/`（命令 `uv run fr-docs-dev`），Deno 门禁脚本在 `docs/scripts/`，站点依赖用 `pnpm` 管理。验证入口：
 

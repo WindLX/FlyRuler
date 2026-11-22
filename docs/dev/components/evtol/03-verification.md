@@ -13,7 +13,7 @@
 | `models/fr_evtol/tests/test_config.py` | `test_default_thrust_limits_are_scaled_to_the_evtol_plant` | `thrust_cmd_limit_top == sum(Tmax)`、`thrust_cmd_limit_bottom == sum(Tmin)`、`thrust_rate_limit == 2 * sum(Tmax)`、推重比落在 1.5 与 3.0 之间 |
 | `models/fr_evtol/tests/test_config.py` | `test_default_initial_condition_is_ground_hover` | 位置与机体系速度为零、`control[0] == mass * 9.8` |
 
-推进用例里的载荷是人为约定的：`force_body = [0, 0, -mass * 9.8]` 只抵消重力，没有力臂项，所以断言的是「状态有限、姿态保持、缓慢下降」，不是物理配平结果。改动力学时必须同时改这条期望。
+推进用例里的载荷是人为约定的：`force_body = [0, 0, -mass * 9.8]` 是单位初始姿态下的净向上力。用例检查状态有限、四元数单位长度，以及 NED 位置和机体速度的第三分量为负。改动力学时必须同时改这条期望。
 
 没有冻结参考数据：包内没有 `tests/data/` 目录，也没有跨后端轨迹对比。`eVTOLActuator` 同样没有独立用例，它的限幅与初始位置只通过上述推进用例间接验证。
 

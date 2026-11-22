@@ -60,6 +60,6 @@ C = ∂y_selected / ∂x_selected       D = ∂y_selected / ∂u_selected
 ## 相关页面
 
 - [库与求解器概览](04-libs-solvers.md)：配平和线性化所在分区。
-- [配平与线性化用户手册](/guide/components/std/06-analysis)：规格字段、常见报错与设计工作流。
-- [线性系统工具用户手册](/guide/components/std/05-linear)：将 A/B/C/D 接入控制器分析与设计。
-- [core 编译与后端](/guide/components/core/03-compile)：编译目标及运行期模型入口。
+- [配平与线性化用户手册](/guide/analysis/trim-linearize)：规格字段、常见报错与设计工作流。
+- [线性系统工具用户手册](/guide/analysis/linear-systems)：将 A/B/C/D 接入控制器分析与设计。
+- [core 编译与后端](/guide/delivery/compile-options)：编译目标及运行期模型入口。

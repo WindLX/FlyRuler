@@ -8,14 +8,14 @@
 | --- | --- | --- |
 | 声明状态、参数、方程与连接 | [声明 API](core/api/index.md) | [声明式建模](../guide/concepts/modeling.md) |
 | 准备、生成、绑定和保存模型 | [编译与资源接口](#编译、求值与资源接口) | [编译与后端](../guide/concepts/compilation.md) |
-| 推进一步、构造或读取变量 | [运行实例](core/runtime/index.md) | [运行与变量视图](../guide/components/core/04-run.md) |
+| 推进一步、构造或读取变量 | [运行实例](core/runtime/index.md) | [运行与变量视图](/guide/runtime/run) |
 | 保存和回读仿真数据 | [记录 API](std/runtime/record/index.md) | [记录与回读](../guide/runtime/recording.md) |
-| 打开本地文档、后台管理服务 | [Docs start / serve / DocsServer](docs/server.md) | [文档阅读服务](../guide/components/docs.md) |
-| 根据异常定位失败 | [错误与诊断](#错误与诊断) | [错误参照](../errors/index.md) |
+| 打开本地文档、后台管理服务 | [Docs start / serve / DocsServer](docs/server.md) | [文档阅读服务](/start/local-docs) |
+| 根据异常定位失败 | [错误与诊断](#错误与诊断) | [错误参照](/reference/errors/) |
 
 ## Plot Python 接口
 
-[Plot Python API](std/runtime/plot/index.md) 收录 View、Panel、Presentation 与服务入口；使用方式见[Plot 用户手册](../guide/components/plot.md)。
+[Plot Python API](std/runtime/plot/index.md) 收录 View、Panel、Presentation 与服务入口；使用方式见[Plot 用户手册](/guide/observe/plot)。
 
 ## 覆盖的 Python 包
 
@@ -24,6 +24,7 @@
 | `fly_ruler_core` | [核心](./core/) | 显式 DSL、模型与目标程序、编译、产物、源码工程、运行实例与后端 |
 | `fly_ruler_std` | [标准库](./std/) | 标准 Block、工程函数、线性系统工具、记录与回读、仿真循环、配平与线性化、Graph 拓扑查看 |
 | `fly_ruler_docs` | [文档阅读](./docs/) | 内置静态文档服务、后台句柄与生命周期 |
+| `fly_ruler_ros2` | [ROS 2](./ros2/) | 工程生成、构建与部署；节点只读查询 |
 | `fr_quad` | [quad](./quad/) | 四旋翼模型的块、参数与配平入口 |
 | `fr_gtm` | [gtm](./gtm/) | 运输机模型的块、参数与激励入口 |
 | `fr_f16` | [f16](./f16/) | F-16 模型的块、气动查表与参数 |
@@ -35,7 +36,7 @@
 
 ## 用户算子接口
 
-[算子数学契约](./core/model/operators.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec` 和错误；[提供者 API](./core/operators/index.md) 给出 `BackendImplementation`、能力及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](../guide/components/core/08-operators.md)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
+[算子数学契约](./core/model/operators.md) 给出 `OperatorDefinition`、`TensorSpec`、`AttributeSpec` 和错误；[提供者 API](./core/operators/index.md) 给出 `BackendImplementation`、能力及 `register` 的完整契约。声明调用入口是 [`fr.math.call`](./core/api/index.md#math-call)，学习完整定义与加载流程见[用户章节](/guide/modeling/operators)，IR 与绑定实现见[开发者章节](../dev/components/core/14-operators.md)。
 
 ## 编译、求值与资源接口
 
@@ -55,10 +56,10 @@
 
 ## 错误与诊断
 
-- [`BackendCapabilityError`](core/codegen/index.md#backendcapabilityerror)：目标无法实现合法算子的语义；[复现与修复](../errors/python.md#目标不支持算子语义)。
-- [`OperatorError`](core/model/operators.md#operatorerror)：定义、后端提供者或能力不匹配；[复现与修复](../errors/python.md#用户算子契约不满足)。
-- [`BuildBudgetError` 与声明选项](core/api/index.md#build_options)：声明超出预算；[消息标识与处理](../errors/index.md#声明预算消息标识)。
-- [`compiler.prepare`](core/compiler/index.md#prepare)：模型检查失败时汇总为 `ValueError`；[Rust 诊断表](../errors/model-checks.md)说明现有标识与触发条件。
+- [`BackendCapabilityError`](core/codegen/index.md#backendcapabilityerror)：目标无法实现合法算子的语义；[复现与修复](/reference/errors/python#目标不支持算子语义)。
+- [`OperatorError`](core/model/operators.md#operatorerror)：定义、后端提供者或能力不匹配；[复现与修复](/reference/errors/python#用户算子契约不满足)。
+- [`BuildBudgetError` 与声明选项](core/api/index.md#build_options)：声明超出预算；[消息标识与处理](/reference/errors/#声明预算消息标识)。
+- [`compiler.prepare`](core/compiler/index.md#prepare)：模型检查失败时汇总为 `ValueError`；[Rust 诊断表](/reference/errors/model-checks)说明现有标识与触发条件。
 - [`Docs start`](docs/server.md#start) 与 [`serve`](docs/server.md#serve)：缺站点资源、非法端口、绑定和后台服务错误。
 
 ## 阅读方式
@@ -74,5 +75,5 @@
 - [用户手册](../guide/)：安装、首个任务、概念与运行设施
 - [开发者手册](../dev/)：分层、实现导航与扩展方式
 - [记录与回读](../guide/runtime/recording.md)：`Recorder` 与 `Loader` 的使用方式
-- [术语表](../guide/glossary.md)：声明、模型程序、目标程序和运行实例的含义
-- [错误参照](../errors/index.md)：稳定错误码、模型诊断与无编号排障
+- [术语表](/reference/)：声明、模型程序、目标程序和运行实例的含义
+- [错误参照](/reference/errors/)：稳定错误码、模型诊断与无编号排障

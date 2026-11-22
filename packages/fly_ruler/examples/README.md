@@ -1,6 +1,6 @@
 # FlyRuler 示例
 
-先用 [mainline/first_order.py](mainline/first_order.py) 比较两个增益的响应，再学习混合系统与记录。网站的[快速上手](../../../docs/guide/quickstart.md)提供完整可复制代码，[任务示例索引](../../../docs/examples/index.md)按难度与目标指路；教学页面引用同一源文件。
+先用 [mainline/first_order.py](mainline/first_order.py) 比较两个增益的响应，再学习混合系统与记录。网站的[快速上手](../../../docs/start/index.md)提供完整可复制代码，[任务示例索引](../../../docs/examples/index.md)按难度与目标指路；教学页面引用同一源文件。
 
 ## 准备
 
@@ -52,7 +52,7 @@
 | 时序 | [core/discrete_sampling.py](core/discrete_sampling.py) | 同一模型的步初/步末采样与提交前输出 |
 | 运行 | [core/runtime.py](core/runtime.py) | 变量视图、具名返回和 CasADi DM/SX/MX |
 | 运行 | [core/flow.py](core/flow.py) | 可变时长物理流、零流恒等与两段推进 |
-| 算子 | [core/operators.py](core/operators.py) | 显式注册、自定义 JAX JVP、保存与新进程加载；见[用户章节](../../../docs/guide/components/core/08-operators.md) |
+| 算子 | [core/operators.py](core/operators.py) | 显式注册、自定义 JAX JVP、保存与新进程加载；见[用户章节](../../../docs/guide/modeling/operators.md) |
 | 扩展 | [core/extensions.py](core/extensions.py)、[core/types_contracts.py](core/types_contracts.py) | 自定义后端及静态类型契约 |
 | 原生 | [core/native.py](core/native.py) | `--native` 真实构建单样本与批量扩展 |
 | 浮点策略 | [core/subnormal.py](core/subnormal.py) | 默认 inherit、显式 FTZ/DAZ、其他后端探针和普通/晚期快照计时 |

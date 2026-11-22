@@ -19,9 +19,9 @@ xdot, y, _, _ = model.continuous_fn(0.0, x, model.xd.build(), u, model.p.default
 
 ## 载荷由调用方提供
 
-系统里没有重力块，也没有推进与气动力：`Root::force_body` 与 `Root::moment_body` 缺省为零，刚体不会动。要看到响应，得自己按 FRD 约定拼合力与合力矩。
+系统里没有重力块，也没有推进与气动力：`Root::force_body` 与 `Root::moment_body` 缺省为零，默认静止初态下刚体保持静止。要看到响应，得自己按 FRD 约定拼合力与合力矩。
 
-悬停配平的写法是把重力项补回去：FRD 的 `-z` 指向上方，取 `-m * g` 的机身力正好抵消重力。
+初始单位姿态时，FRD 的负 z 指向上方。下面施加大小为 `m × 9.8` 的净力，观察刚体向上加速：
 
 ```python
 mass = cfg.constants.mass
@@ -34,17 +34,7 @@ inputs = model.u.build(
 )
 ```
 
-这个初值并不严格配平：`force_body` 只抵消重力，姿态动力学没有力臂项，位置会缓慢下降。想要更接近悬停，就让 `force_body` 随姿态变化，例如把推力沿机体 `-z` 施加：
-
-```python
-from fly_ruler_std.libs.rotation import Quaternion
-
-quat = model.y.read(y, by="path")["Root::quat"]
-dcm = Quaternion.to_matrix(quat)  # BODY -> NED
-force_body = dcm.T @ np.array([0.0, 0.0, -mass * 9.8])
-```
-
-每步都要重新按当前姿态算一次，否则推力方向会停在初始姿态上。
+系统不会再叠加重力。若调用方分别建模重力和推力，应先把两者转换到同一机体系，再把矢量和写入 `force_body`。静止、水平且合力与合力矩都为零时，刚体保持静止；执行机构仍会跟随指令。
 
 ## 输出分组
 
@@ -91,7 +81,7 @@ pos_ned = loader.get_y("Root::pos_ned")
 | 场景 | 能否直接做 | 说明 |
 | --- | --- | --- |
 | 常值力与力矩下的刚体响应 | 可以 | 直接写 `force_body` 与 `moment_body` |
-| 姿态相关的推力闭环 | 可以但要自己写 | 需要每步读回姿态再算载荷，见上一节 |
+| 姿态相关的推力闭环 | 可以但要自己写 | 需要调用方根据当前姿态计算机体载荷 |
 | 旋翼推力分配 | 不能 | 没有旋翼模型，`Root::u` 的推力通道只经过执行机构 |
 | 气动力、重力、地面与风 | 不能 | 系统中没有对应块，需要自己提供全部载荷或扩展装配函数 |
 | 配平与线性化 | 不能 | 系统没有自洽的动力学右侧，配平求解器没有可用的约束对象 |
@@ -101,7 +91,7 @@ pos_ned = loader.get_y("Root::pos_ned")
 | 情况 | 说明 |
 | --- | --- |
 | `discrete_fn` 与 `continuous_fn` 的返回 | 前者四位分别是新状态、新离散状态、输出与 effects；后者第一位是导数，不是新状态 |
-| 忘记载荷 | 不传 `force_body` 与 `moment_body` 时状态完全不变，容易误判成「模型坏了」 |
+| 忘记载荷 | 默认静止初态不传载荷时刚体保持静止，容易误判成「模型坏了」 |
 | 时间参数 | `discrete_fn` 第一个参数是当前时间，记录时的第二个参数才是步末时间，两者差一个 `dt` |
 | 回读用同一个模型 | `Loader` 需要编译后的 `model` 才能把列名映射回路径 |
 | 忘记传 `xd` | 即使 `model.n_xd` 为 0，也要把 `model.xd.build()` 的结果按签名传入 |

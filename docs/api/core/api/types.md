@@ -30,7 +30,7 @@ class Signal
 
 声明期的符号信号句柄，公开名称为 `fly_ruler_core.api.types.Signal`。
 
-端口与数学表达式都用此类型表示；运算构造表达式，不立即求值。完整运算符、内建算子与形状示例见 [PySignal 与数学算子指南](/guide/components/core/09-signal-math)。
+端口与数学表达式都用此类型表示；运算构造表达式，不立即求值。完整运算符、内建算子与形状示例见 [信号数学与形状](/guide/modeling/signal-math)。
 
 **运算符**
 

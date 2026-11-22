@@ -4,7 +4,7 @@
 
 Docs 通过 `fr-docs` 打开内置静态文档，或用 `fly_ruler_docs.start/serve` 集成进 Python 程序。文档含搜索、公式和图片，阅读不需要源码仓库或前端工具。
 
-Graph 是 std runtime 工具，网页和 `fr-graph` 命令随 Python wheel 分发；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页也随 wheel/sdist 分发。使用与维护说明见主仓文档：[core](../../docs/guide/components/core.md)、[std](../../docs/guide/components/std.md)、[Graph](../../docs/guide/components/graph.md)与[Plot](../../docs/guide/components/plot.md)。
+Graph 是 std runtime 工具，网页和 `fr-graph` 命令随 Python wheel 分发；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页也随 wheel/sdist 分发。使用与维护说明见主仓文档：[core](../../docs/guide/components/core.md)、[std](../../docs/guide/components/std.md)、[Graph](../../docs/guide/observe/graph.md)与[Plot](../../docs/guide/observe/plot.md)。
 
 示例是主要教学入口：先看 [`examples/mainline/hybrid_system.py`](examples/mainline/hybrid_system.py) 的十步闭环，再按主题读 [`examples/core/`](examples/core/) 与 [`examples/std/`](examples/std/)。每个脚本都在模块 docstring 与行内注释里写清运行方式、参数含义和预期结果；目录总览见 [`examples/README.md`](examples/README.md)，`just test-examples` 会把它们按目录跑一遍。
 

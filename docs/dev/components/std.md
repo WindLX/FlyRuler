@@ -129,5 +129,5 @@ flowchart TB
 
 - [core 实现](core.md)：std 依赖的声明、编译与后端 lowering
 - [记录与回读](../../guide/runtime/recording.md)：`Recorder` 与 `Loader` 的使用方式
-- [环境接口](../../guide/components/std/08-env)：reset/step、后端选择与批量形状
+- [环境接口](/guide/runtime/environments)：reset/step、后端选择与批量形状
 - [API 参考](../../api/std/index.md)：`fly_ruler_std` 的完整签名与示例

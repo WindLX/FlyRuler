@@ -1,6 +1,6 @@
 # 用户算子：IR、后端绑定与持久化
 
-用户算子在建模语言中是通用 `call`，在生成目标时绑定应用显式注册的后端实现。Rust 持有数学契约、连接和类型；Python 负责提供者绑定及产物要求。本文解释这条边界如何贯通声明、编译、用户导数和恢复，使用方法见[用户章节](../../../guide/components/core/08-operators.md)。
+用户算子在建模语言中是通用 `call`，在生成目标时绑定应用显式注册的后端实现。Rust 持有数学契约、连接和类型；Python 负责提供者绑定及产物要求。本文解释这条边界如何贯通声明、编译、用户导数和恢复，使用方法见[用户章节](/guide/modeling/operators)。
 
 ## 源码阅读表
 
@@ -130,7 +130,7 @@ Python 模块恢复核对保存需求并绑定匹配工厂；缺定义、能力�
 
 ## 相关参考
 
-- [用户算子教程](../../../guide/components/core/08-operators.md)：定义、注册、调用、导数和加载。
+- [用户算子教程](/guide/modeling/operators)：定义、注册、调用、导数和加载。
 - [数学契约 API](/api/core/model/operators)与[提供者 API](/api/core/operators/)：定义、工厂与能力分别归属模型和提供者。
 - [后端 lowering](09-backend-lowering.md)：结构生成与方言 lowering 的分工。
 - [Artifact 生命周期](11-artifact-lifecycle.md)：内容寻址、恢复和搬迁。

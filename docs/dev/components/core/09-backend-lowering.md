@@ -1,6 +1,6 @@
 # Backend lowering 与目标分派
 
-本章沿着 `Backend` 的生成协议追踪表达式如何成为可调用 Python、native 扩展或可交付工程，并说明能力检查和缓存身份的边界；用户侧目标选择见[代码生成教程](../../../guide/components/core/05-codegen.md)。
+本章沿着 `Backend` 的生成协议追踪表达式如何成为可调用 Python、native 扩展或可交付工程，并说明能力检查和缓存身份的边界；用户侧目标选择见[代码生成教程](/guide/delivery/artifacts)。
 
 ## 源声明、数学准备与目标布局
 
@@ -237,7 +237,7 @@ wrapper 持有 GIL 完成输入 buffer 获取和输出数组分配，然后在�
 
 各路径都只保存原来的 1,096,160 个节点系数。组合路径将查询后的整向量排列从一次降为零，数据插值器从两个降为一个；CMake configure＋Release build 的三进程中位数为 2.59–2.89 秒，最大单个构建子进程峰值为 372–377 MiB。实际公开声明还包含 IR 与生成模块准备，构图时间不能与手工基准图直接比较。
 
-纯 C 列由 canonical CasADi 图直接生成，通过独立 C++ 驱动调用，不含 Python wrapper、模型 bundle 或只读资源包加载。native 只读资源派生图的布局与端到端费用按[代码生成与产物](/guide/components/core/05-codegen)单独核对；这里的局部核收益不表示完整 LPV、RK4 或仿真的相同倍率。完整时序、构建、存储与 RSS 在 `benchmarks/compilation/2026-10-16-linear-preparation.json`。
+纯 C 列由 canonical CasADi 图直接生成，通过独立 C++ 驱动调用，不含 Python wrapper、模型 bundle 或只读资源包加载。native 只读资源派生图的布局与端到端费用按[代码生成与产物](/guide/delivery/artifacts)单独核对；这里的局部核收益不表示完整 LPV、RK4 或仿真的相同倍率。完整时序、构建、存储与 RSS 在 `benchmarks/compilation/2026-10-16-linear-preparation.json`。
 
 ### 统一矩阵的 CUDA 执行
 
@@ -437,7 +437,7 @@ CasADi 的输入复制消除会生成 `arg[i] ? arg[i] : casadi_zeros`，默认�
 | Windows/MinGW | 匹配 Python 架构与 ABI 的 MinGW C/C++、CMake 和生成器 | 它是另一种工具链，不能以 MinGW 编译结果代替 MSVC 验收 |
 | macOS | Xcode Command Line Tools/Clang、SDK、匹配架构的 Python 开发文件、CMake 与 Ninja/Make | external_npz 使用 C++17 文件系统；embedded 当前没有 Mach-O 对象适配，不能沿用 ELF 分支；OpenMP 另配 libomp |
 
-external_npz 的 miniz 源码随模板交付，不需要系统 zlib；embedded 则依赖目标对象格式、只读段与对齐。不要把 Windows 的 llvm-objcopy binary 输入默认行为当成 GNU COFF 输出。源码 wheel 另需 Rust/Cargo 与 maturin，已安装 wheel 后转换模型不需要 Rust。仅加载归档不调用编译工具，但需要 Python ABI、CPU/平台、C/C++ 与 OpenMP 运行库匹配，external_npz 的旁路文件也必须存在。用户安装与显式编译配置见[平台依赖](../../../guide/components/core/05-codegen.md#各平台的编译与运行依赖)。
+external_npz 的 miniz 源码随模板交付，不需要系统 zlib；embedded 则依赖目标对象格式、只读段与对齐。不要把 Windows 的 llvm-objcopy binary 输入默认行为当成 GNU COFF 输出。源码 wheel 另需 Rust/Cargo 与 maturin，已安装 wheel 后转换模型不需要 Rust。仅加载归档不调用编译工具，但需要 Python ABI、CPU/平台、C/C++ 与 OpenMP 运行库匹配，external_npz 的旁路文件也必须存在。用户安装与显式编译配置见[平台依赖](/guide/delivery/artifacts#各平台的编译与运行依赖)。
 
 Windows 的深层 artifact 根即使采用 v2 阶段并列布局，也可能因 CMake 额外创建 TryCompile/PDB 子路径而超过 MSVC 限制，表现为编译器探测 C1041，而非真正缺少编译器。builder 在 Windows 把已生成的完整源码复制到 `TemporaryDirectory(prefix="fr-native-")`，在其中配置和编译，扩展在临时目录回收前直接复制到调用方指定的正式模块位置；缓存发布完成后才允许 runtime 加载，`src` 不长期保存第二份扩展。Linux/macOS 仍原地构建。CMake 的输出目录使用 `${CMAKE_CURRENT_SOURCE_DIR}`，不把原 artifact 的长路径写死到临时工程；configure/build 日志始终写入正式 artifact，临时目录结束时清理，失败仍保留原源码与诊断日志。随机工作区不参与数学模型或产物身份，第二次转换仍按原 manifest 复用缓存。
 
@@ -524,7 +524,7 @@ python packages/fly_ruler/tests/release/verify_msvc.py --output results-msvc
 - [后端与代码生成](../core/04-backends-codegen.md)：后端入口和扩展清单
 - [运行时 ABI](10-runtime-abi.md)：生成函数的数组输入输出约定
 - [产物生命周期](11-artifact-lifecycle.md)：生成物如何寻址和加载
-- [代码生成教程](../../../guide/components/core/05-codegen.md)：用户侧目标选择与导出
+- [代码生成教程](/guide/delivery/artifacts)：用户侧目标选择与导出
 
 ## 线程作用域的 subnormal 策略
 

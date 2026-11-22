@@ -70,6 +70,6 @@ p = model.p.build({"Root.plant::A": [[0.0, 1.0], [-2.0, -0.5]]})
 ## 相关页面
 
 - [块实现总览](02-blocks.md)与[扩展 std](05-extending.md)：标准块模板和扩展清单。
-- [状态声明与初始化（core 用户手册）](/guide/components/core/01-declare)、[模型编译与运行](/guide/components/core/03-compile)：声明语义与编译入口。
-- [标准块用户手册](/guide/components/std/01-blocks)：块的实例化与常用配置。
+- [状态声明与初始化（core 用户手册）](/guide/modeling/compose)、[模型编译与运行](/guide/delivery/compile-options)：声明语义与编译入口。
+- [标准块用户手册](/guide/modeling/standard-blocks)：块的实例化与常用配置。
 - [物理、坐标与数值约定](10-physics-conventions.md)：标准物理块的具体坐标和数值语义。

@@ -94,4 +94,4 @@ Python `_format_compiler_diagnostics` 当前从 `plan.diagnostics_list` 筛选 e
 - [编译与计划](03-compile-plan.md)
 - [运行时与产物](05-runtime-artifacts.md)
 - [扩展 core](06-extending.md)
-- [编译问题的用户排障](/guide/components/core/07-troubleshooting)
+- [编译问题的用户排障](/guide/diagnostics/modeling)

@@ -18,7 +18,7 @@
 
 应用用 `OperatorDefinition` 定义数学契约，显式注册后端工厂，再通过 `fr.math.call` 连接输入；不需要为每个用户算子修改 Rust 内建操作表。原始求值和导数数学属于提供者，core 保持结构化 IR、类型检查、绑定快照与产物身份。
 
-完整数据流、IR/SSA 不变量、四方向中间量复用和缓存恢复见[用户算子实现机制](14-operators.md)。使用步骤和教学源见[用户章节](../../../guide/components/core/08-operators.md)，精确签名见[API](/api/core/model/operators)。
+完整数据流、IR/SSA 不变量、四方向中间量复用和缓存恢复见[用户算子实现机制](14-operators.md)。使用步骤和教学源见[用户章节](/guide/modeling/operators)，精确签名见[API](/api/core/model/operators)。
 
 ## 新增一个内建符号操作
 

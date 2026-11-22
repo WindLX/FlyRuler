@@ -126,7 +126,7 @@ NumPy/JAX 的目标生成只写源码，模块执行发生在绑定阶段。CasA
 
 native 的 cubic 冷转换保留可持久化的标准符号图，再从 plan 生成用于 C 的融合图；同一 plan 的两条路径复用能力校验、活资源集合和各 Block / phase 的原始 SSA。固定资源布局和共享轴几何身份由 `_ResourceCatalog` 复用；后端初始化源码、CasADi Function 与临时内核仍分别构建；共享分析不包含坐标、RHS 或 RK4 stage 的运行期值。分析仅由当前生成操作的局部变量显式持有，运行函数集不携带它，也不写入 artifact；从缓存恢复后需要构建融合图时会新建分析。分析、函数构建和临时内核编译都发生在 CMake 之前。native batch 另增加批量包装与 OpenMP 设置。C++ / PX4 导出生成工程，其最终编译由导出的工程工具链负责。
 
-native 的生成器和 CMake defines 由 `targets.NativeBuildOptions` 保存，标量与批量 target 通过 `build` 字段共享；并发数、构建详细输出和流式日志归 `OperationContext`。`compiler/_native.py` 将内容配置传给 configure，将操作配置用于 build 调度与输出。缓存键与 manifest 使用同一份工具链输入快照，包含显式配置、环境 flags、C/C++ 工具身份与 toolchain 文件内容摘要；调度和日志设置不参与内容键。具体入口见[构建设置](/guide/components/core/05-codegen#cmake-构建设置)。
+native 的生成器和 CMake defines 由 `targets.NativeBuildOptions` 保存，标量与批量 target 通过 `build` 字段共享；并发数、构建详细输出和流式日志归 `OperationContext`。`compiler/_native.py` 将内容配置传给 configure，将操作配置用于 build 调度与输出。缓存键与 manifest 使用同一份工具链输入快照，包含显式配置、环境 flags、C/C++ 工具身份与 toolchain 文件内容摘要；调度和日志设置不参与内容键。具体入口见[构建设置](/guide/delivery/artifacts#cmake-构建设置)。
 
 GTM cubic 的编译对照数据保存在 `packages/fly_ruler/benchmarks/compilation/2026-10-13.json`：独立进程、RK4 / 10 ms、CPU / FP64，分别记录冷编译、缓存命中、直接加载与 JAX 首次 JIT。源码优化前后固定 CPU8，CMake 一任务 / 两任务对照使用两个独立物理核，每组取三次中位数；CPU 亲和性不等于主机独占。三步优化的补充对照在 `packages/fly_ruler/benchmarks/compilation/2026-10-13-three-steps.json`：以第一批完成状态为基线，五个后端分别测三次，另保留 native 每个中间步骤的三次观测；CMake 固定单任务，未叠加并行构建的收益。数据附探针源码、源码指纹和规范 IR 键对照。函数边界测量的父阶段包含其子阶段，不能把所有列直接相加。
 

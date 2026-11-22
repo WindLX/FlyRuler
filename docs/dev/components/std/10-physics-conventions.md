@@ -66,5 +66,5 @@ wind_body = body.DCM.T @ wind_ned
 
 - [标准块配置生命周期](09-block-lifecycle.md)：结构期、参数期与变量路径。
 - [块实现](02-blocks.md)与[扩展 std](05-extending.md)：增加物理块和 Signal 库函数的入口。
-- [物理与数学用户手册](/guide/components/std/04-physics)：刚体、接触、风、大气与坐标用法。
-- [坐标与状态声明（core 用户手册）](/guide/components/core/01-declare)：Signal、维数和状态的声明基础。
+- [物理与数学用户手册](/guide/analysis/physics)：刚体、接触、风、大气与坐标用法。
+- [坐标与状态声明（core 用户手册）](/guide/modeling/compose)：Signal、维数和状态的声明基础。

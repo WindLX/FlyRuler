@@ -1,6 +1,6 @@
 # 检查、布局与执行计划
 
-编译器把声明期 `SystemIr` 逐步变成拓扑、向量映射、调度与依赖切片，最后经 PyO3 暴露为 `PyCompiledPlan`；这些结构共同决定后端生成和 Python runtime 的索引语义。用户侧入口见[声明模型](../../../guide/components/core/01-declare.md)、[编译模型](../../../guide/components/core/03-compile.md)与[变量空间](../../../guide/components/core/04-run.md)。
+编译器把声明期 `SystemIr` 逐步变成拓扑、向量映射、调度与依赖切片，最后经 PyO3 暴露为 `PyCompiledPlan`；这些结构共同决定后端生成和 Python runtime 的索引语义。用户侧入口见[声明模型](/guide/modeling/compose)、[编译模型](/guide/delivery/compile-options)与[变量空间](/guide/runtime/run)。
 
 ## 源码阅读表
 
@@ -80,5 +80,5 @@ Jacobian 展开按物理路径识别求导节点：`Expander` 沿连接回溯，
 - [后端能力与 lowering](09-backend-lowering.md)：plan 如何进入后端目标生成
 - [运行时 ABI](10-runtime-abi.md)：layout 与运行时数组及变量视图的对应关系
 - [扩展 core](../core/06-extending.md)：跨编译阶段修改影响
-- [编译模型用户手册](../../../guide/components/core/03-compile.md)：用户侧编译调用
-- [运行模型用户手册](../../../guide/components/core/04-run.md)：变量路径、向量视图和运行时消费
+- [编译模型用户手册](/guide/delivery/compile-options)：用户侧编译调用
+- [运行模型用户手册](/guide/runtime/run)：变量路径、向量视图和运行时消费

@@ -7,7 +7,7 @@
  * 3. `<<< @/…` 引入的片段源文件存在，且没有被代码围栏包裹——VitePress 的片段
  *    导入必须裸写在正文里，一旦放进 ``` 围栏就只会原样输出字面文本，不会展开；
  * 4. 图片资源（含 `public/` 回退）与 `public/katex.min.css` 的 `url()`；
- * 5. `.vitepress/config.mts` 里用字面 `link:` 登记的页面，以及未登记的孤儿页；
+ * 5. 产物侧栏中的当前页唯一、高亮与翻页不跨栏目；
  * 6. 正文不得链接进 `archive/`。
  *
  * 除 `docs/` 自己的页面外，脚本还扫描子模块里的文档事实源（见 `extraRoots`）：
@@ -85,6 +85,14 @@ const extraRoots = [
   {
     dir: join(repoRoot, "packages/fly_ruler_proto/docs/dev"),
     mount: "dev/components/proto",
+  },
+  {
+    dir: join(repoRoot, "packages/fly_ruler_ros2/docs/guide"),
+    mount: "guide/components/ros2",
+  },
+  {
+    dir: join(repoRoot, "packages/fly_ruler_ros2/docs/dev"),
+    mount: "dev/components/ros2",
   },
 ];
 
@@ -321,33 +329,70 @@ for (const page of pages) {
   }
 }
 
-// 配置里用字面 `link:` 登记的页面逐个校验，同时记下路由用于孤儿页检查。
+// 检查产物，不要求导航链接以某种语法写在某个配置文件中。
 const config = await Deno.readTextFile(configPath);
-const registered = new Set<string>();
-for (const match of config.matchAll(/\blink:\s*["']([^"']+)["']/g)) {
-  await check(match[1], indexPage);
-  registered.add(match[1].split("#")[0].replace(/\/$/, ""));
-}
-// `logo` / `href` 指向 `/…` 的静态资源，按资源规则（允许 `public/` 回退）校验。
 for (const match of config.matchAll(/\b(?:logo|href):\s*["'](\/[^"']+)["']/g)) {
   await check(match[1], indexPage, true);
 }
-
-// 除 `api/` 生成页与首页外，每个页面都要有对应的 `link:` 登记，否则算孤儿页。
-for (const page of pages) {
-  if (!page.inDocs) continue;
-  if (page.sitePath.startsWith("api/") || page.sitePath === "index.md") {
-    continue;
-  }
-  const route = "/" +
-    page.sitePath
-      .replace(/\.md$/, "")
-      .replace(/(?:^|\/)index$/, "")
-      .replace(/\/$/, "");
-  if (!registered.has(route)) {
-    errors.push(`${page.label} -> not registered in .vitepress/config.mts`);
+// 从读者真正看到的首页和顶栏进入集成手册，不依赖配置文件的写法。
+const integrations = ["proto", "fly_stick", "ros2"].map((slug) =>
+  "/guide/components/" + slug
+);
+const home = await Deno.readTextFile(join(distRoot, "index.html"));
+const topNav =
+  home.match(/<nav\b[^>]*aria-label="Main Navigation"[^>]*>([\s\S]*?)<\/nav>/)
+    ?.[1] ?? "";
+const content = home.split('id="VPContent"')[1] ?? "";
+for (const route of integrations) {
+  for (const [label, region] of [["顶栏", topNav], ["首页正文", content]]) {
+    if (!region.includes(`href="${route}.html"`)) {
+      errors.push(`${label} -> 无法直达 ${route}`);
+    }
   }
 }
+const navTargets = new Set<string>();
+for (const page of pages) {
+  if (!page.inDocs || page.sitePath === "index.md") continue;
+  const html = await Deno.readTextFile(
+    join(distRoot, distPathOf(page.sitePath)),
+  );
+  const route = "/" + distPathOf(page.sitePath).replace(/\/index\.html$/, "/");
+  const section = "/" + page.sitePath.split("/")[0] + "/";
+  const sidebar =
+    html.match(/<nav\b[^>]*id="VPSidebarNav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ??
+      "";
+  const current = [
+    ...sidebar.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*aria-current="page"/g),
+  ].map((m) => m[1]);
+  if (current.length !== 1 || current[0] !== route) {
+    errors.push(
+      page.label + " -> 当前页应在侧栏唯一高亮：" + current.join(", "),
+    );
+  }
+  const manual = integrations.find((root) =>
+    route === root + ".html" || route.startsWith(root + "/")
+  );
+  if (manual && !sidebar.includes(`href="${manual}/`)) {
+    errors.push(page.label + " -> 集成手册缺少分章目录");
+  }
+  for (const m of sidebar.matchAll(/<a\b[^>]*href="([^"]+)"/g)) {
+    navTargets.add(m[1]);
+    if (
+      !m[1].startsWith(section) ||
+      (manual && m[1] !== manual + ".html" && !m[1].startsWith(manual + "/"))
+    ) {
+      errors.push(page.label + " -> 侧栏跨栏目：" + m[1]);
+    }
+  }
+  for (
+    const m of html.matchAll(/<a class="[^"]*pager-link[^"]*" href="([^"]+)"/g)
+  ) {
+    if (!m[1].startsWith(section) || section === "/reference/") {
+      errors.push(page.label + " -> 意外翻页：" + m[1]);
+    }
+  }
+}
+for (const href of navTargets) await check(href, indexPage);
 
 // 子模块事实源页面必须在 `docs/` 下有同名壳页，否则站点上不存在这个路由。
 for (const page of pages) {

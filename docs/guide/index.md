@@ -1,73 +1,54 @@
-# 用户手册
+# 深度指南 {#用户手册}
 
-FlyRuler 让你用 Python 声明飞行器的动力学、执行机构与传感器，编译成可以直接调用的数值函数，推进状态、记录结果，再用数据和曲线检查模型行为。读完用户手册，你就能独立完成一次"建模 → 编译 → 仿真 → 记录 → 回读"的完整流程，并能解释每一步里数组、时间戳和状态的来源。
+欢迎来到 FlyRuler 深度指南。FlyRuler 采用**声明与运行分离**的架构：你先用 Python 描述飞行器或控制系统的信号与方程，再将其编译为特定数值后端上的可执行函数，最后推进仿真并记录分析。
 
-## 一次仿真的流程
+::: tip 刚接触 FlyRuler？
+
+如果你还没有跑通第一个示例，建议先花 3 分钟完成[快速上手](/start/)，亲手跑出两条响应曲线后再回到这里建立完整心智模型。
+
+:::
+
+## 一次仿真的四个阶段
+
+无论模型是一阶阻尼器还是完整的六自由度飞行器，工作流都遵循同一条主线：
 
 ```mermaid
-flowchart LR
-  declare["@fr.block / @fr.system<br/>声明信号与方程"] --> compile["prepare / compile / bind<br/>生成并绑定数值实例"]
-  compile --> step["discrete_fn<br/>按 dt 推进状态"]
-  step --> record["Recorder<br/>写入 Parquet"]
-  record --> inspect["Loader / Plot<br/>回读与曲线比较"]
-  compile --> topology["Graph<br/>查看模型拓扑"]
+flowchart TD
+  declare["声明模型"] --> compile["编译与绑定"]
+  compile --> step["推进与观测"]
+  step --> inspect["记录与分析"]
+  compile -.-> topology["查看拓扑"]
 ```
 
-声明阶段只描述信号和关系，不产生数值；编译阶段把声明变成某个后端上的可执行函数；执行阶段由你决定初值、输入和循环方式；记录阶段把结果落到 Parquet，交给 Loader 或 Plot 分析；Graph 在编译后即可查看模型拓扑，不依赖记录文件。
+1. **声明模型**：用 `@fr.block` 描述状态、输入、参数和方程，用 `@fr.system` 连接各个块。
+2. **编译与绑定**：`compiler.prepare` 固定步长和积分器，`compiler.compile` 为选定后端生成目标，`runtime.bind` 返回可执行实例。要检查连线，可以用 Graph 查看拓扑，无需推进仿真。
+3. **推进与观测**：把当前状态、输入和参数传给 `discrete_fn`，用返回的新状态开始下一步；需要按指定时长推进连续状态时用 `flow_fn`。
+4. **记录与分析**：用 Recorder 将轨迹保存为 Parquet，再用 Loader 回读数据，或用 Plot 比较曲线。
 
-## 按顺序理解一条仿真流水线
+## 推荐阅读路线
 
-先完成[快速上手](quickstart.md)，得到两条可比较的响应曲线，再沿下面的顺序深入。每章只增加一种能力；编译工具链与飞行器模型留到需要时再引入。
+指南按“从核心主线到工程进阶”的顺序编排。初次阅读只需按**基础主线**依次推进，其余章节可在遇到对应需求时查阅。
 
-| 顺序 | 读什么 | 读完能做什么 |
-| --- | --- | --- |
-| 1 | [声明式建模](concepts/modeling.md) | 区分状态、输入、参数与输出，把方程写成符号表达式 |
-| 2 | [声明模型与组合连线](components/core/01-declare.md) | 为块命名、连接子系统、导出根输出，使用完整路径 |
-| 3 | [运行与变量视图](components/core/04-run.md) | 构造初值和参数数组，传递每步的新状态 |
-| 4 | [混合状态与输出时序](concepts/state-timing.md) | 引入离散状态，分清步初、步末与提交前的输出 |
-| 5 | [混合系统实作](tutorials/hybrid-system.md) → [记录与回读](runtime/recording.md) | 用可复制脚本保存 Parquet，并按路径取回轨迹 |
-| 6 | [编译与后端](concepts/compilation.md) | 准备一次模型，生成不同目标，控制缓存与精度 |
-| 7 | [代码生成与产物](components/core/05-codegen.md) | 保存、恢复和交付模型，按需进入 native、C++ 与 PX4 工程 |
+### 基础主线：建立完整工作流
 
-已经知道要完成什么任务，可以直接进入[示例](../examples/index.md)。查参数签名用 [API 参考](../api/index.md)，遇到术语用[术语表](glossary.md)。
-
-## 按任务查找
-
-- 保存和比较结果：[记录与回读](runtime/recording.md) → [Plot](components/plot.md)。
-- 检查模型连线：[Graph](components/graph.md)。
-- 复用标准块、循环和分析工具：[std](components/std.md)。
-- 使用具体飞行器：下面的[模型](#模型)。
-- 修改 FlyRuler 实现：[开发者手册](../dev/)。
-
-## 生态一览
-
-`fly-ruler` 是统一发行名；`fly_ruler_core` 提供建模内核，`fly_ruler_std` 提供标准块与运行设施，`fly_ruler_docs` 提供文档阅读服务。Graph/Plot 属于 std，三套网页随同一发行包分发。下表说明各组件与工具在系统里的位置，写进文档的部分可以直接点开。
-
-| 组件 | 负责什么 |
+| 章节 | 解决什么问题 |
 | --- | --- |
-| [core](components/core.md) | 声明式建模 DSL、Rust IR 与编译器、NumPy / CasADi / JAX 后端与代码生成 |
-| [std](components/std.md) | 可复用的标准 Block、工程函数、配平、线性化、仿真循环与记录回读 |
-| [graph](components/graph.md) | std runtime 的模型拓扑查看器，提供 Python 接口与 `fr-graph` CLI |
-| [plot](components/plot.md) | Python 定义数据与面板、浏览器比较和编辑呈现的绘图工具 |
-| [proto](components/proto.md) | 协议、数据内核与跨语言 SDK，独立子模块 |
-| [fly_stick](components/fly_stick.md) | Linux 操纵杆 SDK，独立子模块 |
-| [docs](components/docs.md) | 本手册、开发者手册与 API 参考，以及可执行的教学代码 |
-| PX4 | MAVLink / HIL 通信 SDK，独立子模块 |
-| viz | Godot 可视化应用，独立子模块 |
+| 1. [从方程到信号](concepts/modeling.md) | 理解声明期与运行期的边界，区分状态、输入、参数与输出 |
+| 2. [组装和连接模型](/guide/modeling/compose) | 实例化块、连接子系统端口、导出根输出，掌握完整路径规则 |
+| 3. [设置初值与输入](/guide/runtime/run) | 使用变量视图构造向量，调用 `discrete_fn` 推进模型 |
+| 4. [混合状态的采样时刻](concepts/state-timing.md) | 掌握连续状态与离散状态在单步内的更新与输出时序 |
+| 5. [记录与回读](runtime/recording.md) | 用 Recorder 保存 Parquet 数据，按完整路径回读轨迹 |
 
-## 模型
+### 进阶专题：按需深入
 
-模型包用 core 与 std 描述具体飞行器；quad、GTM 与 F16 提供仿真和工作点分析，eVTOL 目前是由调用方提供载荷的可推进骨架。它们共用同一套约定：状态用 NED 坐标与 FRD 机体轴，四元数按 scalar-first 顺序 `[w, x, y, z]`，对外一律使用 SI 单位。每个模型页写清它的适用范围、系数来源和可以复现的验证。
+- **建模能力扩展**：[复用标准块](/guide/modeling/standard-blocks) · [表达式与查表](/guide/modeling/expressions) · [信号数学与形状](/guide/modeling/signal-math) · [接入自定义算子](/guide/modeling/operators) · [工程最佳实践](/guide/best-practices)
+- **实时与环境编排**：[编排仿真循环](/guide/runtime/loops) · [封装环境接口](/guide/runtime/environments) · [查看模型连线](/guide/observe/graph) · [绘制与比较曲线](/guide/observe/plot)
+- **飞行力学与控制分析**：[坐标、载荷与大气](/guide/analysis/physics) · [分析线性系统](/guide/analysis/linear-systems) · [求配平点与线性化](/guide/analysis/trim-linearize)
+- **多后端与工程交付**：[选择数值后端](concepts/compilation.md) · [设置编译选项](/guide/delivery/compile-options) · [保存与导出产物](/guide/delivery/artifacts) · [控制编译开销](/guide/delivery/compile-budget) · [扩展后端](/guide/delivery/extend) · [生成 ROS 2 模型工程](/guide/components/ros2)
 
-| 模型 | 负责什么 |
-| --- | --- |
-| [quad](components/quad.md) | 四旋翼六自由度模型 |
-| [gtm](components/gtm.md) | NASA Generic Transport Model 模型与冻结参考轨迹回归 |
-| [f16](components/f16.md) | pyf16 / HIFI 气动表移植，对外使用 SI 单位与 NED / FRD 坐标系 |
-| [evtol](components/evtol.md) | 开发中：执行机构与刚体已接好，推进与气动力尚未接齐，机体力与力矩由调用方提供 |
+## 实战案例与生态手册
 
-## 相关页面
-
-- [安装](installation.md)
-- [快速上手](quickstart.md)
-- [开发者手册](../dev/)
+- **按结果选案例**：想直接运行四旋翼触地、GTM 配平或 F-16 轨迹回读，前往[示例中心](/examples/)。
+- **模型与外部系统**：四旋翼、GTM、F-16、eVTOL 以及[遥测与回放](components/proto.md)、[操纵杆](components/fly_stick.md)、[ROS 2 模型工程](components/ros2.md)均收录在[模型与集成](/guide/handbooks)。
+- **速查与排障**：查函数签名去 [API 参考](/api/)，查概念定义去[术语表](/reference/)，遇到报错先看[声明与编译排障](/guide/diagnostics/modeling)与[运行与数值排障](/guide/diagnostics/runtime)。
+- **参与内核开发**：阅读源码布局、分层边界与测试入口，进入[开发者手册](/dev/)。

@@ -16,4 +16,4 @@ just dev-server serve --artifact test_data/artifact --no-open-browser
 just check test test-browser
 ```
 
-前端单测使用 Vitest，浏览器回归使用 Playwright。Python 服务回归归 std 测试入口。完整说明见 [用户指南](../../../docs/guide/components/graph.md)与[实现说明](../../../docs/dev/components/graph.md)。
+前端单测使用 Vitest，浏览器回归使用 Playwright。Python 服务回归归 std 测试入口。完整说明见 [用户指南](../../../docs/guide/observe/graph.md)与[实现说明](../../../docs/dev/components/graph.md)。

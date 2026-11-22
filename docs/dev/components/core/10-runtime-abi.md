@@ -1,6 +1,6 @@
 # Runtime 变量视图与调用 ABI
 
-运行时 ABI 规定模型路径如何映射到数组切片、默认值如何补齐，以及一次函数调用返回什么；用户侧运行方式见[运行模型教程](../../../guide/components/core/04-run.md)。
+运行时 ABI 规定模型路径如何映射到数组切片、默认值如何补齐，以及一次函数调用返回什么；用户侧运行方式见[运行模型教程](/guide/runtime/run)。
 
 ## 源码阅读表
 
@@ -98,7 +98,7 @@ CasADi 流以 MX 短路条件调用包裹积分图，并在 SX 组合中保留�
 | 可变时长流 ABI、零流与两段组合 | `cd packages/fly_ruler && just test-python-one tests/core/test_runtime_flow.py`（原生批量形状另见 `tests/core/test_native_flow.py`） |
 | batch/native ABI | `cd packages/fly_ruler && just test-python-one tests/core/test_runtime_batch.py` |
 
-Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教程可参考[运行模型](../../../guide/components/core/04-run.md)与[表达式教程](../../../guide/components/core/02-expressions.md)。
+Native 编译回归需要本机已准备 CMake/C++ 工具链。运行用户教程可参考[运行模型](/guide/runtime/run)与[表达式教程](/guide/modeling/expressions)。
 
 ## C++ 模型事实与初始化
 

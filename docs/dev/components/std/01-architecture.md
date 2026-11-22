@@ -61,6 +61,6 @@ core 的分层见 [core 架构](../core/01-architecture.md)。
 
 - [块实现](02-blocks.md)：配置与声明原语的用法
 - [运行时](03-runtime.md)：循环与记录
-- [环境接口](/guide/components/std/08-env)：单步环境的用户用法
+- [环境接口](/guide/runtime/environments)：单步环境的用户用法
 - [库与求解器](04-libs-solvers.md)：工程函数与配平、线性化
 - [扩展 std](05-extending.md)：新增块与库的清单

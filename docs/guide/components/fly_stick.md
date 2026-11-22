@@ -151,4 +151,4 @@ print(joystick.get_state().to_dict())
 - [fly_stick 实现](../../dev/components/fly_stick.md)：Rust 设备层、公开接口与扩展点
 - [API 参考](../../api/fly_stick/index.md)：公开签名与成员列表
 - [用户手册](../index.md)：安装与任务入口
-- [术语表](../glossary.md)：术语在仓库中的统一用法
+- [术语表](/reference/)：术语在仓库中的统一用法

@@ -6,7 +6,7 @@
 
 `docs/` 同时是三样东西：
 
-1. **站点**：VitePress 构建的用户手册（`guide/`）、任务示例索引（`examples/`）、开发者手册（`dev/`）与 API 参考（`api/`），数学公式走 KaTeX，图走 Mermaid。
+1. **站点**：VitePress 构建的首课（`start/`）、深度指南与模型集成手册（共用 `guide/` 路径）、任务案例（`examples/`）、参考（`reference/`）、开发者手册（`dev/`）与 API 参考（`api/`），数学公式走 KaTeX，图走 Mermaid。
 2. **生成器**：`fr-docs-dev gen-api` 从公开 Python 包的源码 docstring 生成 `api/**`。
 3. **门禁集合**：链接与锚点、中文正文、Mermaid 渲染、示例脚本、API 参考覆盖面和全仓 docstring 风格。
 
@@ -16,15 +16,16 @@
 
 | 路径 | 作用 | 能否手工编辑 |
 | --- | --- | --- |
-| `guide/` | 用户手册正文，包含快速上手和混合系统实作 | 能 |
+| `start/` | 安装、首课与离线阅读 | 能 |
+| `guide/` | 深度指南按仿真任务组织；顶栏「模型与集成」使用 `handbooks.md` 总览和 `components/` 下的独立手册。ROS 2 教程正文在本站，其命令和示例以 ROS 2 子仓为准 | 能 |
 | `examples/` | 按任务、难度和依赖索引真实教学源，参与格式、链接、正文和片段检查 | 能 |
-| `errors/` | Python 错误码、Rust 模型检查诊断与无编号排障入口，复现引用同一教学源 | 能 |
+| `reference/` | 术语表、Python 错误码、Rust 模型检查诊断与无编号排障入口，复现引用同一教学源 | 能 |
 | `dev/` | 开发者手册正文 | 能 |
 | `api/` | API 参考（`fr-docs-dev gen-api` 生成） | **不能**，只有 `api/index.md` 是人工导航 |
 | `../packages/fly_ruler/examples/` | core/std 教学脚本与页面片段来源 | 能 |
 | `scripts/` | Deno 文档门禁 | 能 |
 | `src/fly_ruler_docs_tools/` | Python 工具包，入口 `fr-docs-dev` | 能 |
-| `.vitepress/` | 站点配置、主题；`config.mts` 同时是页面导航登记处 | 能 |
+| `.vitepress/` | 站点配置、主题与导航目录（`navigation/`） | 能 |
 | `justfile` | 命令入口 | 能 |
 | `pyproject.toml`、`uv.lock` | Python 工具的独立 uv 项目与锁文件 | 能 |
 | `package.json`、`pnpm-lock.yaml` | 站点与 npm 依赖 | 能 |
@@ -97,11 +98,11 @@ wheel 自带 ZIP 压缩，安装后静态文件展开；不在 wheel 内再嵌�
 
 ## 写一页的流程
 
-1. 在 `guide/` 或 `dev/` 下新建 Markdown 文件；用户手册讲用途、安装、使用范式、示例与排障，开发者手册讲架构、公开接口、扩展点与验证。
-2. 在 `.vitepress/config.mts` 里登记路由与侧边栏位置，否则链接门禁会把它报成孤儿页。
+1. 先选读者任务：首次运行放 `start/`，学原理和用法放 `guide/`，复现结果放 `examples/`，查词和查错放 `reference/`；实现和贡献流程放 `dev/`。
+2. 在 `.vitepress/navigation/` 对应的目录登记一次。链接门禁检查产物中的真实侧栏和翻页。
 3. 需要引用源码时用 `<<< @/../packages/fly_ruler/examples/xxx.py#region` 引入片段；`../packages/fly_ruler/examples/` 是 core/std 教学片段唯一来源，**片段导入不要包在代码围栏里**，VitePress 不会展开围栏内的 `<<<`（链接门禁会直接报错）。
 4. 子模块（`fr_quad`、`fr_f16`、`fr_gtm`、`fly_stick`、`fly_ruler_proto`）的章节正文写在该子模块的 `docs/` 里，根站只放一行 include 的壳页（`<!--@include: ../../../../packages/fly_ruler_proto/docs/guide/01-install.md-->`），正文与壳页同名同序；站点路由与侧边栏都指向壳页。写成一段一行，不要手工折行。
-5. 新术语先写进 `guide/glossary.md`，再在正文使用。
+5. 新术语先写进 `reference/index.md`，再在正文使用。
 6. 跑 `just check`；交付前跑 `just test`。
 
 Markdown 格式化由 prettier 负责，`package.json` 的 `format`/`format:check` 已把五个子模块的 `docs/` 一起纳入 glob；手工排版请在段落里保持单行，让 prettier 决定折行。

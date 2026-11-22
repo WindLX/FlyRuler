@@ -60,5 +60,5 @@ JAX 批量运行时将单环境函数 vmap 化，CasADi 批量运行时使用固
 ## 相关页面
 
 - [运行时导览](03-runtime.md)
-- [环境接口（用户手册）](/guide/components/std/08-env)
+- [环境接口（用户手册）](/guide/runtime/environments)
 - [环境 API](/api/std/runtime/env/index)

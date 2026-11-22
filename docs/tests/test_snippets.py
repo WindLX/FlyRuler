@@ -30,17 +30,17 @@ class SnippetSelectionTests(unittest.TestCase):
             (docs / "dev/runtime.md").write_text(
                 "<<< @/../packages/fly_ruler/examples/hybrid_system.py#step\n"
             )
-            (docs / "examples").mkdir()
+            (docs / "start").mkdir()
             extra = pool / "first_order.py"
             extra.write_text("print('first lesson')\n")
-            (docs / "examples/index.md").write_text(
+            (docs / "start/index.md").write_text(
                 "<<< @/../packages/fly_ruler/examples/first_order.py#lesson\n"
                 "<<< @/../packages/fly_ruler/examples/hybrid_system.py#plant\n"
             )
-            (docs / "errors").mkdir()
+            (docs / "reference").mkdir()
             recovery = pool / "recovery.py"
             recovery.write_text("print('recovery')\n")
-            (docs / "errors/index.md").write_text(
+            (docs / "reference/index.md").write_text(
                 "<<< @/../packages/fly_ruler/examples/recovery.py\n"
             )
             with patch.multiple(snippets, DOCS_ROOT=docs, EXAMPLES_DIR=pool):

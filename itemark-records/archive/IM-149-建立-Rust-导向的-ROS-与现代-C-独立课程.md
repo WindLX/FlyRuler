@@ -6,7 +6,6 @@ title: 建立 Rust 导向的 ROS 与现代 C++ 独立课程
 status: done
 completion_note: 课程文件、构建骨架、Rust 对照和短示例已交付；完成范围是教学材料，不表示用户掌握或正式 SDK 功能完成。
 completion_evidence: courses/README.md; courses/ros2-model-node/; courses/cpp-http/; Jazzy Docker native/colcon/graph 实测; C++与Rust短示例及Asio GET客户端实测
-parent: IM-133
 ---
 
 ## 目标

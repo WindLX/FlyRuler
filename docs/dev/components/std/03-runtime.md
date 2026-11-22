@@ -6,11 +6,11 @@
 
 | 工具 | 负责什么 | 开发者章节 | 用户手册 |
 | --- | --- | --- | --- |
-| `env` | 显式环境状态、reset/step、后端与批量适配 | [环境包装](06-runtime-env.md) | [环境接口](/guide/components/std/08-env) |
-| `loop` | 时间推进、任务依赖、阶段排序、软实时与超限统计 | [循环与任务](07-runtime-loop.md) | [循环与调度](/guide/components/std/02-loops) |
-| `record` | 样本规范化、Parquet 列布局、JSON 元数据、异步队列与回读 | [记录器与文件格式](08-runtime-record.md) | [记录与回读](/guide/components/std/03-record) |
-| `graph` | 编译模型或磁盘产物的只读拓扑网页，不执行模型 | [Graph 实现](/dev/components/graph) | [Graph 用法](/guide/components/graph) |
-| `trim`、`linearize` | 配平工作点、符号求导和线性模型 | [库与求解器](04-libs-solvers.md) | [配平与线性化](/guide/components/std/06-analysis) |
+| `env` | 显式环境状态、reset/step、后端与批量适配 | [环境包装](06-runtime-env.md) | [环境接口](/guide/runtime/environments) |
+| `loop` | 时间推进、任务依赖、阶段排序、软实时与超限统计 | [循环与任务](07-runtime-loop.md) | [循环与调度](/guide/runtime/loops) |
+| `record` | 样本规范化、Parquet 列布局、JSON 元数据、异步队列与回读 | [记录器与文件格式](08-runtime-record.md) | [记录与回读](/examples/record-trajectories) |
+| `graph` | 编译模型或磁盘产物的只读拓扑网页，不执行模型 | [Graph 实现](/dev/components/graph) | [Graph 用法](/guide/observe/graph) |
+| `trim`、`linearize` | 配平工作点、符号求导和线性模型 | [库与求解器](04-libs-solvers.md) | [配平与线性化](/guide/analysis/trim-linearize) |
 
 ## 工具如何配合
 

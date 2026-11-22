@@ -1,35 +1,129 @@
 # 声明式建模
 
-FlyRuler 的模型是**声明**出来的：`@fr.block` 与 `@fr.system` 修饰的函数只在构建期执行一次，把信号和它们之间的关系写进 Rust 构建器，不参与逐步数值计算。读完这页你会知道每个声明函数的职责、完整路径是怎么拼出来的，以及哪些写法在符号表达式里并不成立。
+在常规的 Python 仿真脚本里，你可能习惯在 `for` 循环中直接写出 `x = x + dt * (-x + g * u)`。FlyRuler 采用**声明式建模**：你先用 `@fr.block` 与 `@fr.system` 描述“系统有哪些信号、它们之间满足什么数学关系”，再由编译器把同一份声明翻译成 NumPy、CasADi 或 JAX 的高性能数值代码。
 
 ## 声明期与运行期
 
+理解 FlyRuler 的关键，在于分清模型生命周期的两个阶段：
+
 ```mermaid
 flowchart TB
-  subgraph declare["声明期：构建器执行一次"]
-    block["@fr.block Plant<br/>state / dstate / input / param / output"]
-    system["@fr.system Root<br/>实例化块、连接、export"]
+  subgraph declare["声明期：仅在构建时执行一次"]
+    block["@fr.block<br/>声明状态、参数、方程与输出"]
+    system["@fr.system<br/>实例化块、连接端口、导出结果"]
   end
-  block --> builder["Rust builder<br/>模型 IR"]
+  block --> builder["模型 IR（Rust 构建器）"]
   system --> builder
-  builder --> compile["compiler.prepare / compile<br/>按后端 lowering"]
-  compile --> bind["runtime.bind<br/>RuntimeInstance"]
-  bind --> model["discrete_fn<br/>逐步执行"]
+  builder --> compile["编译期：prepare / compile<br/>固定步长、积分器与目标后端"]
+  compile --> bind["运行期：runtime.bind<br/>得到可执行函数 discrete_fn"]
 ```
 
-声明函数没有返回值可用：`fr.state(...)` 返回的信号只在声明期有意义，`fr.dynamics(...)`、`fr.next_step(...)`、`fr.export(...)` 都是直接写入构建器的动作，所以块函数体不需要 `return`。[混合系统实作](../tutorials/hybrid-system.md)里的两个函数就是完整的声明期代码。
+- **声明期**：`@fr.block` 与 `@fr.system` 装饰的函数只在构建模型时执行一次。函数内部的 `fr.state(...)`、`fr.dynamics(...)` 等调用把符号关系写入 Rust 构建器，因此**块函数和系统函数不需要 `return`**。
+- **运行期**：编译并绑定后，你通过 `discrete_fn` 或 `flow_fn` 传入数值向量并逐步推进。此时原来的 Python 声明函数不再参与计算。
 
-## 块、系统与连接
+## 块与系统：两个核心原语
 
-**块**描述一件事物的输入、状态、参数、方程和输出。连续状态用 `fr.state`，离散状态用 `fr.dstate`；`fr.dynamics` 声明导数，`fr.next_step` 声明离散状态的下一步取值，`fr.output` 声明块对外开放的量。
+FlyRuler 用**块（Block）**封装局部动力学，用**系统（System）**把多个块组装成整体：
 
-**系统**把块实例化、命名、连接，并决定哪些量成为根输出。块和嵌套系统以位置参数接收实例名，例如 `Plant("plant")`；顶层系统用 `System.build("Root")` 创建 builder。`u >> plant.u` 把源端口连到目标端口，`fr.export(position=...)` 把块输出提升为 `Root::position`。
+```python
+import fly_ruler_core as fr
 
-`fr.input` 的含义由作用域决定：写在 `@fr.system` 函数体里声明根系统自己的输入端口，写在 `@fr.block` 函数体里声明组件输入端口。`fr.state`、`fr.dstate`、`fr.param` 只能在块里使用，`fr.export`、`fr.jacobian` 只能在系统里使用。
+
+@fr.block
+def Plant() -> None:
+    x = fr.state("x", (1,))
+    u = fr.input("u", (1,))
+    gain = fr.param("gain", default=1.0)
+    fr.dynamics({x: -x + gain * u})
+    fr.output("y", x)
+
+
+@fr.system
+def Root() -> None:
+    u = fr.input("u", (1,))
+    plant = Plant("plant")
+    u >> plant.u
+    fr.export(response=plant.y)
+```
+
+在这个最小结构里：
+
+- **块（`@fr.block`）**描述一个独立单元的内部方程：`fr.state` 声明连续状态，`fr.dynamics` 声明状态导数，`fr.param` 声明可调参数，`fr.output` 声明对外暴露的输出端口。
+- **系统（`@fr.system`）**负责实例化块并连接信号：`Plant("plant")` 创建一个名为 `plant` 的实例，`u >> plant.u` 将系统输入连到块的输入端口，`fr.export(response=plant.y)` 将块输出提升为顶层系统的导出量。
+
+::: tip `fr.input` 的作用域规则
+
+`fr.input` 写在 `@fr.block` 中时，声明的是该块的输入端口；写在 `@fr.system` 中时，声明的是整个系统的外部输入（根输入）。`fr.state`、`fr.dstate`、`fr.param` 只用于块内部，而 `fr.export` 与 `fr.jacobian` 只用于系统组装层。
+
+:::
+
+## 声明函数速查
+
+按“状态与端口 → 方程与约束 → 组装与导出”的顺序，所有声明原语如下：
+
+| 函数 | 可用位置 | 核心作用 |
+| --- | --- | --- |
+| `fr.input(name, dim, *, dtype="Float", unit="", description="")` | 块 / 系统 | 声明输入端口（在系统内为根输入） |
+| `fr.state(name, dim, *, dtype="Float", unit="", description="", manifold="Euclidean")` | 仅块 | 声明连续状态；`manifold` 可选欧氏空间或 `SO3` |
+| `fr.dstate(name, dim, *, ...)` | 仅块 | 声明离散状态 |
+| `fr.param(name, dim=None, *, default=None, ...)` | 仅块 | 声明可覆盖参数；`dim` 与 `default` 至少指定其一 |
+| `fr.dynamics({state: 表达式})` | 仅块 | 声明连续状态的导数方程 |
+| `fr.next_step({dstate: 表达式}, sample_at="end")` | 仅块 | 声明离散状态的更新规则（可选步初 `start` 或默认步末 `end` 采样） |
+| `fr.constrain({state: 表达式})` | 仅块 | 每次积分后对状态执行的投影替换（如四元数归一化） |
+| `fr.output(name, value, *, dim=None, dtype=None, unit="", description="")` | 仅块 | 声明块的输出端口；`dim` 与 `dtype` 省略时自动推断 |
+| `fr.effect(name, value, *, unit="", description="", dim=None, dtype=None)` | 块 / 系统 | 声明每步求值的派生观测量（只用于记录和诊断，不进入状态） |
+| `fr.connect(src, dst)` 或 `src >> dst` | 仅系统 | 将源信号连接到目标块的输入端口 |
+| `fr.export(**{名字: 表达式})` | 仅系统 | 将块输出或组合表达式（如 `error=ref - y`）提升为根输出 |
+| `fr.jacobian(*, output, wrt, name=None)` | 仅系统 | 声明两个物理信号之间的编译期符号雅可比矩阵 |
+
+::: details 关于 `fr.effect` 的补充说明
+
+`fr.effect` 声明的派生量（如总能量、迎角）会在每个仿真步随 `discrete_fn` 一并求值返回，路径格式为 `<拥有者>::<名字>`。它独立于积分器与状态向量之外，适合用于监控与数据记录。`unit` 与 `description` 为显式元信息；当省略 `dim` 或 `dtype` 时由表达式自动推断，若显式提供则会校验一致性。
+
+:::
+
+## 完整路径与寻址规则
+
+当系统包含多层嵌套块时，FlyRuler 用**完整路径（Path）**唯一标识每一个信号。路径由“根系统开始的实例层级 + `::` + 信号名”组成：
+
+```text
+Root.plant::x        # 根系统下 plant 实例的连续状态 x
+Root::u              # 根系统的输入端口 u
+Root::response       # 经 fr.export 提升后的根导出输出
+```
+
+同一个块定义可以被多次实例化（如 `Motor("left")` 与 `Motor("right")`），实例名会进入路径前缀，确保变量视图读写、Recorder 存储列与 Loader 查询时绝无歧义。
+
+::: tip 短名与完整路径
+
+当某个信号名在整个模型中唯一时，部分接口允许使用短名；但在团队协作、多子系统组装与数据回读中，建议统一使用完整路径，或通过 `model.x.keys` 查看模型生成的规范路径列表。
+
+:::
+
+## 符号表达式的边界
+
+在 `@fr.block` 内部，`x`、`u`、`gain` 都是**符号信号（Signal）**，仅表示计算图中的节点，没有运行时数值。因此不能对信号直接使用依赖真值的 Python 控制流：
+
+::: warning 避免对符号信号使用 Python `if` 分支
+
+```python
+# 错误：声明期 x 没有具体数值，无法进行 Python 真值判断
+if x > 0:
+    y = x
+else:
+    y = 0
+
+# 正确：使用 fr.math 提供的符号算子表达分段或条件逻辑
+y = fr.math.maximum(x, 0.0)
+```
+
+:::
+
+同样，单位、坐标系与矩阵形状属于模型设计契约，需要通过参数显式声明，编译器不会从变量名推断物理含义。标准飞行力学与控制常用块可优先复用 `fly_ruler_std`，以保证推导口径一致。
 
 ## 块与系统的描述
 
-`@fr.block` 和 `@fr.system` 自动把声明函数的完整 docstring 转成 `description`，去除代码缩进并保留段落、换行与相对缩进。普通定义与带 `config=` 的定义采用相同规则；同一定义的各个实例共享声明说明，根系统和嵌套子系统都保留各自的描述。没有 docstring 时描述为空串。
+`@fr.block` 与 `@fr.system` 会自动提取声明函数的 docstring 并规范化为 `description` 元数据（去除公共代码缩进，保留段落与相对缩进；无 docstring 时为空字符串）：
 
 ```python
 @fr.block
@@ -41,48 +135,11 @@ def Motor() -> None:
     ...
 ```
 
-`Motor.description` 可在 Python 中查看规范化后的文本；原始 `Motor.__doc__` 仍然保留。描述随 `system_ir.json` 写入编译产物，[Graph](../components/graph.md) 可直接显示，无需导入声明代码。端口说明仍由各端口的 `description=` 参数显式声明。描述属于 artifact 内容键，修改 docstring 后重新编译会生成新的相关缓存键；已保存产物中的说明不会自动更新。
+提取后的文本可通过 `Motor.description` 读取，并随模型 IR 写入编译产物，供 [Graph](/guide/observe/graph) 直接展示，无需重新导入声明源码。修改 docstring 后重新编译会生成新的内容缓存键，从而更新产物中的说明信息。
 
-## 声明函数一览
+## 下一步
 
-| 函数 | 可用位置 | 作用 |
-| --- | --- | --- |
-| `fr.input(name, dim, *, dtype="Float", unit="", description="")` | 块或系统 | 声明输入端口；在系统里是根输入 |
-| `fr.state(name, dim, *, dtype="Float", unit="", description="", manifold="Euclidean")` | 仅块 | 声明连续状态，`manifold` 选择欧氏或 SO3 语义 |
-| `fr.dstate(name, dim, *, …)` | 仅块 | 声明离散状态 |
-| `fr.param(name, dim=None, *, default=None, …)` | 仅块 | 声明参数；`dim` 与 `default` 至少要给一个 |
-| `fr.dynamics({state: 表达式})` | 仅块 | 声明连续导数 |
-| `fr.next_step({dstate: 表达式}, sample_at="end")` | 仅块 | 声明离散候选的采样阶段：`start` 或默认 `end`，均在积分后提交 |
-| `fr.constrain({state: 表达式})` | 仅块 | 积分之后把状态替换为约束表达式的结果，例如四元数归一化 |
-| `fr.output(name, value, *, dim=None, dtype=None, unit="", description="")` | 仅块 | 声明块输出，`dim` 与 `dtype` 省略时从表达式推断 |
-| `fr.effect(name, value, *, unit="", description="", dim=None, dtype=None)` | 块或系统 | 声明每步求值的派生量，路径为 `<拥有者>::<名字>`，便于观察而不进入状态 |
-| `fr.export(**{名字: 表达式})` | 仅系统 | 声明根输出，表达式可以是块输出，也可以是新组合（如 `error=ref - y`） |
-| `fr.connect(src, dst)` 或 `src >> dst` | 仅系统 | 把源端口连到目标端口，目标是组件输入 |
-| `fr.jacobian(*, output, wrt, name=None)` | 仅系统 | 声明两个物理信号之间的雅可比，编译期求值 |
-
-`fr.effect` 的表达式每个仿真步都会求值并随 `discrete_fn` 返回，适合记录能量、迎角这类派生量；它不会进入状态向量，也不会影响积分。每个诊断量单独声明；同一作用域重名会报错。unit/description 是显式注释，dim/dtype 省略时从表达式推断，提供时只校验一致性，不做转换。
-
-## 完整路径与命名
-
-完整路径由三段构成：从根系统开始的块层级、`::` 分隔符、端口名。
-
-```text
-Root.plant::x        # 根系统下 plant 块的连续状态 x
-Root::u              # 根系统自己的输入端口 u
-Root::sample_sum     # 块输出经 export 之后提升为根输出
-```
-
-同一个块被实例化多次时，实例名使路径保持唯一；根系统的输入与导出输出直接挂在 `Root` 下，所以 `::` 前没有块名。变量视图、Recorder 列名和 Loader 查询都以完整路径为准，短名只在当前模型里解析唯一时可用。
-
-## 符号表达式的边界
-
-块函数体在构建期执行，`fr.dynamics({x: -x + gain * u})` 里的 `x`、`gain`、`u` 是符号信号而不是数值，因此不能拿它们做 Python 真值判断——`if x > 0:` 不会按你的预期分支。要做分段关系时，用 core 提供的符号操作表达，或者把条件写成光滑或有明确边界的表达式。
-
-单位、坐标系与 shape 是模型设计的一部分，必须显式声明或约定，不能从名字推断。标准物理能力优先复用 `fly_ruler_std` 里已有的块与函数，避免每个模型各写一份同样的公式。
-
-## 相关页面
-
-- [编译与后端](compilation.md)：声明之后如何变成可执行函数
-- [混合状态与输出时序](state-timing.md)：连续状态与离散状态在同一步里的先后关系
-- [混合系统实作](../tutorials/hybrid-system.md)：完整可运行的声明、编译与记录
-- [API 参考](../../api/core/)：`fr.block`、`fr.state` 等函数的完整签名
+- [组装和连接模型](/guide/modeling/compose)：学习嵌套系统、向量拼接、约束与符号雅可比的完整写法。
+- [混合状态的采样时刻](/guide/concepts/state-timing)：理解连续状态与离散状态在单步内的先后执行顺序。
+- [混合系统实作](/examples/hybrid-system)：通过一个可运行脚本完整体验声明、编译、推进与记录。
+- [API 参考](../../api/core/)：查阅 `@fr.block`、`fr.state` 等接口的完整参数签名。

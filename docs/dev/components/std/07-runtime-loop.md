@@ -116,6 +116,6 @@ u = loader.get_u()
 ## 相关页面
 
 - [运行时导览](03-runtime.md)
-- [循环与调度（用户手册）](/guide/components/std/02-loops)
+- [循环与调度（用户手册）](/guide/runtime/loops)
 - [记录器与 Parquet 布局](08-runtime-record.md)
 - [循环 API](/api/std/runtime/loop/index)

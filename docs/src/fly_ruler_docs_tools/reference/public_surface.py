@@ -1,8 +1,7 @@
 """公开面判据：哪些模块与名字该出现在 API 参考里。
 
 生成器用它决定页面集合，门禁用它决定检查范围，因此规则只写这一份。
-标准库包（`fly_ruler_std`）语义最细：只有被 `__init__.py` 索引进公开面的
-入口与命名空间才收录，内部实现文件不进参考。
+core、std 和 ROS 2 仅收录由 `__all__` 声明的公开入口及所在命名空间。
 """
 
 from __future__ import annotations
@@ -13,6 +12,10 @@ from griffe import Alias, Module, Object
 
 #: griffe 的成员既可能是对象本体，也可能是指向它的别名。
 type Member = Object | Alias
+
+_EXPLICIT_EXPORT_PACKAGES = frozenset(
+    {"fly_ruler_core", "fly_ruler_std", "fly_ruler_ros2"}
+)
 
 
 def is_private(path: str) -> bool:
@@ -28,14 +31,14 @@ def collect_modules(module: Module, found: dict[str, Module]) -> None:
             collect_modules(member, found)
 
 
-def has_std_public_entry(module: Module) -> bool:
-    """Return whether a std entry or namespace leads to a public API."""
+def _has_explicit_public_entry(module: Module) -> bool:
+    """Check whether a module or namespace declares a public API."""
     if is_private(module.path):
         return False
     if module.exports is not None and module.exports:
         return True
     return module.is_init_module and any(
-        has_std_public_entry(member)
+        _has_explicit_public_entry(member)
         for member in module.members.values()
         if isinstance(member, Module)
     )
@@ -61,11 +64,11 @@ def public_names(module: Module) -> list[str]:
             if isinstance(member, Module)
             and not name.startswith("_")
             and (
-                module.package.path not in ("fly_ruler_core", "fly_ruler_std")
-                or has_std_public_entry(member)
+                module.package.path not in _EXPLICIT_EXPORT_PACKAGES
+                or _has_explicit_public_entry(member)
             )
         )
-    if module.package.path in ("fly_ruler_core", "fly_ruler_std"):
+    if module.package.path in _EXPLICIT_EXPORT_PACKAGES:
         return []
     return sorted(
         name
@@ -76,11 +79,11 @@ def public_names(module: Module) -> list[str]:
 
 def documented_modules(root: Module, found: dict[str, Module]) -> dict[str, Module]:
     """Return public entries and their namespace pages, keyed by dotted path."""
-    if root.path in ("fly_ruler_core", "fly_ruler_std"):
+    if root.path in _EXPLICIT_EXPORT_PACKAGES:
         return {
             path: module
             for path, module in found.items()
-            if has_std_public_entry(module)
+            if _has_explicit_public_entry(module)
         }
     return {
         path: module

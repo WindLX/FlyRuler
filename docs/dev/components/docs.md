@@ -1,6 +1,6 @@
 # docs 实现：阅读服务、站点结构与维护工具
 
-`docs/` 既是独立的 VitePress 工程，也是文档门禁的所在地，整体按独立项目组织：维护工具收在 `docs/src/fly_ruler_docs_tools/`，通过 `fr-docs-dev` 调用；Deno 与 TypeScript 门禁留在 `docs/scripts/`；站点内容、构建与内容格式化交给 pnpm。这页说明页面怎么组织、工具怎么分层、改一处要动哪些文件、跑哪些验证。使用方式见 [docs 组件](../../guide/components/docs.md)。
+`docs/` 既是独立的 VitePress 工程，也是文档门禁的所在地，整体按独立项目组织：维护工具收在 `docs/src/fly_ruler_docs_tools/`，通过 `fr-docs-dev` 调用；Deno 与 TypeScript 门禁留在 `docs/scripts/`；站点内容、构建与内容格式化交给 pnpm。这页说明页面怎么组织、工具怎么分层、改一处要动哪些文件、跑哪些验证。使用方式见 [docs 组件](/start/local-docs)。
 
 运行包 `packages/fly_ruler/python/fly_ruler_docs/` 与维护工具分离：`fr-docs` 托管已经构建的静态站点，既不扫描源码，也不执行示例或调用前端工具。两者共用文档内容，不共用运行环境管理。
 
@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-    sources["docs/guide/、docs/examples/、docs/errors/<br/>docs/dev/、docs/api/与教学源"] --> site["VitePress + config.mts<br/>KaTeX 与 Mermaid"]
+    sources["docs/guide/、docs/examples/、docs/reference/<br/>docs/dev/、docs/api/与教学源"] --> site["VitePress + config.mts<br/>KaTeX 与 Mermaid"]
     site --> dist["docs/.vitepress/dist"]
     dist --> tsgate["scripts/check_links.ts<br/>check_prose.ts、check_diagrams.ts"]
     sources --> tools["fr-docs-dev<br/>gen-api、check-api、api-drift<br/>check-docstrings、snippets"]
@@ -16,9 +16,9 @@ flowchart LR
     tools --> entry
 ```
 
-内容与教学源分开维护：`docs/guide/` 是用户手册，`docs/examples/` 是任务示例索引，`docs/errors/` 是错误与修复参照，`docs/dev/` 是开发者手册，`docs/api/` 是由生成器写入的公共 API 参考，core/std 教学脚本保存在 `packages/fly_ruler/examples/`。页面不复制教学代码，而是用 `<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant` 这类写法引入包内的 region，片段源与文档共用同一份代码。
+内容与教学源分开维护：`docs/start/` 是首课，`docs/guide/` 按任务组织用法，`docs/examples/` 是可复现的案例，`docs/reference/` 收录术语与错误参照，`docs/dev/` 是开发者手册，`docs/api/` 是由生成器写入的公共 API 参考，core/std 教学脚本保存在 `packages/fly_ruler/examples/`。页面不复制教学代码，而是用 `<<< @/../packages/fly_ruler/examples/mainline/hybrid_system.py#plant` 这类写法引入包内的 region，片段源与文档共用同一份代码。
 
-`docs/.vitepress/config.mts` 是站点的唯一登记处：它设定标题、语言、导航与侧边栏，接上 KaTeX 公式与把 `mermaid` 围栏替换成 `Mermaid` 组件的 Markdown 插件，并用 `srcExclude` 排除 `docs/AGENTS.md`。`docs/api/` 的侧边栏由 `apiSidebar()` 与 `apiSidebarItems()` 按目录自动生成，其余页面必须在配置里逐条登记，路由与 Markdown 文件路径一致。构建产物是 `docs/.vitepress/dist`。
+`docs/.vitepress/config.mts` 装配站点配置和 `navigation/` 下的栏目目录：它设定标题、语言、导航与侧边栏，接上 KaTeX 公式与把 `mermaid` 围栏替换成 `Mermaid` 组件的 Markdown 插件，并用 `srcExclude` 排除 `docs/AGENTS.md`。`docs/api/` 的侧边栏由 `apiSidebar()` 与 `apiSidebarItems()` 按目录自动生成，其余正文在所属栏目登记一次，路由与 Markdown 文件路径一致。构建产物是 `docs/.vitepress/dist`。
 
 主题在 `docs/.vitepress/theme/`：`index.ts` 继承默认主题并全局注册 `Mermaid` 组件；`components/Mermaid.vue` 解出 base64 后的图源码，调用 `mermaid.render` 写入容器，渲染失败时输出 `<pre class="flyruler-mermaid-source">` 作为回退块；`style.css` 覆盖图内节点行高，让 Mermaid 的度量与 VitePress 的正文行高对齐，避免标签最后一行被节点边框裁掉。
 
@@ -98,7 +98,7 @@ sdist 同样携带预构建站点，因此独立解包后重建 wheel 不依赖�
 
 | 改动目标与源码位置 | 首先验证 |
 | --- | --- |
-| **新增或修改一页**：`docs/guide/`、`docs/examples/`、`docs/errors/`、`docs/dev/` 与 `docs/.vitepress/config.mts` | `cd docs && just _build && just _links`、`cd docs && just _prose` |
+| **新增或修改一页**：`docs/guide/`、`docs/examples/`、`docs/reference/`、`docs/dev/` 与 `docs/.vitepress/navigation/` | `cd docs && just _build && just _links`、`cd docs && just _prose` |
 | **改阅读服务或资源准备**：`python/fly_ruler_docs/`、`scripts/prepare_web.py` | 在包目录运行 `just test-python-one tests/docs`，再实际安装候选 wheel |
 | **改导航、侧边栏或 Markdown 插件**：`docs/.vitepress/config.mts` | `cd docs && just _build`，公式、代码块语言与命令要过 production build |
 | **改主题、`Mermaid` 组件或样式**：`docs/.vitepress/theme/` | `cd docs && just _build && just _diagrams` |
@@ -126,8 +126,8 @@ sdist 同样携带预构建站点，因此独立解包后重建 wheel 不依赖�
 
 ## 相关页面
 
-- [docs 组件](../../guide/components/docs.md)：安装、使用范式与排障
+- [docs 组件](/start/local-docs)：安装、使用范式与排障
 - [core 实现](core.md)：声明、编译与后端的落点
 - [API 参考](../../api/index.md)：公开签名
 - [开发者手册](../index.md)：分层与验证入口
-- [安装与开发环境](../../guide/installation.md)：本地环境与文档站依赖
+- [安装与开发环境](/start/installation)：本地环境与文档站依赖

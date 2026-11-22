@@ -1,6 +1,6 @@
 # Artifact 生命周期：身份、保存与恢复
 
-产物层区分可再次生成目标的模型程序、已有生成结果的目标程序和可独立构建的源码工程。用户侧流程见[编译教程](../../../guide/components/core/03-compile.md)；运行数组与函数契约见[Runtime ABI](10-runtime-abi.md)。
+产物层区分可再次生成目标的模型程序、已有生成结果的目标程序和可独立构建的源码工程。用户侧流程见[编译教程](/guide/delivery/compile-options)；运行数组与函数契约见[Runtime ABI](10-runtime-abi.md)。
 
 ## 源码阅读表
 

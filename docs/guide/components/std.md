@@ -22,7 +22,7 @@
 
 ## 安装
 
-std 不是独立发行包，装上 `fly-ruler` 就有了。安装与 extras 见[安装与环境](/guide/installation)：
+std 不是独立发行包，装上 `fly-ruler` 就有了。安装与 extras 见[安装与环境](/start/installation)：
 
 ```bash
 uv add fly-ruler
@@ -40,29 +40,29 @@ uv add fly-ruler
 
 `SyncLoop` 按固定频率推进 `make_discrete_model_task` 生成的模型步，记录任务用 `wait_for=("model",)` 保证先推进再取值，`Recorder` 负责把每一步的 `x`/`y`/`u` 按编译布局写进 Parquet。
 
-固定 SS 通过 `StateSpaceConfig` 提供矩阵和 sparse；网格调度使用独立 `LPVStateSpace`，表数据和插值策略全部放入 cfg，调度坐标通过 rho 输入；用户可以用 x_out 在外部构造状态反馈调度。连续与离散目录都有 SS/LPV 版本，均输出 x_out。用法见[标准块](std/01-blocks#固定-ss-与-lpv-分开使用)。
+固定 SS 通过 `StateSpaceConfig` 提供矩阵和 sparse；网格调度使用独立 `LPVStateSpace`，表数据和插值策略全部放入 cfg，调度坐标通过 rho 输入；用户可以用 x_out 在外部构造状态反馈调度。连续与离散目录都有 SS/LPV 版本，均输出 x_out。用法见[标准块](/guide/modeling/standard-blocks#固定-ss-与-lpv-分开使用)。
 
 ## 教程目录
 
 | 章节 | 讲什么 |
 | --- | --- |
-| [标准块与配置](/guide/components/std/01-blocks) | 连续、离散、作动器与物理块的配置项与连接方式 |
-| [循环与调度](/guide/components/std/02-loops) | `SyncLoop` 与 `AsyncRealtimeLoop` 的任务排序、超限策略与统计 |
-| [记录与回读](/guide/components/std/03-record) | `Recorder` / `AsyncRecorder` / `Loader`，以及把数据交给 Plot |
-| [物理与数学](/guide/components/std/04-physics) | 六自由度刚体、重力、地面、风与大气 |
-| [线性系统工具](/guide/components/std/05-linear) | 可控可观性、LQR、极点配置、连续离散转换 |
-| [配平与线性化](/guide/components/std/06-analysis) | 工作点求解、A/B/C/D 线性化结果与坐标导航转换 |
-| [编译模型的环境接口](/guide/components/std/08-env) | 从 NumPy 单环境到 JAX 与 native 批量环境的 `reset` / `step` 用法 |
-| [排障](/guide/components/std/07-troubleshooting) | 常见报错与检查顺序 |
+| [标准块与配置](/guide/modeling/standard-blocks) | 连续、离散、作动器与物理块的配置项与连接方式 |
+| [循环与调度](/guide/runtime/loops) | `SyncLoop` 与 `AsyncRealtimeLoop` 的任务排序、超限策略与统计 |
+| [记录与回读](/examples/record-trajectories) | `Recorder` / `AsyncRecorder` / `Loader`，以及把数据交给 Plot |
+| [物理与数学](/guide/analysis/physics) | 六自由度刚体、重力、地面、风与大气 |
+| [线性系统工具](/guide/analysis/linear-systems) | 可控可观性、LQR、极点配置、连续离散转换 |
+| [配平与线性化](/guide/analysis/trim-linearize) | 工作点求解、A/B/C/D 线性化结果与坐标导航转换 |
+| [编译模型的环境接口](/guide/runtime/environments) | 从 NumPy 单环境到 JAX 与 native 批量环境的 `reset` / `step` 用法 |
+| [排障](/guide/diagnostics/runtime) | 常见报错与检查顺序 |
 
 ## 模型拓扑查看
 
-`from fly_ruler_std.runtime import graph` 提供编译模型与磁盘产物的只读拓扑网页。用法见 [Graph](/guide/components/graph)，Python 参考见 [Graph API](/api/std/runtime/graph/index)。
+`from fly_ruler_std.runtime import graph` 提供编译模型与磁盘产物的只读拓扑网页。用法见 [Graph](/guide/observe/graph)，Python 参考见 [Graph API](/api/std/runtime/graph/index)。
 
 ## 相关页面
 
-- [安装与环境](/guide/installation)：`fly-ruler` 的安装方式与 extras
-- [混合系统实作](/guide/tutorials/hybrid-system)：从编译到记录的一条完整路径
+- [安装与环境](/start/installation)：`fly-ruler` 的安装方式与 extras
+- [混合系统实作](/examples/hybrid-system)：从编译到记录的一条完整路径
 - [core 组件](/guide/components/core)：std 依赖的声明、编译与后端
 - [记录与回读](/guide/runtime/recording)：列名解析、批量与异步回读的通用约定
 - [API 参考](/api/std/index)：全部公开函数与类型

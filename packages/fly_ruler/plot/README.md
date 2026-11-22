@@ -15,4 +15,4 @@ plot.serve(view)
 
 前端开发入口：`just setup`、`just check`、`just test`、`just build`、`just test-browser`；`just build` 同时准备 Python 包内网页。Python 后端属于 std，Vite HMR 通过 `just dev-web` 启动。
 
-[用户手册](../../../docs/guide/components/plot.md) · [实现与协议](../../../docs/dev/components/plot.md)
+[用户手册](../../../docs/guide/observe/plot.md) · [实现与协议](../../../docs/dev/components/plot.md)

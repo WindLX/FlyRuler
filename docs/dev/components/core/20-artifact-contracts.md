@@ -41,11 +41,11 @@ reader 保存一次打开所得的索引快照，按需遍历依赖。共享依�
 
 ## 部署工具读取同一份描述
 
-用 `artifacts.open(path).describe().settings.dt` 读取模型步长，单位为秒。需要向 CLI 或其他语言发 JSON 时，调用 `description.to_json()`；不遍历领域对象的全部字段。描述保存完整路径、空间及变量切片、状态配对、显式默认值、完整初始向量和分析结果。空间名、变量路径等动态键映射到具体值类型；嵌套记录不以可写字典暴露给 Python 调用方。
+用 `artifacts.open(path).describe().settings.dt` 读取模型步长，单位为秒。需要向 CLI 或其他语言发 JSON 时，调用 `description.to_json()`；不遍历领域对象的全部字段。描述保存完整路径、空间及变量切片、状态配对、显式默认值、完整初始向量和分析结果。空间名、变量路径等动态键映射到具体值类型；嵌套记录不以可写字典暴露给 Python 调用方。初值中的非有限浮点数在 JSON 中用三个字符串表示：`"NaN"`、`"Infinity"` 和 `"-Infinity"`。这样 C++ 和 HTTP 客户端都能用标准 JSON 解析；Python 描述把它们读回为浮点数，有限值仍是 JSON 数字。
 
 纯模型的 `model_capabilities` 描述数学能力，不虚构目标入口；生成目标的 `execution.entries` 则描述实际可用的五类入口、符号、形状和时间语义。`requirements.generation` 回答重新生成需要什么，`requirements.runtime` 只列运行此目标需要的实现和环境。例如，已降低的 CasADi 图可以在没有原算子提供者时复用，重新 lowering 确实需要该提供者时才报告缺失。
 
-Graph 只取 Rust 拥有的系统 IR，不为显示拓扑引入 Python 版 IR 类树。ROS 2 的 Python 生成器直接读 `SourceProject.description.cpp` 与 `library_target`；C++ 节点读取工程随附的 JSON，核对安装文件和已链接模型的身份。只读 HTTP 客户端继续允许透传合法 JSON，无需安装 core。部署描述使这些消费者共享字段含义，不要求跨语言消费者共享 Python 依赖。
+Graph 只取 Rust 拥有的系统 IR，不为显示拓扑引入 Python 版 IR 类树。ROS 2 的 Python 生成器直接读 `SourceProject.description.cpp` 与 `library_target`；C++ 节点读取工程随附的 JSON，核对安装清单的工程键、部署描述的模型键和计划键，以及描述中的链接目标与实际链接库是否一致。同一模型导出的两个不同工程也不能混装。只读 HTTP 客户端继续允许透传合法 JSON，无需安装 core。部署描述使这些消费者共享字段含义，不要求跨语言消费者共享 Python 依赖。
 
 ## 校验归属取决于所做的操作
 

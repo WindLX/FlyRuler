@@ -116,7 +116,7 @@
 - Studio 方案退役，历史记录保留；工作区移除 `fly_ruler_rl` 算法包及相应安装/CI 入口。四个模型、proto、PX4、stick、ROS2 和 Godot 仍按各自范围管理，不随本次 `fly-ruler` 升级版本。
 - `fly-ruler`、Rust crate 与 Graph/Plot 前端版本统一为 0.1.6。本次因 Actions 额度不足，经用户授权采用本地门禁发布，仅提供 Linux x86_64（manylinux 2.28）、Windows x86_64 wheel 和 sdist；不提供 macOS、arm64 或独立工具资产。Linux 最终 wheel 完成 manylinux 2.28 及隔离运行验收；Windows wheel 为交叉构建，本次不执行 Windows 宿主运行验收。
 
-使用与迁移见 [Graph](docs/guide/components/graph.md)、[Plot](docs/guide/components/plot.md)、[记录与回读](docs/guide/components/std/03-record.md)、[资源插值](docs/guide/components/core/02-expressions.md)和 [native 实例并发](docs/guide/components/core/05-codegen.md)。
+使用与迁移见 [Graph](docs/guide/observe/graph.md)、[Plot](docs/guide/observe/plot.md)、[记录与回读](docs/examples/record-trajectories.md)、[资源插值](docs/guide/modeling/expressions.md)和 [native 实例并发](docs/guide/delivery/artifacts.md)。
 
 ## 0.1.5 发行内容
 
@@ -125,7 +125,7 @@
 - native、native_batch、C++ 支持显式 `denormal_mode="flush_to_zero"`：支持的 x86_64 目标在实际计算线程临时启用 FTZ/DAZ，返回时恢复调用方控制位。默认 `inherit` 保持原行为；归档恢复非默认策略时使用相同 target。
 - Python 包与工具统一为 0.1.5。本次只发布 Linux x86_64（manylinux 2.28）与 Windows x86_64 的 Python 包和 Graph/Plot 独立程序，不含 ROS2、Studio、FLEXOP 或两个安装脚本。
 
-Windows 显式 `store=None` 的 DLL 临时目录清理告警仍按 IM-224 跟踪；显式持久缓存不受此项影响。路径和缓存迁移说明见[代码生成与资源部署](docs/guide/components/core/05-codegen.md)，浮点策略见[编译策略](docs/guide/components/core/03-compile.md)。
+Windows 显式 `store=None` 的 DLL 临时目录清理告警仍按 IM-224 跟踪；显式持久缓存不受此项影响。路径和缓存迁移说明见[代码生成与资源部署](docs/guide/delivery/artifacts.md)，浮点策略见[编译策略](docs/guide/delivery/compile-options.md)。
 
 ## 0.1.4 发行内容
 
@@ -140,7 +140,7 @@ Windows 显式 `store=None` 的 DLL 临时目录清理告警仍按 IM-224 跟踪
 
 Windows 显式使用 `store=None` 时，退出可能因 `.pyd` 仍被加载而输出临时目录清理告警，模型计算不受影响；显式持久缓存不走该清理路径。
 
-使用与迁移见[矩阵与表达式](docs/guide/components/core/02-expressions.md)、[编译策略](docs/guide/components/core/03-compile.md)、[代码生成与资源部署](docs/guide/components/core/05-codegen.md)和[状态空间](docs/guide/components/std/05-linear.md)。
+使用与迁移见[矩阵与表达式](docs/guide/modeling/expressions.md)、[编译策略](docs/guide/delivery/compile-options.md)、[代码生成与资源部署](docs/guide/delivery/artifacts.md)和[状态空间](docs/guide/analysis/linear-systems.md)。
 
 ## 0.1.3 发行内容
 
@@ -149,7 +149,7 @@ Windows 显式使用 `store=None` 时，退出可能因 `.pyd` 仍被加载而�
 - 离散更新支持 `fr.next_step(..., sample_at="start" | "end")`；默认 `end` 保留原有时序。
 - Python 包与 Graph/Plot 统一为 0.1.3。FLEXOP 是独立 Git/Python 工程，不进入本仓提交、uv 工作区或发行产物；ROS2 与 Studio 保持实验状态，不发布。
 
-数学与接口见[声明预算指南](docs/guide/components/core/10-compilation-resources.md)和[共享 DAG 原理](docs/dev/components/core/15-compilation-resources.md)。
+数学与接口见[声明预算指南](docs/guide/delivery/compile-budget.md)和[共享 DAG 原理](docs/dev/components/core/15-compilation-resources.md)。
 
 ## 0.1.2 发行内容
 

@@ -23,7 +23,7 @@ FlyRuler 工作区的**交互式可视化与离线资产工具层**。本目录�
 
 ## `fly-ruler-viz` 是什么
 
-`toolkit/fly-ruler-viz` 是一个 Godot 4.7 桌面可视化应用，本身是一个**嵌套 git 仓库**（根仓库把它登记为子模块路径：`git ls-files toolkit` 只有 `toolkit/fly-ruler-viz` 一条，根仓 `git status` 会显示 `M toolkit/fly-ruler-viz`），首次使用需 `git submodule update --init toolkit/fly-ruler-viz`（见 `docs/guide/installation.md:91`）。因此本文件（`toolkit/README.md`）位于**根仓库**，而 [`toolkit/fly-ruler-viz/DOCUMENTATION.md`](fly-ruler-viz/DOCUMENTATION.md) 位于**该嵌套仓库**。
+`toolkit/fly-ruler-viz` 是一个 Godot 4.7 桌面可视化应用，本身是一个**嵌套 git 仓库**（根仓库把它登记为子模块路径：`git ls-files toolkit` 只有 `toolkit/fly-ruler-viz` 一条，根仓 `git status` 会显示 `M toolkit/fly-ruler-viz`），首次使用需 `git submodule update --init toolkit/fly-ruler-viz`（见 `docs/start/installation.md#从源码工作区安装`）。因此本文件（`toolkit/README.md`）位于**根仓库**，而 [`toolkit/fly-ruler-viz/DOCUMENTATION.md`](fly-ruler-viz/DOCUMENTATION.md) 位于**该嵌套仓库**。
 
 - 渲染后端：Forward+，物理引擎 Jolt Physics，严格类型 GDScript（`toolkit/fly-ruler-viz/project.godot`）。
 - 应用名与入口：`config/name="fly_ruler_viz"`，`run/main_scene="res://scenes/main.tscn"`。
@@ -85,4 +85,4 @@ FlyRuler 工作区的**交互式可视化与离线资产工具层**。本目录�
 - [`toolkit/fly-ruler-viz/DOCUMENTATION.md`](fly-ruler-viz/DOCUMENTATION.md) —— 逐文件 API 说明、模块清单、demo 用法与中文注释缺口清单。
 - `toolkit/fly-ruler-viz/AGENTS.md` —— 子仓规范（本目录命令与边界的事实源）。
 - `docs/guide/components/proto.md:32` —— proto 与 Godot `FlyRulerRuntime` 节点的关系说明。
-- `docs/guide/installation.md:91` —— viz 子模块的初始化方式。
+- `docs/start/installation.md#从源码工作区安装` —— viz 子模块的初始化方式。

@@ -2,8 +2,9 @@
 
 飞行器建模、仿真、控制与可视化的多仓工作区。Python 包 `fly-ruler` 提供 core/std/docs，保留 `fly_ruler_core`、`fly_ruler_std`、`fly_ruler_docs` 三个导入名；Graph 网页与 `fr-graph` Python CLI 随包安装；Plot 通过 `fly_ruler_std.runtime.plot` 使用，网页同样随 Python 包安装，不提供独立 CLI。Docs 静态站点与 `fr-docs` 阅读命令也随同一 wheel/sdist 安装。
 
-- 想先跑起来：安装 `fly-ruler`，按[快速上手](docs/guide/quickstart.md)运行并修改模型；安装后用 `fr-docs` 本地阅读整套文档
-- 想知道能做什么：[文档站首页](docs/index.md)与[生态一览](docs/guide/index.md)
+- 想先跑起来：安装 `fly-ruler`，按[快速上手](docs/start/index.md)运行并修改模型；安装后用 `fr-docs` 本地阅读整套文档
+- 想知道能做什么：[文档站首页](docs/index.md)与[深度指南](docs/guide/index.md)
+- 想换飞行器或接外部系统：[模型与集成](docs/guide/handbooks.md)，含 [proto](docs/guide/components/proto.md)、[fly_stick](docs/guide/components/fly_stick.md) 和 [ROS 2](docs/guide/components/ros2.md)
 - 想读接口定义：[API 参考](docs/api/index.md)
 - 想改代码：先看[开发者手册](docs/dev/index.md)，再看[贡献与开发约定](CONTRIBUTING.md)
 
@@ -39,7 +40,7 @@ just setup-dev    # 共享包、模型、CPU JAX、工具与文档开发依赖
 just --list       # 查看日常命令及逐项说明
 ```
 
-按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 quad/F16/GTM/proto/fly_stick 的文档源码，先执行 `git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm packages/fly_ruler_proto packages/fly_stick`。
+按改动范围选择检查入口：`just check-packages`、`just check-models`、`just check-toolkit`、`just check-docs` 按逻辑分组，对应测试使用同名 `test-*` recipe。默认 `check/test/pre-commit` 聚合这四组；SDK 独立环境使用 `check-sdk/test-sdk`，Godot 使用 `*-viz-sensitive`。组件细项由所属目录的 justfile 管理。core 的 strict mypy 与 std 的类型边界分开维护，合并配置不得降低 core 的严格度。默认安装不需要初始化子模块；完整文档检查需要 quad/F16/GTM/proto/fly_stick 的手册和 ROS 2 的示例及 API 源码，先执行 `git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm packages/fly_ruler_proto packages/fly_stick packages/fly_ruler_ros2`。
 
 ## 怎样修改或扩展
 
@@ -52,6 +53,6 @@ just --list       # 查看日常命令及逐项说明
 
 ## 生成物与发行
 
-根或包目录的 `just build` 先构建 Graph/Plot/Docs 网页，再构建包含 core/std/docs、原生扩展、类型声明、代码生成模板与网页资源的 Python wheel。两个前端的 `just build` 准备 Python 包资源；使用见 [Graph](docs/guide/components/graph.md)与[Plot](docs/guide/components/plot.md)。
+根或包目录的 `just build` 先构建 Graph/Plot/Docs 网页，再构建包含 core/std/docs、原生扩展、类型声明、代码生成模板与网页资源的 Python wheel。两个前端的 `just build` 准备 Python 包资源；使用见 [Graph](docs/guide/observe/graph.md)与[Plot](docs/guide/observe/plot.md)。
 
 普通分支 push/PR 的 CI 运行检查与测试；`v*` 版本 tag 先校验版本和项目，再向 PyPI 发布 Python wheel/sdist，Graph/Plot/Docs 网页包含在同一 Python wheel/sdist 中，不另外发布工具二进制包；手动发行例外与平台范围见 [RELEASING.md](RELEASING.md)。可视化的 addon 属于安装生成物，不进入版本控制；资产许可证留在可视化子仓，大模型与纹理由 Git LFS 管理。

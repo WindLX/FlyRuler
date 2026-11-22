@@ -79,5 +79,5 @@
 ## 相关页面
 
 - [运行时](03-runtime.md)：循环与记录
-- [配平与线性化（使用者视角）](/guide/components/std/06-analysis)：`TrimSpec` / `LinearizationSpec` 字段
-- [线性系统工具（使用者视角）](/guide/components/std/05-linear)：`analysis`/`design`/`canonical`/`transform` 的公开函数
+- [配平与线性化（使用者视角）](/guide/analysis/trim-linearize)：`TrimSpec` / `LinearizationSpec` 字段
+- [线性系统工具（使用者视角）](/guide/analysis/linear-systems)：`analysis`/`design`/`canonical`/`transform` 的公开函数

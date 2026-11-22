@@ -26,7 +26,7 @@ from ..paths import DOCS_ROOT, EXAMPLES_DIR, REPO_ROOT, runtime_python
 def examples(pattern: str | None) -> list[Path]:
     """收集正式页面直接引用的 Python 教学源，避免执行工具模块和旧专题。"""
     referenced: set[Path] = set()
-    for section in ("guide", "dev", "examples", "errors"):
+    for section in ("start", "guide", "dev", "examples", "reference"):
         for page in (DOCS_ROOT / section).rglob("*.md"):
             for source in re.findall(r"^<<<\s+@/([^\s#{]+)", page.read_text(), re.M):
                 path = (DOCS_ROOT / source).resolve()

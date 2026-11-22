@@ -20,6 +20,7 @@ PACKAGES: Final[tuple[tuple[str, str, Path], ...]] = (
     ("fly_ruler_core", "core", FLY_RULER_SOURCE),
     ("fly_ruler_std", "std", FLY_RULER_SOURCE),
     ("fly_ruler_docs", "docs", FLY_RULER_SOURCE),
+    ("fly_ruler_ros2", "ros2", REPO_ROOT / "packages" / "fly_ruler_ros2" / "python"),
     ("fr_quad", "quad", REPO_ROOT / "models" / "fr_quad" / "src"),
     ("fr_gtm", "gtm", REPO_ROOT / "models" / "fr_gtm" / "src"),
     ("fr_f16", "f16", REPO_ROOT / "models" / "fr_f16" / "src"),
