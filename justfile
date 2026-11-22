@@ -122,18 +122,6 @@ check-sdk:
 test-sdk:
     for sdk in fly_ruler_proto fly_ruler_px4 fly_stick; do (cd packages/$sdk && just test) || exit; done
 
-# 显式 Godot 静态检查；需要可视化子仓的引擎与资源环境。
-check-viz-sensitive:
-    cd toolkit/fly-ruler-viz && just check
-
-# 显式 Godot 回归；不进入默认 Python 包或工具测试。
-test-viz-sensitive:
-    cd toolkit/fly-ruler-viz && just test
-
-# 显式构建 Godot 可视化，产物/前置条件由可视化子仓管理。
-build-viz-sensitive:
-    cd toolkit/fly-ruler-viz && just build
-
 # 本地校验远程轻量 CI 的范围判断源码，不安装 GitHub 工具。
 check-ci:
     uv run --no-sync ruff check .github/scripts

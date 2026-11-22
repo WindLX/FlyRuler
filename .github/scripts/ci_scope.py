@@ -29,6 +29,7 @@ def select_checks(paths: list[str]) -> dict[str, bool]:
             "models/fr_gtm",
             "packages/fly_ruler_proto",
             "packages/fly_stick",
+            "packages/fly_ruler_ros2",
         ):
             checks["docs"] = True
             continue

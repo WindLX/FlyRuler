@@ -86,7 +86,7 @@ class ScopeTests(unittest.TestCase):
                 )
 
     def test_docs_do_not_trigger_models(self) -> None:
-        checks = select_checks(["docs/guide/components/plot.md"])
+        checks = select_checks(["docs/guide/observe/plot.md"])
         self.assertEqual([key for key, value in checks.items() if value], ["docs"])
 
     def test_docs_python_is_also_linted(self) -> None:

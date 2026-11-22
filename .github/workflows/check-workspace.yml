@@ -94,7 +94,7 @@ jobs:
         if: steps.scope.outputs.docs == 'true'
         run: |
           git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm packages/fly_ruler_proto packages/fly_stick
+          git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm packages/fly_ruler_proto packages/fly_stick packages/fly_ruler_ros2
           cd docs
           pnpm install --frozen-lockfile
           pnpm format:check
