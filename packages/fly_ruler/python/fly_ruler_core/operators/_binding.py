@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 from fly_ruler_core.model.operators import OperatorDefinition, _call_key
 
 from ._registry import BackendImplementation, OperatorBackend, OperatorFunction
-from ._requirements import _CallRequirement, _resolve_requirement
+from ._requirements import OperatorRequirement, _resolve_requirement
 
 if TYPE_CHECKING:
     import casadi as ca
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def _bind_calls(
-    requirements: tuple[_CallRequirement, ...],
+    requirements: tuple[OperatorRequirement, ...],
 ) -> dict[str, OperatorFunction[object]]:
     """绑定生成或运行所需函数；返回闭包不再查询注册表。
 

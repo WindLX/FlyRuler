@@ -38,7 +38,7 @@ Python 构造 `ModelSettings()` 可以使用默认值；从磁盘恢复时，`me
 
 ## 目标程序版本 5
 
-`TargetProgram`、`TargetDescription`、`TargetKind`、`EntryContract` 与 `ArgumentContract` 归 `artifacts/target.py`，公共导入入口为 `fly_ruler_core.artifacts`。模型层不拥有目标；目标读取器不依赖 codegen 选项，也不构造 `CompileOptions`。`description.prune_unused` 和 `description.block_modes` 是有效生成事实；历史表示请求、提供者修订和工具链记录留在生成来源与产物元数据中。
+`TargetProgram`、`TargetDescription`、`TargetKind`、`EntryContract` 与 `ArgumentContract` 归 `artifacts/target.py`，公共导入入口为 `fly_ruler_core.artifacts`。模型层不拥有目标；目标读取器不依赖 codegen 选项，也不构造 `CompileOptions`。`description.operator_requirements` 保存有序调用的数学定义、静态实参、实现修订和所需能力。native 目标另带 `NativeOptions` 与 `NativeAbi`；Python 目标的这两项为 `None`。历史表示请求和工具链日志不作为绑定参数。
 
 目标 metadata 保存 `target_program_version=5`、`execution`、`optimization` 与完整的 Block 生成决策。恢复目标直接解码这些事实，不重新执行生成策略；旧版本目标或工程不自动转换；缺少有效优化事实或执行契约的目标需要从 `artifacts.read_program` 恢复模型后重新生成。`CompilationReport` 只属于当次操作，从路径恢复时为 `None`。执行契约以 `execution.version=1` 固定语义与字段版本，关联完整 `program_key`，逐入口记录实际可用性、入口符号、参数顺序、输入输出空间、规范形状、共享输入形状、数值类型和时间条件。变量只引用规范空间，不重复维护变量清单。读取时校验契约与模型布局、批量大小一致，同时校验保存的完整 layout 和 effects ABI。
 
@@ -48,13 +48,13 @@ Python 构造 `ModelSettings()` 可以使用默认值；从磁盘恢复时，`me
 
 内容身份覆盖规范 IR、计划、模型设置、默认值、资产、有效算子要求与目标生成输入。两个模型即使名称和设置相同，只要方程不同，就不能共用目标数值代码。例如初态为零、输入为 1、dt 为 0.02 时，`x_dot=2u` 与 `x_dot=3u` 一步分别得到 0.04 与 0.06，保存、恢复和共享导出缓存必须保持这个区别。
 
-系统身份来自规范 IR 与载荷；计划身份包含 Rust 编译实现；后端程序进一步包含模型设置、生成选项、目标、lowering 和模板实现。`prune_unused` 决定活调用集合，只有实际保留的用户算子实现修订参与目标身份。生成目标需要的提供者由调用方显式注册；恢复已有目标只检查其真实运行依赖，产物不会导入任意提供者代码。自定义 backend 的外部实现不自动全部进入内置指纹；实现更新应使用可区分的 backend 身份或明确刷新产物。
+系统身份来自规范 IR 与载荷；计划身份包含 Rust 编译实现；后端程序进一步包含模型设置、生成选项、目标、lowering 和模板实现。`prune_unused` 决定活调用集合，只有实际保留的用户算子实现修订参与目标身份。生成目标需要的提供者由调用方显式注册；恢复已有目标只核对保存的调用声明，绑定时才检查所需实现，产物不会导入任意提供者代码。自定义 backend 的外部实现不自动全部进入内置指纹；实现更新应使用可区分的 backend 身份或明确刷新产物。
 
 native 身份还包含平台、Python ABI、固定 batch size、线程与构建类型、资源模式、denormal 策略及工具链输入。交付目录、构建并发数、终端颜色和日志详细程度不改变模型数学身份。工程缓存身份不含最终输出目录；复制后生成的路径提示必须指向本次交付目录。
 
 effects 的扁平 ABI 按完整公开路径的字典序分配，包含系统级路径提升与递归子系统，不依赖 HashMap 遍历或用户声明先后。目标身份还记录实际 effects 的 path/start/size/dim，因此在当前闭包中保留的不同历史 Rust 布局也生成不同目标与 native 模块名。
 
-生成目标的 metadata 保存 `effects_layout`，读取与绑定核对其是否等于模型布局。存在 effects、却缺少该身份的执行目标必须重新生成；无 effects 时不存在槽位错配。不通过改列名或重新排列返回数组掩盖 ABI 不一致。
+生成目标保存 `effects_layout`，没有槽位时也明确保存空序列。`read_target` 在交付目标前逐项核对槽位与模型布局；运行绑定直接使用已校验的顺序。不通过改列名或重新排列返回数组掩盖 ABI 不一致。
 
 表达式根使用 DAG v1 拓扑节点表，保留共享引用而不展开表达式树。编号按结构生成、关键字排序、会话 `expr_id` 不进入规范身份。格式细节见[编译资源章节](15-compilation-resources.md)。
 
@@ -140,7 +140,7 @@ artifacts.save(model.program, output_dir="saved-program")
 
 源码工程格式为版本 4。`artifacts/project.py` 定义 `SourceProject(program, description, artifact)`、`ProjectDescription` 与 `CppInterface`。模型从交付工程自身闭包恢复，资产不指向原缓存。工程描述固定实际名称、库目标、PX4 模块名、构建系统、CMake/C++ 要求、资源和浮点方式、执行契约、优化和 Block 决策，以及生成器/CasADi 版本和复用图来源；不把导出机 Python ABI 当作部署 ABI。
 
-`artifacts.read_project(path)` 校验 `source_project_version=3`、模型格式、执行契约和库存，返回正式工程对象；不导入 codegen、CasADi/JAX 或原提供者，不调用 CMake，不改写文件。`compilation_report` 从路径恢复时为 `None`。`output_dir` 来自 `artifact.path`，`build_hint` 按当前位置派生，README 只使用相对目录。
+`artifacts.read_project(path)` 校验 `source_project_version=4`、模型格式、执行契约和库存，返回正式工程对象；不导入 codegen、CasADi/JAX 或原提供者，不调用 CMake，不改写文件。`compilation_report` 从路径恢复时为 `None`。`output_dir` 来自 `artifact.path`，`build_hint` 按当前位置派生，README 只使用相对目录。
 
 工程保存与导出交付复用 `_copy_closed` 和原子 staging。工程按库存保留相对文件层级，不按角色重排，不收集未登记的构建、安装或日志目录。库存文件缺失、改动或库存遗漏声明角色时，拒绝完整读取或保存；构建后增加文件不会使原闭包失效。普通模型和运行目标仍使用角色闭包交付。C++ 使用 CMake，PX4 使用对应 checkout；恢复和独立构建不是无 Python 的模型编译引擎。
 

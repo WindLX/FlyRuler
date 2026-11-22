@@ -37,6 +37,8 @@ reader 保存一次打开所得的索引快照，按需遍历依赖。共享依�
 
 `operators` 拥有算子声明与提供者匹配的规则。保存的调用路径、数学定义、属性、导数阶数、backend、revision 和所需能力随目标描述交付；解析声明不查提供者注册表。仅用于追溯的生成请求（如历史 `casadi_options`）可以保留为 JSON 值；已生成目标以实际入口和决策为准，不用当前策略重新解释历史请求。报告耗时、临时路径、函数和工作区不写入这份契约。
 
+例如，搬迁后调用 `target = artifacts.read_target(path)`，即可读取 `target.description.operator_requirements`。每项是 `operators.OperatorRequirement`，其中 `revision` 表示生成时选中的实现，`required` 表示该调用需要的能力。恢复时对照计划检查路径、数学定义、静态实参和导数阶数；NumPy/JAX 的绑定再用这些对象选择工厂。对于 native 目标，`description.native_options.resource_mode` 是交付设置，`description.abi.machine` 是保存的机器架构。机器不同不妨碍恢复；只有加载扩展才要求匹配。
+
 ## 部署工具读取同一份描述
 
 目标 Python 接口是 `artifacts.open(path).describe().settings.dt`，单位为秒。需要向 CLI 或其他语言发 JSON 时，使用同一描述的显式文件投影；不遍历领域对象的全部字段。描述保存完整路径、空间及变量切片、状态配对、显式默认值、完整初始向量和分析结果。空间名、变量路径等动态键映射到具体值类型；嵌套记录不以可写字典暴露给 Python 调用方。

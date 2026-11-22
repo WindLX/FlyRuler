@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from fly_ruler_core.operation import CompilationReport
+    from fly_ruler_core.operators._requirements import OperatorRequirement
+
+    from .generation import BlockRepresentation
+    from .target import EntryContract
 
 
 type ArtifactKind = Literal[
@@ -192,16 +196,24 @@ class Artifact:
 
 @dataclass(frozen=True)
 class ArtifactDraft:
-    """保存暂存目录中生成的文件角色、元数据与诊断。"""
+    """目标生成器交付的文件、执行契约与诊断；发布阶段再关联模型身份。"""
 
     files: Mapping[ArtifactFile, Path]
     """生成文件的角色映射；路径须位于指定暂存目录内。"""
-    metadata: Mapping[str, object] = field(default_factory=dict)
-    """目标生成元数据，不含运行函数或实例工作区。"""
+    entries: Mapping[str, EntryContract]
+    """生成器实际交付的函数入口及形状。"""
+    operator_requirements: tuple[OperatorRequirement, ...]
+    """生成图或源码所使用的有序活调用。"""
+    block_decisions: tuple[BlockRepresentation, ...]
+    """生成时确定的 Block 表示。"""
+    native_build: Mapping[str, object] | None = None
+    """历史构建诊断；不用于恢复数值契约。"""
+    module_name: str | None = None
+    """本机构建实际生成的模块名。"""
     report: CompilationReport | None = None
     """生成这些文件时收集的可选诊断。"""
 
     def __post_init__(self) -> None:
-        """快照草稿文件角色与元数据顶层映射；不持有或序列化执行资源。"""
+        """固定文件角色与执行入口，不持有或序列化执行资源。"""
         object.__setattr__(self, "files", MappingProxyType(dict(self.files)))
-        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "entries", MappingProxyType(dict(self.entries)))

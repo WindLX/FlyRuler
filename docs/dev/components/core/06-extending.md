@@ -57,7 +57,7 @@ model = runtime.bind(target_program, backend=backend.runtime_factory())
 要点：
 
 - `RuntimeOps` 的八个原语（`array`、`zeros`、`flatten`、`reshape`、`slice`、`size`、`concatenate`、`to_numpy`）必须自洽，`VariableView` 完全依赖它们。
-- `BackendGenerator.emit(program, stage, *, options)` 只写 `ArtifactDraft`；`BackendRuntime.bind(target)` 只返回绑定侧 `BoundProgram`。生成器在草稿 metadata 中交付 `execution`（包含模型 `program_key` 和五类入口的参数、形状、时序与可用性），并遵守 `options.prune_unused`，执行 provider 不运行 lowering、补生成或发布文件。目标缓存与生成顺序由 compiler 编排；工程由 projects 编排；锁与文件事务由 artifacts 提供。
+- `BackendGenerator.emit(program, stage, *, options)` 只写 `ArtifactDraft`；`BackendRuntime.bind(target)` 只返回绑定侧 `BoundProgram`。生成器通过 `draft.entries` 交付五类入口的参数、形状、时序与可用性，通过 `operator_requirements` 和 `block_decisions` 交付裁切后实际使用的算子和 Block 表示，执行 provider 不运行 lowering、补生成或发布文件。目标缓存与生成顺序由 compiler 编排；工程由 projects 编排；锁与文件事务由 artifacts 提供。
 - `name` 进产物键：改实现就要改名字或清产物目录，否则会命中旧产物。
 - 后端只能在计划允许的范围内工作；遇到不支持的算子应抛 `BackendCapabilityError`，不要静默降级。
 - `examples/core/extensions.py` 是一份可运行的完整样例（NumPy 适配器包装内置后端）。

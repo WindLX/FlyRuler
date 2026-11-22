@@ -44,7 +44,6 @@ from fly_ruler_core.model.assets import _PAYLOADS, AssetArrays
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.model.types import SO3Integrator
 from fly_ruler_core.operators._binding import _bind_calls
-from fly_ruler_core.operators._requirements import _restore_requirements
 
 from .analysis import _analyze_plan, _PythonPlanAnalysis
 from .casadi_lowering import _CasADiExpressionLowerer
@@ -344,9 +343,6 @@ class _PythonModuleGenerator:
         return _render(
             "module.py.jinja2",
             backend=self.name,
-            operator_requirements=repr(
-                tuple(item.metadata() for item in analysis.operator_requirements)
-            ),
             imports=self.lowering.imports,
             module_initialization=(
                 self.lowering.initialization_source()
@@ -444,21 +440,17 @@ class _PythonModuleGenerator:
                 assets=program.assets,
             )
             files.update(_persist_graph(graph, path.parent))
-        from fly_ruler_core.artifacts.target import _execution_metadata
+        from fly_ruler_core.artifacts.target import _entry_contracts
 
         return ArtifactDraft(
             files,
-            {
-                "execution": _execution_metadata(
-                    program,
-                    backend=self.backend.value,
-                    observe_available=program.plan.has_output_slice,
-                ),
-                "operators": [
-                    item.metadata() for item in analysis.operator_requirements
-                ],
-                "block_decisions": [decision._metadata() for decision in decisions],
-            },
+            _entry_contracts(
+                program,
+                backend=self.backend.value,
+                observe_available=program.plan.has_output_slice,
+            ),
+            analysis.operator_requirements,
+            decisions,
         )
 
     def build_graph(
@@ -510,10 +502,7 @@ class _PythonModuleGenerator:
             namespace["_NATIVE_BINDINGS"] = self.native_bindings
         exec(compile(source_code, "<generated_fly_ruler>", "exec"), namespace)
 
-        requirements = _restore_requirements(
-            namespace.get("_OPERATOR_REQUIREMENTS", ())
-        )
-        namespace["_CALLS"] = _bind_calls(requirements)
+        namespace["_CALLS"] = _bind_calls(analysis.operator_requirements)
         if self.backend is _PythonBackend.CASADI:
             _initialize_block_functions(namespace)
         continuous_fn = namespace.get("continuous_fn")

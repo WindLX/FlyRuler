@@ -141,11 +141,8 @@ def compile(
             configuration,
         )
 
-    artifact, report = _publish_target(program, selected, options, emit, context)
-    from fly_ruler_core.artifacts.codec import _target_description
-
-    description = _target_description(
-        artifact.metadata, key=artifact.key, program=program
+    artifact, description, report = _publish_target(
+        program, selected, options, emit, context
     )
     pruning = description.optimization
     if not artifact.cache_hit and pruning.enabled:

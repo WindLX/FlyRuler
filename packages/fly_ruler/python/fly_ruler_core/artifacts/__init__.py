@@ -19,6 +19,8 @@ from .reader import ArtifactReader
 from .target import (
     ArgumentContract,
     EntryContract,
+    NativeAbi,
+    NativeOptions,
     TargetDescription,
     TargetKind,
     TargetProgram,
@@ -47,6 +49,8 @@ __all__ = [
     "TargetKind",
     "ArgumentContract",
     "EntryContract",
+    "NativeAbi",
+    "NativeOptions",
     "Artifact",
     "ArtifactKind",
     "ArtifactCachePolicy",

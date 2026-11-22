@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -63,6 +64,7 @@ def _assert_values(target) -> None:
     )
     u = model.u.build({"Root::u": np.full(shape, 3.0)})
     result = model.continuous_fn(0.0, x, model.xd.build(), u, model.p.default())
+    np.testing.assert_array_equal(np.asarray(result.y).reshape(-1), [6.0])
     actual = model.effects.read(result.effects, by="path")
     assert actual.keys() == _EXPECTED.keys()
     for path, expected in _EXPECTED.items():
@@ -113,7 +115,19 @@ def test_independent_prepares_share_a_correct_casadi_cache(tmp_path: Path) -> No
     _assert_values(first)
     _assert_values(second)
     saved = artifacts.save(second, output_dir=tmp_path / "saved")
-    _assert_values(artifacts.read_target(saved))
+    moved = saved.rename(tmp_path / "moved")
+    shutil.rmtree(context.store)
+    restored = artifacts.read_target(moved)
+    assert restored.description == first.description
+    _assert_values(restored)
+
+    manifest = moved / "manifest.json"
+    data = json.loads(manifest.read_bytes())
+    data["metadata"]["effects_layout"].reverse()
+    manifest.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="effects ABI layout"):
+        artifacts.read_target(moved)
+    assert artifacts.read_program(moved).program_key == first.program.program_key
 
 
 @pytest.mark.parametrize("batch_size", [None, 1])
@@ -137,4 +151,16 @@ def test_repeated_native_targets_preserve_named_effects_and_workspace(
     left, right = runtime.bind(first), runtime.bind(first)
     assert left.bound is not right.bound
     saved = artifacts.save(second, output_dir=tmp_path / "native")
-    _assert_values(artifacts.read_target(saved))
+    moved = saved.rename(tmp_path / "moved-native")
+    restored = artifacts.read_target(moved)
+    assert restored.description == first.description
+    _assert_values(restored)
+
+    manifest = moved / "manifest.json"
+    data = json.loads(manifest.read_bytes())
+    data["metadata"]["machine"] = "other-architecture"
+    manifest.write_text(json.dumps(data))
+    foreign = artifacts.read_target(moved)
+    assert foreign.description.abi.machine == "other-architecture"
+    with pytest.raises(ValueError, match="incompatible"):
+        runtime.bind(foreign)

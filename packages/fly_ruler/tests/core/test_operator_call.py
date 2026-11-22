@@ -18,7 +18,6 @@ from fly_ruler_core._core import operator_call
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model import operators as ops
 from fly_ruler_core.operators import _registry as operator_registry
-from fly_ruler_core.operators._requirements import _restore_requirements
 
 
 def test_registered_numpy_call_round_trip(tmp_path: Path) -> None:
@@ -71,8 +70,30 @@ def test_registered_numpy_call_round_trip(tmp_path: Path) -> None:
     )
     np.testing.assert_allclose(model.continuous_fn(*args).y, [2.0, 8.0, 18.0])
     artifact = core.artifacts.save(model.target_program, output_dir=tmp_path / "saved")
-    restored = runtime.bind(artifact)
+    moved = artifact.rename(tmp_path / "relocated")
+    recovered = core.artifacts.read_target(moved)
+    assert recovered.description == model.target_program.description
+    restored = runtime.bind(recovered)
     np.testing.assert_allclose(restored.continuous_fn(*args).y, [2.0, 8.0, 18.0])
+
+    # A valid file closure can still describe a call that the plan never made.
+    manifest_path = moved / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    requirement = manifest["metadata"]["operators"][0]
+    for field, wrong in (
+        ("path", "Root::different"),
+        ("required", []),
+        ("derivative_order", "0"),
+    ):
+        actual = requirement[field]
+        requirement[field] = wrong
+        manifest_path.write_text(json.dumps(manifest))
+        with pytest.raises(ValueError, match="operator"):
+            core.artifacts.read_target(moved)
+        requirement[field] = actual
+    assert (
+        core.artifacts.read_program(moved).program_key == recovered.program.program_key
+    )
 
 
 EXAMPLE_DIR = Path(__file__).resolve().parents[2] / "examples" / "core"
@@ -151,7 +172,7 @@ def test_provider_compiles_caches_and_loads_each_backend(
         for node in graph["nodes"]
     )
     assert "factory" not in json.dumps(schema)
-    assert core.artifacts.open(artifact).metadata["operators"][0]["revision"] == "1"
+    assert restored.target_program.description.operator_requirements[0].revision == "1"
 
 
 @pytest.mark.parametrize("backend", ["jax", "casadi"])
@@ -372,10 +393,7 @@ if backend == "casadi" and mode == "missing":
         raise AssertionError(
             "the default analysis resolver accepted an absent provider"
         )
-    from fly_ruler_core.operators._requirements import _restore_requirements
-    requirements = _restore_requirements(
-        model.artifact.metadata["operators"]
-    )
+    requirements = saved_target.description.operator_requirements
     assert requirements
     analysis = _analyze_plan(
         saved_target.program.plan, "casadi", prune_unused=False,
@@ -902,7 +920,10 @@ def test_revision_invalidates_program_and_native_but_not_ir_or_plan(
         old.to_numpy(old.continuous_fn(*args).y).reshape(-1), [2.5, 8.5, 18.5]
     )
     again = core.artifacts.save(old.target_program, output_dir=tmp_path / "old-again")
-    assert core.artifacts.open(again).metadata["operators"][0]["revision"] == "1"
+    assert (
+        core.artifacts.read_target(again).description.operator_requirements[0].revision
+        == "1"
+    )
     unrelated = replace(provider.DEFINITION, id="test.unrelated")
     operator_providers.register(
         unrelated,
@@ -1456,8 +1477,8 @@ def test_pruned_operator_revision_does_not_invalidate_program(
     )
     assert first.artifact.key == second.artifact.key
     assert second.artifact.cache_hit
-    assert not _restore_requirements(first.artifact.metadata["operators"])
-    assert not _restore_requirements(second.artifact.metadata["operators"])
+    assert not first.target_program.description.operator_requirements
+    assert not second.target_program.description.operator_requirements
 
 
 @pytest.mark.parametrize("kind", ["resource", "literal"])

@@ -21,7 +21,7 @@ from fly_ruler_core.codegen.resources import (
     _ResourceCatalog,
 )
 from fly_ruler_core.model.assets import AssetArrays
-from fly_ruler_core.operators._requirements import _CallRequirement, _requirements
+from fly_ruler_core.operators._requirements import OperatorRequirement, _operator_inputs
 
 from .expression_program import _build_expression_program, _ExpressionProgram
 
@@ -39,7 +39,7 @@ class _PythonPlanAnalysis:
     assets: _AssetManifest
     matrices: _MatrixAnalysis
     jacobian_plans: list[PyJacobianPlan]
-    operator_requirements: tuple[_CallRequirement, ...] = ()
+    operator_requirements: tuple[OperatorRequirement, ...] = ()
     casadi: _BlockCompilation | None = None
     programs: dict[tuple[str, str, str], _ExpressionProgram] = field(
         default_factory=dict
@@ -62,7 +62,7 @@ def _analyze_plan(
     resource_map: ResourceMap | None = None,
     *,
     prune_unused: bool = True,
-    operator_requirements: tuple[_CallRequirement, ...] | None = None,
+    operator_requirements: tuple[OperatorRequirement, ...] | None = None,
     assets: AssetArrays | None = None,
 ) -> _PythonPlanAnalysis:
     """分析计划结构；复用已有图时可显式传入保存的算子要求。
@@ -113,7 +113,9 @@ def _analyze_plan(
         ),
         matrices,
         jacobian_plans,
-        _requirements(plan._operator_calls_json(prune_unused=prune_unused), backend)
+        _operator_inputs(plan._operator_calls_json(prune_unused=prune_unused), backend)[
+            0
+        ]
         if operator_requirements is None
         else operator_requirements,
     )

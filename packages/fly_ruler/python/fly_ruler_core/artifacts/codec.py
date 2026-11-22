@@ -5,20 +5,20 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import cast
+from typing import Annotated, Literal, cast
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
-from fly_ruler_core.model.analysis import ExpressionRoot
 from fly_ruler_core.model.program import ModelProgram
+from fly_ruler_core.operators._requirements import _SavedCall
 
+from ._contracts import _validate_project, _validate_target
 from .description import _model_layout, _validate_effects_layout
 from .generation import BlockRepresentation
 from .manifest import _ModelSection
 from .optimization import OptimizationReport
 from .project import (
     _SOURCE_PROJECT_VERSION,
-    CppInterface,
     ProjectDescription,
     SourceProject,
 )
@@ -27,6 +27,8 @@ from .target import (
     _EXECUTION_CONTRACT_VERSION,
     _TARGET_PROGRAM_VERSION,
     EntryContract,
+    NativeAbi,
+    NativeOptions,
     TargetDescription,
     TargetKind,
     TargetProgram,
@@ -100,14 +102,7 @@ def _read_target(value: str | Path | ArtifactReader) -> TargetProgram:
     if reader.kind != "target-program":
         raise ValueError(f"read_target requires target-program, got {reader.kind}")
     artifact = reader._index.verify()
-    metadata = artifact.metadata
-    if metadata.get("target_program_version") != _TARGET_PROGRAM_VERSION:
-        raise ValueError(
-            "Unsupported TargetProgram format; read the model with "
-            "artifacts.read_program() and regenerate with compiler.compile()"
-        )
     program = _read_program(artifact)
-    _validate_effects_layout(program, metadata)
     return TargetProgram(
         program,
         artifact,
@@ -135,13 +130,7 @@ def _read_project(value: str | Path | Artifact) -> SourceProject:
     program = _read_program(artifact)
     _validate_effects_layout(program, artifact.metadata)
     description = _project_description(program, artifact.metadata)
-    expected = CppInterface._for_project(
-        artifact.key, external=description.resource_mode == "external_npz"
-    )
-    if description.cpp != expected or description.library_target != (
-        f"flyruler::p_{artifact.key}"
-    ):
-        raise ValueError("SourceProject C++ interface does not match project identity")
+    _validate_project(program, description, artifact.key)
     return SourceProject(program, description, artifact)
 
 
@@ -152,218 +141,121 @@ def _project_description(
     raw = metadata.get("project")
     if not isinstance(raw, dict):
         raise ValueError("SourceProject has no build description")
-    execution = metadata.get("execution")
-    if not isinstance(execution, dict):
-        raise ValueError("SourceProject has no execution contract")
+    entries = _saved_entries(program, metadata)
     description = _PROJECT_ADAPTER.validate_json(
         json.dumps(
             {
                 **raw,
                 "kind": metadata.get("target"),
-                "entries": execution.get("entries"),
+                "entries": entries,
                 "optimization": metadata.get("optimization"),
                 "block_decisions": metadata.get("block_decisions"),
             }
         ),
         strict=True,
+        extra="forbid",
     )
-    _decode_execution(program, metadata, batch_size=None)
-    _decode_optimization(program, metadata)
     return description
+
+
+class _TargetFields(BaseModel):
+    """目标独有的保存字段；模型段与历史生成请求不在此解释。"""
+
+    backend: str
+    backend_options: dict[str, str]
+    operators: tuple[_SavedCall, ...]
+    optimization: OptimizationReport
+    block_decisions: tuple[BlockRepresentation, ...]
+
+
+class _PythonFields(_TargetFields):
+    """Python 目标保留调用者定义的后端身份，没有宿主 ABI。"""
+
+    target: Literal["python"]
+
+
+class _NativeFields(_TargetFields):
+    """native 扩展的磁盘投影包含宿主三元组和显式批量大小。"""
+
+    target: Literal["native", "native_batch"]
+    batch_size: int | None
+    target_config: NativeOptions
+    platform: str
+    machine: str
+    python_abi: str
+    denormal_mode: str
 
 
 def _target_description(
     metadata: Mapping[str, object], *, key: str, program: ModelProgram
 ) -> TargetDescription:
     """解码确定目标的有效事实，不装载数值后端。"""
-    backend, kind, size = (
-        metadata.get("backend"),
-        metadata.get("target"),
-        metadata.get("batch_size"),
+    if metadata.get("target_program_version") != _TARGET_PROGRAM_VERSION:
+        raise ValueError(
+            "Unsupported TargetProgram format; read the model with "
+            "artifacts.read_program() and regenerate with compiler.compile()"
+        )
+    _validate_effects_layout(program, metadata)
+    # 两种目标共享外层清单；只投影契约字段，拒绝在 Python 目标混入 native 字段。
+    fields = _TARGET_FIELDS.validate_json(
+        json.dumps(
+            {
+                name: metadata[name]
+                for name in _NativeFields.model_fields
+                if name in metadata
+            }
+        ),
+        strict=True,
+        extra="forbid",
     )
-    if not isinstance(backend, str) or kind not in (
-        "python",
-        "native",
-        "native_batch",
-    ):
-        raise ValueError("TargetProgram requires a supported concrete execution target")
-    if size is not None and (type(size) is not int or size < 1):
-        raise ValueError("TargetProgram has invalid batch size")
-    options = metadata.get("backend_options")
-    if not isinstance(options, Mapping) or not all(
-        isinstance(k, str) and isinstance(v, str) for k, v in options.items()
-    ):
-        raise ValueError("TargetProgram has invalid backend options")
-    configuration = metadata.get("target_config") if kind != "python" else {}
-    if not isinstance(configuration, Mapping):
-        raise ValueError("TargetProgram has invalid native configuration")
-    if kind in ("native", "native_batch") and configuration.get(
-        "denormal_mode"
-    ) not in (
-        "inherit",
-        "flush_to_zero",
-    ):
-        raise ValueError("TargetProgram has missing or invalid denormal_mode")
-    native_options: dict[str, str | int | None] = {}
-    for name in (
-        "resource_mode",
-        "denormal_mode",
-        "num_threads",
-        "build_type",
-        "batch_size",
-    ):
-        if name in configuration:
-            value = configuration[name]
-            if value is not None and (
-                not isinstance(value, str | int) or isinstance(value, bool)
-            ):
-                raise ValueError(f"TargetProgram has invalid {name}")
-            native_options[name] = value
-    abi: dict[str, str] = {}
-    for name in ("platform", "machine", "python_abi"):
-        if name in metadata:
-            value = metadata[name]
-            if not isinstance(value, str):
-                raise ValueError(f"TargetProgram has invalid {name}")
-            abi[name] = value
-    entries = _decode_execution(program, metadata, batch_size=size)
-    blocks = _BLOCK_ADAPTER.validate_json(
-        json.dumps(metadata.get("block_decisions")), strict=True
+    native = None
+    abi = None
+    batch_size = None
+    if isinstance(fields, _NativeFields):
+        native = fields.target_config
+        abi = NativeAbi(fields.platform, fields.machine, fields.python_abi)
+        batch_size = fields.batch_size
+        if fields.denormal_mode != native.denormal_mode:
+            raise ValueError("Inconsistent native denormal_mode")
+    entries = _ENTRY_ADAPTER.validate_json(
+        json.dumps(_saved_entries(program, metadata)), strict=True, extra="forbid"
     )
-    optimization = _decode_optimization(program, metadata)
-    return TargetDescription(
-        kind=TargetKind(kind),
-        backend=backend,
+    description = TargetDescription(
+        kind=TargetKind(fields.target),
+        backend=fields.backend,
         key=key,
-        optimization=optimization,
-        batch_size=size,
-        backend_options=cast(Mapping[str, str], options),
-        native_options=native_options,
+        optimization=fields.optimization,
+        batch_size=batch_size,
+        backend_options=fields.backend_options,
+        native_options=native,
         abi=abi,
         entries=entries,
-        block_decisions=blocks,
+        block_decisions=fields.block_decisions,
+        operator_requirements=tuple(call.restore() for call in fields.operators),
     )
+    _validate_target(program, description)
+    return description
 
 
-def _decode_optimization(
-    program: ModelProgram, metadata: Mapping[str, object]
-) -> OptimizationReport:
-    """解码并核对保存的生成结果，不根据当前策略重算目标。"""
-    optimization = _OPTIMIZATION_ADAPTER.validate_json(
-        json.dumps(metadata.get("optimization")), strict=True
-    )
-    if tuple(item.entry for item in optimization.entries) != tuple(
-        program.analysis.entries
-    ):
-        raise ValueError("Target optimization has invalid plan entries")
-    retained: set[ExpressionRoot] = set()
-    for entry in optimization.entries:
-        if (
-            entry.total != len(program.analysis.roots)
-            or not set(entry.roots) <= program.analysis.roots
-            or len(set(entry.roots)) != len(entry.roots)
-        ):
-            raise ValueError("Target optimization has invalid expression roots")
-        retained.update(entry.roots)
-    if set(optimization.removed_roots) != program.analysis.roots - retained:
-        raise ValueError("Target optimization has invalid removed roots")
-    return optimization
-
-
+_TARGET_FIELDS: TypeAdapter[_PythonFields | _NativeFields] = TypeAdapter(
+    Annotated[_PythonFields | _NativeFields, Field(discriminator="target")]
+)
 _PROJECT_ADAPTER = TypeAdapter(ProjectDescription)
-
-_BLOCK_ADAPTER = TypeAdapter(tuple[BlockRepresentation, ...])
-_OPTIMIZATION_ADAPTER = TypeAdapter(OptimizationReport)
-
-
 _ENTRY_ADAPTER = TypeAdapter(dict[str, EntryContract])
 
 
-def _decode_execution(
-    program: ModelProgram,
-    metadata: Mapping[str, object],
-    *,
-    batch_size: int | None,
-) -> dict[str, EntryContract]:
-    """解码生成器交付的入口事实，核对空间与形状，不按后端名字重建 ABI。"""
+def _saved_entries(program: ModelProgram, metadata: Mapping[str, object]) -> object:
+    """先核对执行段版本与模型身份，交由对应的类型适配器一次解码入口。"""
     raw = metadata.get("execution")
     if not isinstance(raw, Mapping) or raw.get("program_key") != program.program_key:
         raise ValueError("Target execution contract does not match its model identity")
-    if raw.get("version") != _EXECUTION_CONTRACT_VERSION:
+    if (
+        type(raw.get("version")) is not int
+        or raw.get("version") != _EXECUTION_CONTRACT_VERSION
+    ):
         raise ValueError(
             "Unsupported execution contract version; regenerate this target"
         )
-    entries = _ENTRY_ADAPTER.validate_json(json.dumps(raw.get("entries")), strict=True)
-    signatures = {
-        "continuous": (
-            ("xdot", "xdot"),
-            ("xd_next", "xd"),
-            ("y", "y"),
-            ("effects", "effects"),
-        ),
-        "discrete": (
-            ("x_next", "x"),
-            ("xd_next", "xd"),
-            ("y", "y"),
-            ("effects", "effects"),
-        ),
-        "constrain": (("x", "x"),),
-        "observe": (("y", "y"),),
-        "flow": (("x", "x"),),
-    }
-    if entries.keys() != signatures.keys():
-        raise ValueError(
-            "Target execution contract requires all five entry declarations"
-        )
-    for name, entry in entries.items():
-        arguments: tuple[tuple[str, str | None], ...] = (
-            ("t0", None),
-            ("x0", "x"),
-            ("xd0", "xd"),
-            ("u", "u"),
-            ("p", "p"),
-        )
-        if name == "flow":
-            arguments += (("duration_s", None),)
-        if (
-            tuple((a.name, a.space) for a in entry.arguments) != arguments
-            or tuple((a.name, a.space) for a in entry.results) != signatures[name]
-            or not entry.symbol
-            or not entry.time_semantics
-            or entry.duration_constraint
-            != ("nonnegative" if name == "flow" else "none")
-        ):
-            raise ValueError("Target execution contract has an invalid entry signature")
-        for argument in (*entry.arguments, *entry.results):
-            shapes: tuple[tuple[int, ...], ...]
-            shared: tuple[int, ...] | None
-            unit: str | None
-            if argument.space is None:
-                shapes = ((),) if batch_size is None else ((batch_size, 1),)
-                shared = (
-                    () if batch_size is not None and argument.name == "t0" else None
-                )
-                unit = "s"
-            else:
-                size = program.layout.spaces[argument.space].total_size
-                shapes = (
-                    ((size,), (size, 1))
-                    if batch_size is None
-                    else ((batch_size, size),)
-                )
-                shared = (
-                    (size,)
-                    if batch_size is not None and argument.name in ("u", "p")
-                    else None
-                )
-                unit = None
-            if (
-                argument.shape not in shapes
-                or argument.shared_shape != shared
-                or argument.unit != unit
-                or not argument.dtype
-            ):
-                raise ValueError(
-                    "Target execution contract does not match its model layout"
-                )
-    return entries
+    if raw.keys() != {"version", "program_key", "entries"}:
+        raise ValueError("Invalid execution contract fields")
+    return raw["entries"]

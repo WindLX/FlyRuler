@@ -18,10 +18,9 @@ from fly_ruler_core.artifacts.optimization import OptimizationReport
 from fly_ruler_core.artifacts.project import (
     CppInterface,
     ProjectDescription,
-    _project_metadata,
+    _ProjectDraft,
 )
 from fly_ruler_core.artifacts.target import _entry_contracts
-from fly_ruler_core.artifacts.types import ArtifactDraft
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
 from fly_ruler_core.model.program import ModelProgram
@@ -48,7 +47,7 @@ def _emit_project(
     casadi_block_plan: tuple[BlockRepresentation, ...],
     reporter: _CompilationReporter,
     source_target_key: str | None,
-) -> ArtifactDraft:
+) -> _ProjectDraft:
     """发射工程目录及 ABI 事实，不管理缓存、锁或交付复制。"""
     description, settings, plan = program.layout, program.settings, program.plan
     spaces = description.spaces
@@ -320,7 +319,4 @@ def _emit_project(
                 resource_dir / "native_resources.npz"
             )
 
-    return ArtifactDraft(
-        published_files,
-        _project_metadata(project_description, program_key=program.program_key),
-    )
+    return _ProjectDraft(published_files, project_description)

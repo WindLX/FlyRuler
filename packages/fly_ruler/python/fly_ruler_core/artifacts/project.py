@@ -13,8 +13,8 @@ from fly_ruler_core.model.program import ModelProgram
 
 from .generation import BlockRepresentation
 from .optimization import OptimizationReport
-from .target import _EXECUTION_CONTRACT_VERSION, EntryContract
-from .types import Artifact
+from .target import EntryContract, _execution_metadata
+from .types import Artifact, ArtifactFile
 
 if TYPE_CHECKING:
     from fly_ruler_core.operation import CompilationReport
@@ -156,6 +156,14 @@ class SourceProject:
         )
 
 
+@dataclass(frozen=True)
+class _ProjectDraft:
+    """工程生成器交付的文件与实际构建契约。"""
+
+    files: Mapping[ArtifactFile, Path]
+    description: ProjectDescription
+
+
 def _project_metadata(
     description: ProjectDescription, *, program_key: str
 ) -> dict[str, object]:
@@ -181,11 +189,5 @@ def _project_metadata(
         },
         "optimization": asdict(description.optimization),
         "block_decisions": [asdict(item) for item in description.block_decisions],
-        "execution": {
-            "version": _EXECUTION_CONTRACT_VERSION,
-            "program_key": program_key,
-            "entries": {
-                name: asdict(entry) for name, entry in description.entries.items()
-            },
-        },
+        "execution": _execution_metadata(description.entries, program_key),
     }

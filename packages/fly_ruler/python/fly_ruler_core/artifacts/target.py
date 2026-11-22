@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Generic, Literal
 from typing_extensions import TypeVar
 
 from fly_ruler_core.model.program import ModelProgram
+from fly_ruler_core.operators._requirements import OperatorRequirement
 
 from .generation import BlockRepresentation
 from .optimization import OptimizationReport
@@ -22,6 +23,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "TargetKind",
+    "NativeOptions",
+    "NativeAbi",
     "TargetDescription",
     "TargetProgram",
     "EntryContract",
@@ -77,6 +80,41 @@ class EntryContract:
 
 
 @dataclass(frozen=True)
+class NativeOptions:
+    """已生成 native 目标的构建与运行配置；不含工具链探测历史。"""
+
+    batch_size: int | None
+    """固定批量大小；标量目标为 None。"""
+    num_threads: int | None
+    """批量入口的 OpenMP 线程数；None 表示使用默认设置。"""
+    build_type: Literal["Debug", "Release", "RelWithDebInfo", "MinSizeRel"]
+    """实际采用的 CMake 构建类型。"""
+    resource_mode: Literal["external_npz", "embedded"]
+    """固定资源的交付方式。"""
+    denormal_mode: Literal["inherit", "flush_to_zero"]
+    """数值入口的线程浮点策略。"""
+
+    def __post_init__(self) -> None:
+        """只有固定批量目标可以指定正线程数。"""
+        if self.num_threads is not None and (
+            self.batch_size is None or self.num_threads < 1
+        ):
+            raise ValueError("Invalid native num_threads")
+
+
+@dataclass(frozen=True)
+class NativeAbi:
+    """运行该 native 扩展需要匹配的宿主身份。"""
+
+    platform: str
+    """操作系统。"""
+    machine: str
+    """机器架构。"""
+    python_abi: str
+    """Python 扩展 ABI 标识。"""
+
+
+@dataclass(frozen=True)
 class TargetDescription:
     """记录编译模型的目标、后端和可选缓存身份。"""
 
@@ -93,14 +131,17 @@ class TargetDescription:
 
     backend_options: Mapping[str, str] = field(default_factory=dict)
     """已确定的后端数值选项。"""
-    native_options: Mapping[str, str | int | None] = field(default_factory=dict)
+    native_options: NativeOptions | None = None
     """native 的构建类型、资源模式、线程等目标设置。"""
-    abi: Mapping[str, str] = field(default_factory=dict)
+    abi: NativeAbi | None = None
     """保存的运行平台、机器架构与 Python ABI 要求。"""
     entries: Mapping[str, EntryContract] = field(default_factory=dict)
     """五类实际入口的不可变执行契约。"""
     block_decisions: tuple[BlockRepresentation, ...] = ()
     """实际生成的 Block 决策，包括被裁切项；不包含操作耗时。"""
+
+    operator_requirements: tuple[OperatorRequirement, ...] = ()
+    """目标的有序活算子契约；恢复时无需注册提供者。"""
 
     @property
     def observe_available(self) -> bool:
@@ -120,20 +161,26 @@ class TargetDescription:
         )
 
     def __post_init__(self) -> None:
-        """快照后端选项、原生有效设置和 ABI 顶层映射，固定恢复后的目标事实。"""
+        """固定入口和后端选项，核对目标种类、批量设置与宿主 ABI。"""
         object.__setattr__(
             self, "backend_options", MappingProxyType(dict(self.backend_options))
         )
-        object.__setattr__(
-            self, "native_options", MappingProxyType(dict(self.native_options))
-        )
-        object.__setattr__(self, "abi", MappingProxyType(dict(self.abi)))
         object.__setattr__(self, "entries", MappingProxyType(dict(self.entries)))
-        if self.kind in (TargetKind.NATIVE_BATCH,):
+        if self.kind is TargetKind.NATIVE_BATCH:
             if self.batch_size is None or self.batch_size < 1:
                 raise ValueError("native batch provenance requires batch_size >= 1")
         elif self.batch_size is not None:
             raise ValueError("batch_size is only valid for batch provenance")
+
+        if self.kind is TargetKind.PYTHON:
+            if self.native_options is not None or self.abi is not None:
+                raise ValueError("Python targets cannot declare native options or ABI")
+        elif (
+            self.native_options is None
+            or self.abi is None
+            or self.native_options.batch_size != self.batch_size
+        ):
+            raise ValueError("Native target requires matching native options and ABI")
 
 
 # None 表示从路径恢复、执行类型尚未静态确定；具体生成入口保留精确类型参数。
@@ -275,24 +322,36 @@ def _entry_contracts(
     return entries
 
 
-def _execution_metadata(
-    program: ModelProgram,
-    *,
-    backend: str,
-    batch_size: int | None = None,
-    observe_available: bool,
-    source_project: bool = False,
+def _target_metadata(
+    description: TargetDescription, *, program_key: str
 ) -> dict[str, object]:
-    """由生成器保存显式入口、规范形状和完整模型身份；不是运行时能力探测。"""
-    entries = _entry_contracts(
-        program,
-        backend=backend,
-        batch_size=batch_size,
-        observe_available=observe_available,
-        source_project=source_project,
-    )
+    """将已校验的目标契约投影到保存格式，不混入生成请求或宿主探测。"""
+    data: dict[str, object] = {
+        "target_program_version": _TARGET_PROGRAM_VERSION,
+        "target": description.kind.value,
+        "backend": description.backend,
+        "backend_options": dict(description.backend_options),
+        "execution": _execution_metadata(description.entries, program_key),
+        "optimization": asdict(description.optimization),
+        "operators": [call._metadata() for call in description.operator_requirements],
+        "block_decisions": [asdict(block) for block in description.block_decisions],
+    }
+    if description.native_options is not None and description.abi is not None:
+        data.update(
+            target_config=asdict(description.native_options),
+            batch_size=description.batch_size,
+            denormal_mode=description.native_options.denormal_mode,
+            **asdict(description.abi),
+        )
+    return data
+
+
+def _execution_metadata(
+    entries: Mapping[str, EntryContract], program_key: str
+) -> dict[str, object]:
+    """投影实际交付的入口与模型身份，不重建生成决策。"""
     return {
         "version": _EXECUTION_CONTRACT_VERSION,
-        "program_key": program.program_key,
+        "program_key": program_key,
         "entries": {name: asdict(entry) for name, entry in entries.items()},
     }

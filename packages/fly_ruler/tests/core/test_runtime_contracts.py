@@ -3,7 +3,12 @@ from __future__ import annotations
 import casadi as ca
 import numpy as np
 import pytest
-from fly_ruler_core.artifacts.target import TargetDescription, TargetKind
+from fly_ruler_core.artifacts.target import (
+    NativeAbi,
+    NativeOptions,
+    TargetDescription,
+    TargetKind,
+)
 from fly_ruler_core.model.layout import (
     VariableInfo,
 )
@@ -42,7 +47,13 @@ def test_batch_provenance_requires_a_positive_batch_size() -> None:
 
     optimization = OptimizationReport(False, (), ())
     provenance = TargetDescription(
-        TargetKind.NATIVE_BATCH, "native", "test-key", optimization, batch_size=4
+        TargetKind.NATIVE_BATCH,
+        "native",
+        "test-key",
+        optimization,
+        batch_size=4,
+        native_options=NativeOptions(4, None, "Release", "embedded", "inherit"),
+        abi=NativeAbi("Linux", "x86_64", "test"),
     )
     assert provenance.batch_size == 4
     with pytest.raises(ValueError, match="requires batch_size"):

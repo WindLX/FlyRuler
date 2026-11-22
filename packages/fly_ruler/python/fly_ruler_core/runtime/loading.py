@@ -8,12 +8,7 @@ import sysconfig
 from pathlib import Path
 from typing import overload
 
-from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
-from fly_ruler_core.operators._requirements import (
-    _requirements,
-    _restore_requirements,
-    _validate_requirements,
-)
+from fly_ruler_core.artifacts.target import NativeAbi, TargetKind, TargetProgram
 
 from .backend import JaxArray, NumpyArray
 from .batch import BatchModel
@@ -61,17 +56,19 @@ def bind[ArrayT](
         FileNotFoundError: 所需生成文件缺失。
     """
     from fly_ruler_core.artifacts.codec import _read_target
-    from fly_ruler_core.artifacts.description import _validate_effects_layout
     from fly_ruler_core.runtime import providers
 
     target = value if isinstance(value, TargetProgram) else _read_target(value)
-    _validate_effects_layout(target.program, target.artifact.metadata)
-    _validate_calls(target)
     if backend is not None:
         if target.description.kind is not TargetKind.PYTHON:
             raise ValueError(
                 "An explicit Python runtime cannot replace a native target"
             )
+        from fly_ruler_core.artifacts.types import ArtifactFile
+        from fly_ruler_core.operators._requirements import _validate_requirements
+
+        if ArtifactFile.CASADI_FUNCTION_GRAPH not in target.artifact.files:
+            _validate_requirements(target.description.operator_requirements)
         return _python_model(target, backend)
     if target.description.kind in (TargetKind.NATIVE, TargetKind.NATIVE_BATCH):
         return _native_model(target)
@@ -102,49 +99,6 @@ def _python_model[ArrayT](
     )
 
 
-def _validate_calls(target: TargetProgram[object]) -> None:
-    """核对保存调用与计划活调用一致，仅在源码运行仍需提供者时验证能力与修订。"""
-    from fly_ruler_core.artifacts.types import ArtifactFile
-
-    requirements = _restore_requirements(target.artifact.metadata.get("operators", []))
-    expected_backend = (
-        "casadi"
-        if target.description.kind is not TargetKind.PYTHON
-        else target.description.backend
-    )
-    saved = [
-        {
-            "path": item.path,
-            "specification": item.specification,
-            "derivative_order": item.derivative_order,
-        }
-        for item in requirements
-    ]
-    plan_calls: object = json.loads(
-        target.program.plan._operator_calls_json(
-            prune_unused=target.description.prune_unused
-        )
-    )
-    if saved != plan_calls or any(
-        item.backend != expected_backend for item in requirements
-    ):
-        raise ValueError("Target operator declarations do not match its compiled plan")
-    if (
-        target.description.kind is TargetKind.PYTHON
-        and ArtifactFile.CASADI_FUNCTION_GRAPH not in target.artifact.files
-    ):
-        _validate_requirements(requirements)
-        if requirements != _requirements(
-            target.program.plan._operator_calls_json(
-                prune_unused=target.description.prune_unused
-            ),
-            expected_backend,
-        ):
-            raise ValueError(
-                "Target operator requirements do not match the runtime provider"
-            )
-
-
 def _native_model(
     target: TargetProgram[object],
 ) -> NativeModel | BatchModel[NumpyArray]:
@@ -154,15 +108,14 @@ def _native_model(
 
     from .native import _load_native_functions
 
-    for name, actual in {
-        "platform": platform.system(),
-        "machine": platform.machine(),
-        "python_abi": sysconfig.get_config_var("SOABI"),
-    }.items():
-        if target.description.abi.get(name) != actual:
-            raise ValueError(
-                f"Native target {name} is incompatible with this environment"
-            )
+    host = NativeAbi(
+        platform.system(), platform.machine(), sysconfig.get_config_var("SOABI")
+    )
+    if target.description.abi != host:
+        raise ValueError(
+            f"Native target ABI {target.description.abi} is incompatible "
+            f"with this environment: {host}"
+        )
     descriptor_path = target.artifact.files.get(
         ArtifactFile.NATIVE_RESOURCE_DESCRIPTION
     )

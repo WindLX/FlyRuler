@@ -8,6 +8,7 @@
 
 | 名称                                              | 类型     | 定义位置 |
 | ------------------------------------------------- | -------- | -------- |
+| [`OperatorRequirement`](#operatorrequirement)     | 类       | 本页     |
 | [`BackendImplementation`](#backendimplementation) | 类       | 本页     |
 | [`OperatorFunction`](#operatorfunction)           | 类型别名 | 本页     |
 | [`OperatorBackend`](#operatorbackend)             | 类型别名 | 本页     |
@@ -15,6 +16,124 @@
 | [`register`](#register)                           | 函数     | 本页     |
 
 ## 定义
+
+<a id="operatorrequirement"></a>
+
+### `OperatorRequirement`
+
+```python
+class OperatorRequirement(definition: OperatorDefinition, attributes: Mapping[str, StaticValue], path: str, derivative_order: int, backend: OperatorBackend, revision: str, required: frozenset[OperatorCapability])
+```
+
+一个已生成目标实际使用的算子，不持有执行函数或生成机的注册状态。
+
+<a id="operatorrequirement-definition"></a>
+
+#### `definition`
+
+```python
+definition: OperatorDefinition
+```
+
+算子的数学定义与端口。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:29`
+
+<a id="operatorrequirement-attributes"></a>
+
+#### `attributes`
+
+```python
+attributes: Mapping[str, StaticValue]
+```
+
+该调用已确定的静态属性。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:31`
+
+<a id="operatorrequirement-path"></a>
+
+#### `path`
+
+```python
+path: str
+```
+
+模型中的调用位置。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:33`
+
+<a id="operatorrequirement-derivative_order"></a>
+
+#### `derivative_order`
+
+```python
+derivative_order: int
+```
+
+该位置要求的最高导数阶数。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:35`
+
+<a id="operatorrequirement-backend"></a>
+
+#### `backend`
+
+```python
+backend: OperatorBackend
+```
+
+执行或生成调用使用的方言。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:37`
+
+<a id="operatorrequirement-revision"></a>
+
+#### `revision`
+
+```python
+revision: str
+```
+
+生成目标时使用的实现修订。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:39`
+
+<a id="operatorrequirement-required"></a>
+
+#### `required`
+
+```python
+required: frozenset[OperatorCapability]
+```
+
+此调用所需的最小能力集。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:41`
+
+<a id="operatorrequirement-specification"></a>
+
+#### `specification`
+
+```python
+specification: dict[str, object]
+```
+
+返回只含数学定义和规范静态属性的独立调用描述。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:56`
+
+<a id="operatorrequirement-__init__"></a>
+
+#### `__init__`
+
+```python
+def __init__(definition: OperatorDefinition, attributes: Mapping[str, StaticValue], path: str, derivative_order: int, backend: OperatorBackend, revision: str, required: frozenset[OperatorCapability]) -> None
+```
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py`
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/operators/_requirements.py:25`
 
 <a id="backendimplementation"></a>
 

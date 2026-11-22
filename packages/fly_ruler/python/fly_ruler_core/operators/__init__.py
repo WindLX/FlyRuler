@@ -7,8 +7,10 @@ from ._registry import (
     OperatorFunction,
     register,
 )
+from ._requirements import OperatorRequirement
 
 __all__ = [
+    "OperatorRequirement",
     "BackendImplementation",
     "OperatorFunction",
     "OperatorBackend",

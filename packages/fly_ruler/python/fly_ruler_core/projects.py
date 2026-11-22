@@ -4,22 +4,25 @@ from __future__ import annotations
 
 import importlib.metadata
 from collections.abc import Callable
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from fly_ruler_core.artifacts.project import _SOURCE_PROJECT_VERSION, SourceProject
+from fly_ruler_core.artifacts._contracts import _validate_project
+from fly_ruler_core.artifacts.project import (
+    _SOURCE_PROJECT_VERSION,
+    SourceProject,
+    _project_metadata,
+    _ProjectDraft,
+)
 from fly_ruler_core.artifacts.store import _ArtifactStore
 from fly_ruler_core.artifacts.target import TargetKind, TargetProgram
-from fly_ruler_core.artifacts.types import ArtifactDraft, ArtifactFile
+from fly_ruler_core.artifacts.types import ArtifactFile
 from fly_ruler_core.codegen.options import CasadiOptions, CompileOptions
 from fly_ruler_core.model.program import ModelProgram
 from fly_ruler_core.operators._requirements import (
-    _CallRequirement,
-    _fingerprint,
-    _requirements,
-    _restore_requirements,
+    _operator_inputs,
     _validate_requirements,
 )
 
@@ -30,7 +33,6 @@ if TYPE_CHECKING:
     from fly_ruler_core.artifacts import Artifact
     from fly_ruler_core.codegen.python.analysis import _PythonPlanAnalysis
 
-    from .operation import CompilationReport
     from .targets import CppTarget, Px4Target
 
 
@@ -62,11 +64,10 @@ def export(
         FileExistsError: 输出目录非空且不允许覆盖。
         FileNotFoundError: 只读缓存缺少必要阶段。
         RuntimeError: 工程lowering或生成失败。
-        ValueError: 复用的目标函数图与模型的effects布局身份不一致。
+        ValueError: 工程契约与模型不一致，或重新生成表达式所需的算子实现不匹配。
     """
     import fly_ruler_core.targets as targets
     from fly_ruler_core.artifacts.casadi import _read_graph
-    from fly_ruler_core.artifacts.description import _validate_effects_layout
     from fly_ruler_core.codegen.casadi.project import _emit_project
     from fly_ruler_core.codegen.python.analysis import _analyze_plan
 
@@ -91,11 +92,11 @@ def export(
     )
     if reusable:
         assert isinstance(source, TargetProgram)
-        _validate_effects_layout(source.program, source.artifact.metadata)
-        requirements = _restore_requirements(source.artifact.metadata["operators"])
+        requirements = source.description.operator_requirements
+        operator_fingerprint: list[dict[str, object]] = []
         source_graph_key = source.artifact.key
     else:
-        requirements = _requirements(
+        requirements, operator_fingerprint = _operator_inputs(
             program.plan._operator_calls_json(prune_unused=options.prune_unused),
             "casadi",
         )
@@ -103,7 +104,7 @@ def export(
 
     def emit(
         stage: Path, identity: str, reporter: _CompilationReporter
-    ) -> ArtifactDraft:
+    ) -> _ProjectDraft:
         """为本次导出准备或复用符号图，交付工程文件草稿而不执行工程构建。"""
         analysis: _PythonPlanAnalysis | None
         if reusable:
@@ -130,6 +131,7 @@ def export(
                 "casadi",
                 prune_unused=options.prune_unused,
                 resource_map=program.resources,
+                operator_requirements=requirements,
                 assets=program.assets,
             )
             generator: _PythonModuleGenerator = _PythonModuleGenerator(
@@ -169,7 +171,7 @@ def export(
             source_target_key=source_graph_key,
         )
 
-    artifact, report = _publish_project(
+    return _publish_project(
         program,
         target,
         options,
@@ -177,12 +179,9 @@ def export(
         output_dir,
         overwrite,
         context,
-        requirements=requirements,
+        operator_fingerprint=operator_fingerprint,
         source_graph_key=source_graph_key,
     )
-    from fly_ruler_core.artifacts.codec import _read_project
-
-    return replace(_read_project(artifact), compilation_report=report)
 
 
 def _cache_entry(
@@ -208,14 +207,14 @@ def _publish_project(
     program: ModelProgram,
     target: CppTarget | Px4Target,
     options: CompileOptions,
-    emit: Callable[[Path, str, _CompilationReporter], ArtifactDraft],
+    emit: Callable[[Path, str, _CompilationReporter], _ProjectDraft],
     output_dir: str | Path,
     overwrite: bool,
     context: OperationContext,
     *,
-    requirements: tuple[_CallRequirement, ...],
+    operator_fingerprint: list[dict[str, object]],
     source_graph_key: str | None,
-) -> tuple[Artifact, CompilationReport]:
+) -> SourceProject:
     """通过共同事务发布并交付完整源码工程。"""
     from fly_ruler_core.artifacts._publication import (
         _copy_closed,
@@ -242,9 +241,7 @@ def _publish_project(
     kind = "cpp_project" if isinstance(target, CppTarget) else "px4_module"
     metadata = {
         **_model_metadata(program),
-        "project_request": asdict(target),
         "target": kind,
-        "prune_unused": options.prune_unused,
         "casadi_options": options.casadi._metadata(),
         "source_project_version": _SOURCE_PROJECT_VERSION,
     }
@@ -276,8 +273,10 @@ def _publish_project(
     key = store.content_key(
         {
             **metadata,
+            "project_request": asdict(target),
+            "prune_unused": options.prune_unused,
             "source_graph": source_graph_key,
-            "operators": _fingerprint(requirements),
+            "operators": operator_fingerprint,
             "casadi_version": importlib.metadata.version("casadi"),
         },
         fingerprints,
@@ -287,7 +286,7 @@ def _publish_project(
         "codegen", program.name, kind, context.verbosity, context.color
     )
     artifact = _cache_entry(store, cache_path, "source-project", context, reporter)
-    report: CompilationReport | None = None
+    description = None
     if artifact is None:
         if context.cache == "readonly":
             raise FileNotFoundError(f"Readonly project cache miss: {cache_path}")
@@ -303,13 +302,14 @@ def _publish_project(
                     retain_failed=context.store is not None,
                 ) as stage:
                     draft = emit(stage, key, reporter)
-                    report = draft.report
-                    metadata.update(draft.metadata)
-                    from fly_ruler_core.artifacts.codec import _project_description
-
-                    metadata.pop("prune_unused")
-                    metadata.pop("project_request")
-                    _project_description(program, metadata)
+                    description = draft.description
+                    _validate_project(program, description, key)
+                    metadata = {
+                        **metadata,
+                        **_project_metadata(
+                            description, program_key=program.program_key
+                        ),
+                    }
                     files = _write_model(
                         program,
                         stage,
@@ -337,8 +337,14 @@ def _publish_project(
                 )
     if artifact.cache_hit:
         reporter.event("project", "cache_hit", message=str(cache_path))
+    if description is None:
+        from fly_ruler_core.artifacts.codec import _read_project
+
+        restored = _read_project(artifact)
+        description = restored.description
+        program = restored.program
     _copy_closed(artifact, destination, overwrite=overwrite)
     delivered = store.open(
         destination, expected_kind="source-project", cache_hit=artifact.cache_hit
     )
-    return delivered, report or reporter.finish()
+    return SourceProject(program, description, delivered, reporter.finish())

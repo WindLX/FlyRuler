@@ -80,7 +80,7 @@ Rust `infer_call_meta` 校验定义非空、合法静态形状、输入数量、
 
 `CompiledPlan::operator_calls` 使用连续与约束执行切片，在 `prune_unused=True` 时只收集保留根；关闭裁切则覆盖完整计划。Jacobian 查询的展开表达式单独带导数阶数 `1`，因此原始输出和导数查询可以对同一算子提出不同能力要求。资源与表达式程序仍沿用已有分析路径。
 
-Python `_requirements` 解析目标实现，形成不可变 `_CallRequirement`：定义、规范属性、模型路径、导数阶数、backend、revision 和所需能力共同组成绑定快照。绑定、缓存和恢复消费类型化快照；仅在生成源码、manifest 和内容键处编码，读取由 `_restore_requirements` 统一解码，不在每次校验和工厂调用中重复拼装嵌套字典。求值要求 `value`；JAX 模型要求 `jit`；系统 Jacobian 在 JAX、CasADi 分别要求 `jvp`、`symbolic_ad`，并检查最高阶数。NumPy 不支持系统 Jacobian。Native 与工程导出在 C 生成前另外要求 CasADi 的 `codegen`。
+生成器交付有序的 `operators.OperatorRequirement`：每项固定数学定义、静态实参、模型路径、导数阶数、后端、实现修订和所需能力。提供者支持的全部能力和最高导数阶数参与生成缓存身份；目标只携带执行实际需要的能力。求值要求 `value`；JAX 模型要求 `jit`；系统 Jacobian 在 JAX、CasADi 分别要求 `jvp`、`symbolic_ad`，并检查最高阶数。NumPy 不支持系统 Jacobian。Native 与工程导出在 C 生成前另外要求 CasADi 的 `codegen`。
 
 NumPy、JAX lowering 与 CasADi lowering 都将节点变成对 `_CALLS[key]` 的函数调用。key 是调用描述的规范 JSON，不引入另一个哈希门禁。`_bind_calls` 按不同描述绑定一次工厂，生成的函数保留后端原生微分规则：
 
@@ -110,7 +110,7 @@ JVP 对方向必须线性。切换点没有唯一经典 Jacobian 时，提供者
 
 System 内容键包含数学定义、调用属性和输入表达式；plan 身份叠加 Rust 编译器指纹。模型程序身份只描述数学事实；目标身份按裁切策略实际保留的调用加入后端修订、能力、最高阶数和 `operators` 提供者指纹，继续传播到 native 与工程项目；无关提供者与已裁切调用不参与当前目标身份。
 
-生成模块保留 `_OPERATOR_REQUIREMENTS`。描述将两类需求分开：`requirements.generation.operators` 保存计划算子调用，用于模型再次生成目标；`requirements.runtime.operators` 只保存 Python 源码恢复需要绑定的提供者要求。每项包含调用路径、definition、attributes、derivative_order、backend、revision 与能力。`TargetProgram.artifact` 的保存声明保留生成时快照；保存旧目标只复制验证后的闭包，不从当前注册表重解释其修订。
+生成模块通过 `_CALLS` 调用绑定函数，不另存一份要求。`runtime.bind` 和 CasADi 图导出直接使用 `target.description.operator_requirements`。描述将两类需求分开：`requirements.generation.operators` 保存计划算子调用，用于模型再次生成目标；`requirements.runtime.operators` 只保存 Python 源码恢复需要绑定的提供者要求。每项包含调用路径、definition、attributes、derivative_order、backend、revision 与能力。目标清单保存生成时的调用快照；保存旧目标只复制验证后的闭包，不从当前注册表重解释其修订。
 
 Python 模块恢复核对保存需求并绑定匹配工厂；缺定义、能力、版本或修订时，`OperatorError` 给出算子 ID、路径与缺失项。完全降低的 CasADi/native 目标恢复已有函数图或二进制，不要求历史提供者注册；C++/PX4 工程的运行算子要求同样为空。模型再次编译和导出中重建表达式的分支按独立生成需求检查。已有 CasADi TargetProgram 的活资源为空且所有 literal 载荷元素数为零时，导出直接复用保存图与需求快照，不要求原提供者；资源绑定需要重新 lowering 时，仍核对匹配提供者与 codegen 能力。native TargetProgram 不属于这条图复用路径。目标环境另存于 `requirements.runtime.environment`，实际目标配置保留在描述的 `target`。
 

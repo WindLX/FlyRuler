@@ -46,6 +46,6 @@ def export(source: ModelProgram | TargetProgram[object], *, target: CppTarget | 
 | <code>FileExistsError</code> | 输出目录非空且不允许覆盖。 |
 | <code>FileNotFoundError</code> | 只读缓存缺少必要阶段。 |
 | <code>RuntimeError</code> | 工程lowering或生成失败。 |
-| <code>ValueError</code> | 复用的目标函数图与模型的effects布局身份不一致。 |
+| <code>ValueError</code> | 工程契约与模型不一致，或重新生成表达式所需的算子实现不匹配。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:40`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/projects.py:42`

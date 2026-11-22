@@ -44,8 +44,7 @@ def emit(program: ModelProgram, stage: Path, *, options: CompileOptions) -> Arti
 
 | 类型 | 说明 |
 | --- | --- |
-| <code>ArtifactDraft</code> | 文件角色、生成元数据和可选诊断组成的草稿。metadata.execution |
-| <code>ArtifactDraft</code> | 关联 program_key，包含五类实际入口的可用性、参数、形状和时间语义。 |
+| <code>ArtifactDraft</code> | 文件角色、五类实际入口的调用契约、算子要求、Block 决策和可选诊断。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/codegen/protocols.py:20`
 

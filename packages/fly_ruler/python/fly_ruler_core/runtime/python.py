@@ -8,7 +8,6 @@ from typing import cast
 from fly_ruler_core.artifacts.target import TargetProgram
 from fly_ruler_core.artifacts.types import ArtifactFile
 from fly_ruler_core.operators._binding import _bind_calls
-from fly_ruler_core.operators._requirements import _restore_requirements
 
 from .bound import BoundProgram
 from .functions import (
@@ -34,9 +33,7 @@ def _bind_source[ArrayT](target: TargetProgram[object]) -> BoundProgram[ArrayT]:
         compile(source, str(target.artifact.file(ArtifactFile.BACKEND_SOURCE)), "exec"),
         namespace,
     )
-    namespace["_CALLS"] = _bind_calls(
-        _restore_requirements(namespace.get("_OPERATOR_REQUIREMENTS", ()))
-    )
+    namespace["_CALLS"] = _bind_calls(target.description.operator_requirements)
     continuous = namespace.get("continuous_fn")
     if continuous is None:
         raise ValueError("Generated Python module has no continuous_fn")

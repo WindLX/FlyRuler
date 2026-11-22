@@ -6,16 +6,19 @@ import hashlib
 import importlib.metadata
 import platform
 import sysconfig
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from fly_ruler_core import _core
 from fly_ruler_core.artifacts.manifest import _SCHEMA_VERSION
 from fly_ruler_core.artifacts.store import _ArtifactStore
+from fly_ruler_core.artifacts.target import NativeAbi, NativeOptions, TargetKind
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.declaration import ModelDeclaration
 from fly_ruler_core.model.program import ModelProgram
-from fly_ruler_core.operators._requirements import _CallRequirement, _requirements
+from fly_ruler_core.operators._requirements import _operator_inputs
 
 if TYPE_CHECKING:
     from ._cmake import _NativeConfiguration
@@ -47,59 +50,85 @@ def _plan_identity(
     return key, canonical_ir
 
 
+@dataclass(frozen=True)
+class _TargetInputs:
+    """缓存身份的计算输入；只有有效设置属于交付给绑定方的契约。"""
+
+    kind: TargetKind
+    backend: str
+    options: Mapping[str, str]
+    native: NativeOptions | None
+    abi: NativeAbi | None
+    history: Mapping[str, object]
+    operator_fingerprint: list[dict[str, object]]
+    fingerprints: tuple[Path, ...]
+
+    def platform_metadata(self) -> dict[str, object]:
+        """投影有效设置与 ABI，使用既定的磁盘字段。"""
+        data: dict[str, object] = {
+            "target": self.kind.value,
+            "backend": self.backend,
+            "backend_options": dict(self.options),
+        }
+        if self.native is not None and self.abi is not None:
+            data.update(
+                target_config=asdict(self.native),
+                batch_size=self.native.batch_size,
+                denormal_mode=self.native.denormal_mode,
+                **asdict(self.abi),
+            )
+        return data
+
+
 def _target_inputs(
     program: ModelProgram,
     target: object,
     options: CompileOptions,
     configuration: _NativeConfiguration | None,
-) -> tuple[dict[str, object], tuple[_CallRequirement, ...], tuple[Path, ...]]:
+) -> _TargetInputs:
     """解析本次生成身份，不装载数值执行适配器。"""
-
     from fly_ruler_core import targets
 
-    metadata: dict[str, object]
+    native = None
+    abi = None
+    history: dict[str, object] = {}
+    backend_options: Mapping[str, str] = {}
     if isinstance(target, targets.NativeTarget | targets.NativeBatchTarget):
         batch = (
             target.batch_size if isinstance(target, targets.NativeBatchTarget) else None
         )
         assert configuration is not None
-        metadata = {
-            "backend": "numpy",
-            "backend_options": {},
-            "target": "native_batch" if batch is not None else "native",
-            "target_config": {
-                "batch_size": batch,
-                "num_threads": target.num_threads
-                if isinstance(target, targets.NativeBatchTarget)
-                else None,
-                "build_type": target.build_type,
-                "resource_mode": target.resource_mode,
-                "denormal_mode": target.denormal_mode,
-            },
-            "batch_size": batch,
-            "denormal_mode": target.denormal_mode,
-            "toolchain": configuration.metadata,
-            "platform": platform.system(),
-            "machine": platform.machine(),
-            "python_abi": sysconfig.get_config_var("SOABI"),
-            "pybind11_version": importlib.metadata.version("pybind11"),
-        }
+        kind = TargetKind.NATIVE_BATCH if batch is not None else TargetKind.NATIVE
+        backend = "numpy"
+        native = NativeOptions(
+            batch,
+            target.num_threads
+            if isinstance(target, targets.NativeBatchTarget)
+            else None,
+            target.build_type,
+            target.resource_mode,
+            target.denormal_mode,
+        )
+        abi = NativeAbi(
+            platform.system(), platform.machine(), sysconfig.get_config_var("SOABI")
+        )
+        history.update(
+            toolchain=configuration.metadata,
+            pybind11_version=importlib.metadata.version("pybind11"),
+        )
         generation_backend = "casadi"
     elif isinstance(target, targets.PythonTarget):
-        metadata = {
-            "backend": target.backend.name,
-            "backend_options": dict(target.backend.options),
-            "target": "python",
-        }
-        generation_backend = target.backend.name
+        kind = TargetKind.PYTHON
+        backend = generation_backend = target.backend.name
+        backend_options = target.backend.options
     elif target in (targets.numpy, targets.jax, targets.casadi):
-        metadata = {"backend": target.name, "backend_options": {}, "target": "python"}
-        generation_backend = target.name
+        kind = TargetKind.PYTHON
+        backend = generation_backend = target.name
     else:
         raise TypeError(f"Unsupported compiler target: {target!r}")
     if generation_backend == "casadi":
-        metadata["casadi_version"] = importlib.metadata.version("casadi")
-    requirements = _requirements(
+        history["casadi_version"] = importlib.metadata.version("casadi")
+    _, operator_fingerprint = _operator_inputs(
         program.plan._operator_calls_json(prune_unused=options.prune_unused),
         generation_backend,
     )
@@ -135,4 +164,13 @@ def _target_inputs(
         Path(__file__).with_name("_native.py"),
         Path(__file__).with_name("_cmake.py"),
     )
-    return metadata, requirements, fingerprints
+    return _TargetInputs(
+        kind,
+        backend,
+        backend_options,
+        native,
+        abi,
+        history,
+        operator_fingerprint,
+        fingerprints,
+    )

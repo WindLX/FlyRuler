@@ -672,7 +672,7 @@ def test_saved_execution_contract_drives_real_calls(tmp_path: Path, kind: str) -
         assert restored.description.block_modes
 
 
-@pytest.mark.parametrize("damage", ["contract", "layout", "execution_version"])
+@pytest.mark.parametrize("damage", ["contract", "rank", "layout", "execution_version"])
 def test_target_contract_damage_rejected_without_losing_model(
     tmp_path: Path,
     damage: str,
@@ -690,10 +690,10 @@ def test_target_contract_damage_rejected_without_losing_model(
     shutil.rmtree(tmp_path / "cache")
     manifest_path = saved / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
-    if damage == "contract":
+    if damage in ("contract", "rank"):
         manifest["metadata"]["execution"]["entries"]["discrete"]["arguments"][1][
             "shape"
-        ] = [99]
+        ] = [99] if damage == "contract" else [1, 1]
     elif damage == "execution_version":
         manifest["metadata"]["execution"]["version"] = 999
     elif damage == "layout":

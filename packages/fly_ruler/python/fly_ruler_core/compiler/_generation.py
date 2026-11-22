@@ -3,18 +3,26 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from fly_ruler_core.artifacts._contracts import _validate_target
 from fly_ruler_core.artifacts._publication import (
     _model_metadata,
     _staged_output,
     _write_model,
 )
+from fly_ruler_core.artifacts.codec import _target_description
+from fly_ruler_core.artifacts.optimization import OptimizationReport
 from fly_ruler_core.artifacts.store import _ArtifactStore
-from fly_ruler_core.artifacts.target import _TARGET_PROGRAM_VERSION
+from fly_ruler_core.artifacts.target import (
+    _TARGET_PROGRAM_VERSION,
+    TargetDescription,
+    _entry_contracts,
+    _target_metadata,
+)
 from fly_ruler_core.artifacts.types import Artifact, ArtifactDraft, ArtifactFile
 from fly_ruler_core.codegen.options import CompileOptions
 from fly_ruler_core.model.program import ModelProgram
@@ -23,7 +31,7 @@ from fly_ruler_core.operation import (
     OperationContext,
     _CompilationReporter,
 )
-from fly_ruler_core.operators._requirements import _fingerprint, _validate_requirements
+from fly_ruler_core.operators._requirements import _validate_requirements
 from fly_ruler_core.targets import NativeBatchTarget, NativeTarget, PythonTarget
 
 from ._cmake import _NativeConfiguration, _resolve_native_configuration
@@ -152,29 +160,25 @@ def _emit_native(
         if analysis.casadi is None
         else analysis.casadi.finish([q.block_path for q in analysis.jacobian_plans])
     )
-    from fly_ruler_core.artifacts.target import _execution_metadata
-
     return ArtifactDraft(
         files,
-        {
-            "execution": _execution_metadata(
-                program,
-                backend="numpy",
-                batch_size=target.batch_size
-                if isinstance(target, NativeBatchTarget)
-                else None,
-                observe_available=graph.observe is not None,
-            ),
-            "native_build": {
-                "configure_args": list(configuration.args),
-                "owned_args": list(configuration.owned_args),
-                "build_type": target.build_type,
-                "effective": cache,
-            },
-            "module_name": module_name,
-            "operators": [item.metadata() for item in analysis.operator_requirements],
-            "block_decisions": [d._metadata() for d in decisions],
+        _entry_contracts(
+            program,
+            backend="numpy",
+            batch_size=target.batch_size
+            if isinstance(target, NativeBatchTarget)
+            else None,
+            observe_available=graph.observe is not None,
+        ),
+        analysis.operator_requirements,
+        decisions,
+        native_build={
+            "configure_args": list(configuration.args),
+            "owned_args": list(configuration.owned_args),
+            "build_type": target.build_type,
+            "effective": cache,
         },
+        module_name=module_name,
     )
 
 
@@ -186,7 +190,7 @@ def _publish_target(
         [Path, str, _CompilationReporter, _NativeConfiguration | None], ArtifactDraft
     ],
     context: OperationContext,
-) -> tuple[Artifact, CompilationReport | None]:
+) -> tuple[Artifact, TargetDescription, CompilationReport | None]:
     """发布一个闭合目标，仅在缓存未命中时调用发射函数。"""
 
     owner: TemporaryDirectory[str] | None = None
@@ -203,29 +207,28 @@ def _publish_target(
         else None
     )
     probe_seconds = perf_counter() - started_at
-    metadata, requirements, fingerprints = _target_inputs(
-        program, target, options, configuration
-    )
-    metadata["target_program_version"] = _TARGET_PROGRAM_VERSION
+    inputs = _target_inputs(program, target, options, configuration)
+    provenance = {**inputs.history, "casadi_options": options.casadi._metadata()}
+    model_metadata = _model_metadata(program)
+    header = {
+        **model_metadata,
+        **inputs.platform_metadata(),
+        "target_program_version": _TARGET_PROGRAM_VERSION,
+    }
     key = store.content_key(
         {
-            **_model_metadata(program),
-            **metadata,
+            **header,
+            **provenance,
             "prune_unused": options.prune_unused,
-            "casadi_options": options.casadi._metadata(),
-            "operators": _fingerprint(requirements),
+            "operators": inputs.operator_fingerprint,
         },
-        fingerprints,
+        inputs.fingerprints,
     )
     destination = store.locate(program.name, "target-program", key)
     reporter = _CompilationReporter(
         "compile",
         program.name,
-        str(
-            metadata["backend"]
-            if metadata["target"] == "python"
-            else metadata["target"]
-        ),
+        inputs.backend if inputs.kind.value == "python" else inputs.kind.value,
         context.verbosity,
         context.color,
     )
@@ -249,13 +252,21 @@ def _publish_target(
 
     cached = _cache_entry(store, destination, "target-program", context, reporter)
     if cached is not None:
-        return cached, cached_report()
+        return (
+            cached,
+            _target_description(cached.metadata, key=key, program=program),
+            cached_report(),
+        )
     if context.cache == "readonly":
         raise FileNotFoundError(f"FlyRuler readonly target cache miss: {destination}")
     with store.lock(destination.parent / f".{key}.lock"):
         cached = _cache_entry(store, destination, "target-program", context, reporter)
         if cached is not None:
-            return cached, cached_report()
+            return (
+                cached,
+                _target_description(cached.metadata, key=key, program=program),
+                cached_report(),
+            )
         with _staged_output(
             destination,
             overwrite=True,
@@ -274,21 +285,31 @@ def _publish_target(
             draft = emit(stage, key, reporter, configuration)
             reporter.event("program", "completed")
             reporter.event("artifact", "started")
-            metadata.update(draft.metadata)
-            from fly_ruler_core.artifacts.optimization import OptimizationReport
-
-            metadata["optimization"] = asdict(
-                OptimizationReport._from_analysis(
+            description = TargetDescription(
+                kind=inputs.kind,
+                backend=inputs.backend,
+                key=key,
+                optimization=OptimizationReport._from_analysis(
                     program.analysis, enabled=options.prune_unused
+                ),
+                batch_size=inputs.native.batch_size if inputs.native else None,
+                backend_options=inputs.options,
+                native_options=inputs.native,
+                abi=inputs.abi,
+                entries=draft.entries,
+                block_decisions=draft.block_decisions,
+                operator_requirements=draft.operator_requirements,
+            )
+            _validate_target(program, description)
+            metadata = {
+                **model_metadata,
+                **provenance,
+                **_target_metadata(description, program_key=program.program_key),
+            }
+            if draft.native_build is not None:
+                metadata.update(
+                    native_build=dict(draft.native_build), module_name=draft.module_name
                 )
-            )
-            metadata.update(_model_metadata(program))
-            metadata.update(
-                casadi_options=options.casadi._metadata(),
-            )
-            from fly_ruler_core.artifacts.codec import _target_description
-
-            _target_description(metadata, key=key, program=program)
             files = _write_model(program, stage, target=metadata)
             repeated = files.keys() & draft.files.keys()
             if repeated:
@@ -310,7 +331,11 @@ def _publish_target(
     reporter.event("artifact", "completed", message=str(destination))
     if draft.report is not None:
         reporter.events.extend(e for e in draft.report.events if e.stage != "total")
-    return replace(artifact, _owner=owner), reporter.finish(details={"cache": "miss"})
+    return (
+        replace(artifact, _owner=owner),
+        description,
+        reporter.finish(details={"cache": "miss"}),
+    )
 
 
 def _cache_entry(

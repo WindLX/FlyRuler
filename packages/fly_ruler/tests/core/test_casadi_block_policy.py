@@ -16,7 +16,6 @@ from fly_ruler_core.codegen import options as casadi_options
 from fly_ruler_core.codegen.casadi.blocks import _initialize_block_functions
 from fly_ruler_core.model.assets import _PAYLOADS
 from fly_ruler_core.operators._binding import _bind_calls
-from fly_ruler_core.operators._requirements import _restore_requirements
 
 
 def _system(size=1, *, matrix=False, duplicate=False, prune=False):
@@ -79,7 +78,7 @@ def _kernels(model):
         namespace,
     )
     namespace["_CALLS"] = _bind_calls(
-        _restore_requirements(namespace["_OPERATOR_REQUIREMENTS"])
+        model.target_program.description.operator_requirements
     )
     return _initialize_block_functions(namespace)
 
