@@ -265,12 +265,17 @@ def test_description_initial_values_match_runtime_buffers(tmp_path: Path) -> Non
     )
 
 
-def test_description_preserves_nonfinite_external_defaults(tmp_path: Path) -> None:
-    """The saved numeric array must survive inspection rather than becoming null."""
-
+@pytest.mark.parametrize("threshold", [0, 1024])
+def test_nonfinite_defaults_survive_preparation_and_numpy_binding(
+    tmp_path: Path, threshold: int
+) -> None:
     @fr.block
     def Bounds() -> None:
-        limits = fr.param("limits", default=[-np.inf, np.inf])
+        limits = fr.param("limits", default=[-np.inf, np.nan, 0.5, np.inf])
+        x = fr.state("x", 1, default=np.inf)
+        xd = fr.dstate("xd", 1, default=[-np.inf])
+        fr.dynamics({x: 0.0})
+        fr.next_step({xd: xd})
         fr.output("limits_y", limits)
 
     @fr.system
@@ -278,14 +283,25 @@ def test_description_preserves_nonfinite_external_defaults(tmp_path: Path) -> No
         bounds = Bounds("bounds")
         fr.export(y=bounds.limits_y)
 
-    with fr.build_options(fr.BuildOptions(externalize_threshold=0)):
+    with fr.build_options(fr.BuildOptions(externalize_threshold=threshold)):
         program = fr.compiler.prepare(System.build("Bounds"))
-    saved = fr.artifacts.save(program, output_dir=tmp_path / "bounds")
+    expected = [-np.inf, np.nan, 0.5, np.inf]
+    np.testing.assert_array_equal(program.initialization.vector("p"), expected)
+    target = fr.compiler.compile(program, target=fr.targets.numpy)
+    saved = fr.artifacts.save(target, output_dir=tmp_path / "bounds")
     description = fr.artifacts.open(saved).describe()
-    np.testing.assert_array_equal(description.initial_values["p"], [-np.inf, np.inf])
+    np.testing.assert_array_equal(description.initial_values["p"], expected)
     np.testing.assert_array_equal(
-        description.defaults["p"]["Root.bounds::limits"], [-np.inf, np.inf]
+        description.defaults["p"]["Root.bounds::limits"], expected
     )
+
+    model = fr.runtime.bind(saved)
+    x, xd, p = model.x.build(), model.xd.build(), model.p.default()
+    np.testing.assert_array_equal(x, [np.inf])
+    np.testing.assert_array_equal(xd, [-np.inf])
+    np.testing.assert_array_equal(p, expected)
+    result = model.continuous_fn(0.0, x, xd, model.u.build(), p)
+    np.testing.assert_array_equal(result.y, expected)
 
 
 @pytest.mark.parametrize("kind", ["cpp", "px4"])

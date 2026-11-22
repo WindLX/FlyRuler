@@ -53,11 +53,16 @@ class _PayloadCollector(_PayloadValues):
             candidate = np.asarray(value)
         except (TypeError, ValueError):
             return value
-        if candidate.ndim == 0 or candidate.dtype.kind not in {"b", "i", "u", "f", "c"}:
+        if candidate.dtype.kind not in {"b", "i", "u", "f", "c"}:
             return value
         limit = self._externalize_threshold if threshold is None else threshold
+        external = candidate.ndim > 0 and candidate.size > limit
+        # JSON 无法区分 NaN 和正负无穷；即使是标量默认值也要保留原始浮点数。
+        if not external and role == "default" and candidate.dtype.kind == "f":
+            external = not np.isfinite(candidate).all()
+        if candidate.ndim == 0 and not external:
+            return value
         array = np.array(candidate, copy=True, order="C")
-        external = array.size > limit
         ref = _encode_array(array, kind=kind, path=path, role=role, external=external)
         if external:
             array.setflags(write=False)

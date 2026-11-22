@@ -19,7 +19,8 @@ class BuildOptions:
         max_expression_nodes: 单个表达式根可达的去重节点上限。
         max_expression_depth: 表达式依赖深度上限，包含透明信号包装。
         max_total_nodes: 整次声明累计创建的节点上限，含丢弃的临时节点。
-        externalize_threshold: 单个物理数组的内联元素上限；严格超过才外置。
+        externalize_threshold: 单个物理数组的内联元素上限；超过即外置。
+            含 NaN 或正负无穷的状态、离散状态和参数默认值始终外置，包括标量。
             0 表示声明内所有非空数组外置；作用域外常量仍自包含内联。
     """
 

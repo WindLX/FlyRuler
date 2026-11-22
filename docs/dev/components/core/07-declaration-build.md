@@ -46,7 +46,7 @@ Rust 的 `CURRENT_BUILDER` 是线程局部槽位。`begin_system` 设置它，`e
 - 根名称来自 `SystemDefinition.build(instance_name, ...)`；块/子系统名在其父作用域唯一，完整 path 随实例层级固定。
 - Block/Subsystem handle 暴露声明时生成的信号；表达式信号可能没有物理 path，只有被引用或落入连接/输出时才会 materialize 成实际依赖。
 - 配置期 Python 分支决定结构；运行参数要显式声明为 `param`/`input` 才进入 runtime 向量。
-- 默认值与资源载荷可在 Python 侧外置，SystemIR 只保存引用元数据；Rust 负责结构和编译元数据。
+- 声明收集器按元素数决定数组是否外置。状态、离散状态和参数的默认值只要含有非有限浮点数，就在进入 Rust 前作为数值资产保存，SystemIR 只记录引用。这样 JSON 计划不编码 NaN 或正负无穷，模型初始化与生成模块读取的是同一份数值。
 - Builder 发生声明错误或回调异常后不可作为正常完成的模型编译，避免把残缺 IR 当成有效输入。
 
 ## 贯穿例子：一阶 plant 与父级接口

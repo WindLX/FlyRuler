@@ -54,7 +54,7 @@ class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: in
 | <code>max_expression_nodes</code> | <code>int</code> | <code>1000000</code> | 单个表达式根可达的去重节点上限。 |
 | <code>max_expression_depth</code> | <code>int</code> | <code>512</code> | 表达式依赖深度上限，包含透明信号包装。 |
 | <code>max_total_nodes</code> | <code>int</code> | <code>20000000</code> | 整次声明累计创建的节点上限，含丢弃的临时节点。 |
-| <code>externalize_threshold</code> | <code>int</code> | <code>1024</code> | 单个物理数组的内联元素上限；严格超过才外置。 0 表示声明内所有非空数组外置；作用域外常量仍自包含内联。 |
+| <code>externalize_threshold</code> | <code>int</code> | <code>1024</code> | 单个物理数组的内联元素上限；超过即外置。 含 NaN 或正负无穷的状态、离散状态和参数默认值始终外置，包括标量。 0 表示声明内所有非空数组外置；作用域外常量仍自包含内联。 |
 
 <a id="buildoptions-max_expression_nodes"></a>
 
@@ -66,7 +66,7 @@ max_expression_nodes: int = 1000000
 
 单个已登记表达式根的去重节点上限。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:26`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:27`
 
 <a id="buildoptions-max_expression_depth"></a>
 
@@ -78,7 +78,7 @@ max_expression_depth: int = 512
 
 依赖深度上限，不是 Python 调用栈深度。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:29`
 
 <a id="buildoptions-max_total_nodes"></a>
 
@@ -90,7 +90,7 @@ max_total_nodes: int = 20000000
 
 整次构建预算，不因进入 Block 或 Subsystem 重置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:31`
 
 <a id="buildoptions-externalize_threshold"></a>
 
@@ -102,7 +102,7 @@ externalize_threshold: int = 1024
 
 单个物理数组的内联元素上限，不是内存字节数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:32`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:33`
 
 <a id="buildoptions-__init__"></a>
 
@@ -151,7 +151,7 @@ def build_options(options: BuildOptions) -> Generator[None]
 | <code>TypeError</code>    | options 不是 BuildOptions。                      |
 | <code>RuntimeError</code> | 在活动声明回调中试图切换选项；本接口不覆盖子树。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:57`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:58`
 
 <a id="buildbudgeterror"></a>
 
