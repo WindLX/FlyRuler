@@ -18,7 +18,7 @@
 | 确认当前打开的是哪份产物 | 查看启动日志中的实际选择路径 |
 | 让脚本读取系统描述 | `GET /api/system` 返回完整 `SystemData` |
 | 在源码里调前端 | `just dev-server` 与 `just dev-web` |
-| 对照数据格式 | `packages/fly_ruler/graph/test_data/test_system.json` |
+| 对照数据格式 | `packages/fly_ruler/graph/test_data/artifact/system/test_system.json` |
 
 要查看指定模型，传入保存的模型程序、目标程序、源码工程目录或它的 `manifest.json`。要查看最近一次构建，传入上层目录；Graph 按清单修改时间从新到旧选择 core 能打开的第一份索引。执行文件即使缺失，只要拓扑完好就能显示。
 
@@ -237,7 +237,7 @@ fr-graph serve --artifact build/flyruler-demo --port 18001
 
 ## 示例
 
-- `packages/fly_ruler/graph/test_data/artifact/` 与 `packages/fly_ruler/graph/test_data/test_system.json`：可直接启动的样例产物
+- `packages/fly_ruler/graph/test_data/artifact/` 与 `packages/fly_ruler/graph/test_data/artifact/system/test_system.json`：可直接启动的样例产物
 - `packages/fly_ruler/graph/README.md`：命令、产物约定与数据格式
 - [混合系统实作](/examples/hybrid-system)：编译一次记录并与 Graph、Plot 对照
 

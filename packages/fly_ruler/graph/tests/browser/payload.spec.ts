@@ -4,7 +4,10 @@ import type { SystemData } from '../../src/types'
 
 test('inspector displays inline defaults as values and expands large arrays', async ({ page }) => {
   const system: SystemData = JSON.parse(
-    readFileSync(new URL('../../test_data/test_system.json', import.meta.url), 'utf8'),
+    readFileSync(
+      new URL('../../test_data/artifact/system/test_system.json', import.meta.url),
+      'utf8',
+    ),
   )
   const plant = system.blocks['Root.plant']!
   const ref = (values: unknown) => ({

@@ -58,7 +58,10 @@ const detailedDescription = [
 
 function describedSystem(): SystemData {
   const system: SystemData = JSON.parse(
-    readFileSync(new URL('../../test_data/test_system.json', import.meta.url), 'utf8'),
+    readFileSync(
+      new URL('../../test_data/artifact/system/test_system.json', import.meta.url),
+      'utf8',
+    ),
   )
   system.description = detailedDescription
   const plant = system.blocks['Root.plant']!
