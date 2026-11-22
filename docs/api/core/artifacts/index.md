@@ -191,7 +191,7 @@ manifest_path: Path
 | ----------------- | ---------------------------------------------- |
 | <code>Path</code> | artifact 目录下的 <code>manifest.json</code>。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:127`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:128`
 
 <a id="artifact-file"></a>
 
@@ -221,7 +221,7 @@ def file(role: ArtifactFile) -> Path
 | --------------------- | -------------------------- |
 | <code>KeyError</code> | 依赖图中不存在该文件角色。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:135`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:136`
 
 <a id="artifact-dependency"></a>
 
@@ -256,7 +256,7 @@ def dependency(kind: str) -> Artifact
 >
 > 清单里的依赖名描述边（例如 `backend`），而 `Artifact.kind` 描述节点。按节点种类查询，使中间 artifact 新增不同名的边时公开查询保持稳定。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:154`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:155`
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/types.py:79`
 

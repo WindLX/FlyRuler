@@ -22,7 +22,7 @@ from .project import (
     ProjectDescription,
     SourceProject,
 )
-from .reader import ArtifactReader
+from .reader import ArtifactReader, _read_json_object
 from .target import (
     _EXECUTION_CONTRACT_VERSION,
     _TARGET_PROGRAM_VERSION,
@@ -31,19 +31,24 @@ from .target import (
     TargetKind,
     TargetProgram,
 )
-from .types import Artifact
+from .types import Artifact, ArtifactFile
 
 
-def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
+def _read_program(value: str | Path | ArtifactReader | Artifact) -> ModelProgram:
     """从受支持闭包解码模型计划、布局与准备资源，核对完整模型身份而不重新准备。"""
-    reader = value if isinstance(value, ArtifactReader) else ArtifactReader(Path(value))
+    reader = (
+        value
+        if isinstance(value, ArtifactReader | Artifact)
+        else ArtifactReader(Path(value))
+    )
     if reader.kind not in (
         "model-program",
         "target-program",
         "source-project",
     ):
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
-    if reader.metadata.get("model_program_version") != _MODEL_PROGRAM_VERSION:
+    metadata = reader.metadata
+    if metadata.get("model_program_version") != _MODEL_PROGRAM_VERSION:
         raise ValueError(
             "ModelProgram requires format version 5; regenerate this artifact"
         )
@@ -52,23 +57,27 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
     resources = PreparedResources(
         cast(
             dict[str, dict[str, object]],
-            json.loads(reader.file("prepared_resources").read_text()),
+            json.loads(reader.file(ArtifactFile.PREPARED_RESOURCES).read_text()),
         )
     )
-    program_key = reader.metadata.get("program_key")
+    program_key = metadata.get("program_key")
     if not isinstance(program_key, str) or not program_key:
         raise ValueError("ModelProgram has no complete program_key")
-    plan_bytes = reader.file("compiled_plan").read_bytes()
+    plan_bytes = reader.file(ArtifactFile.COMPILED_PLAN).read_bytes()
     from fly_ruler_core.model.assets import SourceAssets
 
     from ._assets import _read_assets
 
+    has_assets = (
+        ArtifactFile.ASSETS in reader.files
+        if isinstance(reader, Artifact)
+        else reader.has_file(ArtifactFile.ASSETS)
+    )
     assets = (
-        _read_assets(reader.file("assets"))
-        if reader.has_file("assets")
+        _read_assets(reader.file(ArtifactFile.ASSETS))
+        if has_assets
         else SourceAssets({})
     )
-    metadata = reader.metadata
     settings = _SETTINGS_ADAPTER.validate_json(
         json.dumps(metadata.get("settings")), strict=True
     )
@@ -79,7 +88,7 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         plan_bytes=plan_bytes,
         plan_key=plan_key,
         settings=settings,
-        system_ir=reader.topology(),
+        system_ir=_read_json_object(reader.file(ArtifactFile.SYSTEM_IR), "system_ir"),
         assets=assets,
         resources=resources,
     )
@@ -89,7 +98,7 @@ def _read_program(value: str | Path | ArtifactReader) -> ModelProgram:
         raise ValueError(
             "ModelProgram identity does not match its settings, layout or resources"
         )
-    layout = json.loads(reader.file("layout").read_text())
+    layout = json.loads(reader.file(ArtifactFile.LAYOUT).read_text())
     if layout != json.loads(json.dumps(_model_layout(program))):
         raise ValueError("Saved layout does not match the model program")
     return program
@@ -100,18 +109,14 @@ def _read_target(value: str | Path | ArtifactReader) -> TargetProgram:
     reader = value if isinstance(value, ArtifactReader) else ArtifactReader(Path(value))
     if reader.kind != "target-program":
         raise ValueError(f"read_target requires target-program, got {reader.kind}")
-    from .store import _ArtifactStore
-
-    artifact = _ArtifactStore(reader.path.parent).open(
-        reader.path, expected_kind="target-program"
-    )
+    artifact = reader._index.verify()
     metadata = artifact.metadata
     if metadata.get("target_program_version") != _TARGET_PROGRAM_VERSION:
         raise ValueError(
             "Unsupported TargetProgram format; read the model with "
             "artifacts.read_program() and regenerate with compiler.compile()"
         )
-    program = _read_program(reader)
+    program = _read_program(artifact)
     _validate_effects_layout(program, metadata)
     return TargetProgram(
         program,
@@ -137,7 +142,7 @@ def _read_project(value: str | Path | Artifact) -> SourceProject:
         raise ValueError("Unsupported SourceProject format; regenerate this project")
     if artifact.dependencies:
         raise ValueError("SourceProject must own its model and source files locally")
-    program = _read_program(artifact.path)
+    program = _read_program(artifact)
     _validate_effects_layout(program, artifact.metadata)
     description = _project_description(program, artifact.metadata)
     expected = CppInterface._for_project(

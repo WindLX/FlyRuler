@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import shutil
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
@@ -11,7 +9,6 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from subprocess import SubprocessError
 from tempfile import mkdtemp
-from typing import cast
 
 from fly_ruler_core._filesystem import _copy_file, _filesystem_path, _normalized_path
 from fly_ruler_core.model.program import ModelProgram
@@ -23,6 +20,7 @@ from .description import (
     _effects_layout,
     _model_layout,
 )
+from .manifest import _FileEntry, _ProjectInventory
 from .project import SourceProject
 from .store import _ArtifactStore
 from .target import TargetProgram
@@ -89,13 +87,7 @@ def _copy_closed(
         store = _ArtifactStore(stage)
         files: dict[ArtifactFile, Path] = {}
         if artifact.kind == "source-project":
-            inventory = artifact.file(ArtifactFile.PROJECT_INVENTORY)
-            raw = cast(
-                dict[str, list[dict[str, object]]],
-                json.loads(inventory.read_text(encoding="utf-8")),
-            )
-            for record in raw["files"]:
-                relative = Path(cast(str, record["path"]))
+            for relative in artifact._project_files:
                 path = stage / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 _copy_file(artifact.path / relative, path, stage="save_project_closure")
@@ -203,14 +195,12 @@ def _write_model(
 def _write_inventory(directory: Path) -> Path:
     """登记完整交付目录，包括可搬迁的模型源文件。"""
     path = directory / ".flyruler" / "project_inventory.json"
-    records = [
-        {
-            "path": file.relative_to(directory).as_posix(),
-            "size": file.stat().st_size,
-            "checksum": hashlib.sha256(file.read_bytes()).hexdigest(),
-        }
-        for file in sorted(directory.rglob("*"))
-        if file.is_file() and file != path and file != directory / "manifest.json"
-    ]
-    _ArtifactStore(directory).write_json(path, {"files": records})
+    inventory = _ProjectInventory(
+        files=tuple(
+            _FileEntry.from_file(directory, file)
+            for file in sorted(directory.rglob("*"))
+            if file.is_file() and file != path and file != directory / "manifest.json"
+        )
+    )
+    _ArtifactStore(directory).write_json(path, inventory.model_dump(mode="json"))
     return path

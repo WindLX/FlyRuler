@@ -22,13 +22,18 @@ import re
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from typing import cast
 
 from filelock import FileLock
 
 from fly_ruler_core._filesystem import _filesystem_path, _normalized_path, _path_failure
 
-from .manifest import _LAYOUT_VERSION, _SCHEMA_VERSION, _read_manifest
+from .manifest import (
+    _LAYOUT_VERSION,
+    _SCHEMA_VERSION,
+    _FileEntry,
+    _Manifest,
+    _ManifestIndex,
+)
 from .types import Artifact, ArtifactFile, ArtifactKind
 
 
@@ -153,7 +158,7 @@ class _ArtifactStore:
         self,
         path: Path,
         *,
-        kind: str,
+        kind: ArtifactKind,
         key: str,
         metadata: Mapping[str, object],
         dependencies: Mapping[str, Artifact],
@@ -178,39 +183,28 @@ class _ArtifactStore:
         """
         path = _normalized_path(path)
         _filesystem_path(path).mkdir(parents=True, exist_ok=True)
-        file_entries: dict[str, dict[str, object]] = {}
+        file_entries: dict[ArtifactFile, _FileEntry] = {}
         for role, file_path in files.items():
             resolved = _normalized_path(file_path)
             if not _filesystem_path(resolved).is_file():
                 raise FileNotFoundError(
                     f"Cannot publish missing artifact file {role.value!r}: {resolved}"
                 )
-            try:
-                relative = resolved.relative_to(path)
-            except ValueError as error:
-                raise ValueError(
-                    f"Artifact file {resolved} must be inside {path}"
-                ) from error
-            data = _filesystem_path(resolved).read_bytes()
-            file_entries[role.value] = {
-                "path": relative.as_posix(),
-                "size": len(data),
-                "checksum": hashlib.sha256(data).hexdigest(),
-            }
+            file_entries[role] = _FileEntry.from_file(path, resolved)
 
-        manifest = {
-            "schema_version": _SCHEMA_VERSION,
-            "layout_version": _LAYOUT_VERSION,
-            "kind": kind,
-            "key": key,
-            "metadata": dict(metadata),
-            "dependencies": {
+        manifest = _Manifest[_FileEntry](
+            schema_version=_SCHEMA_VERSION,
+            layout_version=_LAYOUT_VERSION,
+            kind=kind,
+            key=key,
+            metadata=dict(metadata),
+            files=file_entries,
+            dependencies={
                 name: os.path.relpath(artifact.manifest_path, path)
                 for name, artifact in dependencies.items()
             },
-            "files": file_entries,
-        }
-        self.write_json(path / "manifest.json", manifest)
+        )
+        self.write_json(path / "manifest.json", manifest.model_dump(mode="json"))
         return self.open(path, expected_kind=kind, cache_hit=False)
 
     def open(
@@ -235,157 +229,10 @@ class _ArtifactStore:
                 重复或校验和不匹配。
             FileNotFoundError: 清单文件不存在。
         """
-        resolved = _normalized_path(path)
-        manifest_path = (
-            resolved if resolved.name == "manifest.json" else resolved / "manifest.json"
-        )
-        loaded: dict[Path, Artifact] = {}
-        active: list[Path] = []
-
-        def load_manifest(current: Path) -> Artifact:
-            """递归验证清单依赖，缓存已读取对象并拒绝活动递归路径形成的依赖环。"""
-            current = _normalized_path(current)
-            if current in loaded:
-                return loaded[current]
-            if current in active:
-                cycle = " -> ".join(path.as_posix() for path in (*active, current))
-                raise ValueError(f"Artifact dependency cycle detected: {cycle}")
-            if not _filesystem_path(current).is_file():
-                raise FileNotFoundError(
-                    f"FlyRuler artifact manifest not found: {current}"
-                )
-
-            raw = _read_manifest(current)
-            kind = cast(ArtifactKind, raw["kind"])
-            key = cast(str, raw["key"])
-            metadata = cast(dict[str, object], raw["metadata"])
-            dependency_entries = cast(dict[str, object], raw["dependencies"])
-            file_entries = cast(dict[str, object], raw["files"])
-
-            active.append(current)
-            dependencies: dict[str, Artifact] = {}
-            for name, relative in dependency_entries.items():
-                if not isinstance(name, str) or not isinstance(relative, str):
-                    raise ValueError(f"Invalid artifact dependency in {current}")
-                dependencies[name] = load_manifest(
-                    _normalized_path(current.parent / relative)
-                )
-            active.pop()
-
-            # 依赖文件经由子 artifact 对外暴露。共享图节点可能由
-            # 多条边到达；角色与路径都相同的重复项无害，而两个不同文件
-            # 声明同一个带类型的角色会让公开查找产生歧义，
-            # 因此被拒绝。
-            files: dict[ArtifactFile, Path] = {}
-            for dependency in dependencies.values():
-                for role, dependency_file in dependency.files.items():
-                    existing = files.get(role)
-                    if existing is not None and existing != dependency_file:
-                        raise ValueError(
-                            f"Duplicate artifact file role {role.value!r}: "
-                            f"{existing} and {dependency_file}"
-                        )
-                    files[role] = dependency_file
-
-            for raw_role, raw_entry in file_entries.items():
-                if not isinstance(raw_role, str) or not isinstance(raw_entry, dict):
-                    raise ValueError(f"Invalid artifact file entry in {current}")
-                try:
-                    role = ArtifactFile(raw_role)
-                except ValueError as error:
-                    raise ValueError(
-                        f"Unknown artifact file role {raw_role!r}: {current}"
-                    ) from error
-                relative = raw_entry.get("path")
-                size = raw_entry.get("size")
-                checksum = raw_entry.get("checksum")
-                if (
-                    not isinstance(relative, str)
-                    or not isinstance(size, int)
-                    or not isinstance(checksum, str)
-                ):
-                    raise ValueError(
-                        f"Incomplete artifact file entry {raw_role!r}: {current}"
-                    )
-                target = _normalized_path(current.parent / relative)
-                if not _filesystem_path(target).is_file():
-                    raise ValueError(f"Artifact file is missing: {target}")
-                data = _filesystem_path(target).read_bytes()
-                if len(data) != size or hashlib.sha256(data).hexdigest() != checksum:
-                    raise ValueError(f"Artifact checksum mismatch: {target}")
-                existing = files.get(role)
-                if existing is not None and existing != target:
-                    raise ValueError(
-                        f"Duplicate artifact file role {role.value!r}: "
-                        f"{existing} and {target}"
-                    )
-                files[role] = target
-
-            if kind == "source-project":
-                inventory_path = files.get(ArtifactFile.PROJECT_INVENTORY)
-                if inventory_path is None:
-                    raise ValueError(f"Source project has no file inventory: {current}")
-                inventory: object = json.loads(
-                    inventory_path.read_text(encoding="utf-8")
-                )
-                if not isinstance(inventory, dict) or not isinstance(
-                    inventory.get("files"), list
-                ):
-                    raise ValueError(
-                        f"Invalid source project inventory: {inventory_path}"
-                    )
-                inventoried: set[Path] = set()
-                for record in inventory["files"]:
-                    if not isinstance(record, dict) or not isinstance(
-                        record.get("path"), str
-                    ):
-                        raise ValueError(
-                            f"Invalid project file record: {inventory_path}"
-                        )
-                    relative = Path(record["path"])
-                    if relative.is_absolute() or ".." in relative.parts:
-                        raise ValueError(
-                            f"Project inventory path must be relative: {relative}"
-                        )
-                    project_file = _normalized_path(current.parent / relative)
-                    project_file.relative_to(current.parent)
-                    if project_file in inventoried or project_file in (
-                        current,
-                        inventory_path,
-                    ):
-                        raise ValueError(
-                            f"Duplicate or reserved project file: {project_file}"
-                        )
-                    inventoried.add(project_file)
-                    data = project_file.read_bytes()
-                    if len(data) != record.get("size") or hashlib.sha256(
-                        data
-                    ).hexdigest() != record.get("checksum"):
-                        raise ValueError(
-                            f"Project file checksum mismatch: {project_file}"
-                        )
-
-                if not (set(files.values()) - {inventory_path}) <= inventoried:
-                    raise ValueError(
-                        "Source project inventory omits declared artifact files"
-                    )
-
-            artifact = Artifact(
-                kind=kind,
-                key=key,
-                path=current.parent,
-                cache_hit=cache_hit,
-                files=files,
-                dependencies=dependencies,
-                metadata=metadata,
-            )
-            loaded[current] = artifact
-            return artifact
-
-        artifact = load_manifest(manifest_path)
-        if expected_kind is not None and artifact.kind != expected_kind:
+        index = _ManifestIndex(Path(path))
+        if expected_kind is not None and index.root.kind != expected_kind:
             raise ValueError(
-                f"Expected FlyRuler {expected_kind} artifact, got "
-                f"{artifact.kind}: {manifest_path}"
+                f"Expected FlyRuler {expected_kind} artifact, "
+                f"got {index.root.kind}: {index.path}"
             )
-        return artifact
+        return index.verify(cache_hit=cache_hit)

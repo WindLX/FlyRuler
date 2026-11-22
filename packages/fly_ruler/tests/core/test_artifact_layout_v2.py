@@ -244,3 +244,111 @@ def test_missing_or_wrong_layout_version_is_rejected(tmp_path):
         path.write_text(json.dumps(manifest))
         with pytest.raises(ValueError, match="schema/layout.*recompile"):
             execution.bind(path)
+
+
+def test_snapshot_and_integrity_scopes_on_moved_target(tmp_path):
+    import json
+
+    program = core.compiler.prepare(LayoutSystem.build("Snapshot"))
+    target = core.compiler.compile(program, target=targets.numpy)
+    saved = artifacts.save(target, output_dir=tmp_path / "saved")
+    moved = saved.rename(tmp_path / "moved")
+    reader = artifacts.open(moved)
+    manifest = reader.path
+    original = manifest.read_bytes()
+    raw = json.loads(original)
+    raw["kind"] = "model-program"
+    manifest.write_text(json.dumps(raw))
+    assert artifacts.open(moved).kind == "model-program"
+    assert reader.kind == "target-program"
+    assert reader.topology()["name"] == "Snapshot"
+    manifest.write_bytes(original)
+
+    source = reader.file("backend_source")
+    source.write_text("# damaged source")
+    assert reader.topology()["name"] == "Snapshot"
+    with pytest.raises(ValueError, match="checksum"):
+        artifacts.read_target(moved)
+    reader.file("system_ir").write_text("{}")
+    with pytest.raises(ValueError, match="checksum"):
+        reader.topology()
+
+
+def test_diamond_and_local_file_escape_on_saved_model(tmp_path):
+    import json
+    import os
+
+    tree = tmp_path / "tree"
+    program = core.compiler.prepare(LayoutSystem.build("Diamond"))
+    saved = artifacts.save(program, output_dir=tree / "model")
+    store = _ArtifactStore(tree)
+    base = store.open(saved)
+    edges = {
+        name: store.publish(
+            tree / name,
+            kind="plan",
+            key=name,
+            metadata={},
+            dependencies={"model": base},
+            files={},
+        )
+        for name in ("left", "right")
+    }
+    store.publish(
+        tree / "root",
+        kind="plan",
+        key="root",
+        metadata={},
+        dependencies=edges,
+        files={},
+    )
+    moved = tree.rename(tmp_path / "moved")
+    root = moved / "root"
+    assert artifacts.open(root).topology()["name"] == "Diamond"
+    reopened = store.open(root)
+    assert (
+        reopened.dependencies["left"].dependencies["model"]
+        is reopened.dependencies["right"].dependencies["model"]
+    )
+
+    # A dependency may point to a sibling; a file entry must not escape its owner.
+    manifest = moved / "model" / "manifest.json"
+    data = json.loads(manifest.read_bytes())
+    entry = data["files"]["system_ir"]
+    topology = reopened.file(artifacts.ArtifactFile.SYSTEM_IR)
+    (moved / "outside.json").write_bytes(topology.read_bytes())
+    if os.name == "posix":  # Windows 创建符号链接可能需要额外权限。
+        reader = artifacts.open(root)
+        assert reader.has_file("system_ir")
+        topology.unlink()
+        topology.symlink_to(moved / "outside.json")
+        with pytest.raises(ValueError, match="system_ir"):
+            reader.topology()
+    entry["path"] = "../outside.json"
+    manifest.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="must be relative"):
+        artifacts.open(root).topology()
+    with pytest.raises(ValueError, match="must be relative"):
+        store.open(root)
+
+
+def test_invalid_file_record_is_diagnosed_at_its_consumption_boundary(tmp_path):
+    import json
+
+    target = core.compiler.compile(
+        core.compiler.prepare(LayoutSystem.build("BadRecord")), target=targets.numpy
+    )
+    saved = artifacts.save(target, output_dir=tmp_path / "saved")
+    manifest = saved / "manifest.json"
+    raw = json.loads(manifest.read_bytes())
+    raw["files"]["backend_source"]["size"] = True
+    manifest.write_text(json.dumps(raw))
+
+    reader = artifacts.open(saved)
+    assert reader.topology()["name"] == "BadRecord"
+    assert artifacts.read_program(saved).program_key == target.program.program_key
+    with pytest.raises(ValueError, match="backend_source") as failure:
+        reader.file("backend_source")
+    assert "size" in str(failure.value)
+    with pytest.raises(ValueError, match="backend_source"):
+        artifacts.read_target(saved)

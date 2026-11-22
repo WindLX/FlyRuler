@@ -230,3 +230,16 @@ def test_project_read_requires_project(
     saved = fr.artifacts.save(_program(), output_dir=tmp_path / "program")
     with pytest.raises(ValueError, match="source-project"):
         fr.artifacts.read_project(saved)
+
+
+def test_corrupt_project_copy_preserves_previous_delivery(tmp_path: Path) -> None:
+    project = fr.projects.export(
+        _program(), target=fr.targets.CppTarget(), output_dir=tmp_path / "original"
+    )
+    delivered = fr.artifacts.save(project, output_dir=tmp_path / "delivered")
+    header = project.artifact.file(fr.artifacts.ArtifactFile.CPP_HEADER)
+    header.write_text("// damaged")
+    assert fr.artifacts.open(project.output_dir).topology()["name"] == "Portable"
+    with pytest.raises(ValueError, match="checksum"):
+        fr.artifacts.save(project, output_dir=delivered, overwrite=True)
+    assert fr.artifacts.read_project(delivered).description == project.description

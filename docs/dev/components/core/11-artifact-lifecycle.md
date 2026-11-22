@@ -84,7 +84,7 @@ program = artifacts.read_program(reader.path)
 model = runtime.bind("saved-target")
 ```
 
-`open` 校验清单边界；`describe` 读取描述投影，`topology` 只定位并校验拓扑角色，不读取计划、独立资产、生成源码或 DLL。Graph 直接使用这条轻量路径；构建目录自动发现属于 std Graph，不属于 core 格式解释层。
+`open` 固定根清单的类型化索引；第一次按角色取文件时解析依赖清单。要观察新发布的清单，重新打开目录。完整恢复复用相同的角色索引，并核对整个闭包和工程 inventory；`describe` 读取描述投影，`topology` 只定位并校验拓扑角色，不读取计划、独立资产、生成源码或 DLL。Graph 直接使用这条轻量路径；构建目录自动发现属于 std Graph，不属于 core 格式解释层。
 
 `read_program` 解码既有 Rust plan、恢复模型数值设置和所需资产，返回可再次生成目标的 `ModelProgram`。它不执行生成代码，也不建立 backend 运行对象。读取描述、恢复模型、恢复执行是不同深度的操作，不能用一次完整加载替代全部需求。
 

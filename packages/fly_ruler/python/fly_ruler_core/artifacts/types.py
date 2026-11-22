@@ -111,6 +111,7 @@ class Artifact:
     metadata: Mapping[str, object]
     """该 artifact 的元数据。"""
 
+    _project_files: tuple[Path, ...] = field(default=(), repr=False, compare=False)
     _owner: TemporaryDirectory[str] | None = field(
         default=None, repr=False, compare=False
     )
