@@ -22,6 +22,7 @@
 | [检查、布局与执行计划](core/08-plan-pipeline.md) | IR 如何成为路由、向量布局、调度与执行切片 |
 | [后端 lowering 与生成链](core/09-backend-lowering.md) | Backend、RuntimeOps、生成器、target 与线程浮点作用域各承担什么 |
 | [变量视图与运行 ABI](core/10-runtime-abi.md) | 路径如何映射数组，矩阵、批量和步进时序怎样保持一致 |
+| [产物类型契约](core/20-artifact-contracts.md) | 清单、部署描述与领域对象各归谁，按哪种读取操作校验 |
 | [产物与缓存生命周期](core/11-artifact-lifecycle.md) | system/plan/program 内容键、恢复、归档与资源如何关联 |
 | [诊断与开发验证](core/12-diagnostics-verification.md) | 从错误阶段选源码入口和回归，区分缓存与数值问题 |
 | [用户算子的 IR 与后端绑定](core/14-operators.md) | 数学契约、用户导数、实现快照、缓存修订与新进程恢复 |

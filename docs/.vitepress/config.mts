@@ -584,6 +584,10 @@ export default defineConfig({
                       text: "产物与缓存生命周期",
                       link: "/dev/components/core/11-artifact-lifecycle",
                     },
+                    {
+                      text: "产物类型契约",
+                      link: "/dev/components/core/20-artifact-contracts",
+                    },
                   ],
                 },
                 {

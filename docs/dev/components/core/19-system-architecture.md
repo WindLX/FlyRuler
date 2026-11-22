@@ -286,7 +286,7 @@ native构建请求只通过 `NativeBuildOptions.cmake_args` 描述有序configur
 
 目标 codec 恢复来源模型、目标事实、有效配置和文件闭包；读取时校验身份及布局联系，不加载 DLL、不执行生成的 Python，也不创建数值实例。CasADi 图 codec 保存共享函数依赖身份，实际函数加载属于绑定或明确请求的图读取操作。
 
-`open` 提供轻量清单、拓扑与 JSON 描述读取，不导入 Rust 扩展、数值后端或提供者。`read_program` 可以解码 Rust 计划；`read_target` 恢复目标事实。`save` 保存对象的完整闭包，不接受当前运行状态。格式不支持或依赖缺失时明确失败，不自动重新编译或切换后端。
+[产物类型契约](20-artifact-contracts.md)定义清单索引、部署描述与领域对象的交接。统一包入口已加载 Rust 扩展与 NumPy；`open` 后检查拓扑或描述不解码 Rust 计划，也不加载执行后端或提供者。`read_program` 可以解码 Rust 计划；`read_target` 恢复目标事实。`save` 保存对象的完整闭包，不接受当前运行状态。格式不支持或依赖缺失时明确失败，不自动重新编译或切换后端。
 
 ## 运行与下游消费
 
