@@ -219,12 +219,12 @@ Linux 主机已有 `cargo-xwin` 与匹配 SDK/CRT 时，可通过 PyO3 生成导
 ```bash
 uv run --no-sync maturin build --release --locked \
   --target x86_64-pc-windows-msvc --features pyo3/generate-import-lib \
-  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.3
+  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.4
 ```
 
 `generate-import-lib` 是本次交叉构建选项，不改变默认运行依赖。Windows 包在 Linux 上只做归档、平台标签和 PE 库检查；Linux 安装结果不能代替 Windows 运行证据。
 
-v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0、v0.3.1、v0.3.2 与 v0.3.3 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0、v0.3.1、v0.3.2、v0.3.3 与 v0.3.4 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 
