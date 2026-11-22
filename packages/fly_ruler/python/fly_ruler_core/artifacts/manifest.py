@@ -3,20 +3,91 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import chain
 from pathlib import Path, PureWindowsPath
-from typing import Annotated, Self
+from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from fly_ruler_core._filesystem import _filesystem_path, _normalized_path
+from fly_ruler_core.model.settings import ModelSettings
+from fly_ruler_core.model.types import SO3Integrator
 
 from .types import Artifact, ArtifactFile, ArtifactKind
 
+if TYPE_CHECKING:
+    from fly_ruler_core.model.program import ModelProgram
+
 _SCHEMA_VERSION = 8
 _LAYOUT_VERSION = 2
+_MODEL_PROGRAM_VERSION = 5
+
+
+class _SavedSettings(BaseModel):
+    """落盘设置没有默认值；整数步长保留原 JSON 数值表示以维持模型身份。"""
+
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    dt: int | float
+    integrator: str
+    so3_integrator: SO3Integrator
+
+
+class _ModelSection(BaseModel):
+    """模型自身的保存字段；目标和工程在同层追加的事实由各自的恢复入口解释。"""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="ignore")
+    model_program_version: int
+    name: Annotated[str, Field(min_length=1)]
+    plan_key: Annotated[str, Field(min_length=1)]
+    program_key: Annotated[str, Field(min_length=1)]
+    settings: _SavedSettings
+
+    @classmethod
+    def from_program(cls, program: ModelProgram) -> Self:
+        """写出模型完整身份与确定设置，不把运行状态或领域默认值规则写入文件。"""
+        return cls(
+            model_program_version=_MODEL_PROGRAM_VERSION,
+            name=program.name,
+            plan_key=program.plan_key,
+            program_key=program.program_key,
+            settings=_SavedSettings.model_validate(
+                program.settings, from_attributes=True
+            ),
+        )
+
+    @classmethod
+    def decode(cls, metadata: Mapping[str, object], path: Path) -> Self:
+        """按模型字段投影解析，报告清单路径和具体字段，不要求执行契约有效。"""
+        try:
+            section = cls.model_validate(dict(metadata))
+        except ValidationError as error:
+            details = "; ".join(
+                f"metadata.{'.'.join(map(str, issue['loc']))}: {issue['msg']}"
+                for issue in error.errors(include_input=False, include_url=False)
+            )
+            raise ValueError(f"{path}: {details}") from error
+        if section.model_program_version != _MODEL_PROGRAM_VERSION:
+            raise ValueError(
+                f"{path}: metadata.model_program_version requires "
+                f"{_MODEL_PROGRAM_VERSION}, got {section.model_program_version}; "
+                "regenerate this artifact"
+            )
+        return section
+
+    def restore_settings(self, path: Path) -> ModelSettings:
+        """由领域构造器检查步长和积分设置，不重新解释声明或替换字段。"""
+        values = self.settings
+        try:
+            return ModelSettings(
+                dt=values.dt,
+                integrator=values.integrator,
+                so3_integrator=values.so3_integrator,
+            )
+        except ValueError as error:
+            raise ValueError(f"{path}: metadata.settings: {error}") from error
 
 
 class _FileEntry(BaseModel):

@@ -11,10 +11,10 @@ from pydantic import TypeAdapter
 
 from fly_ruler_core.model.analysis import ExpressionRoot
 from fly_ruler_core.model.program import ModelProgram
-from fly_ruler_core.model.settings import ModelSettings
 
-from .description import _MODEL_PROGRAM_VERSION, _model_layout, _validate_effects_layout
+from .description import _model_layout, _validate_effects_layout
 from .generation import BlockRepresentation
+from .manifest import _ModelSection
 from .optimization import OptimizationReport
 from .project import (
     _SOURCE_PROJECT_VERSION,
@@ -47,11 +47,10 @@ def _read_program(value: str | Path | ArtifactReader | Artifact) -> ModelProgram
         "source-project",
     ):
         raise ValueError(f"Artifact has no prepared model program: {reader.kind}")
-    metadata = reader.metadata
-    if metadata.get("model_program_version") != _MODEL_PROGRAM_VERSION:
-        raise ValueError(
-            "ModelProgram requires format version 5; regenerate this artifact"
-        )
+    path = reader.manifest_path if isinstance(reader, Artifact) else reader.path
+    section = _ModelSection.decode(reader.metadata, path)
+    settings = section.restore_settings(path)
+
     from fly_ruler_core.model.resources import PreparedResources
 
     resources = PreparedResources(
@@ -60,9 +59,6 @@ def _read_program(value: str | Path | ArtifactReader | Artifact) -> ModelProgram
             json.loads(reader.file(ArtifactFile.PREPARED_RESOURCES).read_text()),
         )
     )
-    program_key = metadata.get("program_key")
-    if not isinstance(program_key, str) or not program_key:
-        raise ValueError("ModelProgram has no complete program_key")
     plan_bytes = reader.file(ArtifactFile.COMPILED_PLAN).read_bytes()
     from fly_ruler_core.model.assets import SourceAssets
 
@@ -78,23 +74,17 @@ def _read_program(value: str | Path | ArtifactReader | Artifact) -> ModelProgram
         if has_assets
         else SourceAssets({})
     )
-    settings = _SETTINGS_ADAPTER.validate_json(
-        json.dumps(metadata.get("settings")), strict=True
-    )
-    plan_key = metadata.get("plan_key")
-    if not isinstance(plan_key, str) or not plan_key:
-        raise ValueError("Artifact has no semantic plan_key")
     program = ModelProgram(
         plan_bytes=plan_bytes,
-        plan_key=plan_key,
+        plan_key=section.plan_key,
         settings=settings,
         system_ir=_read_json_object(reader.file(ArtifactFile.SYSTEM_IR), "system_ir"),
         assets=assets,
         resources=resources,
     )
-    if program.name != metadata.get("name"):
+    if program.name != section.name:
         raise ValueError("ModelProgram name does not match its source topology")
-    if program_key != program.program_key:
+    if section.program_key != program.program_key:
         raise ValueError(
             "ModelProgram identity does not match its settings, layout or resources"
         )
@@ -280,7 +270,6 @@ def _decode_optimization(
     return optimization
 
 
-_SETTINGS_ADAPTER = TypeAdapter(ModelSettings)
 _PROJECT_ADAPTER = TypeAdapter(ProjectDescription)
 
 _BLOCK_ADAPTER = TypeAdapter(tuple[BlockRepresentation, ...])

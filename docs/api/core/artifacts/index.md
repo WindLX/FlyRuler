@@ -63,7 +63,7 @@ def read_project(path: str | Path) -> SourceProject
 | <code>ValueError</code>        | 类型、版本、工程事实或文件闭包不一致。 |
 | <code>FileNotFoundError</code> | 库存声明的文件缺失。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:106`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:109`
 
 <a id="artifact"></a>
 
@@ -326,9 +326,15 @@ def read_program(path: str | Path) -> ModelProgram
 
 **返回**
 
-| 类型                      | 说明                                         |
-| ------------------------- | -------------------------------------------- |
-| <code>ModelProgram</code> | 不依赖原始Python模型构造函数的ModelProgram。 |
+| 类型 | 说明 |
+| --- | --- |
+| <code>ModelProgram</code> | 恢复的 ModelProgram，不依赖原声明函数或有效的目标执行契约。 |
+
+**异常**
+
+| 类型 | 说明 |
+| --- | --- |
+| <code>ValueError</code> | 模型设置字段缺失、未知或无效，或模型身份与布局不一致。 |
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:74`
 
@@ -361,7 +367,7 @@ def read_target(path: str | Path) -> TargetProgram
 | <code>ValueError</code>        | 产物不是受支持的目标，或声明的文件损坏。 |
 | <code>FileNotFoundError</code> | 闭包中声明的文件缺失。                   |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:88`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:91`
 
 <a id="save"></a>
 
@@ -387,7 +393,7 @@ def save(value: ModelProgram | TargetProgram[object] | SourceProject, *, output_
 | ----------------- | -------------------- |
 | <code>Path</code> | 保存目录的绝对路径。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:124`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/artifacts/__init__.py:127`
 
 <a id="artifactfile"></a>
 

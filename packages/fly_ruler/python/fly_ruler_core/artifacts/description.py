@@ -9,7 +9,7 @@ from typing import cast
 
 from fly_ruler_core.model.program import ModelProgram
 
-_MODEL_PROGRAM_VERSION = 5
+from .manifest import _ModelSection
 
 
 def _describe_program(
@@ -91,11 +91,7 @@ def _describe_program(
         )
     }
     return {
-        "name": program.name,
-        "program_key": program.program_key,
-        "plan_key": program.plan_key,
-        "model_program_version": _MODEL_PROGRAM_VERSION,
-        "settings": asdict(program.settings),
+        **_ModelSection.from_program(program).model_dump(mode="json"),
         "execution_order": list(description.execution_order),
         "spaces": spaces,
         "analysis": {

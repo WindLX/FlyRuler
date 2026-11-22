@@ -106,11 +106,14 @@ def test_same_name_saved_models_export_distinct_numeric_projects(
     np.testing.assert_allclose(observed, [0.04, 0.06], rtol=0.0, atol=1e-12)
 
 
-def test_program_restores_after_original_store_is_removed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("dt", [0.02, 1])
+def test_program_restores_after_original_store_is_removed(
+    tmp_path: Path, dt: float
+) -> None:
     store = tmp_path / "store"
     program = fr.compiler.prepare(
         _same_name_system(3.0),
-        settings=fr.ModelSettings(dt=0.02),
+        settings=fr.ModelSettings(dt=dt),
         context=fr.OperationContext(store=store),
     )
     saved = fr.artifacts.save(program, output_dir=tmp_path / "saved")
@@ -118,8 +121,9 @@ def test_program_restores_after_original_store_is_removed(tmp_path: Path) -> Non
     saved.rename(moved)
     shutil.rmtree(store)
     restored = fr.artifacts.read_program(moved)
+    assert restored.program_key == program.program_key
     assert isinstance(restored, ModelProgram)
-    assert restored.settings == fr.ModelSettings(dt=0.02)
+    assert restored.settings == fr.ModelSettings(dt=dt)
     target = fr.compiler.compile(restored, target=fr.targets.numpy)
     model = fr.runtime.bind(target)
     result = model.discrete_fn(
@@ -129,7 +133,42 @@ def test_program_restores_after_original_store_is_removed(tmp_path: Path) -> Non
         model.u.build({"Root::u": [1.0]}),
         model.p.default(),
     )
-    np.testing.assert_allclose(result.x_next, [0.06], rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(result.x_next, [3.0 * dt], rtol=0.0, atol=1e-12)
+
+
+def test_saved_settings_are_required_even_for_a_default_model(tmp_path: Path) -> None:
+    """Default construction is convenient; the saved numerical contract is explicit."""
+    settings = fr.ModelSettings()
+    assert (settings.dt, settings.integrator, settings.so3_integrator) == (
+        0.01,
+        "euler",
+        "rkmk",
+    )
+    program = fr.compiler.prepare(_same_name_system(2.0), settings=settings)
+    path = fr.artifacts.save(program, output_dir=tmp_path / "saved") / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    fields = manifest["metadata"]["settings"]
+    cases = [
+        ({k: v for k, v in fields.items() if k != field}, field)
+        for field in ("dt", "integrator", "so3_integrator")
+    ] + [
+        (fields | {"dtt": 0.1}, "dtt"),
+        (fields | {"dt": "0.01"}, "dt"),
+        (fields | {"dt": True}, "dt"),
+        (fields | {"integrator": 42}, "integrator"),
+        (fields | {"so3_integrator": "invalid"}, "so3_integrator"),
+    ]
+    for invalid, field in cases:
+        manifest["metadata"]["settings"] = invalid
+        path.write_text(json.dumps(manifest))
+        with pytest.raises(ValueError) as error:
+            fr.artifacts.read_program(path)
+        assert f"metadata.settings.{field}" in str(error.value)
+        assert str(path) in str(error.value)
+    del manifest["metadata"]["settings"]
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match=r"metadata\.settings"):
+        fr.artifacts.read_program(path)
 
 
 def test_artifact_inspection_loads_no_backend_after_public_entry(
@@ -639,10 +678,16 @@ def test_target_contract_damage_rejected_without_losing_model(
     damage: str,
 ) -> None:
     """Reject mismatched ABI or old sources while retaining reusable saved math."""
-    generated = fr.compiler.compile(
-        fr.compiler.prepare(_same_name_system(2.0)), target=fr.targets.numpy
+    settings = fr.ModelSettings(dt=0.125, integrator="rk4", so3_integrator="projected")
+    context = fr.OperationContext(store=tmp_path / "cache")
+    original = fr.compiler.prepare(
+        _same_name_system(2.0), settings=settings, context=context
     )
-    saved = fr.artifacts.save(generated, output_dir=tmp_path / "saved")
+    generated = fr.compiler.compile(original, target=fr.targets.numpy, context=context)
+    saved = fr.artifacts.save(generated, output_dir=tmp_path / "saved").rename(
+        tmp_path / "moved"
+    )
+    shutil.rmtree(tmp_path / "cache")
     manifest_path = saved / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     if damage == "contract":
@@ -659,11 +704,14 @@ def test_target_contract_damage_rejected_without_losing_model(
     ):
         fr.artifacts.read_target(saved)
     program = fr.artifacts.read_program(saved)
+    assert program.settings == settings
+    assert program.layout == original.layout
+    np.testing.assert_array_equal(program.initialization.vector("x"), [0.0])
     model = fr.runtime.bind(fr.compiler.compile(program, target=fr.targets.numpy))
     step = model.discrete_fn(
         0.0, model.x.build(), model.xd.build(), np.ones(1), model.p.default()
     )
-    np.testing.assert_allclose(step.x_next, [0.02])
+    np.testing.assert_allclose(step.x_next, [0.25])
 
 
 def test_generation_provenance_is_not_reinterpreted_when_loading_or_exporting(

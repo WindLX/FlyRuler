@@ -30,6 +30,8 @@
 
 模型程序闭包包含 `prepared_resources.json`、规范布局、完整 `program_key` 和 `model_program_version=5`。`settings` 是数值设置的唯一 JSON 容器，包含 `dt`、`integrator`、`so3_integrator`，没有同义的顶层字段。变量逻辑 dtype、effect 的单位和说明随既有计划及布局保留。
 
+Python 构造 `ModelSettings()` 可以使用默认值；从磁盘恢复时，`metadata.settings` 的三个字段都必填，未知字段、数字字符串和布尔步长均会被拒绝。模型段解码器先报告清单路径和字段（如 `metadata.settings.dt`），再由 `ModelSettings` 检查有限正步长等数值约束。模型、目标和源码工程共用这条恢复路径。
+
 准备资源引用源资产及数学数组，与字面量、默认值共用模型资产存储。编解码恢复已有系数、节点与布局，不重新求样条，不导入原建模模块或生成提供者。恢复从计划编码派生布局、分析、初始化和完整身份，再校验保存的身份、设置、布局和准备资源。数学身份算法归 `model/_identity.py`，与文件保存格式分别管理；产物层不依赖 compiler。
 
 模型程序只接受当前版本 5；其他格式须从声明重新 prepare 和保存；`open` 仍可读取受支持的外层清单与拓扑，不隐式补齐旧结果。外层 manifest 和 Rust 计划编码保持各自的版本边界。

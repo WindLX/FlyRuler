@@ -8,7 +8,9 @@
 
 `compiler.prepare` 在声明结束后完成结构检查、积分方法解析与资源数学准备，返回 `ModelProgram`。`plan_key` 是底层计划身份，`program_key` 是包括数值设置、实际布局和准备资源的完整身份；不要用计划键代替整个模型程序身份。
 
-保存的模型程序携带资源准备结果，可在没有原建模模块的进程中恢复并生成新目标，不重复求样条。当前模型程序格式为版本 4，包含准备资源文件；旧的不完整外壳需从声明重新准备和保存，轻量 `artifacts.open` 仍可检查其清单与拓扑。
+保存的模型程序携带资源准备结果，可在没有原建模模块的进程中恢复并生成新目标，不重复求样条。模型程序格式为版本 5。Python 中可以直接构造 `ModelSettings()`；保存后，清单中的 `dt`、`integrator` 和 `so3_integrator` 必须齐全。恢复时若报告 `metadata.settings.dt` 等字段错误，请使用完好的产物或从声明重新准备，不要手填默认值。
+
+如果损坏的只是目标执行契约，而模型计划、设置和资产完好，可用 `program = artifacts.read_program(path)` 恢复数学模型，再用 `compiler.compile(program, target=targets.numpy)` 生成新目标。
 
 ## 最小可运行
 

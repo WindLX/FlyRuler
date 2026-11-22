@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from subprocess import SubprocessError
 from tempfile import mkdtemp
@@ -15,12 +15,11 @@ from fly_ruler_core.model.program import ModelProgram
 
 from ._assets import _write_assets
 from .description import (
-    _MODEL_PROGRAM_VERSION,
     _describe_program,
     _effects_layout,
     _model_layout,
 )
-from .manifest import _FileEntry, _ProjectInventory
+from .manifest import _FileEntry, _ModelSection, _ProjectInventory
 from .project import SourceProject
 from .store import _ArtifactStore
 from .target import TargetProgram
@@ -147,12 +146,8 @@ def _save(
 def _model_metadata(program: ModelProgram) -> dict[str, object]:
     """投影模型身份、数值设置、格式版本与 effects 布局，不包含当前运行状态。"""
     return {
-        "name": program.name,
-        "plan_key": program.plan_key,
-        "program_key": program.program_key,
-        "model_program_version": _MODEL_PROGRAM_VERSION,
+        **_ModelSection.from_program(program).model_dump(mode="json"),
         "effects_layout": _effects_layout(program),
-        "settings": asdict(program.settings),
     }
 
 

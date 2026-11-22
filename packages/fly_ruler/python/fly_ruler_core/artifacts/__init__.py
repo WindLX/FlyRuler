@@ -78,7 +78,10 @@ def read_program(path: str | Path) -> ModelProgram:
         path: 模型、目标或工程产物目录或manifest.json。
 
     Returns:
-        不依赖原始Python模型构造函数的ModelProgram。
+        恢复的 ModelProgram，不依赖原声明函数或有效的目标执行契约。
+
+    Raises:
+        ValueError: 模型设置字段缺失、未知或无效，或模型身份与布局不一致。
     """
     from .codec import _read_program as decode
 
