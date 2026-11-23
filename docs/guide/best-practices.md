@@ -39,7 +39,7 @@ flowchart LR
 ## 4. 编译缓存与运行性能优化
 
 - **启用持久缓存**：在 `OperationContext(store=Path("build/flyruler"), cache="reuse")` 下，声明与选项未变时直接复用已有产物，避免重复代码生成。
-- **保持依赖裁切开启**：默认的 `CompileOptions(prune_unused=True)` 会自动移除未连接到输出或状态的调试分支，减少生成代码量且不改变接口布局。
+- **保持依赖裁切开启**：默认的 `CompileOptions(prune_unused=True)` 保留公开结果依赖的计算；已声明的 effect 也是公开结果。若部署时不消费诊断，先在[声明时关闭 effect](/guide/delivery/compile-options#关闭诊断出口)。
 - **按需选用纯观测入口**：仅需要采集端点输出或绘图时，调用 `model.observe_fn` 而非 `continuous_fn`，跳过无关动力学计算。
 - **大批量扫描使用 `NativeBatchTarget` 或 `JaxVectorizedEnv`**：多条同构轨迹并行时优先选择批量视图，在纯计算区自动释放 GIL 或利用向量化加速。
 

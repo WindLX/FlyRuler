@@ -283,8 +283,12 @@ class PySystemIr:
 class PyIrBuilder:
     """供 Python 声明流程逐步写入的 Rust 系统 IR 构建器。"""
 
-    def __init__(self) -> None:
-        """创建一个空构建器，系统与块由后续方法逐步写入。"""
+    def __init__(self, *, include_effects: bool = True) -> None:
+        """创建一个空构建器，系统与块由后续方法逐步写入。
+
+        Args:
+            include_effects: 是否保留整个声明树中的 effect。
+        """
         ...
 
     def set_build_limits(

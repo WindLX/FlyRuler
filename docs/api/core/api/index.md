@@ -42,10 +42,10 @@
 ### `BuildOptions`
 
 ```python
-class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024)
+class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024, include_effects: bool = True)
 ```
 
-一次顶层声明的规模预算与资产编码选项。
+一次顶层声明的规模预算、资产编码和诊断选项。
 
 **参数**
 
@@ -55,6 +55,7 @@ class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: in
 | <code>max_expression_depth</code> | <code>int</code> | <code>512</code> | 表达式依赖深度上限，包含透明信号包装。 |
 | <code>max_total_nodes</code> | <code>int</code> | <code>20000000</code> | 整次声明累计创建的节点上限，含丢弃的临时节点。 |
 | <code>externalize_threshold</code> | <code>int</code> | <code>1024</code> | 单个物理数组的内联元素上限；超过即外置。 含 NaN 或正负无穷的状态、离散状态和参数默认值始终外置，包括标量。 0 表示声明内所有非空数组外置；作用域外常量仍自包含内联。 |
+| <code>include_effects</code> | <code>bool</code> | <code>True</code> | 是否保留整个模型中的 effect 诊断量；关闭后仍执行声明回调。 |
 
 <a id="buildoptions-max_expression_nodes"></a>
 
@@ -66,7 +67,7 @@ max_expression_nodes: int = 1000000
 
 单个已登记表达式根的去重节点上限。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:27`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:28`
 
 <a id="buildoptions-max_expression_depth"></a>
 
@@ -78,7 +79,7 @@ max_expression_depth: int = 512
 
 依赖深度上限，不是 Python 调用栈深度。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:29`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:30`
 
 <a id="buildoptions-max_total_nodes"></a>
 
@@ -90,7 +91,7 @@ max_total_nodes: int = 20000000
 
 整次构建预算，不因进入 Block 或 Subsystem 重置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:31`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:32`
 
 <a id="buildoptions-externalize_threshold"></a>
 
@@ -102,14 +103,26 @@ externalize_threshold: int = 1024
 
 单个物理数组的内联元素上限，不是内存字节数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:33`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:34`
+
+<a id="buildoptions-include_effects"></a>
+
+#### `include_effects`
+
+```python
+include_effects: bool = True
+```
+
+是否将当前系统及所有子作用域的 effect 保留在声明中。
+
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:36`
 
 <a id="buildoptions-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024) -> None
+def __init__(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024, include_effects: bool = True) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py`
@@ -151,7 +164,7 @@ def build_options(options: BuildOptions) -> Generator[None]
 | <code>TypeError</code>    | options 不是 BuildOptions。                      |
 | <code>RuntimeError</code> | 在活动声明回调中试图切换选项；本接口不覆盖子树。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:58`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:63`
 
 <a id="buildbudgeterror"></a>
 
@@ -546,7 +559,7 @@ def time() -> PySignal
 | --------------------- | ------------------------------------------ |
 | <code>PySignal</code> | 以秒为单位的标量信号，不占用外部输入布局。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:478`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:479`
 
 <a id="input"></a>
 
@@ -805,7 +818,7 @@ def effect(name: str, value: ExpressionValue, *, unit: str = '', description: st
 
 > [!NOTE]
 >
-> 公开路径为声明作用域的 `<path>::<name>`。系统级合成块仅用于调度，不进入公开身份。返回 None，不能作为接线源或声明状态更新。
+> 公开路径为声明作用域的 `<path>::<name>`。系统级合成块仅用于调度，不进入公开身份。返回 None，不能作为接线源或声明状态更新。顶层构建关闭 effect 时，调用仍检查名称、形状和类型，但不保留诊断表达式。
 
 ```python
 fr.effect("energy", 0.5 * mass * speed**2, unit="J", description="动能")
@@ -919,7 +932,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:415`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:416`
 
 <a id="connect"></a>
 
@@ -947,7 +960,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:459`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:460`
 
 <a id="math"></a>
 

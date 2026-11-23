@@ -106,8 +106,11 @@ def test_effect_metadata_survives_real_execution_cache_and_record(
     )
 
 
+@pytest.mark.parametrize("include_effects", [True, False])
 @pytest.mark.parametrize("scope", ["block", "system", "nested"])
-def test_duplicate_effects_fail_in_the_declaring_scope(scope: str) -> None:
+def test_duplicate_effects_fail_in_the_declaring_scope(
+    scope: str, include_effects: bool
+) -> None:
     def declarations():
         fr.effect("probe", 1.0)
         fr.effect("probe", 2.0)
@@ -124,10 +127,14 @@ def test_duplicate_effects_fail_in_the_declaring_scope(scope: str) -> None:
         else:
             declarations()
 
-    with pytest.raises(ValueError, match="already declared"):
+    with (
+        fr.build_options(fr.BuildOptions(include_effects=include_effects)),
+        pytest.raises(ValueError, match="already declared"),
+    ):
         Root.build("Root")
 
 
+@pytest.mark.parametrize("include_effects", [True, False])
 @pytest.mark.parametrize(
     "options",
     [
@@ -139,22 +146,31 @@ def test_duplicate_effects_fail_in_the_declaring_scope(scope: str) -> None:
         {"dim": (True,)},
     ],
 )
-def test_invalid_metadata_does_not_silently_relabel_values(options) -> None:
+def test_invalid_metadata_does_not_silently_relabel_values(
+    options, include_effects: bool
+) -> None:
     @fr.system
     def Root():
         fr.effect("probe", [[1.0, 2.0], [3.0, 4.0]], **options)
 
-    with pytest.raises((TypeError, ValueError)):
+    with (
+        fr.build_options(fr.BuildOptions(include_effects=include_effects)),
+        pytest.raises((TypeError, ValueError)),
+    ):
         Root.build("Root")
 
 
+@pytest.mark.parametrize("include_effects", [True, False])
 @pytest.mark.parametrize("name", ["", "a.b", "a::b"])
-def test_invalid_effect_names_are_rejected(name: str) -> None:
+def test_invalid_effect_names_are_rejected(name: str, include_effects: bool) -> None:
     @fr.system
     def Root():
         fr.effect(name, 1.0)
 
-    with pytest.raises(ValueError, match="declaration names"):
+    with (
+        fr.build_options(fr.BuildOptions(include_effects=include_effects)),
+        pytest.raises(ValueError, match="declaration names"),
+    ):
         Root.build("Root")
 
 

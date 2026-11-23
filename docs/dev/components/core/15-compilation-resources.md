@@ -4,7 +4,7 @@
 
 ## 一次声明固定一份选项
 
-`api/_build.py` 定义公开的 `BuildOptions` 与 `build_options`，由 `api` 入口导出。前者是不可变配置，后者仅临时设置随后顶层构建的默认值。`System.build()` 开始时读取一次：三个预算交给 Rust builder，数组外置阈值传给本次资产收集器。数组登记不再逐项查询另一份环境策略。
+`api/_build.py` 定义公开的 `BuildOptions` 与 `build_options`，由 `api` 入口导出。前者是不可变配置，后者仅临时设置随后顶层构建的默认值。`System.build()` 开始时读取一次：三个预算和 `include_effects` 交给 Rust builder，数组外置阈值传给本次资产收集器。关闭 effect 不跳过 Python 参数求值：仅用于诊断的临时表达式仍计入声明创建预算，但不登记为执行图的根。
 
 外层上下文可以涵盖多个顺序构建，也可以在构建之外嵌套覆盖；退出时通过 ContextVar token 恢复。活动声明内进入上下文明示失败，不把局部 with 误认为子树选项。全局累计预算不会因进入嵌套系统重置。ContextVar 只隔离绑定，不赋予 Rust 线程局部 builder 异步并发构建能力。
 

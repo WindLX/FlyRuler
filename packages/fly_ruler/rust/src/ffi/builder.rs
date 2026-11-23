@@ -4,7 +4,7 @@
 //! `fr.connect`、`fr.export` 等）调用 builder 方法，builder 直接把声明累加成 Rust
 //! `SystemIr`，省去 Python dataclass → JSON → Rust 反序列化的往返。
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -110,6 +110,8 @@ pub struct PyIrBuilder {
     expr_counter: u64,
     failed: bool,
     budget: super::budget::Budget,
+    include_effects: bool,
+    omitted_effect_paths: HashSet<String>,
 }
 
 fn validate_declaration_name(name: &str) -> PyResult<()> {
@@ -193,7 +195,8 @@ impl PyIrBuilder {
 impl PyIrBuilder {
     /// 创建空的构建器：无作用域、无块、无信号。
     #[new]
-    fn new() -> Self {
+    #[pyo3(signature = (*, include_effects=true))]
+    fn new(include_effects: bool) -> Self {
         Self {
             ir: SystemIr {
                 schema_: "fly-ruler.system-ir".to_string(),
@@ -212,6 +215,8 @@ impl PyIrBuilder {
             expr_counter: 0,
             failed: false,
             budget: super::budget::Budget::default(),
+            include_effects,
+            omitted_effect_paths: HashSet::new(),
         }
     }
 
@@ -259,6 +264,7 @@ impl PyIrBuilder {
             .into());
         }
         super::budget::begin(slf.budget.clone(), name);
+        slf.omitted_effect_paths.clear();
         slf.ir.name = name.to_string();
         slf.ir.description = description.to_string();
         slf.scope_stack.push(ScopeFrame::System);
@@ -1025,6 +1031,25 @@ pub fn fr_effect(
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "fr.effect: dtype does not match expression type",
             ));
+        }
+        if !builder.include_effects {
+            let scope = builder.scope_stack.last().ok_or_else(|| {
+                pyo3::exceptions::PyValueError::new_err(
+                    "fr.effect: no active system or block scope",
+                )
+            })?;
+            let effect_path = make_port_path(scope.path(), name);
+            if !builder.omitted_effect_paths.insert(effect_path.clone()) {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "fr.effect: effect '{}' is already declared",
+                    if matches!(scope, ScopeFrame::Block { .. }) {
+                        name
+                    } else {
+                        &effect_path
+                    }
+                )));
+            }
+            return Ok(());
         }
         let expression = py_to_root_expr_node(py, value)?;
         let metadata = crate::ir::system::EffectMetadata {
