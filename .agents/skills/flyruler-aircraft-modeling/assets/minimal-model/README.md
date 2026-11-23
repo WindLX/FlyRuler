@@ -16,7 +16,7 @@ just example-artifacts
 just build
 ```
 
-本模板要求包含新阶段对象接口的 SDK（fly-ruler>=0.3.4）；本地候选验收应使用单独环境，不降低正式依赖下限。
+本模板要求包含新阶段对象接口的 SDK（fly-ruler>=0.3.5）；本地候选验收应使用单独环境，不降低正式依赖下限。
 
 Graph 随 fly-ruler 安装，不需单独安装 fr-graph/fr-plot。inspect 准备并保存 ModelProgram，无需绑定运行模型即可展示拓扑。无 --output 时临时文件存活到 Graph 关闭；显式目录保留结果且不覆盖已有模型。`just test-examples` 是非交互入口。
 
@@ -33,4 +33,4 @@ Graph 随 fly-ruler 安装，不需单独安装 fr-graph/fr-plot。inspect 准�
 
 初始化不隐式归一化姿态；未指定状态/参数沿用声明默认。普通物理初态函数接受主机值，不用作 JAX tracing 内的函数。记录时间和状态由循环显式维护。
 
-仓库默认独立使用公开 fly-ruler>=0.3.4、自有 uv.lock/.venv。只有明确选择加入 FlyRuler uv workspace 时才登记 workspace member；脚本不修改父仓配置。添加 aero/wind/sensors/资源时按所有权扩展，不复制 std 方程或 GTM 的固定通道。资源模型还应验证安装包的数据读取。
+仓库默认独立使用公开 fly-ruler>=0.3.5、自有 uv.lock/.venv。只有明确选择加入 FlyRuler uv workspace 时才登记 workspace member；脚本不修改父仓配置。添加 aero/wind/sensors/资源时按所有权扩展，不复制 std 方程或 GTM 的固定通道。资源模型还应验证安装包的数据读取。
