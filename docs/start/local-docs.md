@@ -15,7 +15,7 @@ fr-docs
 常用启动选项：
 
 ```bash
-fr-docs serve --no-open      # 仅在终端打印访问地址，不自动拉起浏览器（适合远程/SSH 环境）
+fr-docs serve --no-open --print-url      # 仅在终端打印访问地址，不自动拉起浏览器（适合远程/SSH 环境）
 fr-docs serve --port 18002   # 指定固定端口
 fr-docs --version            # 查看当前文档对应的发行版本
 ```

@@ -152,9 +152,12 @@ def test_loader_without_model_and_batches(tmp_path):
         loader.get_y("Root::h")
 
 
-def test_real_http_export_errors_and_lifecycle():
+def test_real_http_export_errors_and_lifecycle(capsys):
     view = make_view()
-    with plot.start(view, open_browser=False) as server:
+    with plot.start(view, open_browser=False) as quiet:
+        assert quiet.url not in capsys.readouterr().err
+    with plot.start(view, open_browser=False, print_url=True) as server:
+        assert capsys.readouterr().err.splitlines() == [f"Plot URL: {server.url}"]
         desc = json.loads(get(server.url + "/api/view"))
         assert desc["encoding"] == "float64-le-xy"
         assert desc["curves"]["base.h"]["points"] == 3

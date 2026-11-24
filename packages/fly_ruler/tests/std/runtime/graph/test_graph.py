@@ -253,12 +253,13 @@ def test_cli_signal_stops_without_traceback(
         "--port",
         "0",
         "--no-open-browser",
+        "--print-url",
     ]
     process = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     try:
-        # 服务在 INFO 日志中公开实际 URL，不能靠固定睡眠猜测就绪。
+        # 服务按请求打印实际 URL，不能靠固定睡眠猜测就绪。
         assert process.stderr is not None
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:

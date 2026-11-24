@@ -11,7 +11,7 @@
 | 你想要的能力 | 入口 |
 | --- | --- |
 | 在 Python 中查看已编译模型 | `graph.serve(model)`；后台查看用 `graph.start(model)` |
-| 看一个磁盘产物的块、子系统与连接 | `fr-graph serve --artifact <产物目录>`，浏览器打开服务打印的地址 |
+| 看一个磁盘产物的块、子系统与连接 | `fr-graph serve --artifact <产物目录>`，默认自动打开浏览器 |
 | 顺着连接查数据的来路与去路 | 点节点、连接行或边，画布、左栏与右栏同时定位 |
 | 进入子系统层级与回退 | 双击子系统节点，或用面包屑、路径跳转回到任意上层与当前层的子系统 |
 | 区分真实连接与求导依赖 | 左栏「连接」栏目分成两组，画布上实线是连接、虚线是 Jacobian 依赖 |
@@ -32,6 +32,8 @@ uv run fr-graph serve --artifact build/flyruler
 # 不加入项目依赖，使用 uv 的隔离工具环境：
 uvx --from fly-ruler fr-graph serve --artifact /path/to/artifact
 ```
+
+远程运行时，给 `fr-graph` 加 `--no-open-browser --print-url` 即可在终端看到实际访问地址；Python 中使用 `graph.start(source, open_browser=False, print_url=True)`。默认不打印启动地址。
 
 Python 版本与 core/std 一致，为 3.12+。Graph 不再独立分发二进制或提供安装脚本。
 
@@ -77,7 +79,7 @@ uv run fr-graph serve --artifact packages/fly_ruler/graph/test_data/artifact/sys
 uv run fr-graph serve --artifact /path/to/saved-model --no-open-browser
 ```
 
-支持模型程序、目标程序与源码工程目录，或明确的 `manifest.json`；不接受脱离清单的裸 JSON。构建搜索目录按清单 mtime 选择最新受支持产物，启动日志打印实际选择的路径；选中后校验失败会明确报错，不另选旧产物。
+支持模型程序、目标程序与源码工程目录，或明确的 `manifest.json`；不接受脱离清单的裸 JSON。构建搜索目录按清单 mtime 选择最新受支持产物，启用 INFO 日志可查看实际选择的路径；选中后校验失败会明确报错，不另选旧产物。
 
 `--host` 默认 `127.0.0.1`，`--port` 默认 `18001`。Python `start` 默认 `port=0`，由系统分配空闲端口，便于同时查看多个模型；`serve` 默认 18001。固定端口冲突会报错，不自动切换。仅在需要其他机器访问时显式指定 `--host 0.0.0.0`；该服务不提供账号或认证。
 

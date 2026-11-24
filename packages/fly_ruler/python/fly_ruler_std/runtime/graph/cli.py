@@ -1,6 +1,5 @@
 """fr-graph 的 Python 命令行入口。"""
 
-import logging
 import signal
 from pathlib import Path
 from types import FrameType
@@ -18,13 +17,20 @@ def _stop(signum: int, frame: FrameType | None) -> None:
     raise KeyboardInterrupt
 
 
-def run(artifact: Path, host: str, port: int, open_browser: bool) -> None:
+def run(
+    artifact: Path, host: str, port: int, open_browser: bool, print_url: bool = False
+) -> None:
     """显示启动信息并把可恢复的输入错误转为非零退出码。"""
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     previous = signal.signal(signal.SIGTERM, _stop)
     try:
-        serve(artifact, host=host, port=port, open_browser=open_browser)
+        serve(
+            artifact,
+            host=host,
+            port=port,
+            open_browser=open_browser,
+            print_url=print_url,
+        )
     except KeyboardInterrupt:
         return
     except (OSError, ValueError, RuntimeError) as error:
@@ -41,10 +47,13 @@ def main(
     host: str = "127.0.0.1",
     port: Annotated[int, typer.Option(min=0, max=65535)] = 18001,
     open_browser: bool = True,
+    print_url: Annotated[
+        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
+    ] = False,
 ) -> None:
     """在浏览器查看 FlyRuler 模型拓扑。"""
     if ctx.invoked_subcommand is None:
-        run(artifact, host, port, open_browser)
+        run(artifact, host, port, open_browser, print_url)
 
 
 @app.command("serve")
@@ -53,6 +62,9 @@ def serve_command(
     host: str = "127.0.0.1",
     port: Annotated[int, typer.Option(min=0, max=65535)] = 18001,
     open_browser: bool = True,
+    print_url: Annotated[
+        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
+    ] = False,
 ) -> None:
     """启动模型拓扑网页。"""
-    run(artifact, host, port, open_browser)
+    run(artifact, host, port, open_browser, print_url)

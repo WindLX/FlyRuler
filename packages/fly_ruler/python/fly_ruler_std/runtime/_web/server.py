@@ -124,6 +124,7 @@ def _start_app(
     host: str,
     port: int,
     open_browser: bool,
+    print_url: bool,
     server_type: type[ServerT],
 ) -> ServerT:
     """绑定指定应用，就绪后返回；固定端口冲突直接抛错。"""
@@ -167,7 +168,8 @@ def _start_app(
     if not server._server.started:
         server.close()
         raise RuntimeError("Web server stopped before readiness")
-    logging.getLogger(__name__).info("%s URL: %s", server.name, server.url)
+    if print_url:
+        print(f"{server.name} URL: {server.url}", file=sys.stderr, flush=True)
     if open_browser:
         try:
             opened = webbrowser.open(server.url)

@@ -687,7 +687,7 @@ def python() -> str
 ### `start`
 
 ```python
-def start(view: View, *, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) -> _WebServer
+def start(view: View, *, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True, print_url: bool = False) -> _WebServer
 ```
 
 后台启动固定快照，服务就绪后返回url/close/上下文句柄。
@@ -700,6 +700,7 @@ def start(view: View, *, host: str = '127.0.0.1', port: int = 0, open_browser: b
 | <code>host</code> | <code>str</code> | <code>'127.0.0.1'</code> | 监听地址，默认仅本机。 |
 | <code>port</code> | <code>int</code> | <code>0</code> | 监听端口，0由系统分配，固定端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 就绪后是否打开浏览器。 |
+| <code>print_url</code> | <code>bool</code> | <code>False</code> | 就绪后是否向标准错误输出一行实际访问地址。 |
 
 **返回**
 
@@ -707,14 +708,14 @@ def start(view: View, *, host: str = '127.0.0.1', port: int = 0, open_browser: b
 | ----------------------- | ---------------------------------------------- |
 | <code>_WebServer</code> | 具有url、close与上下文管理能力的就绪服务句柄。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:9`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:15`
 
 <a id="serve"></a>
 
 ### `serve`
 
 ```python
-def serve(view: View, *, host: str = '127.0.0.1', port: int = 18000, open_browser: bool = True) -> None
+def serve(view: View, *, host: str = '127.0.0.1', port: int = 18000, open_browser: bool = True, print_url: bool = False) -> None
 ```
 
 阻塞查看，Ctrl+C释放服务并返回，不退出调用进程。
@@ -727,5 +728,6 @@ def serve(view: View, *, host: str = '127.0.0.1', port: int = 18000, open_browse
 | <code>host</code> | <code>str</code> | <code>'127.0.0.1'</code> | 监听地址，默认仅本机。 |
 | <code>port</code> | <code>int</code> | <code>18000</code> | 监听端口，0由系统分配，固定端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 就绪后是否打开浏览器。 |
+| <code>print_url</code> | <code>bool</code> | <code>False</code> | 就绪后是否向标准错误输出一行实际访问地址。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:32`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/plot/server.py:45`

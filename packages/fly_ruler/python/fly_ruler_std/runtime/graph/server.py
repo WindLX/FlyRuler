@@ -19,6 +19,7 @@ def start(
     host: str = "127.0.0.1",
     port: int = 0,
     open_browser: bool = True,
+    print_url: bool = False,
 ) -> GraphServer:
     """后台启动只读拓扑服务，就绪后返回；错误直接交给调用者。
 
@@ -27,6 +28,7 @@ def start(
         host: 监听地址，默认仅本机。
         port: 监听端口，0由系统分配，固定端口冲突直接报错。
         open_browser: 就绪后是否打开浏览器。
+        print_url: 就绪后是否向标准错误输出一行实际访问地址。
 
     Returns:
         具有url、close与上下文管理能力的就绪服务句柄。
@@ -36,6 +38,7 @@ def start(
         host=host,
         port=port,
         open_browser=open_browser,
+        print_url=print_url,
         server_type=GraphServer,
     )
 
@@ -46,6 +49,7 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 18001,
     open_browser: bool = True,
+    print_url: bool = False,
 ) -> None:
     """阻塞查看模型；Ctrl+C关闭服务，不退出调用进程。
 
@@ -54,6 +58,9 @@ def serve(
         host: 监听地址，默认仅本机。
         port: 监听端口，0由系统分配，固定端口冲突直接报错。
         open_browser: 就绪后是否打开浏览器。
+        print_url: 就绪后是否向标准错误输出一行实际访问地址。
     """
-    with start(source, host=host, port=port, open_browser=open_browser) as server:
+    with start(
+        source, host=host, port=port, open_browser=open_browser, print_url=print_url
+    ) as server:
         server.wait()

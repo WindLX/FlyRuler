@@ -191,7 +191,14 @@ def test_cli_live_service_and_signal_shutdown(
     log_path = site.parent / "cli.log"
     with log_path.open("w") as log:
         process = subprocess.Popen(
-            [sys.executable, "-m", "fly_ruler_docs.cli", *arguments, "--no-open"],
+            [
+                sys.executable,
+                "-m",
+                "fly_ruler_docs.cli",
+                *arguments,
+                "--no-open",
+                "--print-url",
+            ],
             cwd=site.parent,
             env=environment,
             stdout=log,

@@ -82,7 +82,7 @@ def close() -> None
 ### `serve`
 
 ```python
-def serve(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) -> None
+def serve(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True, print_url: bool = False) -> None
 ```
 
 阻塞浏览内置文档，Ctrl+C 关闭服务后返回调用方。
@@ -94,6 +94,7 @@ def serve(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) 
 | <code>host</code> | <code>str</code> | <code>'127.0.0.1'</code> | 监听主机，默认仅本机。 |
 | <code>port</code> | <code>int</code> | <code>0</code> | TCP 端口，0 由系统分配，显式端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 服务就绪后是否打开默认浏览器。 |
+| <code>print_url</code> | <code>bool</code> | <code>False</code> | 就绪后是否向标准错误输出一行实际访问地址。 |
 
 **异常**
 
@@ -104,14 +105,14 @@ def serve(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) 
 | <code>OSError</code>           | 主机绑定或监听失败，包括显式端口冲突。 |
 | <code>RuntimeError</code>      | 后台服务启动或运行失败。               |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_docs/server.py:240`
+实现位置：`packages/fly_ruler/python/fly_ruler_docs/server.py:246`
 
 <a id="start"></a>
 
 ### `start`
 
 ```python
-def start(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) -> DocsServer
+def start(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True, print_url: bool = False) -> DocsServer
 ```
 
 后台启动内置文档站点，确认就绪后返回句柄。
@@ -125,6 +126,7 @@ def start(*, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) 
 | <code>host</code> | <code>str</code> | <code>'127.0.0.1'</code> | 监听主机，默认仅本机。对外监听时需自行限制访问范围。 |
 | <code>port</code> | <code>int</code> | <code>0</code> | TCP 端口，0 表示系统分配；显式端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 就绪后是否打开默认浏览器；打开失败时日志给出地址。 |
+| <code>print_url</code> | <code>bool</code> | <code>False</code> | 就绪后是否向标准错误输出一行实际访问地址。 |
 
 **返回**
 

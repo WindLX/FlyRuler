@@ -154,7 +154,11 @@ class DocsServer(AbstractContextManager["DocsServer"]):
 
 
 def start(
-    *, host: str = "127.0.0.1", port: int = 0, open_browser: bool = True
+    *,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    open_browser: bool = True,
+    print_url: bool = False,
 ) -> DocsServer:
     """后台启动内置文档站点，确认就绪后返回句柄。
 
@@ -164,6 +168,7 @@ def start(
         host: 监听主机，默认仅本机。对外监听时需自行限制访问范围。
         port: TCP 端口，0 表示系统分配；显式端口冲突直接报错。
         open_browser: 就绪后是否打开默认浏览器；打开失败时日志给出地址。
+        print_url: 就绪后是否向标准错误输出一行实际访问地址。
 
     Returns:
         提供 url、close 和上下文管理的已就绪服务。
@@ -225,7 +230,8 @@ def start(
             server.close()
             raise RuntimeError("Docs server stopped before readiness")
     logger = logging.getLogger(__name__)
-    logger.info("Docs URL: %s", server.url)
+    if print_url:
+        print(f"Docs URL: {server.url}", file=sys.stderr, flush=True)
     if open_browser:
         try:
             opened = webbrowser.open(server.url)
@@ -237,13 +243,20 @@ def start(
     return server
 
 
-def serve(*, host: str = "127.0.0.1", port: int = 0, open_browser: bool = True) -> None:
+def serve(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    open_browser: bool = True,
+    print_url: bool = False,
+) -> None:
     """阻塞浏览内置文档，Ctrl+C 关闭服务后返回调用方。
 
     Args:
         host: 监听主机，默认仅本机。
         port: TCP 端口，0 由系统分配，显式端口冲突直接报错。
         open_browser: 服务就绪后是否打开默认浏览器。
+        print_url: 就绪后是否向标准错误输出一行实际访问地址。
 
     Raises:
         FileNotFoundError: 发行包未包含内置站点。
@@ -251,7 +264,9 @@ def serve(*, host: str = "127.0.0.1", port: int = 0, open_browser: bool = True) 
         OSError: 主机绑定或监听失败，包括显式端口冲突。
         RuntimeError: 后台服务启动或运行失败。
     """
-    with start(host=host, port=port, open_browser=open_browser) as server:
+    with start(
+        host=host, port=port, open_browser=open_browser, print_url=print_url
+    ) as server:
         try:
             while server._thread.is_alive():
                 server._thread.join(timeout=0.2)

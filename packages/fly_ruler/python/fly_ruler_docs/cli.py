@@ -1,6 +1,5 @@
 """fr-docs 的静态文档阅读命令，不包含仓库维护工具。"""
 
-import logging
 import signal
 from importlib.metadata import version
 from types import FrameType
@@ -25,12 +24,11 @@ def _stop(signum: int, frame: FrameType | None) -> None:
     raise KeyboardInterrupt
 
 
-def _run(host: str, port: int, no_open: bool) -> None:
-    """统一配置日志、信号及用户可修正的启动错误。"""
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+def _run(host: str, port: int, no_open: bool, print_url: bool = False) -> None:
+    """处理服务退出信号及用户可修正的启动错误。"""
     previous = signal.signal(signal.SIGTERM, _stop)
     try:
-        serve(host=host, port=port, open_browser=not no_open)
+        serve(host=host, port=port, open_browser=not no_open, print_url=print_url)
     except KeyboardInterrupt:
         return
     except (OSError, ValueError, RuntimeError) as error:
@@ -46,13 +44,16 @@ def _default(
     host: str = "127.0.0.1",
     port: Annotated[int, typer.Option(min=0, max=65535)] = 0,
     no_open: Annotated[bool, typer.Option("--no-open")] = False,
+    print_url: Annotated[
+        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
+    ] = False,
     show_version: Annotated[
         bool, typer.Option("--version", callback=_version, is_eager=True)
     ] = False,
 ) -> None:
     """在浏览器打开随 FlyRuler 安装的文档。"""
     if ctx.invoked_subcommand is None:
-        _run(host, port, no_open)
+        _run(host, port, no_open, print_url)
 
 
 @_app.command("serve")
@@ -60,9 +61,12 @@ def _serve_command(
     host: str = "127.0.0.1",
     port: Annotated[int, typer.Option(min=0, max=65535)] = 0,
     no_open: Annotated[bool, typer.Option("--no-open")] = False,
+    print_url: Annotated[
+        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
+    ] = False,
 ) -> None:
     """启动内置文档站点，Ctrl+C 关闭。"""
-    _run(host, port, no_open)
+    _run(host, port, no_open, print_url)
 
 
 def _main() -> None:

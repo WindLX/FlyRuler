@@ -49,7 +49,7 @@ name = 'Graph'
 ### `serve`
 
 ```python
-def serve(source: GraphSource, *, host: str = '127.0.0.1', port: int = 18001, open_browser: bool = True) -> None
+def serve(source: GraphSource, *, host: str = '127.0.0.1', port: int = 18001, open_browser: bool = True, print_url: bool = False) -> None
 ```
 
 阻塞查看模型；Ctrl+C关闭服务，不退出调用进程。
@@ -62,15 +62,16 @@ def serve(source: GraphSource, *, host: str = '127.0.0.1', port: int = 18001, op
 | <code>host</code> | <code>str</code> | <code>'127.0.0.1'</code> | 监听地址，默认仅本机。 |
 | <code>port</code> | <code>int</code> | <code>18001</code> | 监听端口，0由系统分配，固定端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 就绪后是否打开浏览器。 |
+| <code>print_url</code> | <code>bool</code> | <code>False</code> | 就绪后是否向标准错误输出一行实际访问地址。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:43`
+实现位置：`packages/fly_ruler/python/fly_ruler_std/runtime/graph/server.py:46`
 
 <a id="start"></a>
 
 ### `start`
 
 ```python
-def start(source: GraphSource, *, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True) -> GraphServer
+def start(source: GraphSource, *, host: str = '127.0.0.1', port: int = 0, open_browser: bool = True, print_url: bool = False) -> GraphServer
 ```
 
 后台启动只读拓扑服务，就绪后返回；错误直接交给调用者。
@@ -83,6 +84,7 @@ def start(source: GraphSource, *, host: str = '127.0.0.1', port: int = 0, open_b
 | <code>host</code> | <code>str</code> | <code>'127.0.0.1'</code> | 监听地址，默认仅本机。 |
 | <code>port</code> | <code>int</code> | <code>0</code> | 监听端口，0由系统分配，固定端口冲突直接报错。 |
 | <code>open_browser</code> | <code>bool</code> | <code>True</code> | 就绪后是否打开浏览器。 |
+| <code>print_url</code> | <code>bool</code> | <code>False</code> | 就绪后是否向标准错误输出一行实际访问地址。 |
 
 **返回**
 
