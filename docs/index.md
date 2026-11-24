@@ -70,7 +70,7 @@ model = fr.runtime.bind(fr.compiler.compile(program, target=fr.targets.numpy))
 需要 **Python 3.12+**，安装 `fly-ruler` 后即可运行建模脚本或启动离线文档：
 
 ```bash
-python -m pip install "fly-ruler>=0.3.5"
+python -m pip install "fly-ruler>=0.3.6"
 fr-docs
 ```
 

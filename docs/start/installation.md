@@ -17,11 +17,11 @@ FlyRuler 以统一发行名 `fly-ruler` 发布，安装后即可导入 `fly_rule
 ```bash [uv（推荐）]
 uv init --python 3.12 flyruler-start
 cd flyruler-start
-uv add "fly-ruler>=0.3.5"
+uv add "fly-ruler>=0.3.6"
 ```
 
 ```bash [pip]
-python -m pip install "fly-ruler>=0.3.5"
+python -m pip install "fly-ruler>=0.3.6"
 ```
 
 :::
@@ -64,7 +64,7 @@ JAX 默认使用 `float32`。如果模型或对比实验需要 `float64` 精度�
 
 安装 `fly-ruler` 后，三套内置网页工具立即可用：
 
-- **Docs（`fr-docs`）**：在终端执行 `fr-docs` 打开与当前包版本匹配的离线文档；无桌面环境可使用 `fr-docs serve --no-open`，详见[离线阅读文档](/start/local-docs)。
+- **Docs（`fr-docs`）**：在终端执行 `fr-docs` 打开与当前包版本匹配的离线文档；无桌面环境可使用 `fr-docs serve --no-open --print-url`，详见[离线阅读文档](/start/local-docs)。
 - **Graph（`fr-graph`）**：执行 `fr-graph serve --artifact <产物路径>` 或在 Python 中调用 `graph.serve(model)` 交互查看模型拓扑，详见[查看模型连线](/guide/observe/graph)。
 - **Plot**：在 Python 中构造曲线视图并调用 `plot.serve(view)` 对比仿真曲线，详见[绘制与比较曲线](/guide/observe/plot)。
 
@@ -81,7 +81,7 @@ just setup jax   # 额外安装 CPU 版 JAX
 
 ::: details 工作区依赖、子模块与验证说明
 
-- **共享工作区与独立模型**：`core`/`std` 与 `fr_evtol` 使用根目录 `uv.lock`；`fr_quad`、`fr_f16`、`fr_gtm` 位于独立子模块并依赖 `fly-ruler>=0.3.5`，初始化子模块（`git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm`）后进入对应目录运行 `just setup`。
+- **共享工作区与独立模型**：`core`/`std` 与 `fr_evtol` 使用根目录 `uv.lock`；`fr_quad`、`fr_f16`、`fr_gtm` 位于独立子模块并依赖 `fly-ruler>=0.3.6`，初始化子模块（`git submodule update --init models/fr_quad models/fr_f16 models/fr_gtm`）后进入对应目录运行 `just setup`。
 - **硬件与视景子模块**：`fly_ruler_proto`、`fly_ruler_px4`、`fly_stick` 与 `fly-ruler-viz` 保留各自独立环境，硬件联调前按对应子模块说明单独初始化。
 - **可选能力同步**：在根目录使用 `uv sync --extra models` 或 `uv sync --extra jax --extra models` 同步可选依赖；`uv sync` 会按当次命令指定的 extras 同步环境，需要多组能力时请在一条命令中写全。
 - **验证安装**：运行 `uv run --extra jax python packages/fly_ruler/examples/mainline/hybrid_system.py --backend all --output results/hybrid_recording`，三个后端各输出一行产物路径与记录目录即表示环境就绪。

@@ -9,13 +9,13 @@
 ::: code-group
 
 ```bash [pip]
-python -m pip install "fly-ruler>=0.3.5"
+python -m pip install "fly-ruler>=0.3.6"
 ```
 
 ```bash [uv（推荐）]
 uv init --python 3.12 flyruler-start
 cd flyruler-start
-uv add "fly-ruler>=0.3.5"
+uv add "fly-ruler>=0.3.6"
 ```
 
 :::

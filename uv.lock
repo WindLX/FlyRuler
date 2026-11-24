@@ -158,7 +158,7 @@ wheels = [
 
 [[package]]
 name = "fly-ruler"
-version = "0.3.5"
+version = "0.3.6"
 source = { editable = "packages/fly_ruler" }
 dependencies = [
     { name = "casadi" },
