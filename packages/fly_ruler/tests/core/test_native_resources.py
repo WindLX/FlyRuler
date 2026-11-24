@@ -136,7 +136,11 @@ def test_cpp_adapter_loads_in_new_process_after_move(mode, tmp_path):
     subprocess.run(
         ["cmake", "-S", str(root), "-B", str(build)], check=True, capture_output=True
     )
-    subprocess.run(["cmake", "--build", str(build)], check=True, capture_output=True)
+    result = subprocess.run(
+        ["cmake", "--build", str(build)], check=True, capture_output=True
+    )
+    if mode == "external_npz":
+        assert b"MINIZ_NO_ARCHIVE_WRITING_APIS" not in result.stdout + result.stderr
     moved = tmp_path / "moved"
     moved.mkdir()
     executable = moved / "probe"

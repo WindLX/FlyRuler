@@ -17,7 +17,7 @@ function(FLYRULER_RESOURCE_FUNCTION target)
       "${root}/miniz.c"
       "${root}/miniz_zip.c"
       "${root}/miniz_tinfl.c")
-    target_compile_definitions(${target} PRIVATE MINIZ_NO_ARCHIVE_WRITING_APIS
+    target_compile_definitions(${target} PRIVATE
       MINIZ_NO_DEFLATE_APIS MINIZ_NO_ZLIB_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
   elseif(FR_RESOURCE_MODE STREQUAL "embedded")
     if(NOT CMAKE_OBJCOPY)
