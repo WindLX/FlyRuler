@@ -213,7 +213,12 @@ class SystemDefinition(Generic[P]):
             raise RuntimeError("System.build() is only valid outside an active system")
         options = _BUILD_OPTIONS.get()
         with _collect_assets(options.externalize_threshold) as collector:
-            builder = PyIrBuilder(include_effects=options.include_effects)
+            selection = options.include_effects
+            builder = (
+                PyIrBuilder(include_effects=selection)
+                if isinstance(selection, bool)
+                else PyIrBuilder(effect_groups=sorted(selection))
+            )
             builder.set_build_limits(
                 options.max_expression_nodes,
                 options.max_expression_depth,

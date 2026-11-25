@@ -42,7 +42,7 @@
 ### `BuildOptions`
 
 ```python
-class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024, include_effects: bool = True)
+class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024, include_effects: bool | frozenset[str] = True)
 ```
 
 一次顶层声明的规模预算、资产编码和诊断选项。
@@ -55,7 +55,7 @@ class BuildOptions(max_expression_nodes: int = 1000000, max_expression_depth: in
 | <code>max_expression_depth</code> | <code>int</code> | <code>512</code> | 表达式依赖深度上限，包含透明信号包装。 |
 | <code>max_total_nodes</code> | <code>int</code> | <code>20000000</code> | 整次声明累计创建的节点上限，含丢弃的临时节点。 |
 | <code>externalize_threshold</code> | <code>int</code> | <code>1024</code> | 单个物理数组的内联元素上限；超过即外置。 含 NaN 或正负无穷的状态、离散状态和参数默认值始终外置，包括标量。 0 表示声明内所有非空数组外置；作用域外常量仍自包含内联。 |
-| <code>include_effects</code> | <code>bool</code> | <code>True</code> | 是否保留整个模型中的 effect 诊断量；关闭后仍执行声明回调。 |
+| <code>include_effects</code> | <code>bool \| frozenset[str]</code> | <code>True</code> | True 保留全部，False 关闭全部，frozenset 只保留指定组。 |
 
 <a id="buildoptions-max_expression_nodes"></a>
 
@@ -67,7 +67,7 @@ max_expression_nodes: int = 1000000
 
 单个已登记表达式根的去重节点上限。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:28`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:29`
 
 <a id="buildoptions-max_expression_depth"></a>
 
@@ -79,7 +79,7 @@ max_expression_depth: int = 512
 
 依赖深度上限，不是 Python 调用栈深度。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:30`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:31`
 
 <a id="buildoptions-max_total_nodes"></a>
 
@@ -91,7 +91,7 @@ max_total_nodes: int = 20000000
 
 整次构建预算，不因进入 Block 或 Subsystem 重置。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:32`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:33`
 
 <a id="buildoptions-externalize_threshold"></a>
 
@@ -103,31 +103,31 @@ externalize_threshold: int = 1024
 
 单个物理数组的内联元素上限，不是内存字节数。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:34`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:35`
 
 <a id="buildoptions-include_effects"></a>
 
 #### `include_effects`
 
 ```python
-include_effects: bool = True
+include_effects: bool | frozenset[str] = True
 ```
 
-是否将当前系统及所有子作用域的 effect 保留在声明中。
+整树诊断选择；组名精确匹配，空集合不保留任何 effect。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:36`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:37`
 
 <a id="buildoptions-__init__"></a>
 
 #### `__init__`
 
 ```python
-def __init__(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024, include_effects: bool = True) -> None
+def __init__(max_expression_nodes: int = 1000000, max_expression_depth: int = 512, max_total_nodes: int = 20000000, externalize_threshold: int = 1024, include_effects: bool | frozenset[str] = True) -> None
 ```
 
 实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:14`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:15`
 
 <a id="build_options"></a>
 
@@ -164,7 +164,7 @@ def build_options(options: BuildOptions) -> Generator[None]
 | <code>TypeError</code>    | options 不是 BuildOptions。                      |
 | <code>RuntimeError</code> | 在活动声明回调中试图切换选项；本接口不覆盖子树。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:63`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_build.py:75`
 
 <a id="buildbudgeterror"></a>
 
@@ -341,7 +341,7 @@ Config: type[C] = config
 
 此定义使用的 Pydantic 配置模型类型。
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:302`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:307`
 
 <a id="configuredsystemdefinition-__init__"></a>
 
@@ -366,9 +366,9 @@ def __init__(fn: Callable[P, None], config: type[C]) -> None
 | --- | --- |
 | <code>TypeError</code> | 回调没有参数或首参数注解与配置类型不完全一致时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:290`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:295`
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:279`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:284`
 
 <a id="systemdefinition"></a>
 
@@ -507,7 +507,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> ModelDecl
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:315`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:320`
 
 <a id="system"></a>
 
@@ -541,7 +541,7 @@ def build(instance_name: str, /, *args: P.args, **kwargs: P.kwargs) -> ModelDecl
 | ---------------------- | -------------------------------------------------- |
 | <code>TypeError</code> | 未提供回调或配置，或配置回调签名不符合约定时抛出。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:347`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_definitions.py:352`
 
 <a id="time"></a>
 
@@ -559,7 +559,7 @@ def time() -> PySignal
 | --------------------- | ------------------------------------------ |
 | <code>PySignal</code> | 以秒为单位的标量信号，不占用外部输入布局。 |
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:479`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:482`
 
 <a id="input"></a>
 
@@ -793,7 +793,7 @@ fr.output("z", x + u, dim=(1,))
 ### `effect`
 
 ```python
-def effect(name: str, value: ExpressionValue, *, unit: str = '', description: str = '', dim: Dimension | None = None, dtype: DType | None = None) -> None
+def effect(name: str, value: ExpressionValue, *, unit: str = '', description: str = '', dim: Dimension | None = None, dtype: DType | None = None, group: str = 'default') -> None
 ```
 
 声明带元数据的持久诊断量，块、系统与嵌套系统内均可使用。
@@ -808,17 +808,18 @@ def effect(name: str, value: ExpressionValue, *, unit: str = '', description: st
 | <code>description</code> | <code>str</code> | <code>''</code> | 诊断量的含义。 |
 | <code>dim</code> | <code>Dimension \| None</code> | <code>None</code> | 可选形状断言；省略时使用表达式形状，不做广播或 reshape。 |
 | <code>dtype</code> | <code>DType \| None</code> | <code>None</code> | 可选逻辑类型断言（Float/Bool），不转换表达式或数值缓冲区。 |
+| <code>group</code> | <code>str</code> | <code>'default'</code> | 整树精确匹配的诊断组名，默认为 default，可用点连接多段标识符。 |
 
 **异常**
 
 | 类型 | 说明 |
 | --- | --- |
 | <code>TypeError</code> | 表达式、形状或元数据字段类型不受支持。 |
-| <code>ValueError</code> | 不在声明作用域、名称重复或非法，或 dim/dtype 与表达式不一致。 |
+| <code>ValueError</code> | 作用域、名称或组名非法，重复声明，或 dim/dtype 不匹配。 |
 
 > [!NOTE]
 >
-> 公开路径为声明作用域的 `<path>::<name>`。系统级合成块仅用于调度，不进入公开身份。返回 None，不能作为接线源或声明状态更新。顶层构建关闭 effect 时，调用仍检查名称、形状和类型，但不保留诊断表达式。
+> 公开路径为声明作用域的 `<path>::<name>`。系统级合成块仅用于调度，不进入公开身份。返回 None，不能作为接线源或声明状态更新。未被顶层构建选中时，仍校验声明并登记诊断目录，但不保留表达式。
 
 ```python
 fr.effect("energy", 0.5 * mass * speed**2, unit="J", description="动能")
@@ -932,7 +933,7 @@ def MySystem():
     fr.export(err=ref - plant.y)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:416`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:419`
 
 <a id="connect"></a>
 
@@ -960,7 +961,7 @@ fr.connect(u, plant.u)
 fr.connect(plant1.y, plant2.u)
 ```
 
-实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:460`
+实现位置：`packages/fly_ruler/python/fly_ruler_core/api/_declarations.py:463`
 
 <a id="math"></a>
 

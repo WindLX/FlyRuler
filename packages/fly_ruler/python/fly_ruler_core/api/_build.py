@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -22,7 +23,7 @@ class BuildOptions:
         externalize_threshold: 单个物理数组的内联元素上限；超过即外置。
             含 NaN 或正负无穷的状态、离散状态和参数默认值始终外置，包括标量。
             0 表示声明内所有非空数组外置；作用域外常量仍自包含内联。
-        include_effects: 是否保留整个模型中的 effect 诊断量；关闭后仍执行声明回调。
+        include_effects: True 保留全部，False 关闭全部，frozenset 只保留指定组。
     """
 
     max_expression_nodes: int = 1_000_000
@@ -33,8 +34,8 @@ class BuildOptions:
     """整次构建预算，不因进入 Block 或 Subsystem 重置。"""
     externalize_threshold: int = 1024
     """单个物理数组的内联元素上限，不是内存字节数。"""
-    include_effects: bool = True
-    """是否将当前系统及所有子作用域的 effect 保留在声明中。"""
+    include_effects: bool | frozenset[str] = True
+    """整树诊断选择；组名精确匹配，空集合不保留任何 effect。"""
 
     def __post_init__(self) -> None:
         """检查预算、编码阈值和诊断开关，拒绝隐式转换。"""
@@ -50,8 +51,19 @@ class BuildOptions:
             or self.externalize_threshold < 0
         ):
             raise ValueError("externalize_threshold must be a non-negative integer")
-        if type(self.include_effects) is not bool:
-            raise TypeError("include_effects must be a bool")
+        if not isinstance(self.include_effects, bool):
+            if not isinstance(self.include_effects, frozenset):
+                raise TypeError("include_effects must be a bool or frozenset[str]")
+            for group in self.include_effects:
+                if not isinstance(group, str):
+                    raise TypeError("effect group must be a str")
+                if (
+                    re.fullmatch(
+                        r"[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*", group
+                    )
+                    is None
+                ):
+                    raise ValueError(f"invalid effect group: {group!r}")
 
 
 _DEFAULT_BUILD_OPTIONS = BuildOptions()

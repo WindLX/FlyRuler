@@ -373,6 +373,7 @@ def effect(
     description: str = "",
     dim: Dimension | None = None,
     dtype: DType | None = None,
+    group: str = "default",
 ) -> None:
     """声明带元数据的持久诊断量，块、系统与嵌套系统内均可使用。
 
@@ -383,15 +384,16 @@ def effect(
         description: 诊断量的含义。
         dim: 可选形状断言；省略时使用表达式形状，不做广播或 reshape。
         dtype: 可选逻辑类型断言（Float/Bool），不转换表达式或数值缓冲区。
+        group: 整树精确匹配的诊断组名，默认为 default，可用点连接多段标识符。
 
     Raises:
         TypeError: 表达式、形状或元数据字段类型不受支持。
-        ValueError: 不在声明作用域、名称重复或非法，或 dim/dtype 与表达式不一致。
+        ValueError: 作用域、名称或组名非法，重复声明，或 dim/dtype 不匹配。
 
     Note:
         公开路径为声明作用域的 `<path>::<name>`。系统级合成块仅用于调度，
         不进入公开身份。返回 None，不能作为接线源或声明状态更新。
-        顶层构建关闭 effect 时，调用仍检查名称、形状和类型，但不保留诊断表达式。
+        未被顶层构建选中时，仍校验声明并登记诊断目录，但不保留表达式。
 
     Examples:
         ```python
@@ -405,6 +407,7 @@ def effect(
         description=description,
         dim=None if dim is None else _normalize_dim(dim),
         dtype=dtype,
+        group=group,
     )
 
 

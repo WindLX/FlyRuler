@@ -4,7 +4,7 @@
 //! `fr.connect`、`fr.export` 等）调用 builder 方法，builder 直接把声明累加成 Rust
 //! `SystemIr`，省去 Python dataclass → JSON → Rust 反序列化的往返。
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -110,8 +110,30 @@ pub struct PyIrBuilder {
     expr_counter: u64,
     failed: bool,
     budget: super::budget::Budget,
-    include_effects: bool,
-    omitted_effect_paths: HashSet<String>,
+    effect_selection: EffectSelection,
+    effect_catalog: BTreeMap<String, String>,
+}
+
+enum EffectSelection {
+    All,
+    None,
+    Groups(BTreeSet<String>),
+}
+
+fn validate_effect_group(group: &str) -> PyResult<()> {
+    if group.split('.').all(|part| {
+        let mut bytes = part.bytes();
+        bytes
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic())
+            && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    }) {
+        Ok(())
+    } else {
+        Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "invalid effect group: {group:?}"
+        )))
+    }
 }
 
 fn validate_declaration_name(name: &str) -> PyResult<()> {
@@ -195,9 +217,24 @@ impl PyIrBuilder {
 impl PyIrBuilder {
     /// 创建空的构建器：无作用域、无块、无信号。
     #[new]
-    #[pyo3(signature = (*, include_effects=true))]
-    fn new(include_effects: bool) -> Self {
-        Self {
+    #[pyo3(signature = (*, include_effects=true, effect_groups=None))]
+    fn new(include_effects: bool, effect_groups: Option<Vec<String>>) -> PyResult<Self> {
+        let effect_selection = match (include_effects, effect_groups) {
+            (true, None) => EffectSelection::All,
+            (false, None) => EffectSelection::None,
+            (true, Some(groups)) => {
+                for group in &groups {
+                    validate_effect_group(group)?;
+                }
+                EffectSelection::Groups(groups.into_iter().collect())
+            }
+            (false, Some(_)) => {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "effect_groups cannot be used with include_effects=False",
+                ));
+            }
+        };
+        Ok(Self {
             ir: SystemIr {
                 schema_: "fly-ruler.system-ir".to_string(),
                 name: String::new(),
@@ -208,6 +245,7 @@ impl PyIrBuilder {
                 system_inputs: Vec::new(),
                 system_outputs: Vec::new(),
                 resources: HashMap::new(),
+                effect_catalog: None,
             },
             scope_stack: Vec::new(),
             subsystem_save: Vec::new(),
@@ -215,9 +253,9 @@ impl PyIrBuilder {
             expr_counter: 0,
             failed: false,
             budget: super::budget::Budget::default(),
-            include_effects,
-            omitted_effect_paths: HashSet::new(),
-        }
+            effect_selection,
+            effect_catalog: BTreeMap::new(),
+        })
     }
 
     /// 进入系统作用域前设置声明节点数和依赖深度预算。
@@ -264,7 +302,6 @@ impl PyIrBuilder {
             .into());
         }
         super::budget::begin(slf.budget.clone(), name);
-        slf.omitted_effect_paths.clear();
         slf.ir.name = name.to_string();
         slf.ir.description = description.to_string();
         slf.scope_stack.push(ScopeFrame::System);
@@ -349,6 +386,7 @@ impl PyIrBuilder {
                 system_inputs: Vec::new(),
                 system_outputs: Vec::new(),
                 resources: HashMap::new(),
+                effect_catalog: None,
             },
         );
         self.subsystem_save.push(saved);
@@ -522,7 +560,18 @@ impl PyIrBuilder {
             }
             .into());
         }
-        Ok(PySystemIr::from_ir(self.ir.clone()))
+        if let EffectSelection::Groups(groups) = &self.effect_selection {
+            let available: BTreeSet<_> = self.effect_catalog.values().cloned().collect();
+            let unknown: Vec<_> = groups.difference(&available).cloned().collect();
+            if !unknown.is_empty() {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "unknown effect groups: {unknown:?}; available effect groups: {available:?}"
+                )));
+            }
+        }
+        let mut ir = self.ir.clone();
+        ir.effect_catalog = Some(self.effect_catalog.clone());
+        Ok(PySystemIr::from_ir(ir))
     }
 
     /// 把当前 IR 序列化为 JSON 字符串。
@@ -1003,7 +1052,8 @@ pub fn fr_constrain(py: Python<'_>, mapping: &Bound<'_, PyDict>) -> PyResult<()>
 }
 
 /// 声明一个持久诊断量，不创建连接端口；显式 dim/dtype 只做一致性检查。
-#[pyfunction(name = "_fr_effect", signature=(name, value, *, unit="", description="", dim=None, dtype=None))]
+#[pyfunction(name = "_fr_effect", signature=(name, value, *, unit="", description="", dim=None, dtype=None, group="default"))]
+#[allow(clippy::too_many_arguments)]
 pub fn fr_effect(
     py: Python<'_>,
     name: &str,
@@ -1012,9 +1062,11 @@ pub fn fr_effect(
     description: &str,
     dim: Option<Vec<usize>>,
     dtype: Option<&str>,
+    group: &str,
 ) -> PyResult<()> {
     with_current_builder(py, "fr.effect", |builder| {
         validate_declaration_name(name)?;
+        validate_effect_group(group)?;
         let signal = value.extract::<PyRef<'_, PySignal>>()?;
         let actual_dim = signal.dimension();
         let actual_dtype = signal.dtype_value();
@@ -1032,23 +1084,26 @@ pub fn fr_effect(
                 "fr.effect: dtype does not match expression type",
             ));
         }
-        if !builder.include_effects {
-            let scope = builder.scope_stack.last().ok_or_else(|| {
-                pyo3::exceptions::PyValueError::new_err(
-                    "fr.effect: no active system or block scope",
-                )
-            })?;
-            let effect_path = make_port_path(scope.path(), name);
-            if !builder.omitted_effect_paths.insert(effect_path.clone()) {
-                return Err(pyo3::exceptions::PyValueError::new_err(format!(
-                    "fr.effect: effect '{}' is already declared",
-                    if matches!(scope, ScopeFrame::Block { .. }) {
-                        name
-                    } else {
-                        &effect_path
-                    }
-                )));
-            }
+        let scope = builder.scope_stack.last().ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err("fr.effect: no active system or block scope")
+        })?;
+        let in_block = matches!(scope, ScopeFrame::Block { .. });
+        let scope_path = scope.path().to_string();
+        let effect_path = make_port_path(&scope_path, name);
+        let std::collections::btree_map::Entry::Vacant(entry) =
+            builder.effect_catalog.entry(effect_path.clone())
+        else {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "fr.effect: effect '{effect_path}' is already declared"
+            )));
+        };
+        entry.insert(group.into());
+        let retained = match &builder.effect_selection {
+            EffectSelection::All => true,
+            EffectSelection::None => false,
+            EffectSelection::Groups(groups) => groups.contains(group),
+        };
+        if !retained {
             return Ok(());
         }
         let expression = py_to_root_expr_node(py, value)?;
@@ -1057,54 +1112,24 @@ pub fn fr_effect(
             unit: unit.into(),
             description: description.into(),
         };
-        match builder.scope_stack.last() {
-            Some(ScopeFrame::Block { .. }) => {
-                let block = builder.current_block_mut()?;
-                if block.effects.contains_key(name) {
-                    return Err(pyo3::exceptions::PyValueError::new_err(format!(
-                        "fr.effect: effect '{name}' is already declared"
-                    )));
-                }
-                block.effects.insert(name.into(), expression);
-                block.effect_metadata.insert(name.into(), metadata);
-            }
-            Some(ScopeFrame::System) | Some(ScopeFrame::Subsystem { .. }) => {
-                let scope_path = builder
-                    .scope_stack
-                    .last()
-                    .expect("matched scope")
-                    .path()
-                    .to_string();
-                let effect_path = make_port_path(&scope_path, name);
-                if builder.ir.blocks.values().any(|block| {
-                    block
-                        .effect_output_paths
-                        .values()
-                        .any(|path| path == &effect_path)
-                }) {
-                    return Err(pyo3::exceptions::PyValueError::new_err(format!(
-                        "fr.effect: effect '{effect_path}' is already declared"
-                    )));
-                }
-                // 合成块只负责调度，公开路径始终属于声明系统。
-                let synth_name = builder.next_expr_name(&format!("effect_{name}"));
-                let signals = builder.ir.signal_index();
-                let synth = auto_expr_block(&synth_name, &scope_path, &expression, &signals)?;
-                let (mut block, connections) = synth_to_block_ir(&synth);
-                block.type_id = "Effect".into();
-                block.outputs.clear();
-                block.output_exprs.clear();
-                block.effects.insert(name.into(), synth.output_expr_node);
-                block.effect_metadata.insert(name.into(), metadata);
-                block.effect_output_paths.insert(name.into(), effect_path);
-                builder.ir.blocks.insert(synth.path, block);
-                builder.ir.connections.extend(connections);
-            }
-            None => {
-                return Err(pyo3::exceptions::PyValueError::new_err(
-                    "fr.effect: no active system or block scope",
-                ));
-            }
+        if in_block {
+            let block = builder.current_block_mut()?;
+            block.effects.insert(name.into(), expression);
+            block.effect_metadata.insert(name.into(), metadata);
+        } else {
+            // 合成块只负责调度，公开路径始终属于声明系统。
+            let synth_name = builder.next_expr_name(&format!("effect_{name}"));
+            let signals = builder.ir.signal_index();
+            let synth = auto_expr_block(&synth_name, &scope_path, &expression, &signals)?;
+            let (mut block, connections) = synth_to_block_ir(&synth);
+            block.type_id = "Effect".into();
+            block.outputs.clear();
+            block.output_exprs.clear();
+            block.effects.insert(name.into(), synth.output_expr_node);
+            block.effect_metadata.insert(name.into(), metadata);
+            block.effect_output_paths.insert(name.into(), effect_path);
+            builder.ir.blocks.insert(synth.path, block);
+            builder.ir.connections.extend(connections);
         }
         Ok(())
     })

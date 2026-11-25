@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +47,9 @@ pub struct SystemIr {
     pub system_outputs: Vec<PortIr>,
     #[serde(default)]
     pub resources: HashMap<String, ResourceIr>,
+    /// 顶层整树诊断目录；旧声明没有完整目录。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_catalog: Option<BTreeMap<String, String>>,
 }
 
 impl SystemIr {

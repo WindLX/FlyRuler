@@ -91,6 +91,7 @@ fn test_validate_empty_system() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
     let ops = &*OP_REGISTRY;
     let diags = validate(&ir, ops);
@@ -122,6 +123,7 @@ fn test_duplicate_signal_path_detected() {
         system_inputs: vec![duplicate.clone()],
         system_outputs: vec![duplicate],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &*OP_REGISTRY);
@@ -189,6 +191,7 @@ fn test_unknown_op_detected() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
     let ops = &*OP_REGISTRY;
     let diags = validate(&ir, ops);
@@ -215,6 +218,7 @@ fn test_unknown_signal_ref_detected() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &OP_REGISTRY);
@@ -244,6 +248,7 @@ fn test_foreign_state_target_detected() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &OP_REGISTRY);
@@ -277,6 +282,7 @@ fn test_output_dim_mismatch_detected() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &OP_REGISTRY);
@@ -323,6 +329,7 @@ fn test_unknown_resource_detected() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &OP_REGISTRY);
@@ -368,6 +375,7 @@ fn test_known_resource_call_passes() {
         connections: vec![],
         system_inputs: vec![],
         system_outputs: vec![],
+        effect_catalog: None,
         resources: [(
             "Root::lookup".into(),
             ResourceIr {
@@ -465,6 +473,7 @@ fn test_scalar_times_vector_dim_passes_validation() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &OP_REGISTRY);
@@ -515,6 +524,7 @@ fn test_matmul_dim_mismatch_detected() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &OP_REGISTRY);
@@ -582,6 +592,7 @@ fn test_broadcast_dim_mismatch_detected() {
         system_inputs: vec![],
         system_outputs: vec![],
         resources: HashMap::new(),
+        effect_catalog: None,
     };
 
     let diags = validate(&ir, &OP_REGISTRY);

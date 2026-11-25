@@ -40,6 +40,7 @@ pub(crate) fn validate(ir: &SystemIr, ops: &OpRegistry) -> Vec<Diagnostic> {
         system_inputs: ir.all_system_inputs().into_iter().cloned().collect(),
         system_outputs: ir.all_system_outputs().into_iter().cloned().collect(),
         resources: ir.all_resources(),
+        effect_catalog: None,
     };
 
     let signals = flat_ir.signal_index();

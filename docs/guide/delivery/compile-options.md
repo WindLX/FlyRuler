@@ -47,7 +47,7 @@ CasADi 与完全降层的 native 目标保存共享计算图或二进制，恢�
 
 :::
 
-## 部署时关闭所有诊断出口 {#关闭诊断出口}
+## 部署时选择保留哪些诊断 {#关闭诊断出口}
 
 调试时可以用 `fr.effect` 记录中间值。部署时如果只需要正式输出和状态更新，在构建同一个顶层系统时关闭诊断即可，不用给每个块加条件分支：
 
@@ -60,7 +60,11 @@ with fr.build_options(fr.BuildOptions(include_effects=False)):
 program = fr.compiler.prepare(declaration, settings=fr.ModelSettings(dt=0.01))
 ```
 
-默认的 `include_effects=True` 保留所有诊断。设为 `False` 对整棵模型树生效；`continuous_fn`、`discrete_fn` 仍返回相同结构，但 effects 向量长度为零。保存后再恢复也不会出现这些路径；需要记录诊断时，用原声明重新构建开启版。
+默认的 `include_effects=True` 保留所有诊断。设为 `False` 对整棵模型树生效；`continuous_fn`、`discrete_fn` 仍返回相同结构，但 effects 向量长度为零。
+
+如果只需要部分诊断，在 `fr.effect(..., group="control")` 上声明组，再用 `BuildOptions(include_effects=frozenset({"control"}))` 构建。组名区分大小写，按整树精确匹配；用 ASCII 字母开头，后接字母、数字、下划线或连字符，可以用点连接多段（点不表示层级）。未写 `group` 的诊断属于 `"default"`，按组构建时要显式选中该组才会保留。未知组会在构建结束时报错，空集合不保留任何诊断。
+
+`program.effect_catalog` 列出本次模型配置声明的所有完整诊断路径及其组，`program.effect_groups` 返回排序后的组名。目录也包含被裁掉的条目，并随产物保存；实际能读哪些诊断、如何切 effects 向量，以 `program.layout.spaces["effects"]` 为准。旧产物没有目录时，这两个目录查询返回 `None`，既有布局仍可用。要启用被裁掉的组，须用原声明重新构建；同一路径在不同构建版本的向量偏移可能不同。
 
 例如，控制器返回有界命令 `u`，另外用一次无约束线性求解和一次分配误差计算生成两项诊断。关闭诊断后，不会为了这两个结果在每拍求解或计算误差；有界命令本身需要的增益矩阵和输入残差仍会计算。Python 在声明时仍会执行构造表达式的代码。保持默认的 `prune_unused=True`，还能裁掉失去最后一个消费者的上游块输出；公开输出、状态更新和约束仍是保留计算的依据。
 

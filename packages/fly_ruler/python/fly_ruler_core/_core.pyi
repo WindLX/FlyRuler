@@ -283,11 +283,14 @@ class PySystemIr:
 class PyIrBuilder:
     """供 Python 声明流程逐步写入的 Rust 系统 IR 构建器。"""
 
-    def __init__(self, *, include_effects: bool = True) -> None:
+    def __init__(
+        self, *, include_effects: bool = True, effect_groups: list[str] | None = None
+    ) -> None:
         """创建一个空构建器，系统与块由后续方法逐步写入。
 
         Args:
-            include_effects: 是否保留整个声明树中的 effect。
+            include_effects: 是否保留整树诊断。
+            effect_groups: 可选的组保留名单；不能与 include_effects=False 同用。
         """
         ...
 
@@ -656,6 +659,7 @@ def _fr_effect(
     description: str = "",
     dim: list[int] | tuple[int, ...] | None = None,
     dtype: str | None = None,
+    group: str = "default",
 ) -> None:
     """登记一个诊断量，校验重复名及显式形状/逻辑类型，保存声明元数据。"""
     ...

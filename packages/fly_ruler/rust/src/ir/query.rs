@@ -194,6 +194,7 @@ mod tests {
             system_inputs: Vec::new(),
             system_outputs: Vec::new(),
             resources: HashMap::<String, ResourceIr>::new(),
+            effect_catalog: None,
         }
     }
 

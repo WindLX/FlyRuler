@@ -311,6 +311,13 @@ pub fn system_ir_to_artifact_schema<'a>(
     dict.set_item("schema", &ir.schema_)?;
     dict.set_item("name", &ir.name)?;
     dict.set_item("description", &ir.description)?;
+    if let Some(catalog) = &ir.effect_catalog {
+        let effects = PyDict::new(py);
+        for (path, group) in catalog {
+            effects.set_item(path, group)?;
+        }
+        dict.set_item("effect_catalog", effects)?;
+    }
 
     let blocks = PyDict::new(py);
     for (path, blk) in &ir.blocks {

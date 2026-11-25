@@ -405,6 +405,7 @@ mod tests {
             }],
             system_outputs: Vec::new(),
             resources: HashMap::new(),
+            effect_catalog: None,
         }
         .signal_index()
     }
@@ -522,6 +523,7 @@ mod tests {
             system_inputs: Vec::new(),
             system_outputs: Vec::new(),
             resources: HashMap::new(),
+            effect_catalog: None,
         }
         .signal_index();
         assert!(matches!(
