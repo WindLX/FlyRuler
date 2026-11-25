@@ -38,6 +38,7 @@ struct Model {
     // Read-only model facts have library lifetime; no JSON parsing is required.
     static const types::ModelSettings& settings() noexcept;
     static const types::ModelLayout& layout() noexcept;
+    static types::EffectCatalog effect_catalog() noexcept;
     static const types::ExecutionContract& execution() noexcept;
     static const types::GenerationInfo& generation() noexcept;
     static const types::VariableInfo& variable(types::VariableSpace space,

@@ -36,6 +36,8 @@ const double dt = Model::settings().dt;
 
 `Model::settings()`, `layout()`, `execution()` and `generation()` return immutable library-lifetime facts. Use `Model::VariableSpace` and full paths from the actual layout to read/write variable views. `Model::Buffer` and `ConstBuffer` are non-owning checked views; std::array converts directly. The model and its support types belong to this project's identity namespace, so different projects can be included and linked together.
 
+`Model::effect_catalog()` returns optional immutable entries of public path and group, including omitted diagnostics. An absent view means the source has no catalog; a present empty view means it declares no effects. For values, use the effects space of `Model::layout()`, which contains only retained diagnostics.
+
 - `continuous` returns instantaneous xdot, transition, output and effects.
 - `constrain` projects continuous state without advancing time.
 - `discrete` advances by settings().dt, returns endpoint x and committed xd; output/effects use the execution contract's endpoint/pre-commit sampling.

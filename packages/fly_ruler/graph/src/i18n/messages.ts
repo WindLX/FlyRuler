@@ -68,6 +68,10 @@ export const messages = {
     },
     inspector: {
       title: '检查器',
+      effects: '诊断量',
+      effectGroupUnknown: '分组未知',
+      effectRetained: '已保留',
+      effectOmitted: '已裁切',
       description: '查看选中模块的详细信息',
       emptyTitle: '尚未选中模块',
       emptyDescription: '在图中点击一个模块查看详情',
@@ -193,6 +197,10 @@ export const messages = {
     },
     inspector: {
       title: 'Inspector',
+      effects: 'Diagnostics',
+      effectGroupUnknown: 'Group unknown',
+      effectRetained: 'Retained',
+      effectOmitted: 'Omitted',
       description: 'View details of the selected block',
       emptyTitle: 'No block selected',
       emptyDescription: 'Click a block in the diagram to view details',

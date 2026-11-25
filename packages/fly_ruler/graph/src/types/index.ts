@@ -4,6 +4,7 @@
 export type {
   BlockData,
   ConnectionData,
+  EffectMetadata,
   JacobianRequest,
   Manifold,
   PortDecl,

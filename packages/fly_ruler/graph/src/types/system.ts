@@ -127,10 +127,12 @@ export interface BlockData {
   next_step: Record<string, unknown>
   /** 约束描述，例如限幅。 */
   constraints: Record<string, unknown>
-  /** 副作用描述，例如记录，用于界面区分 Effect 节点。 */
+  /** 本次构建保留的诊断量表达式，按局部名称索引。 */
   effects: Record<string, unknown>
   /** 按诊断名索引的声明信息；较早的系统 IR 快照可不包含。 */
   effect_metadata?: Record<string, EffectMetadata>
+  /** 系统级诊断在合成块中的局部名称到公开路径的映射。 */
+  effect_output_paths?: Record<string, string>
   /** 可选 Jacobi 矩阵请求；存在时界面展示紧凑的 JAC 节点。 */
   jacobian?: JacobianRequest
 }
@@ -172,6 +174,8 @@ export interface SystemData {
   description?: string
   /** 固定模式标识，用于版本判别。 */
   schema: 'fly-ruler.system-ir'
+  /** 根系统的整树诊断目录：公开路径到组。缺省表示旧快照的组未知。 */
+  effect_catalog?: Record<string, string>
   /** 系统名。 */
   name: string
   /** 本层块集合，按键索引。 */

@@ -150,3 +150,33 @@ def native_vectors(
         np.asarray(u, dtype=np.float64).reshape(-1),
         np.asarray(p, dtype=np.float64).reshape(-1),
     )
+
+
+@fr.block
+def _CatalogPlant(include: bool) -> None:
+    u = fr.input("u", 1)
+    fr.output("y", u)
+    if include:
+        fr.effect("error", u, group="control", unit="m", description="跟踪误差")
+        fr.effect("detail", 2 * u, group="allocation_debug")
+
+
+@fr.system
+def _CatalogBranch(include: bool) -> None:
+    u = fr.input("u", 1)
+    plant = _CatalogPlant("plant", include)
+    u >> plant.u
+    fr.export(y=plant.y)
+    if include:
+        fr.effect("command", plant.y, group="control", description="控制指令")
+        fr.effect("residual", plant.y - u, group="allocation_debug")
+
+
+@fr.system
+def EffectCatalogSystem(include: bool = True) -> None:
+    u = fr.input("u", 1)
+    branch = _CatalogBranch("branch", include)
+    u >> branch.u
+    fr.export(y=branch.y)
+    if include:
+        fr.effect("summary", branch.y, group="control")

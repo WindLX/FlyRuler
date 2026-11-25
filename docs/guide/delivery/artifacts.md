@@ -98,6 +98,20 @@ model.initialize(x, xd, p);
 const double dt = Model::settings().dt;
 ```
 
+### 查询诊断目录
+
+`Model::effect_catalog()` 无需构造模型就能枚举诊断的完整路径和组名，包括构建时裁掉的诊断。返回值为 `std::nullopt` 时，说明源产物没有完整目录；有值但为空，说明模型没有声明诊断。
+
+```cpp
+if (const auto catalog = Model::effect_catalog()) {
+    for (const auto& entry : *catalog) {
+        // entry.path 是公开完整路径，entry.group 是声明组名。
+    }
+}
+```
+
+读取数值仍通过 `Model::layout().space(Model::VariableSpace::effects)`，其变量和偏移只涵盖本次保留的诊断；全关时 `Model::N_E` 为零，目录仍可包含声明。用新版 FlyRuler 重新导出既有 C++ 工程即可获得查询接口。
+
 ::: details C++ 可变时长流、参数空间读取与工程搬迁
 
 - **按完整路径读取参数矩阵**：通过 `Model::layout().space(Model::VariableSpace::p).read("Root.plant::matrix", p)` 读取矩阵切片。

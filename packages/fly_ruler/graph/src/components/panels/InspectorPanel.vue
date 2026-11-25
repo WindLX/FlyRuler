@@ -18,6 +18,8 @@ import { formatIrValue, isComplexIrValue } from '@/utils/payload'
 import { useI18n } from 'vue-i18n'
 import type { BlockData, JacobianRequest, PortData, PortKind } from '@/types'
 import { leafName, relativePortRef } from '@/utils/path'
+import { indexEffects } from '@/utils/effectCatalog'
+import EffectCatalogSection from './EffectCatalogSection.vue'
 import PortCard from '../base/PortCard.vue'
 
 import MarkdownDescription from '../base/MarkdownDescription.vue'
@@ -34,6 +36,25 @@ const selectedJacobian = computed(() => systemStore.selectedJacobian)
 const selectedJacobianRequest = computed(() => systemStore.selectedJacobianRequest)
 const selectedKind = computed(() => systemStore.selectedKind)
 const selectedPath = computed(() => systemStore.selectedPath)
+
+const effectIndex = computed(() => (systemStore.system ? indexEffects(systemStore.system) : null))
+const effectRows = computed(() => {
+  const index = effectIndex.value
+  if (!index) return []
+  const path = selectedPath.value
+  if (block.value && path) {
+    if (block.value.type_id === 'Effect') {
+      const publicPaths = index.blockEffects.get(path)
+      return index.rows.filter((row) => publicPaths?.has(row.path))
+    }
+    return index.rows.filter((row) => row.owner === path)
+  }
+  const scope = subsystem.value ?? systemStore.currentSystem
+  const owner = scope && index.scopes.get(scope)
+  return owner
+    ? index.rows.filter((row) => row.owner === owner || row.owner.startsWith(`${owner}.`))
+    : []
+})
 
 function declToPort(spec: {
   name: string
@@ -429,6 +450,8 @@ function toneClass(tone: string) {
         </div>
       </div>
 
+      <EffectCatalogSection :rows="effectRows" />
+
       <section v-if="configEntries.length > 0" class="border-b border-(--border-color) px-2.5 py-2">
         <div
           class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-(--text-muted) uppercase"
@@ -543,6 +566,8 @@ function toneClass(tone: string) {
           </div>
         </div>
       </div>
+
+      <EffectCatalogSection :rows="effectRows" />
 
       <section class="border-b border-(--border-color) px-2.5 py-2">
         <div class="grid grid-cols-2 gap-1">
@@ -717,6 +742,8 @@ function toneClass(tone: string) {
         </div>
       </section>
     </template>
+
+    <EffectCatalogSection v-else-if="effectRows.length" :rows="effectRows" />
 
     <div
       v-else

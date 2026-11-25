@@ -312,6 +312,7 @@ void Model::flow(double t0, types::ConstBuffer x, types::ConstBuffer xd,
 
 const types::ModelSettings& Model::settings() noexcept { return model_settings; }
 const types::ModelLayout& Model::layout() noexcept { return model_layout; }
+types::EffectCatalog Model::effect_catalog() noexcept { return model_effect_catalog; }
 const types::ExecutionContract& Model::execution() noexcept { return model_execution; }
 const types::GenerationInfo& Model::generation() noexcept { return model_generation; }
 const types::VariableInfo& Model::variable(types::VariableSpace space,

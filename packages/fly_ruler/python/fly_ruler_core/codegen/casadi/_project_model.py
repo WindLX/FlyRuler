@@ -189,6 +189,21 @@ def _cpp_model_values(
         + ",".join((_cpp_string(program.name), order, space_view, pairs))
         + "};"
     )
+    catalog = program.effect_catalog
+    catalog_value = (
+        "std::nullopt"
+        if catalog is None
+        else emit.view(
+            "types::EffectCatalogEntry",
+            [
+                "{" + _cpp_string(path) + "," + _cpp_string(group) + "}"
+                for path, group in catalog.items()
+            ],
+        )
+    )
+    emit.lines.append(
+        f"constexpr types::EffectCatalog model_effect_catalog = {catalog_value};"
+    )
     entries = []
     checked = []
     for name, entry in project.entries.items():

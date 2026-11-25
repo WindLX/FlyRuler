@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import subprocess
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import fly_ruler_core as fr
 import numpy as np
 import pytest
+from fly_ruler_core._core import PySystemIr
+
+from .scenarios import EffectCatalogSystem
 
 
 @fr.block
@@ -402,3 +405,42 @@ def test_cpp_flow_does_not_evaluate_observation_effect_or_history(
         output_dir=tmp_path / "flow",
     )
     assert _build_inspection(project, driver="flow_only.cpp")["flow"] == 1.0
+
+
+@pytest.mark.parametrize("case", ["selected", "disabled", "empty", "legacy"])
+def test_cpp_effect_catalog_is_independent_of_runtime_layout(
+    tmp_path: Path, case: str
+) -> None:
+    selection = False if case == "disabled" else frozenset({"control"})
+    if case == "empty":
+        selection = False
+    with fr.build_options(fr.BuildOptions(include_effects=selection)):
+        source = EffectCatalogSystem.build("CatalogModel", case != "empty")
+    if case == "legacy":
+        raw = json.loads(source.ir.to_json())
+        del raw["effect_catalog"]
+        source = replace(source, ir=PySystemIr.from_json(json.dumps(raw)))
+
+    program = fr.compiler.prepare(source)
+    compiled = fr.compiler.compile(program, target=fr.targets.casadi)
+    project = fr.projects.export(
+        compiled, target=fr.targets.CppTarget(), output_dir=tmp_path / "cpp"
+    )
+    actual = _build_inspection(project, driver="effect_catalog.cpp")
+    expected = {
+        "Root.branch.plant::detail": "allocation_debug",
+        "Root.branch.plant::error": "control",
+        "Root.branch::command": "control",
+        "Root.branch::residual": "allocation_debug",
+        "Root::summary": "control",
+    }
+    if case == "empty":
+        expected = {}
+    assert actual["catalog"] == (None if case == "legacy" else expected)
+    retained = (
+        ["Root.branch.plant::error", "Root.branch::command", "Root::summary"]
+        if case in ("selected", "legacy")
+        else []
+    )
+    assert actual["retained"] == retained
+    assert actual["n_e"] == len(retained)

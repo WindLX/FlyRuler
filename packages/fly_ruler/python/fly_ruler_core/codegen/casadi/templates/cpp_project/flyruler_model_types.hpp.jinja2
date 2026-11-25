@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <type_traits>
@@ -93,6 +94,12 @@ struct ModelLayout {
         throw std::out_of_range("unknown variable space");
     }
 };
+
+struct EffectCatalogEntry {
+    std::string_view path, group;
+};
+// Includes declarations omitted from the runtime layout. nullopt means unavailable.
+using EffectCatalog = std::optional<ArrayView<const EffectCatalogEntry>>;
 
 struct ArgumentContract {
     std::string_view name;
