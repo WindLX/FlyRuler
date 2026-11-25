@@ -18,7 +18,7 @@ def start(
     host: str = "127.0.0.1",
     port: int = 0,
     open_browser: bool = True,
-    print_url: bool = False,
+    print_url: bool = True,
 ) -> _WebServer:
     """后台启动固定快照，服务就绪后返回url/close/上下文句柄。
 
@@ -27,7 +27,7 @@ def start(
         host: 监听地址，默认仅本机。
         port: 监听端口，0由系统分配，固定端口冲突直接报错。
         open_browser: 就绪后是否打开浏览器。
-        print_url: 就绪后是否向标准错误输出一行实际访问地址。
+        print_url: 是否向标准错误输出启动提示和就绪后的实际访问地址。
 
     Returns:
         具有url、close与上下文管理能力的就绪服务句柄。
@@ -48,7 +48,7 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 18000,
     open_browser: bool = True,
-    print_url: bool = False,
+    print_url: bool = True,
 ) -> None:
     """阻塞查看，Ctrl+C释放服务并返回，不退出调用进程。
 
@@ -57,7 +57,7 @@ def serve(
         host: 监听地址，默认仅本机。
         port: 监听端口，0由系统分配，固定端口冲突直接报错。
         open_browser: 就绪后是否打开浏览器。
-        print_url: 就绪后是否向标准错误输出一行实际访问地址。
+        print_url: 是否向标准错误输出启动提示和就绪后的实际访问地址。
     """
     with start(
         view, host=host, port=port, open_browser=open_browser, print_url=print_url

@@ -74,11 +74,12 @@ def test_missing_and_traversal_are_not_homepage(site: Path, route: str) -> None:
 
 
 def test_start_from_other_working_directory(
-    site: Path, monkeypatch: pytest.MonkeyPatch
+    site: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     monkeypatch.chdir(site.parent)
-    with start(open_browser=False) as server:
+    with start(open_browser=False, print_url=False) as server:
         assert b"Docs home" in _read(server.url)
+    assert not capsys.readouterr().err
 
 
 def test_port_conflict_does_not_open_browser(
@@ -197,7 +198,6 @@ def test_cli_live_service_and_signal_shutdown(
                 "fly_ruler_docs.cli",
                 *arguments,
                 "--no-open",
-                "--print-url",
             ],
             cwd=site.parent,
             env=environment,
@@ -216,6 +216,10 @@ def test_cli_live_service_and_signal_shutdown(
                 assert process.poll() is None, text
                 time.sleep(0.02)
             assert address is not None, log_path.read_text()
+            assert text.splitlines()[:2] == [
+                "Starting Docs server...",
+                f"Docs URL: {address}",
+            ]
             assert b"Quick start" in _read(address + "/guide/start")
             process.send_signal(stop_signal)
             assert process.wait(timeout=10) == 0, log_path.read_text()
@@ -247,14 +251,14 @@ def test_import_does_not_load_core_std_or_require_assets() -> None:
 def test_cli_reports_missing_site_and_invalid_port(site: Path) -> None:
     (site / "_static/index.html").unlink()
     runner = CliRunner()
-    missing = runner.invoke(_app, ["serve", "--no-open"])
+    missing = runner.invoke(_app, ["serve", "--no-open", "--no-print-url"])
     assert missing.exit_code == 1
     assert "static site is missing" in missing.output
     assert runner.invoke(_app, ["serve", "--port", "-1"]).exit_code == 2
 
 
 def test_early_server_exit_does_not_report_ready(
-    site: Path, monkeypatch: pytest.MonkeyPatch
+    site: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     async def stop(self: uvicorn.Server, sockets: list[socket.socket]) -> None:
         return
@@ -265,6 +269,7 @@ def test_early_server_exit_does_not_report_ready(
     with pytest.raises(RuntimeError, match="before readiness"):
         start()
     assert opened == []
+    assert capsys.readouterr().err.splitlines() == ["Starting Docs server..."]
 
 
 def test_context_exception_still_closes_service(site: Path) -> None:

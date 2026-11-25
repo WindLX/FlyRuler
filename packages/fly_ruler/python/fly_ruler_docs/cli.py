@@ -24,7 +24,7 @@ def _stop(signum: int, frame: FrameType | None) -> None:
     raise KeyboardInterrupt
 
 
-def _run(host: str, port: int, no_open: bool, print_url: bool = False) -> None:
+def _run(host: str, port: int, no_open: bool, print_url: bool = True) -> None:
     """处理服务退出信号及用户可修正的启动错误。"""
     previous = signal.signal(signal.SIGTERM, _stop)
     try:
@@ -45,8 +45,11 @@ def _default(
     port: Annotated[int, typer.Option(min=0, max=65535)] = 0,
     no_open: Annotated[bool, typer.Option("--no-open")] = False,
     print_url: Annotated[
-        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
-    ] = False,
+        bool,
+        typer.Option(
+            "--print-url/--no-print-url", help="打印启动提示和就绪后的访问地址。"
+        ),
+    ] = True,
     show_version: Annotated[
         bool, typer.Option("--version", callback=_version, is_eager=True)
     ] = False,
@@ -62,8 +65,11 @@ def _serve_command(
     port: Annotated[int, typer.Option(min=0, max=65535)] = 0,
     no_open: Annotated[bool, typer.Option("--no-open")] = False,
     print_url: Annotated[
-        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
-    ] = False,
+        bool,
+        typer.Option(
+            "--print-url/--no-print-url", help="打印启动提示和就绪后的访问地址。"
+        ),
+    ] = True,
 ) -> None:
     """启动内置文档站点，Ctrl+C 关闭。"""
     _run(host, port, no_open, print_url)

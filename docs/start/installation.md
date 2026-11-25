@@ -64,7 +64,7 @@ JAX 默认使用 `float32`。如果模型或对比实验需要 `float64` 精度�
 
 安装 `fly-ruler` 后，三套内置网页工具立即可用：
 
-- **Docs（`fr-docs`）**：在终端执行 `fr-docs` 打开与当前包版本匹配的离线文档；无桌面环境可使用 `fr-docs serve --no-open --print-url`，详见[离线阅读文档](/start/local-docs)。
+- **Docs（`fr-docs`）**：在终端执行 `fr-docs` 打开与当前包版本匹配的离线文档；无桌面环境可使用 `fr-docs serve --no-open`，详见[离线阅读文档](/start/local-docs)。
 - **Graph（`fr-graph`）**：执行 `fr-graph serve --artifact <产物路径>` 或在 Python 中调用 `graph.serve(model)` 交互查看模型拓扑，详见[查看模型连线](/guide/observe/graph)。
 - **Plot**：在 Python 中构造曲线视图并调用 `plot.serve(view)` 对比仿真曲线，详见[绘制与比较曲线](/guide/observe/plot)。
 

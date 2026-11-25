@@ -154,6 +154,8 @@ def _start_app(
             listener,
             host,
         )
+        if print_url:
+            print(f"Starting {server.name} server...", file=sys.stderr, flush=True)
         server._thread.start()
     except (OSError, RuntimeError):
         listener.close()

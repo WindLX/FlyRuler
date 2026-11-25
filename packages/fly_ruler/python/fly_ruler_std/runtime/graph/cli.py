@@ -18,7 +18,7 @@ def _stop(signum: int, frame: FrameType | None) -> None:
 
 
 def run(
-    artifact: Path, host: str, port: int, open_browser: bool, print_url: bool = False
+    artifact: Path, host: str, port: int, open_browser: bool, print_url: bool = True
 ) -> None:
     """显示启动信息并把可恢复的输入错误转为非零退出码。"""
 
@@ -48,8 +48,11 @@ def main(
     port: Annotated[int, typer.Option(min=0, max=65535)] = 18001,
     open_browser: bool = True,
     print_url: Annotated[
-        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
-    ] = False,
+        bool,
+        typer.Option(
+            "--print-url/--no-print-url", help="打印启动提示和就绪后的访问地址。"
+        ),
+    ] = True,
 ) -> None:
     """在浏览器查看 FlyRuler 模型拓扑。"""
     if ctx.invoked_subcommand is None:
@@ -63,8 +66,11 @@ def serve_command(
     port: Annotated[int, typer.Option(min=0, max=65535)] = 18001,
     open_browser: bool = True,
     print_url: Annotated[
-        bool, typer.Option("--print-url", help="就绪后打印实际访问地址。")
-    ] = False,
+        bool,
+        typer.Option(
+            "--print-url/--no-print-url", help="打印启动提示和就绪后的访问地址。"
+        ),
+    ] = True,
 ) -> None:
     """启动模型拓扑网页。"""
     run(artifact, host, port, open_browser, print_url)

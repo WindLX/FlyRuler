@@ -33,7 +33,7 @@ uv run fr-graph serve --artifact build/flyruler
 uvx --from fly-ruler fr-graph serve --artifact /path/to/artifact
 ```
 
-远程运行时，给 `fr-graph` 加 `--no-open-browser --print-url` 即可在终端看到实际访问地址；Python 中使用 `graph.start(source, open_browser=False, print_url=True)`。默认不打印启动地址。
+Graph 默认在终端显示启动提示，并在就绪后打印实际访问地址。远程运行时加 `--no-open-browser` 即可跳过打开浏览器；使用 `--no-print-url` 可关闭提示，在 Python 中对应 `print_url=False`。
 
 Python 版本与 core/std 一致，为 3.12+。Graph 不再独立分发二进制或提供安装脚本。
 

@@ -18,7 +18,7 @@ panel.line("candidate", x=t, y=1 - np.exp(-2 * t), label="候选", line="dashed"
 plot.serve(view)
 ```
 
-不自动打开浏览器时，可用 `plot.serve(view, open_browser=False, print_url=True)` 在服务就绪后打印访问地址。默认不打印；后台启动的 `plot.start` 也支持该选项。
+Plot 默认显示启动提示，并在就绪后打印实际访问地址。不自动打开浏览器时用 `plot.serve(view, open_browser=False)`；调用 `plot.serve` 或 `plot.start` 时传入 `print_url=False` 可关闭提示。
 
 运行 `python compare.py` 后会自动在浏览器中打开交互界面，按 `Ctrl+C` 关闭服务。
 

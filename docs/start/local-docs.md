@@ -10,12 +10,13 @@
 fr-docs
 ```
 
-默认情况下，服务会监听 `127.0.0.1` 的随机空闲端口，并在就绪后自动打开浏览器。按 `Ctrl+C` 即可退出。
+默认情况下，服务会监听 `127.0.0.1` 的随机空闲端口。终端先显示启动提示，就绪后打印实际访问地址并自动打开浏览器。按 `Ctrl+C` 即可退出。
 
 常用启动选项：
 
 ```bash
-fr-docs serve --no-open --print-url      # 仅在终端打印访问地址，不自动拉起浏览器（适合远程/SSH 环境）
+fr-docs serve --no-open     # 不自动打开浏览器，仍显示启动提示和访问地址
+fr-docs serve --no-print-url # 不显示启动提示和访问地址
 fr-docs serve --port 18002   # 指定固定端口
 fr-docs --version            # 查看当前文档对应的发行版本
 ```
@@ -33,13 +34,14 @@ fr-docs --version            # 查看当前文档对应的发行版本
 ```python
 import fly_ruler_docs as docs
 
-with docs.start(open_browser=False) as server:
+with docs.start(open_browser=False, print_url=False) as server:
     print(f"文档服务已就绪：{server.url}")
     # 退出上下文时自动释放端口监听与后台线程
 ```
 
 - `docs.serve(...)`：阻塞当前线程运行，直到收到 `Ctrl+C`。
 - `docs.start(...)`：在后台启动并在服务就绪后立即返回 `DocsServer` 句柄，支持通过 `server.close()` 显式关闭。
+- 两个入口默认输出启动提示和访问地址；设置 `print_url=False` 可关闭这两行提示。
 
 ::: details 服务原理与版本说明
 

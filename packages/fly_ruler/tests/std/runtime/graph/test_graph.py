@@ -253,26 +253,26 @@ def test_cli_signal_stops_without_traceback(
         "--port",
         "0",
         "--no-open-browser",
-        "--print-url",
     ]
-    process = subprocess.Popen(
-        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-    )
+    log_path = tmp_path / "cli.log"
+    with log_path.open("w") as log:
+        process = subprocess.Popen(command, stdout=log, stderr=log, text=True)
     try:
-        # 服务按请求打印实际 URL，不能靠固定睡眠猜测就绪。
-        assert process.stderr is not None
+        # 默认输出应先报告启动，再给出能提供响应的实际地址。
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            line = process.stderr.readline()
-            if "Graph URL:" in line:
+            lines = log_path.read_text().splitlines()
+            if len(lines) >= 2 and lines[1].startswith("Graph URL: "):
                 break
-            assert process.poll() is None, line
+            assert process.poll() is None, lines
+            time.sleep(0.02)
         else:
-            pytest.fail("CLI did not become ready")
+            pytest.fail(log_path.read_text() or "CLI did not become ready")
+        assert lines[0] == "Starting Graph server..."
+        assert response(lines[1].removeprefix("Graph URL: ") + "/api/health")
         process.send_signal(shutdown_signal)
-        stdout, stderr = process.communicate(timeout=10)
-        assert process.returncode == 0, stdout + stderr
-        assert "Traceback" not in stderr
+        assert process.wait(timeout=10) == 0, log_path.read_text()
+        assert "Traceback" not in log_path.read_text()
     finally:
         if process.poll() is None:
             process.kill()
