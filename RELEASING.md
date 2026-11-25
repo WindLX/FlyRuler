@@ -4,6 +4,13 @@
 
 四个模型、工具包与 Godot 可视化不随本发行发布，各自有独立入口。ROS 2 SDK 独立发布；Studio 已退役。它们不进入 Python wheel 或 sdist。
 
+## 0.3.7 发行内容
+
+- `fr.effect(..., group=...)` 支持按组声明诊断；构建时选组可裁掉专属计算，模型推进和输出时序保持不变。
+- C++ 工程提供 `Model::effect_catalog()`；Graph 右侧检视面板显示诊断组、公开路径及保留状态。
+- Docs、Graph 和 Plot 默认在服务就绪后打印实际地址；Python 可用 `print_url=False` 关闭，`fr-docs` 和 `fr-graph` 可用 `--no-print-url`。
+- 本版手动发布 Linux x86_64（manylinux 2.28）、Windows AMD64 wheel 和 sdist；Windows 仅做交叉构建、归档与 PE 检查。
+
 ## 0.3.6 发行内容
 
 - Graph、Plot 和 Docs 在启用 `print_url` 时，服务就绪后输出实际访问地址；`fr-graph` 和 `fr-docs` 可用 `--print-url`，适用于无桌面的环境。默认行为不变。
@@ -232,12 +239,12 @@ Linux 主机已有 `cargo-xwin` 与匹配 SDK/CRT 时，可通过 PyO3 生成导
 ```bash
 uv run --no-sync maturin build --release --locked \
   --target x86_64-pc-windows-msvc --features pyo3/generate-import-lib \
-  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.6
+  --manifest-path packages/fly_ruler/rust/Cargo.toml --out dist/v0.3.7
 ```
 
 `generate-import-lib` 是本次交叉构建选项，不改变默认运行依赖。Windows 包在 Linux 上只做归档、平台标签和 PE 库检查；Linux 安装结果不能代替 Windows 运行证据。
 
-v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0、v0.3.1、v0.3.2、v0.3.3、v0.3.4、v0.3.5 与 v0.3.6 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
+v0.1.4、v0.1.5、v0.1.6、v0.1.7、v0.2.0、v0.3.0、v0.3.1、v0.3.2、v0.3.3、v0.3.4、v0.3.5、v0.3.6 与 v0.3.7 经用户授权以本地门禁替代普通远程 CI，不启动 Actions；对应提交使用 `[skip ci]`，工作流排除了这些版本的标签推送。后续版本默认先通过同一提交的普通 CI；若需改走本地正式发布，另行取得用户授权。使用本机已配置的凭据上传经核对的 wheel/sdist：uv 上传配置使用 `uv publish`，`.pypirc` 配置使用 `twine upload --repository pypi`；由对应工具直接读取凭据。再通过 `gh release create` 上传同一批 Python 包文件。不读取或复制凭据内容，不重新上传其他版本，不移动已公开的标签。发行状态与可定位的验证证据在 Itemark 记录中维护。
 
 ## 三、打标签
 
