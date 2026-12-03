@@ -125,7 +125,7 @@ model_config = ConfigDict(frozen=True)
 
 飞机几何与质量配置构造后不可修改。
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:54`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:55`
 
 <a id="aircraftconfig-w0"></a>
 
@@ -135,7 +135,7 @@ model_config = ConfigDict(frozen=True)
 w0: float = Force.lbf_to_n(185000.0)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:57`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:58`
 
 <a id="aircraftconfig-inertia0"></a>
 
@@ -145,7 +145,7 @@ w0: float = Force.lbf_to_n(185000.0)
 inertia0: tuple[float, ...] = tuple(float(value) for value in Inertia.slug_ft2_to_kg_m2((1770000.0, 5680000.0, 7270000.0, 160000.0, 0.0, 0.0)))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:58`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:59`
 
 <a id="aircraftconfig-s"></a>
 
@@ -155,7 +155,7 @@ inertia0: tuple[float, ...] = tuple(float(value) for value in Inertia.slug_ft2_t
 S: float = 5.9018 * SCALE_FACTOR ** 2 * Length.ft_to_m(1.0) ** 2
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:64`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:65`
 
 <a id="aircraftconfig-cbar"></a>
 
@@ -165,7 +165,7 @@ S: float = 5.9018 * SCALE_FACTOR ** 2 * Length.ft_to_m(1.0) ** 2
 Cbar: float = Length.ft_to_m(0.9153 * SCALE_FACTOR)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:65`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:66`
 
 <a id="aircraftconfig-b"></a>
 
@@ -175,7 +175,7 @@ Cbar: float = Length.ft_to_m(0.9153 * SCALE_FACTOR)
 b: float = Length.ft_to_m(6.8488 * SCALE_FACTOR)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:66`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:67`
 
 <a id="aircraftconfig-le_mac"></a>
 
@@ -185,7 +185,7 @@ b: float = Length.ft_to_m(6.8488 * SCALE_FACTOR)
 le_mac: float = Length.ft_to_m(4.5462 * SCALE_FACTOR)
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:67`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:68`
 
 <a id="aircraftconfig-cg_pos0"></a>
 
@@ -195,7 +195,7 @@ le_mac: float = Length.ft_to_m(4.5462 * SCALE_FACTOR)
 cg_pos0: tuple[float, float, float] = (-(Length.ft_to_m(4.5462 * SCALE_FACTOR) + Length.ft_to_m(0.9153 * SCALE_FACTOR) * 0.2199), Length.ft_to_m(-0.1416 / 12.0 * SCALE_FACTOR), Length.ft_to_m(-0.9761 * SCALE_FACTOR))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:68`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:69`
 
 <a id="aircraftconfig-ref_cg"></a>
 
@@ -205,7 +205,7 @@ cg_pos0: tuple[float, float, float] = (-(Length.ft_to_m(4.5462 * SCALE_FACTOR) +
 ref_cg: tuple[float, float, float] = (-(Length.ft_to_m(4.5462 * SCALE_FACTOR) + Length.ft_to_m(0.9153 * SCALE_FACTOR) * 0.25), 0.0, Length.ft_to_m(-0.9401 * SCALE_FACTOR))
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:76`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:77`
 
 <a id="aircraftconfig-fullscale"></a>
 
@@ -223,7 +223,7 @@ def fullscale() -> AircraftConfig
 | --------------------------- | ---------------------------- |
 | <code>AircraftConfig</code> | 全尺寸飞机的几何与质量配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:85`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:86`
 
 <a id="aircraftconfig-subscale"></a>
 
@@ -241,9 +241,9 @@ def subscale() -> AircraftConfig
 | --------------------------- | -------------------------- |
 | <code>AircraftConfig</code> | 缩比飞机的几何与质量配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:94`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:95`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:34`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:35`
 
 <a id="actuatorconfig"></a>
 
@@ -276,7 +276,7 @@ class ActuatorConfig(BaseModel)
 gain: list[float] = [5.0 * 2.0 * pi / sqrt(SCALE_FACTOR), 5.0 * 2.0 * pi / sqrt(SCALE_FACTOR), 5.0 * 2.0 * pi / sqrt(SCALE_FACTOR)]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:145`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:146`
 
 <a id="actuatorconfig-rate_limit"></a>
 
@@ -286,7 +286,7 @@ gain: list[float] = [5.0 * 2.0 * pi / sqrt(SCALE_FACTOR), 5.0 * 2.0 * pi / sqrt(
 rate_limit: list[float] = [300.0 / sqrt(SCALE_FACTOR), 300.0 / sqrt(SCALE_FACTOR), 300.0 / sqrt(SCALE_FACTOR)]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:152`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:153`
 
 <a id="actuatorconfig-position_lower"></a>
 
@@ -296,7 +296,7 @@ rate_limit: list[float] = [300.0 / sqrt(SCALE_FACTOR), 300.0 / sqrt(SCALE_FACTOR
 position_lower: list[float] = [-30.0, -20.0, -30.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:159`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:160`
 
 <a id="actuatorconfig-position_upper"></a>
 
@@ -306,7 +306,7 @@ position_lower: list[float] = [-30.0, -20.0, -30.0]
 position_upper: list[float] = [20.0, 20.0, 30.0]
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:162`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:163`
 
 <a id="actuatorconfig-fullscale"></a>
 
@@ -324,7 +324,7 @@ def fullscale() -> ActuatorConfig
 | --------------------------- | ---------------------- |
 | <code>ActuatorConfig</code> | 全尺寸三通道舵面配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:166`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:167`
 
 <a id="actuatorconfig-subscale"></a>
 
@@ -342,9 +342,9 @@ def subscale() -> ActuatorConfig
 | --------------------------- | -------------------- |
 | <code>ActuatorConfig</code> | 缩比三通道舵面配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:175`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:176`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:131`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:132`
 
 <a id="gtmconfig"></a>
 
@@ -368,6 +368,7 @@ class GTMConfig(BaseModel)
 | <code>actuator</code> | <code>ActuatorConfig</code> | 三通道舵面作动器配置。 |
 | <code>aero</code> | <code>AeroConfig</code> | 独立的气动表、构型和几何配置。 |
 | <code>sensor</code> | <code>SensorConfig</code> | 传感器误差配置。 |
+| <code>output_angles</code> | <code>OutputAngles</code> | y/clean_y 的角度表示；不改变指令、作动器或传感器标定。 |
 
 > [!NOTE]
 >
@@ -381,7 +382,7 @@ class GTMConfig(BaseModel)
 is_fullscale: bool
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:256`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:258`
 
 <a id="gtmconfig-aircraft"></a>
 
@@ -391,7 +392,7 @@ is_fullscale: bool
 aircraft: AircraftConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:257`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:259`
 
 <a id="gtmconfig-wind"></a>
 
@@ -401,7 +402,7 @@ aircraft: AircraftConfig
 wind: WindConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:258`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:260`
 
 <a id="gtmconfig-ground"></a>
 
@@ -411,7 +412,7 @@ wind: WindConfig
 ground: GroundContactConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:259`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:261`
 
 <a id="gtmconfig-engine"></a>
 
@@ -421,7 +422,7 @@ ground: GroundContactConfig
 engine: EngineConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:260`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:262`
 
 <a id="gtmconfig-actuator"></a>
 
@@ -431,7 +432,7 @@ engine: EngineConfig
 actuator: ActuatorConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:261`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:263`
 
 <a id="gtmconfig-aero"></a>
 
@@ -441,7 +442,7 @@ actuator: ActuatorConfig
 aero: AeroConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:262`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:264`
 
 <a id="gtmconfig-sensor"></a>
 
@@ -451,14 +452,24 @@ aero: AeroConfig
 sensor: SensorConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:263`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:265`
+
+<a id="gtmconfig-output_angles"></a>
+
+#### `output_angles`
+
+```python
+output_angles: OutputAngles = 'deg'
+```
+
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:266`
 
 <a id="gtmconfig-fullscale"></a>
 
 #### `fullscale`
 
 ```python
-def fullscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = None, enable_ground: bool = False) -> GTMConfig
+def fullscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = None, enable_ground: bool = False, output_angles: OutputAngles = 'deg') -> GTMConfig
 ```
 
 构造全尺寸整机配置，显式传递各组件所需的几何。
@@ -470,6 +481,7 @@ def fullscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = 
 | <code>mode</code> | <code>Mode \| str</code> | <code>Mode.NORMAL</code> | 襟翼与起落架气动构型。 |
 | <code>data_path</code> | <code>str \| Path \| None</code> | <code>None</code> | 气动 NPZ 文件或其所在目录，省略时使用包内资源。 |
 | <code>enable_ground</code> | <code>bool</code> | <code>False</code> | 是否挂载跑道接触子系统。 |
+| <code>output_angles</code> | <code>OutputAngles</code> | <code>'deg'</code> | y/clean_y 的角度表示。 |
 
 **返回**
 
@@ -477,14 +489,14 @@ def fullscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = 
 | ---------------------- | -------------------------------------------------- |
 | <code>GTMConfig</code> | 面积、翼展、重心和各组件参数一致的全尺寸整机配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:265`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:268`
 
 <a id="gtmconfig-subscale"></a>
 
 #### `subscale`
 
 ```python
-def subscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = None, enable_ground: bool = False) -> GTMConfig
+def subscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = None, enable_ground: bool = False, output_angles: OutputAngles = 'deg') -> GTMConfig
 ```
 
 构造缩比整机配置，显式传递各组件所需的几何。
@@ -496,6 +508,7 @@ def subscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = N
 | <code>mode</code> | <code>Mode \| str</code> | <code>Mode.NORMAL</code> | 襟翼与起落架气动构型。 |
 | <code>data_path</code> | <code>str \| Path \| None</code> | <code>None</code> | 气动 NPZ 文件或其所在目录，省略时使用包内资源。 |
 | <code>enable_ground</code> | <code>bool</code> | <code>False</code> | 是否挂载跑道接触子系统。 |
+| <code>output_angles</code> | <code>OutputAngles</code> | <code>'deg'</code> | y/clean_y 的角度表示。 |
 
 **返回**
 
@@ -503,6 +516,6 @@ def subscale(mode: Mode | str = Mode.NORMAL, *, data_path: str | Path | None = N
 | ---------------------- | ------------------------------------------------ |
 | <code>GTMConfig</code> | 面积、翼展、重心和各组件参数一致的缩比整机配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:305`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:311`
 
-实现位置：`models/fr_gtm/src/fr_gtm/config.py:238`
+实现位置：`models/fr_gtm/src/fr_gtm/config.py:239`

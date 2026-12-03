@@ -29,7 +29,7 @@ def to_aircraft_state(model: RuntimeInstance[T], cfg: GTMConfig, *, x: T, y: T, 
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>model</code> | <code>RuntimeInstance[T]</code> | <code>—</code> | 数据所属的编译模型，后端数值在此转为主机标量。 |
-| <code>cfg</code> | <code>GTMConfig</code> | <code>—</code> | 对应飞机配置，用于襟翼构型。 |
+| <code>cfg</code> | <code>GTMConfig</code> | <code>—</code> | 对应飞机配置，用于襟翼构型和观测单位。 |
 | <code>x</code> | <code>T</code> | <code>—</code> | 完整连续状态。 |
 | <code>y</code> | <code>T</code> | <code>—</code> | 完整打包输出，始终从中选择 clean_y。 |
 | <code>effects</code> | <code>T</code> | <code>—</code> | 同一时刻的完整诊断向量。 |

@@ -10,6 +10,7 @@ GTM 大气、空速与气动载荷 Block。
 | ----------------------------------------- | ---- | -------- |
 | [`AeroConfig`](#aeroconfig)               | 类   | 本页     |
 | [`AeroResult`](#aeroresult)               | 类   | 本页     |
+| [`AerodynamicLoads`](#aerodynamicloads)   | 类   | 本页     |
 | [`aerodynamic_loads`](#aerodynamic_loads) | 函数 | 本页     |
 | [`Aero`](#aero)                           | 函数 | 本页     |
 
@@ -256,6 +257,24 @@ reynolds: Signal
 
 实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:117`
 
+<a id="aerodynamicloads"></a>
+
+### `AerodynamicLoads`
+
+```python
+class AerodynamicLoads(Protocol)
+```
+
+构建期载荷回调；输入形状、单位和参考点与 aerodynamic_loads 相同。
+
+**运算符**
+
+| 运算符          | 方法                                  | 说明 |
+| --------------- | ------------------------------------- | ---- |
+| <code>()</code> | <code>&#95;&#95;call&#95;&#95;</code> | —    |
+
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:571`
+
 <a id="aerodynamic_loads"></a>
 
 ### `aerodynamic_loads`
@@ -294,14 +313,14 @@ def aerodynamic_loads(cfg: AeroConfig, *, altitude: Signal, mach: Signal, qbar: 
 >
 > 力系数占前三个通道，力矩系数使用参考长度 `[b, Cbar, b]`；最后的 `arm x force` 把载荷从气动参考点平移到配置的重心。
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:571`
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:593`
 
 <a id="aero"></a>
 
 ### `Aero`
 
 ```python
-def Aero(cfg: AeroConfig) -> None
+def Aero(cfg: AeroConfig, *, aero_loads: AerodynamicLoads = aerodynamic_loads) -> None
 ```
 
 计算相对气流空速与 GTM 气动力/力矩。
@@ -311,9 +330,10 @@ def Aero(cfg: AeroConfig) -> None
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>cfg</code> | <code>AeroConfig</code> | <code>—</code> | 气动表、构型、参考几何与力矩参考点配置。 |
+| <code>aero_loads</code> | <code>AerodynamicLoads</code> | <code>aerodynamic_loads</code> | 使用 FlyRuler Signal 组图的气动载荷算法。 |
 
 > [!NOTE]
 >
 > 高度使用正向上的 m；速度、角速率和风均在机体 FRD 中。气动查表坐标保留 deg，因此 alpha/beta 在本块边界处换算；动导分解前先扣除突风角速率。位置、姿态变换与 NED 航迹角由系统/刚体负责。
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:637`
+实现位置：`models/fr_gtm/src/fr_gtm/components/aero.py:659`

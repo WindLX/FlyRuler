@@ -4,7 +4,7 @@
 
 NASA Generic Transport Model（GTM）的 FlyRuler 实现。
 
-本包提供组件配置、GTMSystem、路径目录、直接初值构造、观测解析与配平工具。角度对外使用度（deg），内部动力学使用弧度（rad）；`is_fullscale` 与 `mode` 是编译期配置。
+本包提供 GTMSystem、配置、路径目录、初值、观测解析与配平。角度观测默认用度，可在构建时切换弧度。
 
 ## 公开成员
 
@@ -12,6 +12,10 @@ NASA Generic Transport Model（GTM）的 FlyRuler 实现。
 | --- | --- | --- |
 | [`ActuatorConfig`](config.md#actuatorconfig) | 类 | [fr_gtm.config](config.md) |
 | [`AeroConfig`](components/aero.md#aeroconfig) | 类 | [fr_gtm.components.aero](components/aero.md) |
+| [`AerodynamicLoads`](components/aero.md#aerodynamicloads) | 类 | [fr_gtm.components.aero](components/aero.md) |
+| [`AeroResult`](components/aero.md#aeroresult) | 类 | [fr_gtm.components.aero](components/aero.md) |
+| [`aerodynamic_loads`](components/aero.md#aerodynamic_loads) | 函数 | [fr_gtm.components.aero](components/aero.md) |
+| [`OutputAngles`](layout.md#outputangles) | 类型别名 | [fr_gtm.layout](layout.md) |
 | [`AircraftConfig`](config.md#aircraftconfig) | 类 | [fr_gtm.config](config.md) |
 | [`EngineConfig`](components/engine.md#engineconfig) | 类 | [fr_gtm.components.engine](components/engine.md) |
 | [`EngineLoadsConfig`](components/engine.md#engineloadsconfig) | 类 | [fr_gtm.components.engine](components/engine.md) |

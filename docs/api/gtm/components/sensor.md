@@ -60,7 +60,7 @@ model_config = ConfigDict(frozen=True)
 
 传感器通道集合构造后不可替换。
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:58`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:59`
 
 <a id="sensorconfig-gamma"></a>
 
@@ -70,7 +70,7 @@ model_config = ConfigDict(frozen=True)
 gamma: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:61`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:62`
 
 <a id="sensorconfig-alpha"></a>
 
@@ -80,7 +80,7 @@ gamma: SensorSingleConfig = partial(SensorSingleConfig
 alpha: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:64`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:65`
 
 <a id="sensorconfig-beta"></a>
 
@@ -90,7 +90,7 @@ alpha: SensorSingleConfig = partial(SensorSingleConfig
 beta: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:67`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:68`
 
 <a id="sensorconfig-v"></a>
 
@@ -100,7 +100,7 @@ beta: SensorSingleConfig = partial(SensorSingleConfig
 V: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:70`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:71`
 
 <a id="sensorconfig-altitude"></a>
 
@@ -110,7 +110,7 @@ V: SensorSingleConfig = partial(SensorSingleConfig
 altitude: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:73`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:74`
 
 <a id="sensorconfig-phi"></a>
 
@@ -120,7 +120,7 @@ altitude: SensorSingleConfig = partial(SensorSingleConfig
 phi: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:76`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:77`
 
 <a id="sensorconfig-theta"></a>
 
@@ -130,7 +130,7 @@ phi: SensorSingleConfig = partial(SensorSingleConfig
 theta: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:79`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:80`
 
 <a id="sensorconfig-psi"></a>
 
@@ -140,7 +140,7 @@ theta: SensorSingleConfig = partial(SensorSingleConfig
 psi: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:82`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:83`
 
 <a id="sensorconfig-p"></a>
 
@@ -150,7 +150,7 @@ psi: SensorSingleConfig = partial(SensorSingleConfig
 p: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:85`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:86`
 
 <a id="sensorconfig-q"></a>
 
@@ -160,7 +160,7 @@ p: SensorSingleConfig = partial(SensorSingleConfig
 q: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:88`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:89`
 
 <a id="sensorconfig-r"></a>
 
@@ -170,7 +170,7 @@ q: SensorSingleConfig = partial(SensorSingleConfig
 r: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:91`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:92`
 
 <a id="sensorconfig-nz"></a>
 
@@ -180,7 +180,7 @@ r: SensorSingleConfig = partial(SensorSingleConfig
 nz: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:94`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:95`
 
 <a id="sensorconfig-qbar"></a>
 
@@ -190,7 +190,7 @@ nz: SensorSingleConfig = partial(SensorSingleConfig
 qbar: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:97`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:98`
 
 <a id="sensorconfig-elevator"></a>
 
@@ -200,7 +200,7 @@ qbar: SensorSingleConfig = partial(SensorSingleConfig
 elevator: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:102`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:103`
 
 <a id="sensorconfig-aileron"></a>
 
@@ -210,7 +210,7 @@ elevator: SensorSingleConfig = partial(SensorSingleConfig
 aileron: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:105`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:106`
 
 <a id="sensorconfig-rudder"></a>
 
@@ -220,7 +220,7 @@ aileron: SensorSingleConfig = partial(SensorSingleConfig
 rudder: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:108`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:109`
 
 <a id="sensorconfig-throttle"></a>
 
@@ -230,7 +230,7 @@ rudder: SensorSingleConfig = partial(SensorSingleConfig
 throttle: SensorSingleConfig = partial(SensorSingleConfig
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:111`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:112`
 
 <a id="sensorconfig-fullscale"></a>
 
@@ -248,7 +248,7 @@ def fullscale() -> SensorConfig
 | ------------------------- | -------------------------- |
 | <code>SensorConfig</code> | 使用全尺寸默认误差的配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:115`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:116`
 
 <a id="sensorconfig-subscale"></a>
 
@@ -266,9 +266,9 @@ def subscale() -> SensorConfig
 | ------------------------- | ------------------------ |
 | <code>SensorConfig</code> | 使用缩比通道误差的配置。 |
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:124`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:125`
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:31`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:32`
 
 <a id="sensorsingleconfig"></a>
 
@@ -300,7 +300,7 @@ class SensorSingleConfig(BaseModel)
 bias: float = 0.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:26`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:27`
 
 <a id="sensorsingleconfig-scale"></a>
 
@@ -310,7 +310,7 @@ bias: float = 0.0
 scale: float = 1.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:27`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:28`
 
 <a id="sensorsingleconfig-noise_std"></a>
 
@@ -320,16 +320,16 @@ scale: float = 1.0
 noise_std: float = 0.0
 ```
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:28`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:29`
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:14`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:15`
 
 <a id="sensor"></a>
 
 ### `Sensor`
 
 ```python
-def Sensor(cfg: SensorConfig = _DEFAULT_CONFIG) -> None
+def Sensor(cfg: SensorConfig = _DEFAULT_CONFIG, *, output_angles: OutputAngles = 'deg') -> None
 ```
 
 组装 17 个物理反馈通道并施加传感器误差。
@@ -339,9 +339,10 @@ def Sensor(cfg: SensorConfig = _DEFAULT_CONFIG) -> None
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>cfg</code> | <code>SensorConfig</code> | <code>_DEFAULT_CONFIG</code> | 各传感器通道的偏置、比例与白噪声标准差，顺序与反馈向量一致。 |
+| <code>output_angles</code> | <code>OutputAngles</code> | <code>'deg'</code> | 净值和测量值的角度表示，不改变标定单位。 |
 
 > [!NOTE]
 >
-> 本块与整机输出都只保留 17 个物理反馈通道，不包含命令遥测。指令留在根输入 u 中；output 可直接用于内部闭环控制。气动角、欧拉姿态与机体角速率以度输出，而动力学内部使用弧度。
+> 本块与整机输出都只保留 17 个物理反馈通道，不包含命令遥测。指令留在根输入 u 中；output 可直接用于内部闭环控制。气流角、姿态、角速率与舵位先按度制标定，再按输出选项转换。
 
-实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:158`
+实现位置：`models/fr_gtm/src/fr_gtm/components/sensor.py:159`

@@ -19,7 +19,7 @@ GTM 顶层接线，使用 NED 导航系与 FRD 机体系。
 ### `GTMSystem`
 
 ```python
-def GTMSystem(cfg: GTMConfig = _DEFAULT_CONFIG) -> None
+def GTMSystem(cfg: GTMConfig = _DEFAULT_CONFIG, *, aero_loads: AerodynamicLoads = aerodynamic_loads) -> None
 ```
 
 组装默认 25 状态 GTM 被控对象与固定 17 通道物理观测。
@@ -29,6 +29,7 @@ def GTMSystem(cfg: GTMConfig = _DEFAULT_CONFIG) -> None
 | 名称 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | <code>cfg</code> | <code>GTMConfig</code> | <code>_DEFAULT_CONFIG</code> | GTM 配置，给出几何、发动机、作动器、传感器、气动表与地面接触 参数；<code>is_fullscale</code> 与 <code>aero.mode</code> 在编译期决定派生数据。 |
+| <code>aero_loads</code> | <code>AerodynamicLoads</code> | <code>aerodynamic_loads</code> | 气动载荷算法；默认使用 GTM 表格。 |
 
 > [!NOTE]
 >

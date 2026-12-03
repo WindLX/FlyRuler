@@ -6,18 +6,19 @@ GTM 通道索引与可重定位的完整变量路径。
 
 ## 公开成员
 
-| 名称                        | 类型 | 定义位置 |
-| --------------------------- | ---- | -------- |
-| [`GTMPaths`](#gtmpaths)     | 类   | 本页     |
-| [`ROOT_PATHS`](#root_paths) | 属性 | 本页     |
-| [`U_INDEX`](#u_index)       | 属性 | 本页     |
-| [`U_DIM`](#u_dim)           | 属性 | 本页     |
-| [`D_INDEX`](#d_index)       | 属性 | 本页     |
-| [`D_DIM`](#d_dim)           | 属性 | 本页     |
-| [`Y_INDEX`](#y_index)       | 属性 | 本页     |
-| [`Y_DIM`](#y_dim)           | 属性 | 本页     |
-| [`N_INDEX`](#n_index)       | 属性 | 本页     |
-| [`N_DIM`](#n_dim)           | 属性 | 本页     |
+| 名称                            | 类型     | 定义位置 |
+| ------------------------------- | -------- | -------- |
+| [`GTMPaths`](#gtmpaths)         | 类       | 本页     |
+| [`OutputAngles`](#outputangles) | 类型别名 | 本页     |
+| [`ROOT_PATHS`](#root_paths)     | 属性     | 本页     |
+| [`U_INDEX`](#u_index)           | 属性     | 本页     |
+| [`U_DIM`](#u_dim)               | 属性     | 本页     |
+| [`D_INDEX`](#d_index)           | 属性     | 本页     |
+| [`D_DIM`](#d_dim)               | 属性     | 本页     |
+| [`Y_INDEX`](#y_index)           | 属性     | 本页     |
+| [`Y_DIM`](#y_dim)               | 属性     | 本页     |
+| [`N_INDEX`](#n_index)           | 属性     | 本页     |
+| [`N_DIM`](#n_dim)               | 属性     | 本页     |
 
 ## 定义
 
@@ -52,7 +53,7 @@ root: str = 'Root'
 
 生产 GTM 实例的完整路径前缀。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:163`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:183`
 
 <a id="gtmpaths-io_root"></a>
 
@@ -64,7 +65,7 @@ io_root: str | None = None
 
 父系统转接了标准 u/d/n/y/clean_y 时，可显式指定该接口前缀。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:165`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:185`
 
 <a id="gtmpaths-x"></a>
 
@@ -76,7 +77,7 @@ x: _StatePaths
 
 x 空间的路径目录。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:169`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:189`
 
 <a id="gtmpaths-u"></a>
 
@@ -88,7 +89,7 @@ u: _InputPaths
 
 u 空间的路径目录。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:187`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:207`
 
 <a id="gtmpaths-y"></a>
 
@@ -100,7 +101,7 @@ y: _OutputPaths
 
 y 空间的路径目录。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:196`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:216`
 
 <a id="gtmpaths-p"></a>
 
@@ -112,7 +113,7 @@ p: _ParameterPaths
 
 p 空间的路径目录。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:204`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:224`
 
 <a id="gtmpaths-effects"></a>
 
@@ -124,7 +125,7 @@ effects: _EffectPaths
 
 effects 空间的路径目录。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:222`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:242`
 
 <a id="gtmpaths-__init__"></a>
 
@@ -136,7 +137,19 @@ def __init__(root: str = 'Root', io_root: str | None = None) -> None
 
 实现位置：`models/fr_gtm/src/fr_gtm/layout.py`
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:151`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:171`
+
+<a id="outputangles"></a>
+
+### `OutputAngles`
+
+```python
+type OutputAngles = Literal['deg', 'flight_rad', 'rad']
+```
+
+根观测角度表示；flight_rad 保留实际舵位的度制。
+
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:57`
 
 <a id="root_paths"></a>
 
@@ -148,7 +161,7 @@ ROOT_PATHS: Final = GTMPaths()
 
 独立 Root 模型的默认路径。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:256`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:276`
 
 <a id="u_index"></a>
 
@@ -232,7 +245,7 @@ N_INDEX: Final[dict[str, int]] = Y_INDEX
 
 噪声传感器通道名称到下标的映射。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:57`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:77`
 
 <a id="n_dim"></a>
 
@@ -244,4 +257,4 @@ N_DIM: Final = len(N_INDEX)
 
 噪声传感器通道数。
 
-实现位置：`models/fr_gtm/src/fr_gtm/layout.py:60`
+实现位置：`models/fr_gtm/src/fr_gtm/layout.py:80`
